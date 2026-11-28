@@ -165,7 +165,7 @@ export function Guias() {
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'stretch', maxWidth: 210 }}>
                       {s.label_url
                         ? <a className="btn ghost sm" href={s.label_url} target="_blank" rel="noreferrer"><Icon name="download" style={{ width: 13, height: 13 }} /> Guía</a>
-                        : s.tracking_number && !s.driver_id
+                        : s.tracking_number && !s.driver_id && !((s as { provider_meta?: { manual?: boolean } | null }).provider_meta?.manual)   // guía capturada a mano: no hay etiqueta del sistema
                           ? <button className="btn ghost sm" type="button" disabled={bajando === s.id} onClick={() => void descargar(s.order_id, s.id)} data-testid="descargar-etiqueta"><Icon name="download" style={{ width: 13, height: 13 }} /> {bajando === s.id ? 'Abriendo…' : 'Descargar etiqueta'}</button>
                           : null}
                       {(() => { const o = orders.find((x) => x.id === s.order_id); return o && s.status !== 'cancelado' ? <BotonRemision order={o} envio={s} /> : null })()}

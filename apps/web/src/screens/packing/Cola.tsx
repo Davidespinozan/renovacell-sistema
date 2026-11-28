@@ -439,7 +439,8 @@ export function AsignarModal({ order, onClose, paquete = 0 }: { order: OrderWith
               </p>
               {error && <div className="sysnote" style={{ marginTop: 10, background: 'var(--warn-bg)', borderColor: '#EEDDB6', color: 'var(--warn)' }} data-testid="guia-aviso">{error}</div>}
               <div style={{ display: 'flex', gap: 10, justifyContent: 'center', marginTop: 16, flexWrap: 'wrap' }}>
-                {esPaqManual(result.provider) && result.provider !== 'estafeta'
+                {/* GUÍA HECHA FUERA (28 nov 2026, dueño: «ese botón no me lleva a nada») · sin etiqueta del sistema no se ofrece imprimir */}
+                {(esPaqManual(result.provider) && result.provider !== 'estafeta') || (!result.labelUrl && result.provider !== 'estafeta')
                   ? <span className="pill p-green" data-testid="guia-manual-ok"><span className="d" /> Guía {result.carrier} registrada</span>
                   : result.provider === 'estafeta'
                   ? <a className="btn" href={urlRastreoEstafeta(result.tracking)} target="_blank" rel="noreferrer" data-testid="estafeta-rastreo"><Icon name="truck" /> Ver rastreo en Estafeta</a>
