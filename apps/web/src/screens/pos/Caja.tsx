@@ -32,6 +32,8 @@ import { useRole } from '../../auth/RoleContext'
 import { BuscadorClientes } from '../../data/ops/buscarClientes'
 import { SelectorClienteVentas } from './SelectorCliente'
 import { NuevoPedido } from '../sales/NuevoPedido'
+import { NuevaCotizacion } from '../sales/NuevaCotizacion'   // COTIZAR DESDE PUNTO DE VENTA
+import { avisarCotizaciones } from '../home/CotizacionesInicio'
 import { stockByProduct, stockInfoFor, LOW_STOCK, type StockInfo } from '../../data/ops/stock'
 import { venderPOS, newPosOp, type PosOp, type PosResult } from '../../data/ops/pos'
 import { FormaDePago } from '../../app/FormaDePago'
@@ -130,6 +132,7 @@ export function Caja() {
   // local/foráneo/recoger, flete y fecha). 'ahora' = venta de mostrador (cobro inmediato, como siempre); 'entrega' = pedido.
   const [entrega, setEntrega] = useState<'ahora' | 'entrega'>('ahora')
   const [pedidoAbierto, setPedidoAbierto] = useState(false)
+  const [cotizando, setCotizando] = useState(false)
   const [client, setClient] = useState<Client | null>(null) // opcional: null = mostrador
   const [pickOpen, setPickOpen] = useState(false)
   const [done, setDone] = useState<OrderWithItems | null>(null)
@@ -371,7 +374,13 @@ export function Caja() {
         <div style={{ display: 'flex', alignItems: 'center', gap: 9, marginBottom: 8 }}>
           <Icon name="store" style={{ width: 18, height: 18, color: 'var(--green-deep)' }} />
           <h3 style={{ fontSize: 16, fontWeight: 600 }}>Venta</h3>
-          {lines.length > 0 && <button className="btn ghost sm" type="button" style={{ marginLeft: 'auto' }} onClick={() => setCart({})}>Vaciar</button>}
+          {lines.length > 0 && !custodyId && (
+            /* COTIZAR DESDE PUNTO DE VENTA (28 nov 2026, dueño: «unificar cotización en Inicio, Conversaciones y Punto de venta»):
+               la MISMA ventana y las MISMAS reglas de precio; queda en «Cotizaciones por cerrar» de Inicio. No es venta. */
+            <button className="btn ghost sm" type="button" style={{ marginLeft: 'auto' }} disabled={!client} title={client ? 'Guardar como cotización (no es venta)' : 'Elige al cliente para cotizarle'}
+              onClick={() => setCotizando(true)} data-testid="pos-cotizar">Cotizar</button>
+          )}
+          {lines.length > 0 && <button className="btn ghost sm" type="button" style={custodyId ? { marginLeft: 'auto' } : undefined} onClick={() => setCart({})}>Vaciar</button>}
         </div>
 
         {misCustodias.length > 0 && (
@@ -503,6 +512,10 @@ export function Caja() {
         <VentaTicketPrint order={reprint.order} productName={productName} unidades={unidadesRecibo} pago={reprint.pago} clientName={reprint.clientName} enlace={enlaceRecibo} />
       )}
 
+      {cotizando && client && (
+        <NuevaCotizacion customer={{ id: client.id, name: client.name, phone: client.phone ?? null }} initialCart={cart}
+          onCreada={() => { avisarCotizaciones(); setCart({}) }} onClose={() => setCotizando(false)} />
+      )}
       {pedidoAbierto && client && (
         <NuevoPedido customer={{ id: client.id, name: client.name, phone: client.phone ?? null }} placedBy={`${user?.name ?? 'Ventas'} (${role === 'admin' ? 'Administración' : 'Ventas'})`} initialCart={cart}
           onCreado={() => { setCart({}); setEntrega('ahora') }} onClose={() => setPedidoAbierto(false)} />

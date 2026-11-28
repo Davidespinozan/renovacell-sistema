@@ -16,7 +16,8 @@ import type { ClienteChat } from '../../data/ops/chat'
 import { whatsappCon } from '../../data/ops/busqueda'
 import { capitalizarNombre, primerNombre } from '../../lib/nombres'
 
-export function NuevaCotizacion({ customer, conversationId, chat, onClose, onCreada, cliente = clientePorDefecto, acoplado = false, oculto = false }: {
+export function NuevaCotizacion({ customer, conversationId, chat, onClose, onCreada, cliente = clientePorDefecto, acoplado = false, oculto = false, initialCart }: {
+  initialCart?: Record<string, number>   // COTIZAR DESDE PUNTO DE VENTA (28 nov 2026): arranca con lo que ya se armó en la caja
   acoplado?: boolean; oculto?: boolean   // PANTALLA DIVIDIDA · ver NuevoPedido
   customer: { id: string; name: string; email?: string | null; phone?: string | null }
   conversationId?: string | null
@@ -32,7 +33,7 @@ export function NuevaCotizacion({ customer, conversationId, chat, onClose, onCre
   // BORRADOR · lo armado para este cliente se guarda mientras se escribe y se recupera al volver a abrir.
   const quien = useRoleOpcional()?.user?.email ?? 'yo'
   const claveBorrador = `cotizacion:${quien}:${customer.id}`   // por persona del equipo y cliente
-  const [inicial] = useState(() => leerBorrador<{ cart: Record<string, number>; notas: string }>(claveBorrador))
+  const [inicial] = useState(() => (initialCart && Object.values(initialCart).some((q) => q > 0) ? { cart: initialCart, notas: '' } : leerBorrador<{ cart: Record<string, number>; notas: string }>(claveBorrador)))
   const [cart, setCart] = useState<Record<string, number>>(() => inicial?.cart ?? {})
   const infoMayoreo = useInfoMayoreo()   // MAYOREO-50 · 50 cajas del pedido
   // MAYOREO-REGLAS · piezas que cuentan para el volumen con TODO el pedido (juntar 10 / uno en mayoreo → todo a mayoreo).
@@ -47,7 +48,7 @@ export function NuevaCotizacion({ customer, conversationId, chat, onClose, onCre
   }, [vendibles, buscar, cart])
   const lineas = Object.entries(cart).filter(([, q]) => q > 0)
   useGuardarBorrador(hecha ? null : claveBorrador, { cart, notas }, lineas.length === 0 && !notas.trim())
-  const recuperado = !!inicial && (Object.values(inicial.cart ?? {}).some((q) => q > 0) || !!inicial.notas?.trim())
+  const recuperado = !initialCart && !!inicial && (Object.values(inicial.cart ?? {}).some((q) => q > 0) || !!inicial.notas?.trim())
   const [avisoBorrador, setAvisoBorrador] = useState(recuperado)
   const empezarDeNuevo = () => { setCart({}); setNotas(''); borrarBorrador(claveBorrador); setAvisoBorrador(false) }
   const eff = (id: string, q: number) => { const p = vendibles.find((x) => x.id === id); return p ? effectiveUnitPrice(p.price, volRules, p.id, q, vq[p.id]) ?? p.price ?? 0 : 0 }
