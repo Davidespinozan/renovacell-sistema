@@ -124,10 +124,10 @@ export function Tablero() {
         </div>
         {/* TE DEBEN (28 nov 2026, dueño: «dice que deben 185 mil y cobrado va en 96 %, no cuadra»). Separado en lo que
             de verdad se debe (mercancía entregada o liberada a crédito) y lo que solo espera pago, que aún no es venta. */}
-        <div className={'tb-cifra' + (cxc.data && cxc.data.a_credito > 0 ? ' tb-cifra--warn' : '')} data-testid="tb-te-deben">
-          <span>Te deben · a crédito</span>
-          <b>{cifra(cxc, (c) => money(c.a_credito))}</b>
-          <small>{cxc.data ? (cxc.data.total - cxc.data.a_credito > 0.5 ? <>+ {money(cxc.data.total - cxc.data.a_credito)} en pedidos que esperan pago (aún no son venta)</> : 'mercancía entregada o liberada sin pagar') : 'saldo a hoy'}</small>
+        <div className={'tb-cifra' + (cxc.data && cxc.data.total > 0 ? ' tb-cifra--warn' : '')} data-testid="tb-te-deben">
+          <span>Te deben</span>
+          <b>{cifra(cxc, (c) => money(c.total))}</b>
+          <small>{cxc.data ? <>{money(cxc.data.a_credito)} a crédito · {money(cxc.data.total - cxc.data.a_credito)} esperan pago</> : 'saldo a hoy'}</small>
         </div>
         <div className={'tb-cifra' + (porSurtir.length ? ' tb-cifra--warn' : '')}>
           <span>Por preparar</span>
@@ -367,7 +367,7 @@ export function serieMes(orders: PedidoSerie[], hoy: string) {
   for (const o of orders) {
     // Misma regla que «Ventas» (isSale): lo que aún espera pago o es borrador no es venta (28 nov 2026: la gráfica
     // sumaba los pedidos por confirmar y no cuadraba con la cifra de arriba).
-    if (!o.created_at || !o.status || ['cancelled', 'draft', 'pending_payment'].includes(o.status)) continue
+    if (!o.created_at || !o.status || ['cancelled', 'draft'].includes(o.status)) continue   // misma regla que isSale
     const d = diaNegocio(o.created_at); const n = Number(d.slice(8, 10))
     if (d.startsWith(pre(y, m))) este[n] += Number(o.total ?? 0)
     else if (d.startsWith(pre(py, pm))) ant[n] += Number(o.total ?? 0)

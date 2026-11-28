@@ -68,7 +68,7 @@ describe('<VentasDetalle> · resumen del periodo', () => {
   it('vendido, cobrado y por cobrar; lo demás (ticket, canales) sigue a la vista en una línea', () => {
     h.byOrder = { '2': { cobrado_neto: 100, saldo: 0, estado_pago: 'paid' }, '3': { cobrado_neto: 40, saldo: 60, estado_pago: 'parcial' } }
     render(<VentasDetalle />); verTodo()
-    expect(screen.getByTestId('vd-vendido')).toHaveTextContent('$300')          // S2, S3 y S4 (el que espera pago no es venta todavía)
+    expect(screen.getByTestId('vd-vendido')).toHaveTextContent('$400')          // S1 a S4: el que espera pago YA es venta (regla del dueño, 28 nov)
     expect(screen.getByTestId('vd-cobrado')).toHaveTextContent('$240')          // 100 + 40 + S4 pagado
     expect(screen.getByTestId('vd-por-cobrar')).toHaveTextContent('$160')       // S1 completo + saldo de S3
     expect(screen.getByTestId('vd-resumen')).toHaveTextContent('Por cobrar · 2 pedidos')

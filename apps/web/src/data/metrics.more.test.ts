@@ -16,7 +16,7 @@ describe('salesSummary — más casos', () => {
       mkOrder({ id: '2', total: 300, status: 'pending_payment' }),
       mkOrder({ id: '3', total: 500, status: 'draft' }),
     ])
-    expect(r).toEqual({ revenue: 200, orders: 1, avgTicket: 200 })
+    expect(r).toEqual({ revenue: 500, orders: 2, avgTicket: 250 })   // el pedido por pagar YA es venta; el borrador no
   })
 })
 

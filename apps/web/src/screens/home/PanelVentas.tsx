@@ -7,7 +7,7 @@ import { useAllOrders } from '../../data/hooks/useOrders'
 import { useOrderMoney } from '../../data/hooks/useMoney'
 import { estimarComisiones, vendedorDe } from '../../data/comisiones'
 import { metasDe, useComisionesEquipo } from '../../data/ops/comisionesEquipo'
-import { isSale } from '../../data/metrics'
+import { isSale, isSaleComisionable } from '../../data/metrics'
 import { diaNegocio, esteMes, hoyNegocio } from '../../data/periodo'
 import { hasSupabase, supabase } from '../../lib/supabase'
 import { money, money2 } from '../../lib/format'
@@ -43,7 +43,9 @@ export function PanelVentas({ onVer, leer = leerMiTasa }: { onVer: (a: 'mes' | '
     const vendido = delMes.reduce((t, o) => t + o.items.reduce((s, it) => s + (it.unit_price == null ? 0 : it.unit_price * it.qty), 0), 0)
     const conSaldo = mios.filter((o) => o.status !== 'cancelled' && o.status !== 'draft' && Number(byOrder[o.id]?.saldo ?? 0) > 0.009)
     const porCobrar = conSaldo.reduce((t, o) => t + Number(byOrder[o.id]?.saldo ?? 0), 0)
-    let comision = Math.round(vendido * (mia?.tasa ?? 0) * 100) / 100
+    // La comisión se calcula sobre lo pagado o liberado (igual que la pantalla de Comisiones), no sobre lo «por pagar».
+    const comisionable = delMes.filter(isSaleComisionable).reduce((t, o) => t + o.items.reduce((s, it) => s + (it.unit_price == null ? 0 : it.unit_price * it.qty), 0), 0)
+    let comision = Math.round(comisionable * (mia?.tasa ?? 0) * 100) / 100
     let deJefe = 0
     if (esJefe && equipo.datos) {
       const m = metasDe(equipo.datos.metas)
@@ -68,7 +70,7 @@ export function PanelVentas({ onVer, leer = leerMiTasa }: { onVer: (a: 'mes' | '
         <span className="pd-kpi-t">Tu comisión estimada</span>
         <b className="pd-kpi-v">{mia?.tasa == null ? '—' : money2(c.comision)}</b>
         <span className="pd-kpi-p">
-          {mia?.tasa == null ? 'Dirección aún no define tu %' : mia.tasa === 0 ? 'no generas comisión' : `${+(mia.tasa * 100).toFixed(2)} % de lo que vendes`}
+          {mia?.tasa == null ? 'Dirección aún no define tu %' : mia.tasa === 0 ? 'no generas comisión' : `${+(mia.tasa * 100).toFixed(2)} % de lo vendido ya pagado`}
           {c.deJefe > 0 ? ` + ${money2(c.deJefe)} como jefe de ventas` : ''}
         </span>
       </div>

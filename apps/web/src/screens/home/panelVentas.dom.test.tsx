@@ -18,11 +18,11 @@ beforeEach(cleanup)
 describe('<PanelVentas>', () => {
   it('lo suyo del mes, su comisión con su tasa, por cobrar y meta', async () => {
     render(<PanelVentas onVer={() => {}} leer={async () => ({ email: 'ale@x.mx', tasa: 0.015, meta: 200000, tasa_jefe: null })} />)
-    expect(screen.getByTestId('cifra-vendido')).toHaveTextContent('$100,000')   // sin el «por pagar», sin envío, sin lo de otro
+    expect(screen.getByTestId('cifra-vendido')).toHaveTextContent('$107,000')   // el «por pagar» YA es venta; sin envío, sin lo de otro
     await waitFor(() => expect(screen.getByTestId('pv-comision')).toHaveTextContent('$1,500.00'))
-    expect(screen.getByTestId('pv-comision')).toHaveTextContent('1.5 % de lo que vendes')
+    expect(screen.getByTestId('pv-comision')).toHaveTextContent('1.5 % de lo vendido ya pagado')   // la comisión: solo lo pagado ($100,000)
     expect(screen.getByTestId('cifra-por-cobrar')).toHaveTextContent('$7,000')
-    expect(screen.getByTestId('pv-meta')).toHaveTextContent('50 % · te faltan $100,000')
+    expect(screen.getByTestId('pv-meta')).toHaveTextContent('54 % · te faltan $93,000')
   })
   it('sin tasa definida lo dice; con 0 % dice que no genera comisión', async () => {
     const { unmount } = render(<PanelVentas onVer={() => {}} leer={async () => ({ email: 'ale@x.mx', tasa: null, meta: null, tasa_jefe: null })} />)

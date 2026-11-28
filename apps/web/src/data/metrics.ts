@@ -5,9 +5,12 @@ import type { OrderWithItems } from './hooks/useOrders'
 import type { ProductSafe, Profile } from './types'
 import { diaNegocio, diasEntre, duracionDias, etiquetaMes, hoyNegocio, mesNegocio, nombreMes, ultimosMeses } from './periodo'
 
-// "Venta" para KPIs: cuenta solo pedidos confirmados (al menos surtidos) o cobrados.
-// Excluye cancelados, borradores y pendientes de surtir → no infla ingresos con pipeline.
-export const isSale = (o: OrderWithItems) => o.status != null && !['cancelled', 'draft', 'pending_payment'].includes(o.status)
+// "Venta" (REGLA DEL DUEÑO, 28 nov 2026): «lo no vendido es una cotización; un pedido vendido pero no pagado es eso, un
+// pedido que espera su pago para salir a almacén; si se cancela, se quita de la venta». Todo pedido cuenta salvo
+// cancelados y borradores. Las cotizaciones viven en su propia tabla y nunca cuentan.
+export const isSale = (o: OrderWithItems) => o.status != null && !['cancelled', 'draft'].includes(o.status)
+/** Para COMISIONES: solo lo pagado o liberado (sin «por pagar»), para no pagar comisión de lo que quizá nunca se cobre. */
+export const isSaleComisionable = (o: OrderWithItems) => isSale(o) && o.status !== 'pending_payment'
 export const isPosOrder = (o: OrderWithItems) => Boolean(o.external_ref && o.external_ref.startsWith('POS'))
 
 export interface SalesSummary {

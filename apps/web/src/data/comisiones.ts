@@ -11,7 +11,7 @@
 // Solo lee. Muestra por separado lo VENDIDO y lo COBRADO para que la diferencia entre
 // las dos bases se vea, sin elegir una.
 import type { OrderWithItems } from './hooks/useOrders'
-import { isSale } from './metrics'
+import { isSale, isSaleComisionable } from './metrics'   // venta = todo pedido; comisión = solo lo pagado o liberado
 import { enPeriodo, type Periodo } from './periodo'
 import { correccionDe } from './ops/atribucion'
 
@@ -106,7 +106,7 @@ export function estimarComisiones(d: {
 
   // VENDIDO: pedidos-venta levantados en el periodo (día del negocio), solo productos.
   d.orders.forEach((o) => {
-    if (!isSale(o) || !enPeriodo(o.created_at, p)) return
+    if (!isSaleComisionable(o) || !enPeriodo(o.created_at, p)) return
     const email = vendedorDe(o, d.vendedores)
     const importe = o.items.reduce((t, it) => t + (it.unit_price == null ? 0 : it.unit_price * it.qty), 0)
     if (!email) { sinVendedor.pedidos += 1; sinVendedor.vendido += importe; return }

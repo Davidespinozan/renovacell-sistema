@@ -11,7 +11,7 @@
 import type { OrderWithItems } from './hooks/useOrders'
 import type { InventoryMovement } from './types'
 import type { OrderMoney, PaymentEntry } from './ops/money'
-import { isSale, isPosOrder } from './metrics'
+import { isSale, isSaleComisionable, isPosOrder } from './metrics'
 import { enPeriodo, type Periodo } from './periodo'
 
 type Rango = Pick<Periodo, 'desde' | 'hasta'>
@@ -129,7 +129,8 @@ export function calcularResultado(
   d: { orders: OrderWithItems[]; refunds: RefundLine[]; movements: Movimiento[]; gastos: GastoLinea[] },
   p: Rango,
 ): KpiResultado {
-  const sales = ventasDelPeriodo(d.orders, p)
+  // UTILIDAD: solo lo pagado o liberado (lo «por pagar» aún no sale del almacén, no tiene costo de venta: inflaría la utilidad).
+  const sales = d.orders.filter((o) => isSaleComisionable(o) && enPeriodo(o.created_at, p))
   const ids = new Set(sales.map((o) => o.id))
   // El kardex del servidor liga cada movimiento a su pedido por id; la demo, por folio.
   const porFolio = new Map(sales.map((o) => [o.external_ref ?? o.id, o.id]))

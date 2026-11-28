@@ -272,7 +272,7 @@ export function CifrasVendedor({ esperan, onEsperan }: { esperan: number; onEspe
   const { setScreen } = useRole()
   const mes = hoyNegocio().slice(0, 7)
   const vivos = pedidos.filter((o) => o.status !== 'cancelled' && o.status !== 'draft')
-  // MISMA cuenta que el Tablero y el panel de Dirección (isSale): un pedido «por pagar» todavía no es venta.
+  // MISMA cuenta que el Tablero y el panel de Dirección (isSale): un pedido ya es venta aunque espere su pago.
   const vendido = vivos.filter((o) => isSale(o) && diaNegocio(o.created_at).startsWith(mes)).reduce((s, o) => s + Number(o.total ?? 0), 0)
   const porCobrar = vivos.filter((o) => o.payment_status !== 'paid' && o.payment_status !== 'refunded').reduce((s, o) => s + Number(o.total ?? 0), 0)
   return (

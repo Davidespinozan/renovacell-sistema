@@ -1,18 +1,20 @@
 // Pruebas de la capa de métricas/KPIs (Tablero + Admin→Ventas). Todo función pura.
 import { describe, it, expect } from 'vitest'
 import {
-  isSale, isPosOrder, salesSummary, channelSplit, doctorActivity,
+  isSale, isSaleComisionable, isPosOrder, salesSummary, channelSplit, doctorActivity,
   topDoctors, topProducts, lineMix, monthlySales, doctoresEnRiesgo, cfdiSolicitados,
 } from './metrics'
 import { mkOrder, mkItem, mkProduct, mkProfile } from '../test/factories'
 
 describe('isSale / isPosOrder', () => {
-  it('excluye cancelados, borradores y pendientes de pago', () => {
+  it('excluye cancelados y borradores; un pedido por pagar YA es venta (regla del dueño, 28 nov)', () => {
     expect(isSale(mkOrder({ status: 'delivered' }))).toBe(true)
     expect(isSale(mkOrder({ status: 'paid' }))).toBe(true)
     expect(isSale(mkOrder({ status: 'cancelled' }))).toBe(false)
     expect(isSale(mkOrder({ status: 'draft' }))).toBe(false)
-    expect(isSale(mkOrder({ status: 'pending_payment' }))).toBe(false)
+    expect(isSale(mkOrder({ status: 'pending_payment' }))).toBe(true)
+    expect(isSaleComisionable(mkOrder({ status: 'pending_payment' }))).toBe(false)
+    expect(isSaleComisionable(mkOrder({ status: 'paid' }))).toBe(true)
     expect(isSale(mkOrder({ status: null }))).toBe(false)
   })
   it('detecta POS por el prefijo del folio', () => {
