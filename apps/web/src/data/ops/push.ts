@@ -69,3 +69,23 @@ export async function sincronizarAvisos(invocar: Invocar = invocarPorDefecto): P
     return !error
   } catch { return false }
 }
+
+/**
+ * AL CERRAR SESIÓN (28 nov 2026, dueño: «Roberto entró como Alejandra y le siguen llegando sus mensajes»). Este
+ * dispositivo deja de recibir los avisos de la cuenta que sale: el servidor desactiva su dirección (push_baja). Al volver
+ * a entrar, `sincronizarAvisos` la liga a la cuenta nueva. Nunca lanza y nunca detiene la salida más de `esperaMs`.
+ */
+export async function bajaAvisosDeEsteDispositivo(invocar: Invocar = invocarPorDefecto, esperaMs = 2500): Promise<boolean> {
+  if (!hasSupabase && invocar === invocarPorDefecto) return false
+  const trabajo = (async () => {
+    try {
+      if (typeof window === 'undefined' || !('serviceWorker' in navigator) || !('PushManager' in window)) return false
+      const reg = await navigator.serviceWorker.getRegistration('/')
+      const sub = await reg?.pushManager.getSubscription()
+      if (!sub) return false
+      const { error } = await invocar('push', { body: { action: 'baja', suscripcion: sub.toJSON() } })
+      return !error
+    } catch { return false }
+  })()
+  return Promise.race([trabajo, new Promise<boolean>((r) => setTimeout(() => r(false), esperaMs))])
+}

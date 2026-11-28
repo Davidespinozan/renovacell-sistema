@@ -1,6 +1,7 @@
 // Puente de autenticación con Supabase Auth + perfil (profiles).
 // Traduce el perfil de la base a la forma que espera la app (rol/verificado/caps).
 // La seguridad real la impone el RLS; aquí solo mapeamos.
+import { bajaAvisosDeEsteDispositivo } from '../data/ops/push'
 import { supabase } from '../lib/supabase'
 import { anotarSalida, marcarSalidaPedida } from './diagnosticoSesion'
 import type { RoleKey } from '../app/roles'
@@ -128,6 +129,7 @@ export async function currentSession(): Promise<Session | null> {
 }
 
 export async function signOutSupabase(): Promise<void> {
+  await bajaAvisosDeEsteDispositivo()   // los avisos de esta cuenta dejan de llegar a este dispositivo
   olvidarPerfilGuardado()
   marcarSalidaPedida()
   // 15 nov 2026 · solo ESTE dispositivo (antes 'global': salir en el celular sacaba también la computadora).
