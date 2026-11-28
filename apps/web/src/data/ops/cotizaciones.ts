@@ -39,6 +39,7 @@ export const cotizaciones = {
   cancelar: (id: string) => rpc<{ idempotente: boolean }>('cc_cotizacion_cancelar', { p_cot: id }),
   // SEGUIMIENTO (28 nov 2026) · las que siguen sin cerrar, para Inicio; y darle más días a una.
   abiertas: async (): Promise<Res<CotizacionAbierta[]>> => {
+    if (!hasSupabase) return { ok: true, data: [] }
     const r = await rpc<CotizacionAbierta[] | null>('cotizaciones_abiertas', {})
     return r.ok ? { ok: true, data: (r.data ?? []).map((c) => ({ ...c, total: Number(c.total) })) } : r
   },
