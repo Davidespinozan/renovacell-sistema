@@ -9,6 +9,10 @@ import { Vacio } from '../../app/EmptyState'
 import { HorarioEntregaPicker } from '../../app/HorarioEntregaPicker'
 import { useRole } from '../../auth/RoleContext'
 import { money } from '../../lib/format'
+import { capitalizarNombre } from '../../lib/nombres'
+import { useAllOrders } from '../../data/hooks/useOrders'
+import { useOrderMoney } from '../../data/hooks/useMoney'
+import { statusView } from '../doctor/orderStatus'
 import { hoyNegocio, sumarDias } from '../../data/periodo'
 import { agendaEntregasLocales, fechaCorta, reprogramarHorarioEntrega, type AgendaEntregas as Agenda, type DiaAgenda, type HorarioElegido, type PedidoAgendado, type SlotAgenda } from '../../data/ops/entrega'
 
@@ -40,7 +44,8 @@ export function useAgendaEntregas(desde: string, hasta: string, cargar = agendaE
 function direccionCorta(p: PedidoAgendado): string {
   const d = p.direccion
   if (!d) return 'Sin dirección en el pedido'
-  return [d.line1, d.colonia, d.cp ? `C.P. ${d.cp}` : null, d.city].filter(Boolean).join(', ')
+  const t = (x?: string) => (x && x === x.toUpperCase() ? capitalizarNombre(x) : x)   // las direcciones de Odoo llegan en MAYÚSCULAS
+  return [t(d.line1), t(d.colonia), d.cp ? `C.P. ${d.cp}` : null, t(d.city)].filter(Boolean).join(', ')
 }
 
 // Teléfono legible para marcar: 10 dígitos de México como "667 123 4567" (quita +52/52 delante); otro largo, tal cual.
@@ -107,6 +112,10 @@ function Slot({ dia, slot, puedeReprogramar, abierto, onAbrir, onCerrar, onListo
   dia: DiaAgenda; slot: SlotAgenda; puedeReprogramar: boolean; abierto: string | null; onAbrir: (orderId: string) => void; onCerrar: () => void; onListo: (msg: string) => void
   reprogramar?: typeof reprogramarHorarioEntrega; cargarHorarios?: React.ComponentProps<typeof HorarioEntregaPicker>['cargar']
 }) {
+  // MÁS DETALLE (28 nov 2026, dueño: «igual que Guías»): cliente arriba; folio, productos, total y vendedora; el paso con
+  // las mismas palabras que Preparar; y el aviso que importa: sin pago NO llega a Preparar.
+  const { data: pedidos } = useAllOrders()
+  const { byOrder: dinero } = useOrderMoney()
   const libre = slot.pedidos.length === 0
   const lleno = slot.pedidos.length >= slot.cupo
   // Los libres llegan agrupados (agrupar); la píldora solo marca ocupación, con mayúscula inicial.
@@ -120,17 +129,32 @@ function Slot({ dia, slot, puedeReprogramar, abierto, onAbrir, onCerrar, onListo
         {libre && <span style={{ fontSize: 12.5, color: 'var(--ink-3)', alignSelf: 'center' }}>Nadie agendado.</span>}
         {slot.pedidos.map((p) => {
           // Si el envío dice lo mismo que el pedido ("Entregado" y "Entregado · Manuel"), una sola píldora con el chofer.
-          const ep = ESTADO_PEDIDO[p.estado_pedido ?? ''] ?? p.estado_pedido ?? ''
+          const o = pedidos.find((x) => x.id === p.order_id)
+          const liberado = dinero[p.order_id]?.liberado ?? p.pagado
+          const sv = p.estado_pedido ? statusView(p.estado_pedido as never, { liberado }) : null
+          const ep = sv?.label ?? ESTADO_PEDIDO[p.estado_pedido ?? ''] ?? p.estado_pedido ?? ''
+          const vivo = !['cancelled', 'delivered', 'fulfilled', 'shipped'].includes(p.estado_pedido ?? '')
+          const esperaPago = vivo && !liberado
+          const nItems = o?.items?.length ?? null
+          const vendedora = (o?.shipping_meta as { seller?: string } | null)?.seller
           const ee = p.envio_estado ? ESTADO_ENVIO[p.envio_estado] ?? p.envio_estado : null
           const mismo = ee != null && ee === ep
           return (
           <div key={p.order_id} style={{ fontSize: 13 }} data-testid={`agenda-pedido-${p.order_id}`}>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-              <span className="mono" style={{ fontWeight: 700 }}>{p.folio ?? '—'}</span>
-              <b>{p.cliente}</b>
-              <span className={'pill ' + (p.estado_pedido === 'cancelled' ? 'p-dang' : p.estado_pedido === 'shipped' || p.estado_pedido === 'delivered' ? 'p-ok' : p.pagado ? 'p-neu' : 'p-warn')}>{ep}{!p.pagado && p.estado_pedido !== 'cancelled' && p.estado_pedido !== 'delivered' ? ' · sin pagar' : ''}{mismo && p.chofer ? ` · ${p.chofer}` : ''}</span>
+              <b style={{ fontSize: 14 }}>{capitalizarNombre(p.cliente) || p.cliente}</b>
+              <span className={'pill ' + (p.estado_pedido === 'cancelled' ? 'p-dang' : sv?.pill ?? 'p-neu')} data-testid={`agenda-paso-${p.order_id}`}>{ep}{mismo && p.chofer ? ` · ${p.chofer}` : ''}</span>
               {ee && !mismo && <span className="pill p-neu">{ee}{p.chofer ? ` · ${p.chofer}` : ''}</span>}
+              {!ee && vivo && !esperaPago && <span className="pill p-neu">Sin chofer asignado</span>}
             </div>
+            <div style={{ color: 'var(--ink-3)', fontSize: 12, marginTop: 2 }}>
+              <span className="mono">{p.folio ?? '—'}</span>{nItems != null ? ` · ${nItems} producto${nItems === 1 ? '' : 's'}` : ''}{p.total != null ? ` · ${money(Number(p.total))}` : ''}{vendedora ? ` · vendió ${capitalizarNombre(vendedora)}` : ''}
+            </div>
+            {esperaPago && (
+              <div className="sysnote" style={{ marginTop: 6, background: 'var(--warn-bg)', borderColor: 'transparent', color: 'var(--warn)', fontSize: 12.5 }} data-testid={`agenda-sin-pago-${p.order_id}`}>
+                <span><b>Sin pagar:</b> no aparece en «Preparar» hasta que Ventas confirme el pago o Dirección le dé crédito.{vendedora ? ` Avísale a ${capitalizarNombre(vendedora)}.` : ''}</span>
+              </div>
+            )}
             <div style={{ color: 'var(--ink-2)', marginTop: 2 }}>{direccionCorta(p)}{p.direccion?.refs ? ` · Ref.: ${p.direccion.refs}` : ''}</div>
             <div style={{ color: 'var(--ink-3)', fontSize: 12, marginTop: 2, display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
               {p.telefono ? <a href={`tel:${p.telefono}`} className="tap-link pp-tel" aria-label={`Llamar al ${telLegible(p.telefono)}`}><IcoTel /> {telLegible(p.telefono)}</a> : <span>Sin teléfono</span>}
