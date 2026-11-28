@@ -127,7 +127,7 @@ export function Tablero() {
         <div className={'tb-cifra' + (cxc.data && cxc.data.total > 0 ? ' tb-cifra--warn' : '')} data-testid="tb-te-deben">
           <span>Te deben</span>
           <b>{cifra(cxc, (c) => money(c.total))}</b>
-          <small>{cxc.data ? <>{money(cxc.data.a_credito)} a crédito · {money(cxc.data.total - cxc.data.a_credito)} esperan pago</> : 'saldo a hoy'}</small>
+          <small>{cxc.data ? `${cxc.data.pedidos} ${cxc.data.pedidos === 1 ? 'pedido' : 'pedidos'}` : 'saldo a hoy'}</small>
         </div>
         <div className={'tb-cifra' + (porSurtir.length ? ' tb-cifra--warn' : '')}>
           <span>Por preparar</span>

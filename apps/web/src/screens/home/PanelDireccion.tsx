@@ -85,7 +85,7 @@ export function PanelDireccion({ enAlmacen, atrasados, onVer }: { enAlmacen: num
         <button type="button" className={'pd-kpi' + (c.porCobrar > 0 ? ' pd-kpi--warn' : '')} onClick={() => onVer('cobrar')} data-testid="pd-por-cobrar">
           <span className="pd-kpi-t">Por cobrar</span>
           <b className="pd-kpi-v">{money(c.porCobrar)}</b>
-          <span className="pd-kpi-p">{c.pedidosEsperan > 0 ? <>{c.pedidosEsperan} esperan pago ({money(c.esperanPago)}) · {c.pedidosPorCobrar - c.pedidosEsperan} a crédito ({money(Math.max(0, c.porCobrar - c.esperanPago))})</> : <>{c.pedidosPorCobrar} pedido{c.pedidosPorCobrar === 1 ? '' : 's'}</>}</span>
+          <span className="pd-kpi-p">{c.pedidosPorCobrar} pedido{c.pedidosPorCobrar === 1 ? '' : 's'}</span>
           <span className="pd-kpi-link">Ver a quién cobrar →</span>
         </button>
         <button type="button" className={'pd-kpi' + (atrasados > 0 ? ' pd-kpi--dang' : '')} onClick={() => onVer('almacen')} data-testid="pd-almacen">
