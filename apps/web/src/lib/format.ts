@@ -7,6 +7,10 @@ const MXN = new Intl.NumberFormat('es-MX', {
   maximumFractionDigits: 0,
 })
 
+// Con centavos (compras y pagos a proveedores: lo que sale del banco tiene que cuadrar al centavo).
+const MXN2 = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', minimumFractionDigits: 2, maximumFractionDigits: 2 })
+export function money2(n: number | null | undefined): string { return n == null ? '—' : MXN2.format(n) }
+
 // Precio en MXN; null/undefined = "a consultar" (productos profesionales).
 export function money(n: number | null | undefined): string {
   if (n == null) return 'a consultar'

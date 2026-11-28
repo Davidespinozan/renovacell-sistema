@@ -7,7 +7,7 @@
 import { GuiaInventario } from '../../app/GuiaInventario'
 import React, { useEffect, useMemo, useState } from 'react'
 import { ShoppingCart, PackageCheck, AlertTriangle, X, Factory, Check, DollarSign } from 'lucide-react'
-import { fmtDate } from '../../lib/format'
+import { fmtDate, money2 } from '../../lib/format'
 import { PageHead } from '../../app/PageHead'
 import { ExportButton } from '../../app/ExportButton'
 import { useLots } from '../../data/hooks/useLots'
@@ -15,7 +15,7 @@ import { useProducts } from '../../data/hooks/useProducts'
 import { useCompras, type PurchaseOrder, type ReplenKind } from '../../data/hooks/useCompras'
 import { stockByProduct, nivelDe, sugeridoDeCompra, errorDeNivel, REORDER_THRESHOLD, IDEAL_POR_DEFECTO, type NivelStock } from '../../data/ops/stock'
 import { useNivelesStock, guardarNivel } from '../../data/store/nivelesStockStore'
-import { FORMAS_PAGO_PROVEEDOR, faltaEnPago, leerPagosProveedor, pideCuenta, pideReferencia, registrarPagoProveedor, resumenPago, type CapturaPago, type PagoProveedor } from '../../data/ops/pagosProveedor'   // PAGO A PROVEEDOR CON DATOS (27 nov 2026)
+import { FORMAS_PAGO_PROVEEDOR, faltaEnPago, leerPagosProveedor, pideCuenta, pideReferencia, registrarPagoProveedor, resumenPago, leerCabecerasCompra, registrarPagoFactura, type CabeceraFactura, type CapturaPago, type PagoProveedor } from '../../data/ops/pagosProveedor'   // PAGO A PROVEEDOR CON DATOS (27 nov 2026)
 import { useBankAccounts } from '../../data/hooks/useBankAccounts'
 import { hoyNegocio } from '../../data/periodo'
 import { costOf } from '../../data/mock/costs'
@@ -39,9 +39,12 @@ export function Reabastecimiento() {
   const { data: lots } = useLots()
   const { data: products } = useProducts()
   const { data: pos, createReplenishment, reloadCompras: recargarCompras } = useCompras()
+  const idsCompra = [...new Set(pos.map((o) => o.compra_id).filter(Boolean) as string[])].sort().join(',')
+  useEffect(() => { let vivo = true; void leerCabecerasCompra(idsCompra ? idsCompra.split(',') : []).then((m) => { if (vivo) setCabeceras(m) }); return () => { vivo = false } }, [idsCompra])
   // PAGO A PROVEEDOR: «Marcar pagado» ahora abre la captura (forma, cuenta, referencia, fecha); cada compra pagada dice cómo.
   const [pagando, setPagando] = useState<PurchaseOrder | null>(null)
   const [pagos, setPagos] = useState<Record<string, PagoProveedor>>({})
+  const [cabeceras, setCabeceras] = useState<Record<string, CabeceraFactura>>({})   // PAGO POR FACTURA (28 nov 2026)
   const idsPagadas = pos.filter((o) => o.paid).map((o) => o.id).join(',')
   useEffect(() => {
     if (!puedeComprarPago) return
@@ -251,7 +254,7 @@ export function Reabastecimiento() {
                   <td data-label="Pedido" className="mono">{cantidadVista(prodById[o.product_id], o.qty, 'u')}</td>
                   <td data-label="Recibido" className="mono">{cantidadVista(prodById[o.product_id], o.received_qty ?? 0, 'u')}</td>
                   <td data-label="Pendiente" className="mono" style={pendingQty(o) > 0 && isOpen(o) ? { color: 'var(--warn)', fontWeight: 700 } : { color: 'var(--ink-3)' }}>{isOpen(o) ? cantidadVista(prodById[o.product_id], pendingQty(o), 'u') : '—'}</td>
-                  <td data-label="Costo unit." className="mono">${precioVista(prodById[o.product_id], o.unit_cost).toLocaleString('es-MX')}{esMediaCaja(prodById[o.product_id]) ? ' /caja' : ''}</td>
+                  <td data-label="Costo unit." className="mono">{money2(precioVista(prodById[o.product_id], o.unit_cost))}{esMediaCaja(prodById[o.product_id]) ? ' /caja' : ''}</td>
                   <td data-label="Fecha">{fmtDate(o.created_at)}</td>
                   <td data-label="Estado"><span className={'pill ' + STATUS_PILL[o.status]} title={o.close_reason ?? undefined}>{STATUS_LABEL[o.status]}</span></td>
                   <td data-label="">
@@ -268,7 +271,7 @@ export function Reabastecimiento() {
                       )}
                       {o.kind === 'compra' && !o.paid && puedeComprar && (
                         <button className="btn ghost sm" type="button" title="Registrar el pago al proveedor (independiente de la recepción)" data-testid="btn-pagado"
-                          onClick={() => setPagando(o)}><DollarSign size={13} /> Registrar pago</button>
+                          onClick={() => setPagando(o)}><DollarSign size={13} /> {o.compra_id ? 'Pagar factura' : 'Registrar pago'}</button>
                       )}
                       {o.kind === 'compra' && o.paid && <span className="pill p-ok" style={{ fontSize: 10.5 }} title={pagos[o.id] ? resumenPago(pagos[o.id]) : undefined}>Pagada</span>}
                       {o.kind === 'compra' && o.paid && pagos[o.id] && <span className="ms" style={{ fontSize: 11.5, color: 'var(--ink-3)', flexBasis: '100%' }} data-testid="pago-resumen">{resumenPago(pagos[o.id])}</span>}
@@ -308,8 +311,9 @@ export function Reabastecimiento() {
         <PagoProveedorModal
           compra={pagando}
           producto={prodById[pagando.product_id]}
+          factura={pagando.compra_id && cabeceras[pagando.compra_id] ? { ...cabeceras[pagando.compra_id], renglones: pos.filter((x) => x.compra_id === pagando.compra_id) } : undefined}
           onClose={() => setPagando(null)}
-          onHecho={() => { const id = pagando.id; setPagando(null); toast(true, 'Pago registrado con sus datos. La compra quedó pagada.'); recargarCompras(); void leerPagosProveedor([id]).then((l) => setPagos((p) => ({ ...p, ...Object.fromEntries(l.map((x) => [x.compra, x])) }))) }}
+          onHecho={(t) => { const ids = pagando.compra_id ? pos.filter((x) => x.compra_id === pagando.compra_id).map((x) => x.id) : [pagando.id]; setPagando(null); toast(true, t); recargarCompras(); void leerPagosProveedor(ids).then((l) => setPagos((p) => ({ ...p, ...Object.fromEntries(l.map((x) => [x.compra, x])) }))) }}
         />
       )}
 
@@ -530,7 +534,11 @@ function NivelesModal({ product, nivel, existencia, onClose, onHecho }: {
 }
 
 // PAGO A PROVEEDOR · cómo se pagó, de qué cuenta, a qué banco, con qué referencia y cuándo. El monto es el de la compra.
-function PagoProveedorModal({ compra, producto, onClose, onHecho }: { compra: PurchaseOrder; producto?: ProductSafe; onClose: () => void; onHecho: () => void }) {
+function PagoProveedorModal({ compra, producto, factura, onClose, onHecho }: { compra: PurchaseOrder; producto?: ProductSafe; factura?: CabeceraFactura & { renglones: PurchaseOrder[] }; onClose: () => void; onHecho: (texto: string) => void }) {
+  // PAGO POR FACTURA (28 nov 2026, Claudia): una compra con factura se paga COMPLETA, con IVA, por lo que salió del banco.
+  const subtotalRenglones = factura ? Math.round(factura.renglones.reduce((s, x) => s + x.qty * x.unit_cost, 0) * 100) / 100 : 0
+  const totalSugerido = factura ? (factura.total ?? subtotalRenglones) : 0
+  const [montoTxt, setMontoTxt] = useState(factura ? totalSugerido.toFixed(2) : '')
   const { data: cuentas } = useBankAccounts()
   const activas = cuentas.filter((c) => c.active)
   const hoy = hoyNegocio()
@@ -540,24 +548,42 @@ function PagoProveedorModal({ compra, producto, onClose, onHecho }: { compra: Pu
   const set = (p: Partial<CapturaPago>) => { setC((x) => ({ ...x, ...p })); setErr(null) }
   const falta = faltaEnPago(c, hoy)
   const monto = compra.qty * compra.unit_cost
+  const montoFactura = Number(montoTxt)
   const guardar = async () => {
     if (falta || busy) { setErr(falta); return }
+    if (factura && !(montoFactura > 0)) { setErr('Escribe el monto que salió del banco.'); return }
     setBusy(true)
+    if (factura) {
+      const r = await registrarPagoFactura(factura.id, c, Math.round(montoFactura * 100) / 100)
+      setBusy(false)
+      if (!r.ok) { setErr(r.error); return }
+      onHecho(`Pago de ${money2(r.monto)} registrado: la factura${factura.factura_folio ? ` ${factura.factura_folio}` : ''} quedó pagada completa (${factura.renglones.length} productos).`)
+      return
+    }
     const r = await registrarPagoProveedor(compra.id, c)
     setBusy(false)
     if (!r.ok) { setErr(r.error); return }
-    onHecho()
+    onHecho('Pago registrado con sus datos. La compra quedó pagada.')
   }
   const ult = (x: { clabe: string | null; account_number: string | null }) => (x.clabe || x.account_number || '').slice(-4)
   return (
     <div className="overlay" onClick={busy ? undefined : onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()} data-testid="pago-modal">
         <div className="mhead">
-          <div><h3>Registrar pago a proveedor</h3><div className="ms">{compra.supplier ?? 'Proveedor'} · {compra.product_name} · {cantidadVista(producto, compra.qty, 'u')}</div></div>
+          <div><h3>{factura ? 'Pagar factura del proveedor' : 'Registrar pago a proveedor'}</h3><div className="ms">{factura ? `${factura.proveedor}${factura.factura_folio ? ` · factura ${factura.factura_folio}` : ''} · ${factura.renglones.length} productos` : `${compra.supplier ?? 'Proveedor'} · ${compra.product_name} · ${cantidadVista(producto, compra.qty, 'u')}`}</div></div>
           <button className="mclose" type="button" aria-label="Cerrar" onClick={onClose}><X size={16} /></button>
         </div>
         <div className="mbody">
-          <div className="sysnote"><span>Monto de la compra: <b className="mono" data-testid="pago-monto">${monto.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b></span></div>
+          {factura ? (
+            <div className="sysnote" style={{ display: 'block' }} data-testid="pago-factura">
+              <div>Subtotal <b className="mono">{money2(factura.subtotal ?? subtotalRenglones)}</b>{factura.total != null && factura.subtotal != null ? <> · IVA <b className="mono">{money2(factura.total - factura.subtotal)}</b> · Total de la factura <b className="mono">{money2(factura.total)}</b></> : null}</div>
+              <label style={{ ...lbl, marginTop: 10 }}>Monto que salió del banco</label>
+              <input style={fld} inputMode="decimal" value={montoTxt} onChange={(e) => { setMontoTxt(e.target.value.replace(/[^0-9.]/g, '')); setErr(null) }} aria-label="Monto pagado" data-testid="pago-monto-factura" />
+              <div className="ms" style={{ marginTop: 4 }}>Es el total con IVA de la factura; cámbialo solo si pagaste otra cantidad. Se reparte a centavos entre sus {factura.renglones.length} productos.</div>
+            </div>
+          ) : (
+            <div className="sysnote"><span>Monto de la compra: <b className="mono" data-testid="pago-monto">{money2(monto)}</b></span></div>
+          )}
           <label style={lbl}>¿Cómo se pagó?</label>
           <div className="seg" style={{ marginTop: 8, flexWrap: 'wrap' }} role="group" aria-label="Forma de pago">
             {FORMAS_PAGO_PROVEEDOR.map((f) => <button key={f.key} type="button" className={c.forma === f.key ? 'active' : undefined} aria-pressed={c.forma === f.key} onClick={() => set({ forma: f.key })} data-testid={`pago-forma-${f.key}`}>{f.label}</button>)}

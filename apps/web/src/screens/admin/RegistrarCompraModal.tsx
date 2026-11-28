@@ -5,7 +5,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { borrarBorrador, leerBorrador, useGuardarBorrador } from '../../data/store/borradores'
 import { aInterno, esMediaCaja, factor } from '../../lib/cajas'
 import { FileUp, Plus, Trash2, X } from 'lucide-react'
-import { money } from '../../lib/format'
+import { money2 } from '../../lib/format'
 import { newOpId } from '../../data/ops/w1Command'
 import { crearCompra, leerEquivalencias, leerPdfFactura, leerXmlCfdi, subirArchivoCompra, sugerirProducto, type CabeceraCompra, type FacturaLeida } from '../../data/ops/compraFactura'
 import type { ProductSafe } from '../../data/types'
@@ -192,7 +192,12 @@ export function RegistrarCompraModal({ productos, onClose, onHecho, inicial, onP
 
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13.5 }}>
             <span style={{ color: 'var(--ink-3)' }}>Costo sin IVA. No suma inventario hasta que Almacén recibe con lote y caducidad.</span>
-            <span>Total <b className="mono">{money(total)}</b>{cab.subtotal ? <span style={{ color: 'var(--ink-3)' }}> · factura {money(cab.subtotal)}</span> : null}</span>
+            <span data-testid="compra-totales">Subtotal <b className="mono">{money2(total)}</b>
+              {cab.total != null && cab.subtotal != null
+                ? <span> · IVA <b className="mono">{money2(cab.total - cab.subtotal)}</b> · <b>Total a pagar <span className="mono">{money2(cab.total)}</span></b>
+                    {Math.abs(cab.subtotal - total) >= 0.01 ? <span style={{ color: 'var(--warn)' }}> · ojo: la factura dice subtotal {money2(cab.subtotal)}</span> : null}</span>
+                : null}
+            </span>
           </div>
           {error && <div role="alert" style={{ padding: '10px 12px', borderRadius: 10, background: 'var(--danger-bg)', color: 'var(--danger)', fontSize: 13 }}>{error}</div>}
           {/* REVISAR ANTES DE REGISTRAR (28 nov 2026, Claudia: «necesito cotejar antes de registrar la compra»). */}
@@ -205,11 +210,14 @@ export function RegistrarCompraModal({ productos, onClose, onHecho, inicial, onP
                   <tr key={f.key} style={{ borderTop: '1px solid var(--line)' }} data-testid="compra-revision-fila">
                     <td style={{ padding: '4px 0' }}>{nombreDe(f.product_id)}</td>
                     <td style={{ textAlign: 'right' }} className="mono">{f.qty}{mcDe(f) ? ' cajas' : ''}</td>
-                    <td style={{ textAlign: 'right' }} className="mono">{money(Number(f.unit_cost) || 0)}</td>
-                    <td style={{ textAlign: 'right' }} className="mono">{money((Number(f.qty) || 0) * (Number(f.unit_cost) || 0))}</td>
+                    <td style={{ textAlign: 'right' }} className="mono">{money2(Number(f.unit_cost) || 0)}</td>
+                    <td style={{ textAlign: 'right' }} className="mono">{money2((Number(f.qty) || 0) * (Number(f.unit_cost) || 0))}</td>
                   </tr>))}
                 </tbody>
               </table>
+              <div style={{ textAlign: 'right', marginTop: 6, fontSize: 13 }} data-testid="compra-revision-totales">
+                Subtotal <b className="mono">{money2(total)}</b>{cab.total != null && cab.subtotal != null ? <> · IVA <b className="mono">{money2(cab.total - cab.subtotal)}</b> · Total a pagar <b className="mono">{money2(cab.total)}</b></> : ' · sin IVA (no se subió factura)'}
+              </div>
               <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 10 }}>
                 <button className="btn ghost" type="button" onClick={() => setRevisando(false)} data-testid="compra-volver">Corregir algo</button>
                 <button className="btn" type="button" disabled={guardando || !listo} onClick={() => void guardar()} data-testid="compra-registrar">{guardando ? 'Registrando…' : 'Todo cuadra: registrar compra'}</button>

@@ -54,3 +54,23 @@ export function resumenPago(p: PagoProveedor): string {
   const MES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic']
   return [NOMBRE_FORMA[p.forma] ?? p.forma, p.cuenta ? `desde ${p.cuenta}` : '', p.banco_proveedor ? `a ${p.banco_proveedor}` : '', p.referencia ? `ref ${p.referencia}` : '', `${d} ${MES[m - 1]} ${a}`].filter(Boolean).join(' · ')
 }
+
+// PAGO DE LA FACTURA COMPLETA (28 nov 2026, Claudia: «al pago se paga precio neto; si no, no van a cuadrar los bancos»).
+// Un pago por la factura con IVA (o el monto que de verdad salió del banco); el servidor lo reparte a centavos.
+export interface CabeceraFactura { id: string; proveedor: string; factura_folio: string | null; subtotal: number | null; total: number | null }
+export async function leerCabecerasCompra(ids: string[]): Promise<Record<string, CabeceraFactura>> {
+  if (!hasSupabase || ids.length === 0) return {}
+  try {
+    const { data, error } = await supabase.from('compras' as never).select('id, proveedor, factura_folio, subtotal, total').in('id', ids)
+    if (error || !Array.isArray(data)) return {}
+    return Object.fromEntries((data as CabeceraFactura[]).map((c) => [c.id, { ...c, subtotal: c.subtotal == null ? null : Number(c.subtotal), total: c.total == null ? null : Number(c.total) }]))
+  } catch { return {} }
+}
+export async function registrarPagoFactura(compraId: string, c: CapturaPago, monto: number | null, rpc: Rpc = rpcPorDefecto): Promise<{ ok: true; monto: number } | { ok: false; error: string }> {
+  if (!c.forma) return { ok: false, error: 'Elige cómo se pagó.' }
+  try {
+    const { data, error } = await rpc('compra_registrar_pago_factura', { p_compra: compraId, p_forma: c.forma, p_cuenta: c.cuentaId || null, p_fecha: c.fecha, p_referencia: c.referencia.trim() || null, p_banco_proveedor: c.bancoProveedor.trim() || null, p_notas: c.notas.trim() || null, p_monto: monto })
+    if (error) return { ok: false, error: limpio(error.message) }
+    return { ok: true, monto: Number((data as { monto?: number } | null)?.monto ?? monto ?? 0) }
+  } catch { return { ok: false, error: 'No hay conexión con el servidor. Intenta de nuevo.' } }
+}
