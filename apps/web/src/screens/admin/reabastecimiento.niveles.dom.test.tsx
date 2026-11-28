@@ -9,7 +9,8 @@ import { resolve } from 'node:path'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, cleanup, within, waitFor } from '@testing-library/react'
 
-const h = vi.hoisted(() => ({ role: 'admin', compras: [] as unknown[], crear: vi.fn(async () => ({ ok: true })) }))
+const h = vi.hoisted(() => ({ role: 'admin', compras: [] as unknown[], crear: vi.fn(async () => ({ ok: true })), compra: vi.fn(async (..._a: unknown[]) => ({ ok: true, renglones: 1 })) }))
+vi.mock('../../data/ops/compraFactura', async (orig) => ({ ...(await orig<object>()), leerEquivalencias: async () => [], crearCompra: (...a: unknown[]) => h.compra(...a) }))
 vi.mock('../../auth/RoleContext', () => ({ useRole: () => ({ role: h.role, user: { name: 'Dirección' } }), useRoleOpcional: () => ({ role: h.role, screen: 'compras', capabilities: [] }) }))
 vi.mock('../../data/hooks/useProducts', () => ({ useProducts: () => ({ data: [
   { id: 'p-bajo', name: 'Producto bajo', price: 100, unit: null }, { id: 'p-ok', name: 'Producto con existencia', price: 100, unit: null },
@@ -26,7 +27,7 @@ import { nivelDe, sugeridoDeCompra, errorDeNivel } from '../../data/ops/stock'
 import { cargarNiveles, guardarNivel, mensajeDeNivel, _reiniciarNiveles } from '../../data/store/nivelesStockStore'
 
 const fila = (id: string) => screen.getByTestId(`fila-stock-${id}`)
-beforeEach(() => {
+beforeEach(() => { localStorage.clear(); h.compra.mockClear();
   cleanup(); _reiniciarNiveles(); h.role = 'admin'; h.crear.mockClear()
   h.compras = [{ id: 'c1', product_id: 'p-camino', product_name: 'Producto en camino', qty: 30, received_qty: 10, unit_cost: 50, kind: 'compra', supplier: 'Proveedor', status: 'parcial', paid: false, created_at: '2026-11-25T10:00:00Z' }]
 })
@@ -66,9 +67,9 @@ describe('<Reabastecimiento> · siempre se puede comprar', () => {
     const f = fila('p-ok')
     expect(f).toHaveTextContent('Suficiente')
     fireEvent.click(within(f).getByTestId('btn-comprar'))
-    const m = screen.getByTestId('comprar-modal')
+    const m = screen.getByTestId('registrar-compra')   // UNA SOLA PUERTA: la misma ventana que «Registrar compra», con el producto puesto
     expect(within(m).getByTestId('comprar-contexto')).toHaveTextContent('Tiene existencia suficiente; puedes comprar más si lo necesitas.')
-    expect((within(m).getByLabelText('Cantidad') as HTMLInputElement).value).toBe('')      // sin sugerencia: la cantidad se escribe
+    expect((within(m).getByTestId('compra-cantidad') as HTMLInputElement).value).toBe('')      // sin sugerencia: la cantidad se escribe
   })
   it('con una compra en camino dice cuánto viene y deja «Comprar más» (antes solo decía «pendiente de recibir»)', () => {
     render(<Reabastecimiento />)
@@ -78,19 +79,27 @@ describe('<Reabastecimiento> · siempre se puede comprar', () => {
     expect(within(f).getByTestId('celda-sugerido')).toHaveTextContent('+35')               // 60 ideal − 5 que hay − 20 que vienen
     fireEvent.click(within(f).getByTestId('btn-comprar'))
     expect(screen.getByTestId('comprar-contexto')).toHaveTextContent('Hay 5 u y vienen 20 u en camino.')
-    expect((screen.getByLabelText('Cantidad') as HTMLInputElement).value).toBe('35')
+    expect((screen.getByTestId('compra-cantidad') as HTMLInputElement).value).toBe('35')
   })
   it('el producto bajo sugiere lo que falta para su ideal y registra la compra con la cantidad que se escriba', async () => {
     render(<Reabastecimiento />)
     const f = fila('p-bajo')
     expect(f).toHaveTextContent('Bajo'); expect(within(f).getByTestId('celda-sugerido')).toHaveTextContent('+52')
     fireEvent.click(within(f).getByTestId('btn-comprar'))
-    fireEvent.change(screen.getByLabelText('Proveedor'), { target: { value: 'Proveedor Uno' } })
-    fireEvent.change(screen.getByLabelText('Cantidad'), { target: { value: '500' } })      // más de lo sugerido: se permite
-    fireEvent.change(screen.getByLabelText('Costo unitario'), { target: { value: '40' } })
-    fireEvent.click(screen.getByTestId('comprar-confirmar'))
-    await waitFor(() => expect(h.crear).toHaveBeenCalledTimes(1))
-    expect((h.crear.mock.calls[0] as unknown[])[0]).toMatchObject({ product_id: 'p-bajo', qty: 500, unit_cost: 40, kind: 'compra', supplier: 'Proveedor Uno' })
+    expect((screen.getByTestId('compra-cantidad') as HTMLInputElement).value).toBe('52')
+    fireEvent.change(screen.getByTestId('compra-proveedor'), { target: { value: 'Proveedor Uno' } })
+    fireEvent.change(screen.getByTestId('compra-cantidad'), { target: { value: '500' } })      // más de lo sugerido: se permite
+    fireEvent.change(screen.getByTestId('compra-costo'), { target: { value: '40' } })
+    fireEvent.click(screen.getByTestId('compra-registrar'))
+    await waitFor(() => expect(h.compra).toHaveBeenCalledTimes(1))
+    expect(h.compra.mock.calls[0]).toMatchObject([expect.any(String), { proveedor: 'Proveedor Uno' }, [{ product_id: 'p-bajo', qty: 500, unit_cost: 40 }]])
+  })
+  it('producción interna sigue aparte: desde la misma ventana se abre la de producción', async () => {
+    render(<Reabastecimiento />)
+    fireEvent.click(within(fila('p-bajo')).getByTestId('btn-comprar'))
+    fireEvent.click(screen.getByTestId('compra-es-produccion'))
+    expect(screen.getByTestId('comprar-modal')).toHaveTextContent('Producción interna')
+    expect(screen.queryByTestId('registrar-compra')).toBeNull()
   })
   it('Almacén ve los niveles y lo que viene en camino, pero no compra ni ajusta', () => {
     h.role = 'warehouse'

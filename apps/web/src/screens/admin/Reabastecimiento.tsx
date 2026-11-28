@@ -54,7 +54,8 @@ export function Reabastecimiento() {
   const puedeComprar = PUEDE_MARCAR_PAGADO(role)
   const puedeComprarPago = puedeComprar
   const [receiving, setReceiving] = useState<PurchaseOrder | null>(null)
-  const [replen, setReplen] = useState<{ product: ProductSafe; suggested: number; existencia: number; nivel: NivelStock; enCamino: number } | null>(null)
+  const [replen, setReplen] = useState<{ product: ProductSafe; suggested: number; existencia: number; nivel: NivelStock; enCamino: number } | null>(null)   // solo producción interna
+  const [compraDe, setCompraDe] = useState<{ product: ProductSafe; suggested: number; existencia: number; nivel: NivelStock; enCamino: number } | null>(null)   // UNA SOLA PUERTA
   const niveles = useNivelesStock()
   const [ajustando, setAjustando] = useState<ProductSafe | null>(null)
   const [flash, setFlash] = useState<{ ok: boolean; text: string } | null>(null)
@@ -109,6 +110,11 @@ export function Reabastecimiento() {
         <div><button className="btn" type="button" onClick={() => setConFactura(true)} data-testid="btn-compra-factura"><ShoppingCart size={14} /> Registrar compra (con o sin factura)</button></div>
       )}
       {conFactura && <RegistrarCompraModal productos={products} onClose={() => setConFactura(false)} onHecho={(t) => { setConFactura(false); toast(true, t); reloadCompras() }} />}
+      {compraDe && (
+        <RegistrarCompraModal productos={products} onClose={() => setCompraDe(null)} onHecho={(t) => { setCompraDe(null); toast(true, t); reloadCompras() }}
+          inicial={{ product_id: compraDe.product.id, qty: compraDe.suggested > 0 ? String(aVista(compraDe.product, compraDe.suggested)) : '', unit_cost: String(precioVista(compraDe.product, costOf(compraDe.product.id)) || '') }}
+          onProduccion={() => { setReplen(compraDe); setCompraDe(null) }} contexto={textoContexto(compraDe)} />
+      )}
 
       {flash && (
         <div className="sysnote" style={{ display: 'flex', alignItems: 'center', gap: 10, background: flash.ok ? 'var(--ok-bg)' : 'var(--danger-bg)', borderColor: 'transparent', color: flash.ok ? 'var(--green-deep)' : 'var(--danger)' }} role="status">
@@ -185,7 +191,7 @@ export function Reabastecimiento() {
                             desaparecía en esos dos casos). Acción fantasma: el estado ya lo señala la píldora. */}
                         {puedeComprar
                           ? <button className="btn ghost sm" type="button"
-                              onClick={() => setReplen({ product: p, suggested: bajo ? sugerido : 0, existencia: qty, nivel, enCamino })} data-testid="btn-comprar">
+                              onClick={() => setCompraDe({ product: p, suggested: bajo ? sugerido : 0, existencia: qty, nivel, enCamino })} data-testid="btn-comprar">
                               <ShoppingCart size={14} /> {enCamino > 0 ? 'Comprar más' : bajo ? 'Comprar a proveedor' : 'Comprar'}
                             </button>
                           : bajo && enCamino <= 0 ? <span style={{ fontSize: 11.5, color: 'var(--ink-3)' }}>Lo compra Dirección</span> : null}
@@ -268,6 +274,7 @@ export function Reabastecimiento() {
 
       {replen && (
         <ComprarModal
+          soloProduccion
           product={replen.product}
           suggested={replen.suggested}
           existencia={replen.existencia}
@@ -323,7 +330,14 @@ const lbl: React.CSSProperties = { display: 'block', fontSize: 11.5, fontWeight:
 
 // P2-1 · Una intención de compra = UN op_id (useOpId): doble clic, timeout o reintento devuelven
 // la MISMA orden. Solo tras un alta confirmada se renueva el op_id para la siguiente compra.
-function ComprarModal({ product, suggested, existencia, nivel, enCamino, onClose, onConfirm }: {
+/** Lo que hay, lo que viene y los niveles del producto, en una frase (para la ventana de compra). */
+function textoContexto({ product, existencia, enCamino, nivel, suggested }: { product: ProductSafe; existencia: number; enCamino: number; nivel: NivelStock; suggested: number }): string {
+  return `${product.name} · Hay ${cantidadVista(product, existencia, 'u')}${enCamino > 0 ? ` y vienen ${cantidadVista(product, enCamino, 'u')} en camino` : ''}. Su mínimo es ${cantidadVista(product, nivel.minimo)} y su ideal ${cantidadVista(product, nivel.ideal)}.`
+    + (existencia > nivel.minimo ? ' Tiene existencia suficiente; puedes comprar más si lo necesitas.' : suggested > 0 ? ` Para llegar al ideal faltan ${cantidadVista(product, suggested, 'u')}.` : ' Con lo que viene en camino ya llega al ideal.')
+}
+
+function ComprarModal({ product, suggested, existencia, nivel, enCamino, onClose, onConfirm, soloProduccion = false }: {
+  soloProduccion?: boolean   // UNA SOLA PUERTA · la compra se registra en «Registrar compra»; aquí queda la producción interna
   product: ProductSafe
   suggested: number
   existencia: number
@@ -332,7 +346,7 @@ function ComprarModal({ product, suggested, existencia, nivel, enCamino, onClose
   onClose: () => void
   onConfirm: (input: { qty: number; unitCost: number; kind: ReplenKind; supplier: string | null }, opId: string) => Promise<boolean>
 }) {
-  const [kind, setKind] = useState<ReplenKind>('compra')
+  const [kind, setKind] = useState<ReplenKind>(soloProduccion ? 'produccion' : 'compra')
   const [supplier, setSupplier] = useState('')
   // CAJAS-MEDIOS: en media caja se escribe cantidad en cajas (acepta ½) y costo por caja; se mandan en internas.
   const mc = esMediaCaja(product)
@@ -368,7 +382,7 @@ function ComprarModal({ product, suggested, existencia, nivel, enCamino, onClose
           </div>
           <label style={{ ...lbl, marginTop: 0 }}>¿Cómo se consigue?</label>
           <div className="seg" style={{ marginTop: 8 }}>
-            <button type="button" className={kind === 'compra' ? 'active' : undefined} onClick={() => setKind('compra')}><ShoppingCart size={14} /> Compra a proveedor</button>
+            {!soloProduccion && <button type="button" className={kind === 'compra' ? 'active' : undefined} onClick={() => setKind('compra')}><ShoppingCart size={14} /> Compra a proveedor</button>}
             <button type="button" className={kind === 'produccion' ? 'active' : undefined} onClick={() => setKind('produccion')}><Factory size={14} /> Producción interna</button>
           </div>
 
