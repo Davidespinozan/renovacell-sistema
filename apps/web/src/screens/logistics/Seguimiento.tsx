@@ -29,6 +29,7 @@ import { entregarRecoge } from '../../data/store/ordersStore'
 import type { Shipment } from '../../data/types'
 import { cantidadVista } from '../../lib/cajas'
 import { capitalizarNombre } from '../../lib/nombres'
+import { orderAddress } from '../../data/ops/shippingAddress'
 
 interface Row {
   order: OrderWithItems
@@ -191,12 +192,12 @@ export function Seguimiento({ embebido = false }: { embebido?: boolean } = {}) {
         </div>
       )}
 
+      {/* UN SOLO AVISO (28 nov 2026, dueño: «esta sección no se ve lo suficientemente bien»): los atrasados en una línea;
+          el detalle va en cada renglón. */}
       {stuckCount > 0 && (
-        <div className="alert">
-          <div className="ico"><Icon name="truck" /></div>
-          <div className="x">
-            <b>{stuckCount} {stuckCount === 1 ? 'envío atorado' : 'envíos atorados'}.</b> Hay pedidos vencidos o surtidos sin salir. Revísalos antes de que el doctor reclame.
-          </div>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, color: 'var(--danger)', margin: '-4px 2px 2px' }}>
+          <Icon name="truck" />
+          <span><b>{stuckCount} {stuckCount === 1 ? 'atrasado' : 'atrasados'}</b>: ya pasó su fecha o están surtidos sin salir. Van primero en la lista, marcados en rojo.</span>
         </div>
       )}
 
@@ -261,6 +262,13 @@ function ShipmentRow({ row, prodName }: { row: Row; prodName: Record<string, str
   const deliv = deliveryOf(order) // dirección de ENTREGA del pedido (respaldo al perfil)
   const items = order.items.filter((it) => it.unit_price != null)
   const recoge = esRecoge(order)
+  const [verDetalle, setVerDetalle] = useState(false)
+  const nombreProd = (id: string | null | undefined) => prodName[id ?? ''] ?? 'Producto'
+  const resumenProductos = items.length === 0 ? 'sin productos' : items.length === 1
+    ? `${nombreProd(items[0].product_id)} ×${cantidadVista(products.find((p) => p.id === items[0].product_id), items[0].qty)}`
+    : `${nombreProd(items[0].product_id)} y ${items.length - 1} más`
+  const dOrden = orderAddress(order.shipping_meta, null)
+  const destinoCorto = recoge ? 'Recoge en sucursal' : [dOrden?.city, dOrden?.state].filter(Boolean).map((x) => (x === x!.toUpperCase() ? capitalizarNombre(x!) : x)).join(', ') || 'sin dirección'
   const method = shipment
     ? shipment.driver_id
       ? `Chofer propio · ${driverName(shipment.driver_id)}`
@@ -305,27 +313,21 @@ function ShipmentRow({ row, prodName }: { row: Row; prodName: Record<string, str
   }
 
   return (
-    <div className="card" style={stuck ? { borderLeft: '4px solid var(--danger)' } : undefined} data-testid={`seg-fila-${order.external_ref ?? order.id}`} data-medio={row.medio ?? ''} data-etapa={row.etapa}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
-        <span className="mono" style={{ fontSize: 14 }}>{order.external_ref}</span>
+    <div className="card" style={{ padding: '12px 14px', ...(stuck ? { borderLeft: '4px solid var(--danger)' } : {}) }} data-testid={`seg-fila-${order.external_ref ?? order.id}`} data-medio={row.medio ?? ''} data-etapa={row.etapa}>
+      {/* RENGLÓN COMPACTO (28 nov 2026, «como Guías»): cliente arriba; folio, productos, destino y cómo va debajo. */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        <b style={{ fontSize: 14.5 }}>{capitalizarNombre(client.name)}{client.clinic ? <span style={{ fontWeight: 400, color: 'var(--ink-3)' }}> · {client.clinic}</span> : null}</b>
         <span className={'pill ' + statusPill}><span className="d" /> {statusLabel}</span>
-        {stuck && <span className="pill p-dang"><Icon name="x" style={{ width: 12, height: 12 }} /> Detenido</span>}
-        <span style={{ marginLeft: 'auto', fontSize: 12.5, color: 'var(--ink-3)', whiteSpace: 'nowrap' }}>
-          {shipment?.estimated_delivery_at ? `Estimada ${fmtDate(shipment.estimated_delivery_at)}` : fmtDate(order.created_at)}
+        {stuck && <span className="pill p-dang">Atrasado</span>}
+        <span style={{ marginLeft: 'auto', fontSize: 12, color: 'var(--ink-3)', whiteSpace: 'nowrap' }}>
+          {shipment?.estimated_delivery_at ? `Llega aprox. ${fmtDate(shipment.estimated_delivery_at)}` : `Pedido el ${fmtDate(order.created_at)}`}
         </span>
       </div>
-
-      {stuck && (
-        <div className="sysnote" style={{ marginBottom: 10, background: 'var(--warn-bg)', borderColor: 'var(--warn-line)', color: 'var(--warn)' }}>
-          <Icon name="truck" />
-          <span>{reason}</span>
-        </div>
-      )}
-
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(200px,1fr))', gap: 10, fontSize: 13 }}>
-        <div><div className="lt" style={{ color: 'var(--ink-3)', fontSize: 11 }}>Cliente</div>{capitalizarNombre(client.name)}{client.clinic ? ` · ${client.clinic}` : ''}</div>
-        <div><div className="lt" style={{ color: 'var(--ink-3)', fontSize: 11 }}>Dirección</div>{deliv.addr}</div>
-        <div><div className="lt" style={{ color: 'var(--ink-3)', fontSize: 11 }}>Método</div>{method}
+      <div style={{ fontSize: 12.5, color: 'var(--ink-3)', marginTop: 3, display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'baseline' }}>
+        <span className="mono">{order.external_ref}</span>
+        <span>· {resumenProductos}</span>
+        <span>· {destinoCorto}</span>
+        <span>· {method}
           {cambiable && (cambiando ? (
             <select className="seg-chofer" autoFocus defaultValue="" aria-label="Nuevo chofer" onBlur={() => setCambiando(false)}
               onChange={(e) => { const v = e.target.value; setCambiando(false); if (v) void cambiarChofer(shipment!.id, v, order.external_ref ?? 'el pedido').then((r) => { if (r.ok) void avisar(`Ahora lo lleva ${driverName(v)}.`) }) }}>
@@ -333,10 +335,17 @@ function ShipmentRow({ row, prodName }: { row: Row; prodName: Record<string, str
               {getDrivers().filter((d) => d.id !== shipment!.driver_id).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
             </select>
           ) : <> · <button className="rc-link" type="button" onClick={() => setCambiando(true)} data-testid="fila-cambiar-chofer">Cambiar</button></>)}
-        </div>
-        {row.etapa === 'por_preparar' && row.salida && !stuck && <div data-testid="seg-salida"><div className="lt" style={{ color: 'var(--ink-3)', fontSize: 11 }}>Salida</div>{row.salida}</div>}
-        <div><div className="lt" style={{ color: 'var(--ink-3)', fontSize: 11 }}>Productos</div>{items.map((it) => `${prodName[it.product_id ?? ''] ?? 'Producto'} ×${cantidadVista(products.find((p) => p.id === it.product_id), it.qty)}`).join(', ')}</div>
+        </span>
+        {row.etapa === 'por_preparar' && row.salida && !stuck && <span data-testid="seg-salida">· {row.salida}</span>}
+        <button type="button" className="rc-link" onClick={() => setVerDetalle((v) => !v)} data-testid="seg-ver-detalle">{verDetalle ? 'ocultar detalle' : 'ver detalle'}</button>
       </div>
+      {stuck && <div style={{ fontSize: 12.5, color: 'var(--danger)', marginTop: 4, fontWeight: 600 }} data-testid="seg-motivo">{reason}</div>}
+      {verDetalle && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))', gap: 10, fontSize: 12.5, marginTop: 8, paddingTop: 8, borderTop: '1px solid var(--line)' }}>
+          <div><div className="lt" style={{ color: 'var(--ink-3)', fontSize: 11 }}>Dirección</div>{recoge ? 'Recoge en sucursal' : deliv.addr}</div>
+          <div><div className="lt" style={{ color: 'var(--ink-3)', fontSize: 11 }}>Productos</div>{items.map((it) => `${prodName[it.product_id ?? ''] ?? 'Producto'} ×${cantidadVista(products.find((p) => p.id === it.product_id), it.qty)}`).join(', ')}</div>
+        </div>
+      )}
 
       {tieneGuia && <RastreoEnvio rastreo={rastreo} cargando={consultando} onActualizar={actualizarRastreo} />}
 

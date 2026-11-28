@@ -56,7 +56,7 @@ describe('<Seguimiento> · Dirección ve también los foráneos', () => {
   it('el foráneo que ya pasó su fecha de salida queda arriba como detenido y dice desde cuándo', () => {
     render(<Seguimiento />)
     const s2 = screen.getByTestId('seg-fila-S2')
-    expect(s2).toHaveTextContent('Detenido'); expect(s2).toHaveTextContent('Estafeta · sin guía todavía')
+    expect(s2).toHaveTextContent('Atrasado'); expect(s2).toHaveTextContent('Estafeta · sin guía todavía')
     expect(s2).toHaveTextContent(/Sigue en Almacén sin preparar · debió salir el \d\d\/\d\d · Estafeta/)
     expect(screen.queryAllByTestId(/^seg-fila-/)[0]).toBe(s2)                 // los detenidos van primero
   })
@@ -71,13 +71,13 @@ describe('<Seguimiento> · Dirección ve también los foráneos', () => {
   })
   it('«envíos atorados» sigue contando lo mismo que Inicio y el Tablero: lo preparado sin salir o vencido, no lo de Almacén', () => {
     render(<Seguimiento />)
-    expect(screen.queryByText(/envíos? atorados?\./)).toBeNull()               // S2 está detenido en Almacén: va en su propio aviso
+    expect(screen.queryByText(/^\d+ atrasados?$/)).toBeNull()               // S2 está detenido en Almacén: va en su propio aviso
     cleanup()
     h.orders = [...h.orders, ped('o9', 'S9', 'packed', meta('Dr. Nueve', FOR('dhl')))]   // preparado y sin envío: ese sí es un atorado
     render(<Seguimiento />)
-    expect(screen.getByText(/1 envío atorado\./)).toBeInTheDocument()
+    expect(screen.getByText(/^1 atrasado$/)).toBeInTheDocument()
     fireEvent.click(screen.getByTestId('seg-medio-chofer'))                   // con filtro, el aviso habla solo de ese medio
-    expect(screen.queryByText(/envíos? atorados?\./)).toBeNull()
+    expect(screen.queryByText(/^\d+ atrasados?$/)).toBeNull()
   })
   it('las fichas cuentan por dónde viaja y filtran: Paquetería deja solo foráneos; Chofer local, solo locales', () => {
     render(<Seguimiento />)
