@@ -54,6 +54,9 @@ import { fmtDate, money } from '../../lib/format'
 import { diaNegocio, hoyNegocio } from '../../data/periodo'
 import { abrirMisVentas } from '../sales/MisVentas'
 import { BotonCotizar, CotizacionesPorCerrar } from './CotizacionesInicio'   // COTIZACIONES EN INICIO
+import { PanelDireccion } from './PanelDireccion'
+import { isSale } from '../../data/metrics'   // PANEL DE DIRECCIÓN (28 nov 2026)
+import { entregaDelPedido, salidaDePedido } from '../../data/ops/entrega'
 
 export function RoleHome() {
   const { role } = useRole()
@@ -248,7 +251,8 @@ export function CifrasVendedor({ esperan, onEsperan }: { esperan: number; onEspe
   const { setScreen } = useRole()
   const mes = hoyNegocio().slice(0, 7)
   const vivos = pedidos.filter((o) => o.status !== 'cancelled' && o.status !== 'draft')
-  const vendido = vivos.filter((o) => diaNegocio(o.created_at).startsWith(mes)).reduce((s, o) => s + Number(o.total ?? 0), 0)
+  // MISMA cuenta que el Tablero y el panel de Dirección (isSale): un pedido «por pagar» todavía no es venta.
+  const vendido = vivos.filter((o) => isSale(o) && diaNegocio(o.created_at).startsWith(mes)).reduce((s, o) => s + Number(o.total ?? 0), 0)
   const porCobrar = vivos.filter((o) => o.payment_status !== 'paid' && o.payment_status !== 'refunded').reduce((s, o) => s + Number(o.total ?? 0), 0)
   return (
     <div className="cifras-v" data-testid="cifras-vendedor">
@@ -368,13 +372,15 @@ export function HomeDireccion() {
   // Cada cifra abre Ventas ya filtrada por ese paso.
   const { data: pedidosDir } = useAllOrders()
   const porPaso = useMemo(() => {
-    const c = { por_confirmar: 0, en_almacen: 0, salio: 0 }
+    const c = { por_confirmar: 0, en_almacen: 0, salio: 0, atrasados: 0 }
+    const hoy = hoyNegocio()
     for (const o of pedidosDir) {
       if (o.status === 'cancelled' || o.status === 'draft') continue
       const e = etapaSeguimiento({ status: o.status, payment_method: o.payment_method, shipping_meta: o.shipping_meta }).etapa
       if (e === 'por_confirmar') c.por_confirmar += 1
       else if (e === 'almacen' || e === 'empacado') c.en_almacen += 1
       else if (e === 'salio') c.salio += 1
+      if ((e === 'almacen' || e === 'empacado') && salidaDePedido(entregaDelPedido(o.shipping_meta), hoy)?.cuando === 'atrasado') c.atrasados += 1
     }
     return c
   }, [pedidosDir])
@@ -390,8 +396,13 @@ export function HomeDireccion() {
   return (
     <div className="rh" data-testid="home-direccion">
       {fuentes}
-      <Bienvenida nombre={user?.name ?? ''} avatarUrl={user?.avatarUrl} titulo={saludo(user?.name)} etiqueta="Dirección"
-        detalle={interv.length ? `${interv.length} solicitud${interv.length === 1 ? '' : 'es'} comercial${interv.length === 1 ? '' : 'es'} requiere${interv.length === 1 ? '' : 'n'} tu intervención.` : urgentes ? 'Hay pendientes críticos en tu bandeja.' : 'Nada comercial requiere tu intervención ahora.'} />
+      <Bienvenida nombre={user?.name ?? ''} avatarUrl={user?.avatarUrl} titulo={saludo(user?.name)} etiqueta="Panel de Dirección" panel
+        detalle={interv.length ? `${interv.length} solicitud${interv.length === 1 ? '' : 'es'} comercial${interv.length === 1 ? '' : 'es'} requiere${interv.length === 1 ? '' : 'n'} tu intervención.` : urgentes ? 'Hay pendientes críticos en tu bandeja.' : 'Nada comercial requiere tu intervención ahora.'}>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><BotonCotizar /><button type="button" className="btn ghost rh-vender" onClick={() => setScreen('caja')} data-testid="dir-punto-venta"><Icon name="store" /> Punto de venta</button></div>
+      </Bienvenida>
+      {/* PANEL DE DIRECCIÓN (28 nov 2026, «como Numa»): el negocio en 5 segundos, antes de las listas de acción. */}
+      <PanelDireccion enAlmacen={porPaso.en_almacen} atrasados={porPaso.atrasados}
+        onVer={(a) => { if (a === 'cobrar') document.querySelector('[data-testid="rh-sec-dir-esperan-pago"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); else setScreen(a === 'ventas' ? 'av_ventas' : a === 'almacen' ? 'seguimiento' : 'av_comisiones') }} />
       <Seccion titulo="Requiere tu intervención" nivel="atencion" conteo={interv.length} id="atencion" accion={{ label: 'Ver solicitudes', onClick: () => setScreen('av_atencion') }}>
         {est.error && <ErrorLectura texto={`No se pudo actualizar la atención comercial. ${est.error}`} onReintentar={() => void recargarAtencion()} />}
         {horario && !horario.configurado && (
@@ -427,7 +438,6 @@ export function HomeDireccion() {
           <button type="button" className="rh-paso" onClick={() => irPaso('salio')} data-testid="dir-paso-salio"><b>{porPaso.salio}</b><span>En camino o para recoger</span></button>
         </div>
       </Seccion>
-      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}><BotonCotizar /></div>
       <PorCobrarEquipo pedidos={pedidosDir} onVerTodos={() => irPaso('por_confirmar')} />
       <CotizacionesPorCerrar equipo />
       {/* DECIDE HOY / VIGILA (27 nov 2026, «sistema sencillo por rol») · «Pendientes» juntaba hasta 16 renglones del mismo
