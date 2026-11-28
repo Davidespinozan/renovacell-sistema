@@ -14,28 +14,20 @@ const pedido = (id: string, seller: string | null, created_at: string, items: { 
     total: items.reduce((s, i) => s + i.qty * i.unit_price, 0), items: items.map((i, n) => mkItem({ id: `${id}-${n}`, order_id: id, ...i })), ...over })
 
 describe('estimarComisiones', () => {
-  it('estima con la tasa del VENDEDOR sobre su total (sin importar la línea) y separa vendido de cobrado', () => {
-    const orders = [pedido('S1', 'a@x.mx', '2026-09-10T18:00:00Z', [{ product_id: 'cosm', qty: 1, unit_price: 1000 }, { product_id: 'prof', qty: 1, unit_price: 500 }])]
-    const entries = [{ order_id: 'S1', direction: 'in' as const, amount: 600, value_date: '2026-09-12' }]
-    const r = estimarComisiones({ ...base, orders, entries }, SEP)
-    const ana = r.filas.find((f) => f.email === 'a@x.mx')!
-    expect(ana).toMatchObject({ pedidos: 1, vendido: 1500, cobrado: 600, comisionEstimada: 1500 * 0.04 })
+  // 28 nov 2026 (dueño: «es cobrado de lo vendido atribuido a los vendedores» / «no me cuadra» con Inicio):
+  // vendido y cobrado = total del pedido (igual que Inicio); la comisión va sobre los PRODUCTOS de lo ya pagado.
+  it('vendido y cobrado son el total del pedido; la comisión, su tasa sobre los productos cobrados (sin envío)', () => {
+    const orders = [pedido('S1', 'a@x.mx', '2026-09-10T18:00:00Z', [{ product_id: 'cosm', qty: 1, unit_price: 1000 }, { product_id: 'prof', qty: 1, unit_price: 500 }], { total: 1600 })]
+    const r = estimarComisiones({ ...base, orders, entries: [] }, SEP)
+    expect(r.filas.find((f) => f.email === 'a@x.mx')).toMatchObject({ pedidos: 1, vendido: 1600, cobrado: 1600, baseComision: 1500, comisionEstimada: 1500 * 0.04 })
     expect(r.filas.find((f) => f.email === 'b@x.mx')).toMatchObject({ pedidos: 0, vendido: 0, cobrado: 0, comisionEstimada: 0 })
   })
-  it('un pedido de agosto cobrado en septiembre: cobrado de septiembre, vendido de agosto', () => {
-    const orders = [pedido('S1', 'a@x.mx', '2026-08-20T18:00:00Z', [{ product_id: 'cosm', qty: 1, unit_price: 1000 }])]
-    const entries = [{ order_id: 'S1', direction: 'in' as const, amount: 1000, value_date: '2026-09-03' }]
-    const r = estimarComisiones({ ...base, orders, entries }, SEP)
-    expect(r.filas.find((f) => f.email === 'a@x.mx')).toMatchObject({ vendido: 0, cobrado: 1000, comisionEstimada: 0 })
-  })
-  it('una devolución baja el cobrado (es un hecho del libro) pero NO descuenta la estimación (regla no decidida)', () => {
-    const orders = [pedido('S1', 'a@x.mx', '2026-09-10T18:00:00Z', [{ product_id: 'cosm', qty: 1, unit_price: 1000 }])]
-    const entries = [
-      { order_id: 'S1', direction: 'in' as const, amount: 1000, value_date: '2026-09-10' },
-      { order_id: 'S1', direction: 'out' as const, amount: 300, value_date: '2026-09-15' },
+  it('lo vendido que falta cobrar (por pagar o a crédito sin pagar) cuenta como vendido pero aún no genera comisión', () => {
+    const orders = [
+      pedido('S1', 'a@x.mx', '2026-09-10T18:00:00Z', [{ product_id: 'cosm', qty: 1, unit_price: 1000 }], { status: 'pending_payment', payment_status: 'pending' }),
+      pedido('S2', 'a@x.mx', '2026-09-11T18:00:00Z', [{ product_id: 'cosm', qty: 1, unit_price: 500 }], { status: 'delivered', payment_status: 'pending' }),
     ]
-    const ana = estimarComisiones({ ...base, orders, entries }, SEP).filas[0]
-    expect(ana).toMatchObject({ cobrado: 700, vendido: 1000, comisionEstimada: 40 })
+    expect(estimarComisiones({ ...base, orders, entries: [] }, SEP).filas[0]).toMatchObject({ vendido: 1500, cobrado: 0, comisionEstimada: 0 })
   })
   it('sin vendedor registrado no se inventa uno: va aparte y fuera de la estimación', () => {
     const orders = [pedido('POS-1', null, '2026-09-10T18:00:00Z', [{ product_id: 'cosm', qty: 2, unit_price: 100 }])]
@@ -80,8 +72,8 @@ describe('CX-0c · identidad canónica del vendedor', () => {
     const base = { vendedores: VI, tasaDe: () => 0.1, jefe: null, entries: [] }
     const SEPT = { desde: '2026-09-01', hasta: '2026-09-30' }
     const orders = [
-      mkOrder({ id: 'o1', external_ref: 'o1', created_at: '2026-09-10T18:00:00Z', status: 'delivered', shipping_meta: { seller_profile_id: 'id-ana', seller: 'a@x.mx' }, items: [mkItem({ product_id: 'p', qty: 1, unit_price: 100 })] }),
-      mkOrder({ id: 'o2', external_ref: 'o2', created_at: '2026-09-11T18:00:00Z', status: 'delivered', shipping_meta: { placed_by: 'Beto · Ventas (Ventas)', seller_origen: 'sin_vendedor' }, items: [mkItem({ product_id: 'p', qty: 1, unit_price: 50 })] }),
+      mkOrder({ id: 'o1', external_ref: 'o1', created_at: '2026-09-10T18:00:00Z', status: 'delivered', total: 100, shipping_meta: { seller_profile_id: 'id-ana', seller: 'a@x.mx' }, items: [mkItem({ product_id: 'p', qty: 1, unit_price: 100 })] }),
+      mkOrder({ id: 'o2', external_ref: 'o2', created_at: '2026-09-11T18:00:00Z', status: 'delivered', total: 50, shipping_meta: { placed_by: 'Beto · Ventas (Ventas)', seller_origen: 'sin_vendedor' }, items: [mkItem({ product_id: 'p', qty: 1, unit_price: 50 })] }),
     ]
     const est = estimarComisiones({ ...base, orders }, SEPT)
     expect(est.filas.find((f) => f.email === 'a@x.mx')).toMatchObject({ pedidos: 1, vendido: 100 })
@@ -100,12 +92,12 @@ describe('modelo por vendedor', () => {
     pedido('A2', 'ale@x.mx', '2026-11-25T18:00:00Z', [{ product_id: 'p', qty: 1, unit_price: 100000 }]),
     pedido('R1', 'roberto@x.mx', '2026-11-25T18:00:00Z', [{ product_id: 'p', qty: 1, unit_price: 300000 }]),
     pedido('T1', 'toño@x.mx', '2026-11-26T18:00:00Z', [{ product_id: 'p', qty: 1, unit_price: 9000 }]),
-    pedido('X1', 'ale@x.mx', '2026-11-27T18:00:00Z', [{ product_id: 'p', qty: 1, unit_price: 7000 }], { status: 'pending_payment' }),   // por pagar: no cuenta
+    pedido('X1', 'ale@x.mx', '2026-11-27T18:00:00Z', [{ product_id: 'p', qty: 1, unit_price: 7000 }], { status: 'pending_payment', payment_status: 'pending' }),   // por pagar: es venta, sin comisión aún
   ]
   const est = estimarComisiones({ vendedores: VR, orders, entries: [], tasaDe: (e) => tasas[e] ?? null, jefe: { email: 'roberto@x.mx', tasa: 0.005 } }, NOV)
   const f = (e: string) => est.filas.find((x) => x.email === e)!
-  it('Alejandra: 1.5 % de su total del mes (200,000 → 3,000)', () => {
-    expect(f('ale@x.mx')).toMatchObject({ vendido: 200000, pedidos: 2, comisionPropia: 3000, comisionJefe: 0, comisionEstimada: 3000 })
+  it('Alejandra: vendió 207,000 (incluye lo por pagar); 1.5 % de lo cobrado (200,000 → 3,000)', () => {
+    expect(f('ale@x.mx')).toMatchObject({ vendido: 207000, cobrado: 200000, pedidos: 3, comisionPropia: 3000, comisionJefe: 0, comisionEstimada: 3000 })
   })
   it('Roberto: 2 % de lo suyo + 0.5 % de lo de Alejandra (6,000 + 1,000)', () => {
     expect(f('roberto@x.mx')).toMatchObject({ vendido: 300000, comisionPropia: 6000, baseJefe: 200000, comisionJefe: 1000, comisionEstimada: 7000 })
@@ -115,7 +107,7 @@ describe('modelo por vendedor', () => {
     expect(f('roberto@x.mx').baseJefe).toBe(200000)
   })
   it('al tocar al vendedor se ven TODAS sus ventas del periodo, la más reciente primero', () => {
-    expect(f('ale@x.mx').ventas.map((v) => v.folio)).toEqual(['A2', 'A1'])
-    expect(f('ale@x.mx').ventas[0]).toMatchObject({ vendido: 100000 })
+    expect(f('ale@x.mx').ventas.map((v) => v.folio)).toEqual(['X1', 'A2', 'A1'])
+    expect(f('ale@x.mx').ventas[1]).toMatchObject({ vendido: 100000 })
   })
 })

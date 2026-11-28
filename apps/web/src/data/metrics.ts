@@ -11,6 +11,8 @@ import { diaNegocio, diasEntre, duracionDias, etiquetaMes, hoyNegocio, mesNegoci
 export const isSale = (o: OrderWithItems) => o.status != null && !['cancelled', 'draft'].includes(o.status)
 /** Para COMISIONES: solo lo pagado o liberado (sin «por pagar»), para no pagar comisión de lo que quizá nunca se cobre. */
 export const isSaleComisionable = (o: OrderWithItems) => isSale(o) && o.status !== 'pending_payment'
+/** COMISIONES (dueño, 28 nov 2026: «es cobrado de lo vendido atribuido a los vendedores»): venta ya pagada completa. */
+export const isVentaCobrada = (o: OrderWithItems) => isSale(o) && o.payment_status === 'paid'
 export const isPosOrder = (o: OrderWithItems) => Boolean(o.external_ref && o.external_ref.startsWith('POS'))
 
 export interface SalesSummary {

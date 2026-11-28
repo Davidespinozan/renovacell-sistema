@@ -15,8 +15,8 @@ const hoy = esteMes().desde! + 'T18:00:00Z'
 const DATOS: DatosComisiones = {
   vendedores: [{ id: 'r1', email: 'roberto@x', name: 'Roberto Ibarra' }, { id: 'a1', email: 'alejandra@x', name: 'Alejandra Carazarez' }],
   pedidos: [
-    { id: 'o1', status: 'delivered', created_at: hoy, total: 10000, shipping_meta: { seller_profile_id: 'r1' }, items: [{ product_id: 'p1', qty: 2, unit_price: 5000, linea: 'prof' }] },
-    { id: 'o2', status: 'delivered', created_at: hoy, total: 2000, shipping_meta: { seller_profile_id: 'a1' }, items: [{ product_id: 'p2', qty: 1, unit_price: 2000, linea: 'cosm' }] },
+    { id: 'o1', status: 'delivered', payment_status: 'paid', created_at: hoy, total: 10000, shipping_meta: { seller_profile_id: 'r1' }, items: [{ product_id: 'p1', qty: 2, unit_price: 5000, linea: 'prof' }] },
+    { id: 'o2', status: 'delivered', payment_status: 'paid', created_at: hoy, total: 2000, shipping_meta: { seller_profile_id: 'a1' }, items: [{ product_id: 'p2', qty: 1, unit_price: 2000, linea: 'cosm' }] },
   ] as never,
   asientos: [{ order_id: 'o1', direction: 'in', amount: 10000, value_date: esteMes().desde! }],
   metas: [{ seller: '__default__', target: 50000, commission_rate: 0.05 }, { seller: 'roberto@x', target: 20000, commission_rate: 0.02 }, { seller: 'alejandra@x', target: 0, commission_rate: 0.015 }, { seller: '__jefe__:roberto@x', target: 0, commission_rate: 0.005 }],

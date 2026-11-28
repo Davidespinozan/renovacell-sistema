@@ -11,7 +11,7 @@
 // Solo lee. Muestra por separado lo VENDIDO y lo COBRADO para que la diferencia entre
 // las dos bases se vea, sin elegir una.
 import type { OrderWithItems } from './hooks/useOrders'
-import { isSale, isSaleComisionable } from './metrics'   // venta = todo pedido; comisión = solo lo pagado o liberado
+import { isSale, isVentaCobrada } from './metrics'   // venta = todo pedido; comisión = sobre lo COBRADO de lo vendido
 import { enPeriodo, type Periodo } from './periodo'
 import { correccionDe } from './ops/atribucion'
 
@@ -24,12 +24,13 @@ export interface EstimacionVendedor {
   nombre: string
   pedidos: number            // pedidos-venta del periodo atribuidos
   vendido: number            // importe de los renglones de esos pedidos
-  cobrado: number            // dinero que entró EN el periodo (neto) de pedidos atribuidos, sea cual sea su fecha
+  cobrado: number            // COBRADO DE LO VENDIDO: productos de sus ventas del periodo ya pagadas completas (base de la comisión)
   comisionEstimada: number   // propia + jefe de ventas. Estimación con tasas vigentes.
   tasa: number | null        // tasa del vendedor (null = sin definir)
-  comisionPropia: number     // vendido × su tasa
+  baseComision: number       // productos (sin envío) de sus ventas ya cobradas: sobre esto va su %
+  comisionPropia: number     // baseComision × su tasa
   comisionJefe: number       // solo el jefe de ventas: baseJefe × su % de jefe
-  baseJefe: number           // lo vendido por los demás que generan comisión
+  baseJefe: number           // productos cobrados de los demás que generan comisión
   ventas: VentaDeVendedor[]  // cada venta del periodo (para abrirlas al tocar al vendedor)
 }
 export interface EstimacionComisiones {
@@ -96,7 +97,7 @@ export function estimarComisiones(d: {
     let f = acc.get(email)
     if (!f) {
       f = { email, nombre: d.vendedores.find((s) => s.email === email)?.name ?? email, pedidos: 0, vendido: 0, cobrado: 0, comisionEstimada: 0,
-        tasa: d.tasaDe(email), comisionPropia: 0, comisionJefe: 0, baseJefe: 0, ventas: [] }
+        tasa: d.tasaDe(email), baseComision: 0, comisionPropia: 0, comisionJefe: 0, baseJefe: 0, ventas: [] }
       acc.set(email, f)
     }
     return f
@@ -104,38 +105,29 @@ export function estimarComisiones(d: {
   d.vendedores.forEach((s) => fila(s.email))
   const sinVendedor = { pedidos: 0, vendido: 0 }
 
-  // VENDIDO: pedidos-venta levantados en el periodo (día del negocio), solo productos.
+  // VENDIDO: pedidos-venta levantados en el periodo (día del negocio), solo productos. COBRADO: de esos, los ya pagados.
   d.orders.forEach((o) => {
-    if (!isSaleComisionable(o) || !enPeriodo(o.created_at, p)) return
+    if (!isSale(o) || !enPeriodo(o.created_at, p)) return
     const email = vendedorDe(o, d.vendedores)
-    const importe = o.items.reduce((t, it) => t + (it.unit_price == null ? 0 : it.unit_price * it.qty), 0)
-    if (!email) { sinVendedor.pedidos += 1; sinVendedor.vendido += importe; return }
+    // MISMA CUENTA QUE INICIO (28 nov 2026, dueño: «no me cuadra»): vendido y cobrado = total del pedido (con envío);
+    // la comisión se calcula sobre los PRODUCTOS cobrados (sin envío).
+    const total = Number(o.total ?? 0)
+    const productos = o.items.reduce((t, it) => t + (it.unit_price == null ? 0 : it.unit_price * it.qty), 0)
+    if (!email) { sinVendedor.pedidos += 1; sinVendedor.vendido += total; return }
     const f = fila(email)
-    f.pedidos += 1; f.vendido += importe
+    f.pedidos += 1; f.vendido += total
+    if (isVentaCobrada(o)) { f.cobrado += total; f.baseComision += productos }
+    const importe = total
     const meta = (o.shipping_meta ?? {}) as { customer?: { name?: string } }
     f.ventas.push({ id: o.id, folio: o.external_ref ?? null, fecha: o.created_at, cliente: meta.customer?.name ?? '', vendido: importe, estado_pago: o.payment_status ?? null })
   })
 
-  // COBRADO: asientos del libro fechados en el periodo, de pedidos atribuidos a cada vendedor.
-  const vendedorPorPedido = new Map<string, string>()
-  d.orders.forEach((o) => {
-    if (o.status === 'cancelled' || o.status === 'draft') return
-    const email = vendedorDe(o, d.vendedores)
-    if (email) vendedorPorPedido.set(o.id, email)
-  })
-  d.entries.forEach((e) => {
-    if (!enPeriodo(e.value_date, p)) return
-    const email = vendedorPorPedido.get(e.order_id)
-    if (!email) return
-    fila(email).cobrado += e.direction === 'in' ? e.amount : -e.amount
-  })
-
-  // COMISIÓN: propia (su tasa × su vendido) + la del jefe sobre lo de los demás que generan comisión.
+  // COMISIÓN: propia (su tasa × lo COBRADO de lo que vendió) + la del jefe sobre lo cobrado de los demás que generan comisión.
   const filasTodas = [...acc.values()]
-  filasTodas.forEach((f) => { f.comisionPropia = round2(f.vendido * (f.tasa ?? 0)) })
+  filasTodas.forEach((f) => { f.comisionPropia = round2(f.baseComision * (f.tasa ?? 0)) })
   if (d.jefe && d.jefe.tasa > 0) {
     const j = fila(d.jefe.email)
-    j.baseJefe = filasTodas.filter((f) => f.email !== d.jefe!.email && (f.tasa ?? 0) > 0).reduce((t, f) => t + f.vendido, 0)
+    j.baseJefe = filasTodas.filter((f) => f.email !== d.jefe!.email && (f.tasa ?? 0) > 0).reduce((t, f) => t + f.baseComision, 0)
     j.comisionJefe = round2(j.baseJefe * d.jefe.tasa)
   }
   filasTodas.forEach((f) => {

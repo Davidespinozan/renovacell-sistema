@@ -11,7 +11,7 @@ describe('<Comisiones>', () => {
   it('renderiza el encabezado, la regla en palabras, los periodos y la tabla por vendedor (ya no por línea)', () => {
     render(<Comisiones />)
     expect(screen.getByText('Comercial · Metas y comisiones')).toBeInTheDocument()
-    expect(screen.getByTestId('comisiones-regla')).toHaveTextContent('cada vendedor cobra su % sobre el total de productos que vendió')
+    expect(screen.getByTestId('comisiones-regla')).toHaveTextContent('Cada vendedor cobra su % sobre los productos de sus ventas ya pagadas')
     expect(screen.queryByText(/Home Care:/)).toBeNull()
     for (const k of ['mes', 'pasado', 'trimestre', 'semestre', 'anio']) expect(screen.getByTestId(`periodo-${k}`)).toBeInTheDocument()
     expect(screen.getByText('Por vendedor')).toBeInTheDocument()

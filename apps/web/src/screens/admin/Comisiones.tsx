@@ -77,7 +77,7 @@ export function Comisiones({ leer }: { leer?: typeof leerComisionesEquipo } = {}
   // HERRAMIENTAS DEL VENDEDOR · productos más y menos movidos del periodo (por piezas; los menos incluyen los que no se vendieron).
   const mov = useMemo(() => movimientoProductos(pedidos as Parameters<typeof movimientoProductos>[0], products, periodo, 5), [pedidos, products, periodo])
   // El dueño (tasa 0) no entra al esquema de comisiones (28 nov 2026): no aparece en la tabla.
-  const rows = useMemo(() => est.filas.filter((f) => f.tasa !== 0).map((f) => {
+  const rows = useMemo(() => est.filas.filter((f) => f.tasa !== 0 || f.vendido > 0).map((f) => {   // con 0 % (el dueño) se ve si vendió: así la suma cuadra con Inicio
     const meta = metaDe(f.email)
     return { ...f, meta, avance: meta > 0 ? (f.vendido / meta) * 100 : 0 }
   }), [est, metaDe])
@@ -112,8 +112,8 @@ export function Comisiones({ leer }: { leer?: typeof leerComisionesEquipo } = {}
       <div className="sysnote" role="note" style={{ alignItems: 'flex-start' }} data-testid="comisiones-regla">
         <Info size={16} />
         <span>
-          <b>Cómo se calcula:</b> cada vendedor cobra su % sobre el <b>total de productos que vendió en el periodo</b> (sin envío; un pedido
-          «por pagar» todavía no cuenta).{jefeVig && jefeVig.tasa > 0 ? <> El jefe de ventas (<b>{capitalizarNombre(team.find((u) => u.email === jefeVig.email)?.name ?? jefeVig.email)}</b>) cobra además <b>{pct(jefeVig.tasa)}</b> de lo que venden los demás.</> : null}
+          <b>Cómo se calcula:</b> <b>Vendido</b> y <b>cobrado</b> son el total de sus pedidos del periodo (igual que Inicio). Cada vendedor cobra su %
+          sobre los <b>productos de sus ventas ya pagadas</b> (sin envío); lo que falta cobrar entra cuando se pague.{jefeVig && jefeVig.tasa > 0 ? <> El jefe de ventas (<b>{capitalizarNombre(team.find((u) => u.email === jefeVig.email)?.name ?? jefeVig.email)}</b>) cobra además <b>{pct(jefeVig.tasa)}</b> de lo cobrado de las ventas de los demás.</> : null}
           {' '}Quien tiene 0 % (el dueño) no genera comisión. Es una estimación con las tasas de hoy: no descuenta devoluciones.
           {puedeEditar && <> <button type="button" className="rc-link" onClick={() => void editarJefe()} data-testid="comisiones-jefe">{jefeVig ? 'Cambiar jefe de ventas' : 'Definir jefe de ventas'}</button></>}
         </span>
@@ -128,7 +128,7 @@ export function Comisiones({ leer }: { leer?: typeof leerComisionesEquipo } = {}
 
       <div className="grid sigs">
         <div className="card sig"><div className="chip"><Target size={18} /></div><div className="v">{money(tot.vendido)}</div><div className="k">Vendido</div><div className="s">pedidos del periodo atribuidos a vendedores</div></div>
-        <div className="card sig"><div className="chip"><Receipt size={18} /></div><div className="v">{money(tot.cobrado)}</div><div className="k">Cobrado en el periodo</div><div className="s">por fecha de pago, de pedidos con vendedor</div></div>
+        <div className="card sig"><div className="chip"><Receipt size={18} /></div><div className="v">{money(tot.cobrado)}</div><div className="k">Cobrado de lo vendido</div><div className="s">ventas del periodo ya pagadas · base de la comisión</div></div>
         <div className="card sig"><div className="chip"><Percent size={18} /></div><div className="v">{money(tot.comisionEstimada)}</div><div className="k">Comisión estimada</div><div className="s">tasa de cada vendedor + jefe de ventas</div></div>
         <div className="card sig"><div className="chip"><Trophy size={18} /></div><div className="v pa-sig-nombre">{rows[0] && rows[0].vendido > 0 ? rows[0].nombre.split('·')[0].trim() : '—'}</div><div className="k">Mayor venta del periodo</div><div className="s">{rows[0] && rows[0].vendido > 0 ? money(rows[0].vendido) : 'sin ventas'}</div></div>
       </div>
@@ -140,7 +140,7 @@ export function Comisiones({ leer }: { leer?: typeof leerComisionesEquipo } = {}
         </div>
         <div style={{ padding: '0 14px 10px' }}>
           <table className="tbl-cards">
-            <thead><tr><th>Vendedor</th><th>Vendido</th><th>Pedidos</th><th>Su %</th><th>Comisión</th><th>Meta</th><th>Avance</th><th>Cobrado en el periodo</th></tr></thead>
+            <thead><tr><th>Vendedor</th><th>Vendido</th><th>Cobrado</th><th>Pedidos</th><th>Su %</th><th>Comisión</th><th>Meta</th><th>Avance</th></tr></thead>
             <tbody>
               {rows.map((r) => (
                 <MetaRow key={r.email} row={r} abierto={abierto === r.email} onAbrir={() => setAbierto(abierto === r.email ? null : r.email)}
@@ -195,14 +195,16 @@ function MetaRow({ row, onSetMeta, onTasa, abierto, onAbrir, tasaJefe }: { row: 
           {dueno && <div style={{ fontSize: 11.5, color: 'var(--ink-3)' }}>no genera comisión</div>}
         </td>
         <td data-label="Vendido" className="mono">{money(row.vendido)}</td>
+        <td data-label="Cobrado" className="mono" title="Base de la comisión: lo ya pagado de sus ventas"><b>{money(row.cobrado)}</b></td>
         <td data-label="Pedidos" className="mono">{row.pedidos}</td>
         <td data-label="Su %">
           {onTasa ? <button type="button" className="btn ghost sm" onClick={onTasa} data-testid="comision-tasa">{row.tasa == null ? 'Definir %' : pct(row.tasa)}</button>
             : <span className="mono">{pct(row.tasa)}</span>}
         </td>
         <td data-label="Comisión" className="mono" data-testid="comision-total">
-          <b>{money2(row.comisionEstimada)}</b>
-          {row.comisionJefe > 0 && <div style={{ fontSize: 11.5, color: 'var(--ink-3)', fontWeight: 400 }}>{money2(row.comisionPropia)} propia + {money2(row.comisionJefe)} de jefe ({tasaJefe} de {money(row.baseJefe)})</div>}
+          <b>{dueno ? '—' : money2(row.comisionEstimada)}</b>
+          {!dueno && row.baseComision > 0 && row.comisionJefe === 0 && <div style={{ fontSize: 11.5, color: 'var(--ink-3)', fontWeight: 400 }}>sobre {money(row.baseComision)} en productos cobrados</div>}
+          {row.comisionJefe > 0 && <div style={{ fontSize: 11.5, color: 'var(--ink-3)', fontWeight: 400 }}>{money2(row.comisionPropia)} propia (de {money(row.baseComision)}) + {money2(row.comisionJefe)} de jefe ({tasaJefe} de {money(row.baseJefe)})</div>}
         </td>
         <td data-label="Meta">
           {!onSetMeta ? <span className="mono">{row.meta > 0 ? money(row.meta) : '—'}</span> : <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
@@ -221,7 +223,6 @@ function MetaRow({ row, onSetMeta, onTasa, abierto, onAbrir, tasaJefe }: { row: 
             </span>
           ) : <span style={{ color: 'var(--ink-3)', opacity: 0.6 }} title="Sin meta asignada">—</span>}
         </td>
-        <td data-label="Cobrado en el periodo" className="mono">{money(row.cobrado)}</td>
       </tr>
       {abierto && (
         <tr data-testid="comision-ventas"><td colSpan={8}>
