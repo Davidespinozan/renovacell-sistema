@@ -14,7 +14,7 @@ import type { OrderWithItems } from './hooks/useOrders'
 import { isSale } from './metrics'
 import { enPeriodo, type Periodo } from './periodo'
 
-export type LineaProducto = 'cosm' | 'prof'
+export type LineaProducto = 'cosm' | 'prof'   // ya no se usa para comisionar (modelo por vendedor, 28 nov 2026)
 export interface Vendedor { id?: string; email: string; name: string }
 export interface AsientoComision { order_id: string; direction: 'in' | 'out'; amount: number; value_date: string }
 
@@ -24,7 +24,12 @@ export interface EstimacionVendedor {
   pedidos: number            // pedidos-venta del periodo atribuidos
   vendido: number            // importe de los renglones de esos pedidos
   cobrado: number            // dinero que entró EN el periodo (neto) de pedidos atribuidos, sea cual sea su fecha
-  comisionEstimada: number   // vendido × tasa VIGENTE de cada línea. Estimación.
+  comisionEstimada: number   // propia + jefe de ventas. Estimación con tasas vigentes.
+  tasa: number | null        // tasa del vendedor (null = sin definir)
+  comisionPropia: number     // vendido × su tasa
+  comisionJefe: number       // solo el jefe de ventas: baseJefe × su % de jefe
+  baseJefe: number           // lo vendido por los demás que generan comisión
+  ventas: VentaDeVendedor[]  // cada venta del periodo (para abrirlas al tocar al vendedor)
 }
 export interface EstimacionComisiones {
   filas: EstimacionVendedor[]
@@ -62,18 +67,32 @@ export function vendedorDe(o: OrderWithItems, vendedores: Vendedor[]): string | 
   return meta.seller || null
 }
 
+// ═══ MODELO DEL DUEÑO (28 nov 2026; reglas del 27 nov) — reemplaza el modelo «por línea de producto».
+//   · Cada vendedor cobra SU tasa sobre el TOTAL vendido del periodo (Alejandra 1.5 %, Roberto 2 %).
+//   · El jefe de ventas cobra además un % del total vendido por los DEMÁS vendedores que generan comisión
+//     (Roberto: + 0.5 % de lo de Alejandra).
+//   · Quien tiene tasa 0 (el dueño) no genera comisión ni entra a la base del jefe.
+//   · Vendido = renglones de productos de pedidos-venta del periodo (sin envío; «por pagar» todavía no es venta).
+// Las tasas son las VIGENTES hoy (no hay tasas históricas); sigue siendo estimación, no liquidación.
+export interface ReglasComision {
+  /** Tasa del vendedor (0.015 = 1.5 %); null = Dirección aún no le pone tasa (cuenta 0 y la pantalla lo pide). */
+  tasaDe: (email: string) => number | null
+  /** Jefe de ventas: su correo y el % que cobra sobre lo de los demás. */
+  jefe: { email: string; tasa: number } | null
+}
+export interface VentaDeVendedor { id: string; folio: string | null; fecha: string; cliente: string; vendido: number; estado_pago: string | null }
+
 export function estimarComisiones(d: {
   orders: OrderWithItems[]
   entries: AsientoComision[]
   vendedores: Vendedor[]
-  lineaDe: (productId: string | null) => LineaProducto
-  tasaVigente: Record<LineaProducto, number>
-}, p: Pick<Periodo, 'desde' | 'hasta'>): EstimacionComisiones {
+} & ReglasComision, p: Pick<Periodo, 'desde' | 'hasta'>): EstimacionComisiones {
   const acc = new Map<string, EstimacionVendedor>()
   const fila = (email: string): EstimacionVendedor => {
     let f = acc.get(email)
     if (!f) {
-      f = { email, nombre: d.vendedores.find((s) => s.email === email)?.name ?? email, pedidos: 0, vendido: 0, cobrado: 0, comisionEstimada: 0 }
+      f = { email, nombre: d.vendedores.find((s) => s.email === email)?.name ?? email, pedidos: 0, vendido: 0, cobrado: 0, comisionEstimada: 0,
+        tasa: d.tasaDe(email), comisionPropia: 0, comisionJefe: 0, baseJefe: 0, ventas: [] }
       acc.set(email, f)
     }
     return f
@@ -81,23 +100,19 @@ export function estimarComisiones(d: {
   d.vendedores.forEach((s) => fila(s.email))
   const sinVendedor = { pedidos: 0, vendido: 0 }
 
-  // VENDIDO: pedidos-venta levantados en el periodo (día del negocio).
+  // VENDIDO: pedidos-venta levantados en el periodo (día del negocio), solo productos.
   d.orders.forEach((o) => {
     if (!isSale(o) || !enPeriodo(o.created_at, p)) return
     const email = vendedorDe(o, d.vendedores)
-    const f = email ? fila(email) : null
-    if (f) f.pedidos += 1; else sinVendedor.pedidos += 1
-    o.items.forEach((it) => {
-      if (it.unit_price == null) return
-      const importe = it.unit_price * it.qty
-      if (!f) { sinVendedor.vendido += importe; return }
-      f.vendido += importe
-      f.comisionEstimada += importe * d.tasaVigente[d.lineaDe(it.product_id ?? null)]
-    })
+    const importe = o.items.reduce((t, it) => t + (it.unit_price == null ? 0 : it.unit_price * it.qty), 0)
+    if (!email) { sinVendedor.pedidos += 1; sinVendedor.vendido += importe; return }
+    const f = fila(email)
+    f.pedidos += 1; f.vendido += importe
+    const meta = (o.shipping_meta ?? {}) as { customer?: { name?: string } }
+    f.ventas.push({ id: o.id, folio: o.external_ref ?? null, fecha: o.created_at, cliente: meta.customer?.name ?? '', vendido: importe, estado_pago: o.payment_status ?? null })
   })
 
-  // COBRADO: asientos del libro fechados en el periodo, de pedidos atribuidos a cada
-  // vendedor (un pedido de un periodo anterior cobrado ahora cuenta aquí).
+  // COBRADO: asientos del libro fechados en el periodo, de pedidos atribuidos a cada vendedor.
   const vendedorPorPedido = new Map<string, string>()
   d.orders.forEach((o) => {
     if (o.status === 'cancelled' || o.status === 'draft') return
@@ -111,6 +126,19 @@ export function estimarComisiones(d: {
     fila(email).cobrado += e.direction === 'in' ? e.amount : -e.amount
   })
 
+  // COMISIÓN: propia (su tasa × su vendido) + la del jefe sobre lo de los demás que generan comisión.
+  const filasTodas = [...acc.values()]
+  filasTodas.forEach((f) => { f.comisionPropia = round2(f.vendido * (f.tasa ?? 0)) })
+  if (d.jefe && d.jefe.tasa > 0) {
+    const j = fila(d.jefe.email)
+    j.baseJefe = filasTodas.filter((f) => f.email !== d.jefe!.email && (f.tasa ?? 0) > 0).reduce((t, f) => t + f.vendido, 0)
+    j.comisionJefe = round2(j.baseJefe * d.jefe.tasa)
+  }
+  filasTodas.forEach((f) => {
+    f.comisionEstimada = round2(f.comisionPropia + f.comisionJefe)
+    f.ventas.sort((a, b) => (a.fecha < b.fecha ? 1 : -1))
+  })
+
   const filas = [...acc.values()].sort((a, b) => b.vendido - a.vendido)
   return {
     filas, sinVendedor,
@@ -118,6 +146,7 @@ export function estimarComisiones(d: {
       { vendido: 0, cobrado: 0, comisionEstimada: 0 }),
   }
 }
+const round2 = (n: number) => Math.round(n * 100) / 100
 
 // ═══ VENTAS POR VENDEDOR (24 nov 2026, dueño: "desde Dirección no hay manera de ver las ventas por vendedores").
 // MISMA atribución que Metas y comisiones (vendedorDe): el vendedor de cartera que el pedido trae congelado, no el

@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { hasSupabase, supabase } from '../../lib/supabase'
 import type { OrderWithItems } from '../hooks/useOrders'
 import type { AsientoComision, LineaProducto, Vendedor } from '../comisiones'
-import { DEFAULT_KEY, LINE_KEY, type SalesTarget } from '../store/metasStore'
+import { DEFAULT_KEY, LINE_KEY, jefeDe, rateFor, type SalesTarget } from '../store/metasStore'
 
 type RenglonComision = OrderWithItems['items'][number] & { linea?: LineaProducto }
 export type PedidoComision = Omit<OrderWithItems, 'items'> & { items: RenglonComision[] }
@@ -33,6 +33,8 @@ export function metasDe(metas: SalesTarget[]) {
   return {
     targetFor: (seller: string) => metas.find((t) => t.seller === seller)?.target ?? def.target,
     lineRate: (line: LineaProducto) => metas.find((t) => t.seller === LINE_KEY[line])?.commission_rate ?? def.commission_rate,
+    rateFor: (email: string) => rateFor(email, metas),   // MODELO POR VENDEDOR (28 nov 2026)
+    jefe: jefeDe(metas),
   }
 }
 

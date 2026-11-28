@@ -55,6 +55,7 @@ import { diaNegocio, hoyNegocio } from '../../data/periodo'
 import { abrirMisVentas } from '../sales/MisVentas'
 import { BotonCotizar, CotizacionesPorCerrar } from './CotizacionesInicio'   // COTIZACIONES EN INICIO
 import { PanelDireccion } from './PanelDireccion'
+import { PanelVentas } from './PanelVentas'   // PANEL DE VENTAS (28 nov 2026)
 import { isSale } from '../../data/metrics'   // PANEL DE DIRECCIÓN (28 nov 2026)
 import { entregaDelPedido, salidaDePedido } from '../../data/ops/entrega'
 
@@ -115,13 +116,15 @@ export function HomeVendedor() {
   return (
     <div className="rh" data-testid="home-vendedor">
       {fuentes}
-      <Bienvenida nombre={user?.name ?? ''} avatarUrl={user?.avatarUrl} titulo={saludo(user?.name)} detalle={detalle} etiqueta="Ventas" />
-      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-        <button type="button" className="btn rh-vender" onClick={() => { buscador.current ??= new BuscadorClientes(); setEligiendo(true) }} data-testid="inicio-levantar-pedido">
-          <Icon name="plus" /> Levantar pedido
-        </button>
-        <BotonCotizar />
-      </div>
+      <Bienvenida nombre={user?.name ?? ''} avatarUrl={user?.avatarUrl} titulo={saludo(user?.name)} detalle={detalle} etiqueta="Ventas" panel>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+          <button type="button" className="btn rh-vender" onClick={() => { buscador.current ??= new BuscadorClientes(); setEligiendo(true) }} data-testid="inicio-levantar-pedido">
+            <Icon name="plus" /> Levantar pedido
+          </button>
+          <BotonCotizar />
+        </div>
+      </Bienvenida>
+      <PanelVentas onVer={(a) => (a === 'comisiones' ? setScreen('av_comisiones') : abrirMisVentas(setScreen, a === 'cobrar' ? 'cobrar' : 'mes'))} />
       {porConfirmar.length > 0 && (
         <Seccion titulo="Esperan pago para pasar a Almacén" nivel="atencion" conteo={porConfirmar.length} id="por-confirmar"
           accion={porConfirmar.length > 4 ? { label: `Ver los ${porConfirmar.length}`, onClick: () => setScreen('links_pago') } : undefined}>
@@ -164,7 +167,6 @@ export function HomeVendedor() {
           </div>
         </Seccion>
       )}
-      <CifrasVendedor esperan={solicitudes.length + activas.reduce((n, c) => n + (c.sin_leer > 0 ? 1 : 0), 0)} onEsperan={() => setScreen('asesorias')} />
       <BandaProspectar />
       {fuente && (
         <Seccion titulo="Requiere tu atención" nivel="atencion" conteo={solicitudes.length} id="atencion">

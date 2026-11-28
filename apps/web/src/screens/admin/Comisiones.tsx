@@ -8,7 +8,7 @@ import React, { useMemo, useState } from 'react'
 import { pedirTexto } from '../../app/dialogos'   // CALIDAD VISUAL · diálogos del sistema
 import { Target, Percent, Trophy, Receipt, Info, TrendingUp, TrendingDown } from 'lucide-react'
 import { movimientoProductos } from '../../data/metrics'
-import { money } from '../../lib/format'
+import { money, money2 } from '../../lib/format'
 import { useAllOrders } from '../../data/hooks/useOrders'
 import { useProducts } from '../../data/hooks/useProducts'
 import { useTeam } from '../../data/hooks/useTeam'
@@ -17,9 +17,26 @@ import { usePaymentEntries } from '../../data/hooks/useMoney'
 import { useRefunds } from '../../data/hooks/useFinanzas'
 import { hasSupabase } from '../../lib/supabase'
 import { entriesFromOrders } from '../../data/ops/moneyMock'
-import { estimarComisiones, sinCuentasOcultas, type LineaProducto } from '../../data/comisiones'
-import { esteMes, mesPasado, diaNegocio, hoyNegocio } from '../../data/periodo'
-import { lineasDe, metasDe, useComisionesEquipo, type leerComisionesEquipo } from '../../data/ops/comisionesEquipo'
+import { estimarComisiones, sinCuentasOcultas, type EstimacionVendedor } from '../../data/comisiones'
+import { esteMes, mesPasado, diaNegocio, hoyNegocio, mesDe, nombreMes, primerDiaMes, sumarMeses, ultimoDiaMes, type Periodo } from '../../data/periodo'
+import { fmtDate } from '../../lib/format'
+import { capitalizarNombre } from '../../lib/nombres'
+import { metasDe, useComisionesEquipo, type leerComisionesEquipo } from '../../data/ops/comisionesEquipo'
+
+// PERIODOS (28 nov 2026, dueño: «mensuales, trimestrales, semestrales, anuales»), en meses del negocio.
+export type CualPeriodo = 'mes' | 'pasado' | 'trimestre' | 'semestre' | 'anio'
+export function periodoComision(cual: CualPeriodo, hoy: string): Periodo {
+  if (cual === 'mes') return esteMes()
+  if (cual === 'pasado') return mesPasado()
+  const mes = mesDe(hoy); const y = mes.slice(0, 4); const m = Number(mes.slice(5, 7))
+  const ini = cual === 'anio' ? 1 : cual === 'semestre' ? (m <= 6 ? 1 : 7) : Math.floor((m - 1) / 3) * 3 + 1
+  const largo = cual === 'anio' ? 12 : cual === 'semestre' ? 6 : 3
+  const mi = `${y}-${String(ini).padStart(2, '0')}`; const mf = sumarMeses(mi, largo - 1)
+  const nombre = cual === 'anio' ? `Año ${y}` : `${cual === 'semestre' ? 'Semestre' : 'Trimestre'} ${nombreMes(mi)}–${nombreMes(mf)} ${y}`
+  return { clave: `${cual}:${mi}`, desde: primerDiaMes(mi), hasta: ultimoDiaMes(mf), etiqueta: nombre }
+}
+const PERIODOS: Array<{ k: CualPeriodo; t: string }> = [{ k: 'mes', t: 'Este mes' }, { k: 'pasado', t: 'Mes pasado' }, { k: 'trimestre', t: 'Trimestre' }, { k: 'semestre', t: 'Semestre' }, { k: 'anio', t: 'Año' }]
+const pct = (r: number | null) => (r == null ? '—' : `${+(r * 100).toFixed(2)} %`)
 
 // Con backend los datos salen de comisiones_equipo (Dirección y jefe de ventas: la misma lectura y el mismo cálculo);
 // solo Dirección edita metas y tasas. Sin backend (demo y pruebas) se usan los datos locales.
@@ -29,39 +46,33 @@ export function Comisiones({ leer }: { leer?: typeof leerComisionesEquipo } = {}
   const { data: team } = useTeam()
   const { data: asientos } = usePaymentEntries()
   const { data: refunds } = useRefunds()
-  const { targetFor, lineRate, setTarget, setLineRate } = useMetas()
+  const { targetFor, setTarget, rateFor, jefe, setSellerRate, setJefeRate } = useMetas()
 
   // Periodo en MESES DEL NEGOCIO (America/Mazatlan), el mismo corte que los indicadores.
-  const [cual, setCual] = useState<'mes' | 'pasado'>('mes')
+  const [cual, setCual] = useState<CualPeriodo>('mes')
   const hoy = hoyNegocio()
-  const periodo = useMemo(() => (cual === 'pasado' ? mesPasado() : esteMes()), [cual, hoy]) // eslint-disable-line react-hooks/exhaustive-deps
+  const periodo = useMemo(() => periodoComision(cual, hoy), [cual, hoy])
+  const [abierto, setAbierto] = useState<string | null>(null)
   const srv = useComisionesEquipo(periodo.desde, periodo.hasta, leer ? { leer } : {})
   const datos = srv.datos
   const puedeEditar = datos ? datos.puede_editar : true
   // El jefe de ventas lee metas y tasas del servidor; Dirección usa el almacén de metas (vivo, lo edita aquí mismo).
   const soloLectura = datos && !puedeEditar ? metasDe(datos.metas) : null
   const metaDe = soloLectura ? soloLectura.targetFor : targetFor
-  const rateCosm = soloLectura ? soloLectura.lineRate('cosm') : lineRate('cosm')
-  const rateProf = soloLectura ? soloLectura.lineRate('prof') : lineRate('prof')
+  const tasaDe = soloLectura ? soloLectura.rateFor : rateFor
+  const jefeVig = soloLectura ? soloLectura.jefe : jefe
 
   const sellers = useMemo(() => team.filter((u) => u.role === 'pos' && u.active), [team])
   // Cuentas internas: sus pedidos de prueba no cuentan (su vendedor no está en el equipo visible).
   const pedidos = useMemo(() => (datos ? datos.pedidos : sinCuentasOcultas(orders, new Set(team.map((u) => u.id)))), [datos, orders, team])
-  // Línea de cada producto (Home Care 'cosm' / Professional 'prof') para la tasa por línea.
-  const lineOf = useMemo(() => {
-    const m: Record<string, LineaProducto> = {}
-    products.forEach((p) => { m[p.id] = p.line === 'prof' ? 'prof' : 'cosm' })
-    return datos ? { ...m, ...lineasDe(datos.pedidos) } : m
-  }, [products, datos])
 
   const est = useMemo(() => estimarComisiones({
     orders: pedidos,
     // Con backend, el cobrado sale del libro; en la demo se deriva de los pedidos pagados.
     entries: datos ? datos.asientos : hasSupabase ? asientos : entriesFromOrders(pedidos, refunds, diaNegocio),
     vendedores: datos ? datos.vendedores : sellers.map((s) => ({ id: s.id, email: s.email, name: s.name })),   // CX-0c · id = identidad canónica
-    lineaDe: (pid) => ((pid && lineOf[pid]) === 'prof' ? 'prof' : 'cosm'),
-    tasaVigente: { cosm: rateCosm, prof: rateProf },
-  }, periodo), [datos, pedidos, asientos, refunds, sellers, lineOf, rateCosm, rateProf, periodo])
+    tasaDe, jefe: jefeVig,
+  }, periodo), [datos, pedidos, asientos, refunds, sellers, tasaDe, jefeVig, periodo])
 
   // HERRAMIENTAS DEL VENDEDOR · productos más y menos movidos del periodo (por piezas; los menos incluyen los que no se vendieron).
   const mov = useMemo(() => movimientoProductos(pedidos as Parameters<typeof movimientoProductos>[0], products, periodo, 5), [pedidos, products, periodo])
@@ -71,13 +82,21 @@ export function Comisiones({ leer }: { leer?: typeof leerComisionesEquipo } = {}
   }), [est, metaDe])
   const sinVend = est.sinVendedor
 
-  const editarLinea = async (line: 'cosm' | 'prof', actual: number) => {
+  const editarTasa = async (f: EstimacionVendedor) => {
     if (!puedeEditar) return
-    const label = line === 'prof' ? 'Professional' : 'Home Care'
-    const raw = (await pedirTexto(`Tasa VIGENTE de ${label} (%). Ej. 5 = 5%. Cambiarla recalcula la estimación de cualquier periodo: no hay tasas históricas guardadas.`, String((actual * 100).toFixed(2))))
+    const raw = await pedirTexto(`Comisión de ${capitalizarNombre(f.nombre)} (%) sobre el total que vende en el periodo. Ej. 1.5 = 1.5 %. Pon 0 si no genera comisión (el dueño).`, f.tasa == null ? '' : String(+(f.tasa * 100).toFixed(3)))
     if (raw == null) return
-    const n = Number(raw)
-    if (Number.isFinite(n) && n >= 0 && n <= 100) setLineRate(line, n / 100)
+    const n = Number(raw.replace(',', '.'))
+    if (Number.isFinite(n) && n >= 0 && n <= 100) setSellerRate(f.email, n / 100)
+  }
+  const editarJefe = async () => {
+    if (!puedeEditar) return
+    const quien = await pedirTexto('Correo del jefe de ventas (cobra un % extra sobre lo que venden los demás).', jefeVig?.email ?? '')
+    if (!quien) return
+    const raw = await pedirTexto('¿Qué % cobra sobre lo que venden los demás? Ej. 0.5 = 0.5 %.', jefeVig ? String(+(jefeVig.tasa * 100).toFixed(3)) : '0.5')
+    if (raw == null) return
+    const n = Number(raw.replace(',', '.'))
+    if (Number.isFinite(n) && n >= 0 && n <= 100) setJefeRate(quien.trim().toLowerCase(), n / 100)
   }
 
   return (
@@ -85,62 +104,48 @@ export function Comisiones({ leer }: { leer?: typeof leerComisionesEquipo } = {}
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
         <div className="eyebrow crumb" style={{ margin: 0 }}>Comercial · Metas y comisiones</div>
         <span style={{ fontSize: 12.5, color: 'var(--ink-3)' }}>{periodo.etiqueta}</span>
-        {/* Tasas como píldoras junto al periodo (pulido-admin.css · .pa-tasas): son contexto, no acciones grandes. */}
-        <div className="pa-tasas" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          {puedeEditar ? <>
-            <button className="btn ghost sm" type="button" title="Editar la tasa vigente de Home Care" onClick={() => editarLinea('cosm', rateCosm)}>
-              <Percent size={14} /> Home Care: {(rateCosm * 100).toFixed(1)}%
-            </button>
-            <button className="btn ghost sm" type="button" title="Editar la tasa vigente de Professional" onClick={() => editarLinea('prof', rateProf)}>
-              <Percent size={14} /> Professional: {(rateProf * 100).toFixed(1)}%
-            </button>
-          </> : <>
-            <span className="pill" data-testid="tasa-cosm"><Percent size={12} /> Home Care: {(rateCosm * 100).toFixed(1)}%</span>
-            <span className="pill" data-testid="tasa-prof"><Percent size={12} /> Professional: {(rateProf * 100).toFixed(1)}%</span>
-          </>}
-        </div>
       </div>
 
-      <div className="sysnote" role="note" style={{ background: 'var(--warn-bg, #FFF6E5)', borderColor: '#E9D8A6', color: '#8a6d1a', alignItems: 'flex-start' }}>
+      {/* LA REGLA EN PALABRAS (28 nov 2026): cómo se calcula, sin tecnicismos. */}
+      <div className="sysnote" role="note" style={{ alignItems: 'flex-start' }} data-testid="comisiones-regla">
         <Info size={16} />
         <span>
-          <b>Estimación, no liquidación.</b> La comisión de esta pantalla no es una cantidad a pagar ni genera obligación alguna:
-          es lo vendido en el periodo por la <b>tasa vigente hoy</b>. No descuenta devoluciones, no usa tasas de fechas pasadas y
-          toma al vendedor que el pedido trae registrado. La regla definitiva de comisiones está pendiente de decisión de Dirección.
+          <b>Cómo se calcula:</b> cada vendedor cobra su % sobre el <b>total de productos que vendió en el periodo</b> (sin envío; un pedido
+          «por pagar» todavía no cuenta).{jefeVig && jefeVig.tasa > 0 ? <> El jefe de ventas (<b>{capitalizarNombre(team.find((u) => u.email === jefeVig.email)?.name ?? jefeVig.email)}</b>) cobra además <b>{pct(jefeVig.tasa)}</b> de lo que venden los demás.</> : null}
+          {' '}Quien tiene 0 % (el dueño) no genera comisión. Es una estimación con las tasas de hoy: no descuenta devoluciones.
+          {puedeEditar && <> <button type="button" className="rc-link" onClick={() => void editarJefe()} data-testid="comisiones-jefe">{jefeVig ? 'Cambiar jefe de ventas' : 'Definir jefe de ventas'}</button></>}
         </span>
       </div>
 
       {srv.error && <div role="alert" className="sysnote" data-testid="comisiones-error">{srv.error}</div>}
       {!puedeEditar && <div className="ms" style={{ color: 'var(--ink-3)' }} data-testid="comisiones-solo-lectura">Vista del jefe de ventas: las metas y las tasas las define Dirección.</div>}
 
-      <div className="seg" style={{ alignSelf: 'flex-start' }}>
-        <button type="button" className={cual === 'mes' ? 'active' : undefined} onClick={() => setCual('mes')}>Este mes</button>
-        <button type="button" className={cual === 'pasado' ? 'active' : undefined} onClick={() => setCual('pasado')}>Mes pasado</button>
+      <div className="seg" style={{ alignSelf: 'flex-start', flexWrap: 'wrap' }} data-testid="comisiones-periodos">
+        {PERIODOS.map((x) => <button key={x.k} type="button" className={cual === x.k ? 'active' : undefined} onClick={() => { setCual(x.k); setAbierto(null) }} data-testid={`periodo-${x.k}`}>{x.t}</button>)}
       </div>
 
       <div className="grid sigs">
         <div className="card sig"><div className="chip"><Target size={18} /></div><div className="v">{money(est.totales.vendido)}</div><div className="k">Vendido</div><div className="s">pedidos del periodo atribuidos a vendedores</div></div>
         <div className="card sig"><div className="chip"><Receipt size={18} /></div><div className="v">{money(est.totales.cobrado)}</div><div className="k">Cobrado en el periodo</div><div className="s">por fecha de pago, de pedidos con vendedor</div></div>
-        <div className="card sig"><div className="chip"><Percent size={18} /></div><div className="v">{money(est.totales.comisionEstimada)}</div><div className="k">Comisión estimada</div><div className="s">sobre lo vendido · tasas de hoy · no es a pagar</div></div>
+        <div className="card sig"><div className="chip"><Percent size={18} /></div><div className="v">{money(est.totales.comisionEstimada)}</div><div className="k">Comisión estimada</div><div className="s">tasa de cada vendedor + jefe de ventas</div></div>
         <div className="card sig"><div className="chip"><Trophy size={18} /></div><div className="v pa-sig-nombre">{rows[0] && rows[0].vendido > 0 ? rows[0].nombre.split('·')[0].trim() : '—'}</div><div className="k">Mayor venta del periodo</div><div className="s">{rows[0] && rows[0].vendido > 0 ? money(rows[0].vendido) : 'sin ventas'}</div></div>
       </div>
 
       <div className="card" style={{ padding: 0 }}>
         <div style={{ padding: '14px 16px 6px' }}>
           <div className="eyebrow" style={{ margin: 0 }}>Por vendedor</div>
-          <div style={{ fontSize: 11.5, color: 'var(--ink-3)', marginTop: 4 }}>
-            «Vendido» y «Cobrado» son bases distintas y se muestran separadas a propósito. La estimación aplica a cada renglón vendido
-            la tasa vigente de su línea (Home Care o Professional). La meta es la vigente hoy.
-          </div>
+          <div style={{ fontSize: 11.5, color: 'var(--ink-3)', marginTop: 4 }}>Toca a un vendedor para ver todas sus ventas de {periodo.etiqueta.toLowerCase()}.</div>
         </div>
         <div style={{ padding: '0 14px 10px' }}>
           <table className="tbl-cards">
-            <thead><tr><th>Vendedor</th><th>Vendido</th><th>Cobrado en el periodo</th><th>Pedidos</th><th>Meta</th><th>Avance</th><th>Comisión estimada</th></tr></thead>
+            <thead><tr><th>Vendedor</th><th>Vendido</th><th>Pedidos</th><th>Su %</th><th>Comisión</th><th>Meta</th><th>Avance</th><th>Cobrado en el periodo</th></tr></thead>
             <tbody>
               {rows.map((r) => (
-                <MetaRow key={r.email} row={r} onSetMeta={puedeEditar ? (v) => setTarget(r.email, v) : null} />
+                <MetaRow key={r.email} row={r} abierto={abierto === r.email} onAbrir={() => setAbierto(abierto === r.email ? null : r.email)}
+                  onSetMeta={puedeEditar ? (v) => setTarget(r.email, v) : null} onTasa={puedeEditar ? () => void editarTasa(r) : null}
+                  tasaJefe={jefeVig && r.email === jefeVig.email ? pct(jefeVig.tasa) : null} />
               ))}
-              {rows.length === 0 && <tr><td colSpan={7} style={{ color: 'var(--ink-3)' }}>Sin vendedores activos.</td></tr>}
+              {rows.length === 0 && <tr><td colSpan={8} style={{ color: 'var(--ink-3)' }}>Sin vendedores activos.</td></tr>}
             </tbody>
           </table>
         </div>
@@ -172,37 +177,71 @@ export function Comisiones({ leer }: { leer?: typeof leerComisionesEquipo } = {}
   )
 }
 
-interface Row { email: string; nombre: string; vendido: number; cobrado: number; pedidos: number; meta: number; avance: number; comisionEstimada: number }
+type Row = EstimacionVendedor & { meta: number; avance: number }
 
-function MetaRow({ row, onSetMeta }: { row: Row; onSetMeta: ((v: number) => void) | null }) {
+function MetaRow({ row, onSetMeta, onTasa, abierto, onAbrir, tasaJefe }: { row: Row; onSetMeta: ((v: number) => void) | null; onTasa: (() => void) | null; abierto: boolean; onAbrir: () => void; tasaJefe: string | null }) {
   const [val, setVal] = useState(String(row.meta || ''))
   const save = () => { const n = Number(val.trim()); if (onSetMeta && Number.isFinite(n)) onSetMeta(n) }
-  const pct = Math.min(100, Math.round(row.avance))
+  const pctAv = Math.min(100, Math.round(row.avance))
   const ok = row.meta > 0 && row.vendido >= row.meta
+  const dueno = row.tasa === 0
   return (
-    <tr>
-      <td data-label="Vendedor">{row.nombre}</td>
-      <td data-label="Vendido" className="mono">{money(row.vendido)}</td>
-      <td data-label="Cobrado en el periodo" className="mono">{money(row.cobrado)}</td>
-      <td data-label="Pedidos" className="mono">{row.pedidos}</td>
-      <td data-label="Meta">
-        {!onSetMeta ? <span className="mono">{row.meta > 0 ? money(row.meta) : '—'}</span> : <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-          <span style={{ color: 'var(--ink-3)' }}>$</span>
-          <input value={val} onChange={(e) => setVal(e.target.value)} onBlur={save} onKeyDown={(e) => e.key === 'Enter' && save()} inputMode="numeric"
-            placeholder="0" style={{ width: 92, padding: '6px 9px', border: '1px solid var(--line)', borderRadius: 14, fontFamily: 'inherit', fontSize: 13, outline: 'none' }} />
-        </span>}
-      </td>
-      <td data-label="Avance">
-        {row.meta > 0 ? (
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minWidth: 120 }}>
-            <span style={{ flex: 1, height: 7, borderRadius: 5, background: 'var(--line)', overflow: 'hidden', minWidth: 64, display: 'inline-block' }}>
-              <span style={{ display: 'block', height: '100%', width: `${pct}%`, background: ok ? 'var(--grad-green)' : 'var(--green-soft)' }} />
+    <>
+      <tr data-testid={`comision-fila-${row.email}`}>
+        <td data-label="Vendedor">
+          <button type="button" className="rc-link" onClick={onAbrir} aria-expanded={abierto} data-testid="comision-abrir">{capitalizarNombre(row.nombre)} {abierto ? '▾' : '▸'}</button>
+          {dueno && <div style={{ fontSize: 11.5, color: 'var(--ink-3)' }}>no genera comisión</div>}
+        </td>
+        <td data-label="Vendido" className="mono">{money(row.vendido)}</td>
+        <td data-label="Pedidos" className="mono">{row.pedidos}</td>
+        <td data-label="Su %">
+          {onTasa ? <button type="button" className="btn ghost sm" onClick={onTasa} data-testid="comision-tasa">{row.tasa == null ? 'Definir %' : pct(row.tasa)}</button>
+            : <span className="mono">{pct(row.tasa)}</span>}
+        </td>
+        <td data-label="Comisión" className="mono" data-testid="comision-total">
+          <b>{money2(row.comisionEstimada)}</b>
+          {row.comisionJefe > 0 && <div style={{ fontSize: 11.5, color: 'var(--ink-3)', fontWeight: 400 }}>{money2(row.comisionPropia)} propia + {money2(row.comisionJefe)} de jefe ({tasaJefe} de {money(row.baseJefe)})</div>}
+        </td>
+        <td data-label="Meta">
+          {!onSetMeta ? <span className="mono">{row.meta > 0 ? money(row.meta) : '—'}</span> : <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <span style={{ color: 'var(--ink-3)' }}>$</span>
+            <input value={val} onChange={(e) => setVal(e.target.value)} onBlur={save} onKeyDown={(e) => e.key === 'Enter' && save()} inputMode="numeric"
+              placeholder="0" style={{ width: 92, padding: '6px 9px', border: '1px solid var(--line)', borderRadius: 14, fontFamily: 'inherit', fontSize: 13, outline: 'none' }} />
+          </span>}
+        </td>
+        <td data-label="Avance">
+          {row.meta > 0 ? (
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minWidth: 120 }}>
+              <span style={{ flex: 1, height: 7, borderRadius: 5, background: 'var(--line)', overflow: 'hidden', minWidth: 64, display: 'inline-block' }}>
+                <span style={{ display: 'block', height: '100%', width: `${pctAv}%`, background: ok ? 'var(--grad-green)' : 'var(--green-soft)' }} />
+              </span>
+              <span className="mono" style={{ fontSize: 12, color: ok ? 'var(--green-deep)' : 'var(--ink-3)' }}>{Math.round(row.avance)}%</span>
             </span>
-            <span className="mono" style={{ fontSize: 12, color: ok ? 'var(--green-deep)' : 'var(--ink-3)' }}>{Math.round(row.avance)}%</span>
-          </span>
-        ) : <span style={{ color: 'var(--ink-3)', opacity: 0.6 }} title="Sin meta asignada">—</span>}
-      </td>
-      <td data-label="Comisión estimada" className="mono" title="Estimación sobre lo vendido con la tasa vigente. No es una cantidad a pagar."><b>{money(row.comisionEstimada)}</b> <span style={{ fontSize: 11, color: 'var(--ink-3)' }}>est.</span></td>
-    </tr>
+          ) : <span style={{ color: 'var(--ink-3)', opacity: 0.6 }} title="Sin meta asignada">—</span>}
+        </td>
+        <td data-label="Cobrado en el periodo" className="mono">{money(row.cobrado)}</td>
+      </tr>
+      {abierto && (
+        <tr data-testid="comision-ventas"><td colSpan={8}>
+          {row.ventas.length === 0 ? <span style={{ fontSize: 12.5, color: 'var(--ink-3)' }}>Sin ventas en este periodo.</span> : (
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', fontSize: 12.5, borderCollapse: 'collapse' }}>
+                <thead><tr style={{ textAlign: 'left', color: 'var(--ink-3)' }}><th>Folio</th><th>Fecha</th><th>Cliente</th><th style={{ textAlign: 'right' }}>Vendido</th><th>Pago</th></tr></thead>
+                <tbody>{row.ventas.map((v) => (
+                  <tr key={v.id} style={{ borderTop: '1px solid var(--line)' }} data-testid="comision-venta">
+                    <td className="mono" style={{ padding: '5px 0' }}>{v.folio ?? '—'}</td>
+                    <td>{fmtDate(v.fecha)}</td>
+                    <td>{capitalizarNombre(v.cliente) || '—'}</td>
+                    <td className="mono" style={{ textAlign: 'right' }}>{money(v.vendido)}</td>
+                    <td>{v.estado_pago === 'paid' ? 'Pagado' : v.estado_pago === 'partial' || v.estado_pago === 'parcial' ? 'Parcial' : 'Por cobrar'}</td>
+                  </tr>))}
+                  <tr style={{ borderTop: '1px solid var(--line)', fontWeight: 700 }}><td colSpan={3}>{row.ventas.length} venta{row.ventas.length === 1 ? '' : 's'}</td><td className="mono" style={{ textAlign: 'right' }}>{money(row.vendido)}</td><td /></tr>
+                </tbody>
+              </table>
+            </div>
+          )}
+        </td></tr>
+      )}
+    </>
   )
 }

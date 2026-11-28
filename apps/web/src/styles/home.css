@@ -317,3 +317,7 @@
   .rh .rh-hello.rh-hello--panel .btn.ghost{background:rgba(255,255,255,.12);color:#fff;border-color:rgba(255,255,255,.28)}
   .rh .rh-hello.rh-hello--panel .btn.ghost:hover{background:rgba(255,255,255,.2)}
 }
+.pd-kpi--ok{border-color:rgba(0,154,62,.3);cursor:default}
+.pd-kpi--ok:hover{transform:none}
+.pd-kpi--ok .pd-kpi-t,.pd-kpi--ok .pd-kpi-v{color:var(--green-deep)}
+div.pd-kpi{cursor:default}div.pd-kpi:hover{transform:none;border-color:var(--line)}

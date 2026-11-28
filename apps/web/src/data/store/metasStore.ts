@@ -66,7 +66,7 @@ function upsert(row: SalesTarget) {
 }
 
 export function setTarget(seller: string, target: number) {
-  const rate = live.current().find((t) => t.seller === seller)?.commission_rate ?? globalRate()
+  const rate = live.current().find((t) => t.seller === seller)?.commission_rate ?? 0   // sin fila: sin tasa (no hereda la global)
   upsert({ seller, target: Math.max(0, target), commission_rate: rate })
   logAudit({ actor: 'Administración', action: 'Meta de vendedor actualizada', resource: seller, detail: `$${Math.max(0, target)}` })
 }
@@ -75,4 +75,29 @@ export function setGlobalRate(rate: number) {
   const r = Math.min(1, Math.max(0, rate))
   upsert({ ...defaultRow(), seller: DEFAULT_KEY, commission_rate: r })
   logAudit({ actor: 'Administración', action: 'Tasa de comisión actualizada', resource: 'equipo', detail: `${(r * 100).toFixed(1)}%` })
+}
+
+// ═══ MODELO POR VENDEDOR (28 nov 2026, reglas del dueño). Misma tabla sales_targets:
+//   · fila del vendedor (seller = su correo): commission_rate = SU tasa sobre el total vendido;
+//   · fila `__jefe__:<correo>`: commission_rate = % que ese jefe de ventas cobra sobre lo de los demás.
+export const JEFE_PREFIX = '__jefe__:'
+/** Tasa del vendedor, o null si Dirección aún no se la pone. */
+export function rateFor(email: string, filas: SalesTarget[] = live.current()): number | null {
+  const row = filas.find((t) => t.seller === email)
+  return row ? Number(row.commission_rate) : null
+}
+export function jefeDe(filas: SalesTarget[] = live.current()): { email: string; tasa: number } | null {
+  const row = filas.find((t) => t.seller.startsWith(JEFE_PREFIX))
+  return row ? { email: row.seller.slice(JEFE_PREFIX.length), tasa: Number(row.commission_rate) } : null
+}
+export function setSellerRate(email: string, rate: number) {
+  const r = Math.min(1, Math.max(0, rate))
+  const cur = live.current().find((t) => t.seller === email)
+  upsert({ seller: email, target: cur?.target ?? 0, commission_rate: r })
+  logAudit({ actor: 'Administración', action: 'Tasa de comisión del vendedor', resource: email, detail: `${(r * 100).toFixed(2)}%` })
+}
+export function setJefeRate(email: string, rate: number) {
+  const r = Math.min(1, Math.max(0, rate))
+  upsert({ seller: JEFE_PREFIX + email, target: 0, commission_rate: r })
+  logAudit({ actor: 'Administración', action: 'Comisión de jefe de ventas', resource: email, detail: `${(r * 100).toFixed(2)}% sobre lo de los demás` })
 }

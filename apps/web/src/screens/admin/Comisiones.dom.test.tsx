@@ -8,12 +8,12 @@ import { Comisiones } from './Comisiones'
 beforeEach(cleanup)
 
 describe('<Comisiones>', () => {
-  it('renderiza el encabezado, las tasas por línea y la tabla por vendedor', () => {
+  it('renderiza el encabezado, la regla en palabras, los periodos y la tabla por vendedor (ya no por línea)', () => {
     render(<Comisiones />)
     expect(screen.getByText('Comercial · Metas y comisiones')).toBeInTheDocument()
-    // Tasas por línea (mock): Home Care 4.0% y Professional 6.0%.
-    expect(screen.getByText(/Home Care: 4\.0%/)).toBeInTheDocument()
-    expect(screen.getByText(/Professional: 6\.0%/)).toBeInTheDocument()
+    expect(screen.getByTestId('comisiones-regla')).toHaveTextContent('cada vendedor cobra su % sobre el total de productos que vendió')
+    expect(screen.queryByText(/Home Care:/)).toBeNull()
+    for (const k of ['mes', 'pasado', 'trimestre', 'semestre', 'anio']) expect(screen.getByTestId(`periodo-${k}`)).toBeInTheDocument()
     expect(screen.getByText('Por vendedor')).toBeInTheDocument()
   })
 
