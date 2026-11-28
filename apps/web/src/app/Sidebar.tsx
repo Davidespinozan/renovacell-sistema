@@ -33,6 +33,8 @@ const ROLES_VISTA = availableRoles().filter((r) => r.ready)
   .sort((a, b) => (ORDEN_VISTA.indexOf(a.key as RoleKey) + 99) % 99 - (ORDEN_VISTA.indexOf(b.key as RoleKey) + 99) % 99)
   .map((r) => ({ key: r.key as RoleKey, label: NOMBRE_CORTO[r.key as RoleKey] ?? r.label }))
 
+const VER_COMO_VISIBLE = false
+
 export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { role, screen, setScreen, user, logout, capabilities, vistaPrevia, verComo, multirol } = useRole()
   const [profileOpen, setProfileOpen] = useState(false)
@@ -126,8 +128,10 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         </>}
       </nav>
 
-      {/* VER COMO (23 nov 2026, Toño · como en CuboPolar): Dirección ve el sistema como cada rol. */}
-      {multirol && (
+      {/* VER COMO (23 nov 2026, Toño · como en CuboPolar): Dirección ve el sistema como cada rol.
+          RETIRADO (28 nov 2026, dueño: «siento que arruina su experiencia»): los botones ya no se muestran; si quedó en una
+          vista, la barra de arriba conserva «Volver a Dirección». La capacidad 'dueno' se queda (cartera y comisiones de Toño). */}
+      {VER_COMO_VISIBLE && multirol && (
         <div className="side-vercomo" data-testid="ver-como">
           <div className="side-vercomo-t">Ver como…</div>
           <div className="side-vercomo-g">
