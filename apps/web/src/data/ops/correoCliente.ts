@@ -19,3 +19,20 @@ export async function enviarCorreoCliente(clienteId: string, asunto: string, tex
     return { ok: true, para: String((data as { para?: string } | null)?.para ?? '') }
   } catch { return { ok: false, error: 'Sin conexión con el servidor.' } }
 }
+
+// NUEVA CONVERSACIÓN «＋» (28 nov 2026): por dónde se le puede escribir a un cliente, y abrir su conversación del portal,
+// Instagram o Facebook (WhatsApp y correo tienen su propio envío).
+export interface CanalInfo { ok: boolean; ventana?: boolean; detalle?: string | null }
+export interface CanalesContacto { nombre: string | null; whatsapp: CanalInfo; correo: CanalInfo; portal: CanalInfo; instagram: CanalInfo; facebook: CanalInfo }
+export async function canalesDeContacto(clienteId: string, rpc: Rpc = rpcPorDefecto): Promise<CanalesContacto | null> {
+  if (!hasSupabase && rpc === rpcPorDefecto) return null
+  try { const { data, error } = await rpc('contacto_canales', { p_customer: clienteId }); return error ? null : (data as CanalesContacto) } catch { return null }
+}
+export async function abrirConversacionCanal(clienteId: string, canal: 'portal' | 'instagram' | 'facebook', rpc: Rpc = rpcPorDefecto): Promise<{ ok: true; conversacion: string } | { ok: false; error: string }> {
+  if (!hasSupabase && rpc === rpcPorDefecto) return { ok: false, error: 'Requiere conexión con el servidor.' }
+  try {
+    const { data, error } = await rpc('conversacion_nueva', { p_customer: clienteId, p_canal: canal })
+    if (error) { const m = error.message ?? ''; return { ok: false, error: /CANAL_SIN_PORTAL/.test(m) ? 'Este cliente aún no tiene cuenta en el portal.' : /CANAL_SIN_META:\s*(.*)/.test(m) ? m.replace(/^.*CANAL_SIN_META:\s*/, '') + '.' : /NO_AUTORIZADO/.test(m) ? 'Este cliente no es de tu cartera.' : 'No se pudo abrir la conversación.' } }
+    return { ok: true, conversacion: String((data as { conversation_id?: string } | null)?.conversation_id ?? '') }
+  } catch { return { ok: false, error: 'Sin conexión con el servidor.' } }
+}

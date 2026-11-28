@@ -33,7 +33,6 @@ import { ShieldCheck, Link as LinkIco, KeyRound as Llave } from 'lucide-react'
 import { useIne, elegirIne } from '../../data/store/ineSeleccion'
 import { PanelVerificacion } from './PanelVerificacion'
 import { EscribirACliente } from './EscribirACliente'
-import { Prospectar } from '../pos/Prospectar'
 import { MessageCirclePlus } from 'lucide-react'
 import { BotonAvisos } from '../../app/BotonAvisos'
 import { Vacio, Cargando } from '../../app/EmptyState'
@@ -55,7 +54,6 @@ export function Asesorias({ cliente = clientePorDefecto, intervaloMs = 20_000, e
   const misClientes = useMisClientes(versionMis, cargarMis)
   // WHATSAPP A TODA LA CARTERA · «Escribir a un cliente»: elige de su cartera, manda el mensaje aprobado y se abre su chat.
   const [eligiendo, setEligiendo] = useState(false)
-  const [nuevoContacto, setNuevoContacto] = useState(false)   // alta de alguien nuevo + su primer WhatsApp
   const intento = useIntento('asesorias')
   // CX-ENLACE · datos que dejó quien escribe por el enlace de contacto (el servidor decide si me corresponde verlos).
   const [contacto, setContacto] = useState<ContactoEnlace | null>(null)
@@ -236,8 +234,7 @@ export function Asesorias({ cliente = clientePorDefecto, intervaloMs = 20_000, e
           <p>{esDireccion ? 'Todas las conversaciones con atención humana. Toca una para abrirla.' : 'Tus clientes y prospectos, el más reciente arriba. Toca uno para abrir su chat; si le escribes, lo retomas tú.'}</p>
         </div>
         <div className="ases-head-acc">
-          <button type="button" className="btn sm" onClick={() => setEligiendo(true)} data-testid="escribir-cliente"><MessageCirclePlus size={15} aria-hidden /> Escribir a un cliente</button>
-          <button type="button" className="btn ghost sm" onClick={() => setNuevoContacto(true)} data-testid="nuevo-contacto">＋ Nuevo contacto</button>
+          <button type="button" className="btn sm" onClick={() => setEligiendo(true)} data-testid="escribir-cliente"><MessageCirclePlus size={15} aria-hidden /> Nueva conversación</button>
           <BotonAvisos className="btn ghost sm" />
           <EnlaceContactoBotones />
         </div>
@@ -249,7 +246,6 @@ export function Asesorias({ cliente = clientePorDefecto, intervaloMs = 20_000, e
         setAviso(ventana ? 'Te escribió en las últimas 24 horas: escríbele normal aquí.' : 'Mensaje enviado por WhatsApp. Cuando conteste, sigue la plática aquí.')
         setLlegada(conv); setEnfocar(true); setAbierta(conv)
       }} />
-      <Prospectar abierto={nuevoContacto} onCerrar={() => { setNuevoContacto(false); setVersionMis((n) => n + 1) }} />
       {aviso && <div className="rc-aviso-nav" role="status" data-testid="aviso-apertura">{aviso}</div>}
       {error && <div role="alert" style={{ padding: '8px 12px', borderRadius: 8, background: 'var(--ds-danger-bg)', color: 'var(--ds-danger)', fontSize: 13, marginBottom: 12 }}>{error}</div>}
       {cargando && <Cargando plano />}

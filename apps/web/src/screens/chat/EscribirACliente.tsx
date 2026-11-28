@@ -3,14 +3,15 @@
 // nunca haya escrito) → eliges por dónde → WhatsApp (mensaje aprobado o normal si escribió en 24 h; se abre su chat) o
 // correo (asunto y mensaje; sale por el buzón de correos y se ve en «Correos al cliente»).
 import React, { useRef, useState } from 'react'
-import { MessageCircle, Mail } from 'lucide-react'
+import { MessageCircle, Mail, Globe, Instagram, Facebook, UserPlus, Users } from 'lucide-react'
 import { Hoja } from '../../app/Hoja'
 import { SelectorClienteVentas } from '../pos/SelectorCliente'
 import { BuscadorClientes } from '../../data/ops/buscarClientes'
 import { EscribirWhatsApp } from './EscribirWhatsApp'
-import { enviarCorreoCliente } from '../../data/ops/correoCliente'
+import { enviarCorreoCliente, canalesDeContacto, abrirConversacionCanal, type CanalesContacto } from '../../data/ops/correoCliente'
+import { Prospectar } from '../pos/Prospectar'
 
-type Paso = 'elegir' | 'canal' | 'wa' | 'correo'
+type Paso = 'quien' | 'elegir' | 'nuevo' | 'canal' | 'wa' | 'correo'
 
 export function EscribirACliente({ abierto, onCerrar, onConversacion, enviarCorreo = enviarCorreoCliente }: {
   abierto: boolean; onCerrar: () => void
@@ -19,13 +20,15 @@ export function EscribirACliente({ abierto, onCerrar, onConversacion, enviarCorr
   enviarCorreo?: typeof enviarCorreoCliente
 }) {
   const buscador = useRef<BuscadorClientes | null>(null)
-  const [paso, setPaso] = useState<Paso>('elegir')
+  const [paso, setPaso] = useState<Paso>('quien')
+  const [canales, setCanales] = useState<CanalesContacto | null>(null)
+  const [abriendo, setAbriendo] = useState(false)
   const [cli, setCli] = useState<{ id: string; nombre: string } | null>(null)
   const [asunto, setAsunto] = useState('')
   const [texto, setTexto] = useState('')
   const [ocupado, setOcupado] = useState(false)
   const [msg, setMsg] = useState<{ ok: boolean; texto: string } | null>(null)
-  const cerrar = () => { setPaso('elegir'); setCli(null); setAsunto(''); setTexto(''); setMsg(null); onCerrar() }
+  const cerrar = () => { setPaso('quien'); setCanales(null); setCli(null); setAsunto(''); setTexto(''); setMsg(null); onCerrar() }
   if (!abierto) return null
   buscador.current ??= new BuscadorClientes()
   const mandar = async () => {
@@ -38,12 +41,42 @@ export function EscribirACliente({ abierto, onCerrar, onConversacion, enviarCorr
   }
   return (
     <>
-      {paso === 'elegir' && <SelectorClienteVentas buscador={buscador.current} onClose={cerrar} onPick={(c) => { if (!c) { cerrar(); return } setCli({ id: c.id, nombre: c.name }); setPaso('canal') }} />}
+      {paso === 'quien' && (
+        <Hoja abierta onCerrar={cerrar} titulo="Nueva conversación" testid="nueva-conv">
+          <div style={{ display: 'grid', gap: 10 }}>
+            <button type="button" className="btn" style={{ justifyContent: 'flex-start', minHeight: 56 }} onClick={() => setPaso('elegir')} data-testid="nueva-conv-guardado"><Users size={18} /> Alguien que ya está guardado <small style={{ fontWeight: 400, opacity: .85 }}>· aunque nunca haya escrito</small></button>
+            <button type="button" className="btn ghost" style={{ justifyContent: 'flex-start', minHeight: 56 }} onClick={() => setPaso('nuevo')} data-testid="nueva-conv-nuevo"><UserPlus size={18} /> Contacto nuevo <small style={{ fontWeight: 400, color: 'var(--ink-3)' }}>· lo das de alta y le escribes</small></button>
+          </div>
+        </Hoja>
+      )}
+      {paso === 'nuevo' && <Prospectar abierto onCerrar={cerrar} />}
+      {paso === 'elegir' && <SelectorClienteVentas buscador={buscador.current} onClose={cerrar} onPick={(c) => { if (!c) { cerrar(); return } setCli({ id: c.id, nombre: c.name }); setCanales(null); setPaso('canal'); void canalesDeContacto(c.id).then(setCanales) }} />}
       {paso === 'canal' && cli && (
         <Hoja abierta onCerrar={cerrar} titulo={`Escribir a ${cli.nombre}`} testid="escribir-canal">
-          <div style={{ display: 'grid', gap: 10 }}>
-            <button type="button" className="btn" style={{ justifyContent: 'flex-start', minHeight: 52 }} onClick={() => setPaso('wa')} data-testid="escribir-canal-wa"><MessageCircle size={18} /> Por WhatsApp <small style={{ fontWeight: 400, opacity: .85 }}>· queda en su conversación</small></button>
-            <button type="button" className="btn ghost" style={{ justifyContent: 'flex-start', minHeight: 52 }} onClick={() => setPaso('correo')} data-testid="escribir-canal-correo"><Mail size={18} /> Por correo <small style={{ fontWeight: 400, color: 'var(--ink-3)' }}>· a su correo de la ficha</small></button>
+          <div style={{ display: 'grid', gap: 8 }}>
+            {canales == null && <div style={{ fontSize: 13, color: 'var(--ink-3)' }}>Revisando por dónde se le puede escribir…</div>}
+            {canales && ([
+              { k: 'wa', ico: <MessageCircle size={18} />, t: 'WhatsApp', c: canales.whatsapp, si: canales.whatsapp.ventana ? 'Escribió hace menos de 24 h: le escribes normal' : 'Con un mensaje aprobado; queda en su conversación', no: 'No tiene un celular válido en su ficha' },
+              { k: 'portal', ico: <Globe size={18} />, t: 'Portal de Renovacell', c: canales.portal, si: 'Le llega en su cuenta del portal', no: 'Aún no tiene cuenta en el portal' },
+              { k: 'correo', ico: <Mail size={18} />, t: 'Correo', c: canales.correo, si: canales.correo.detalle ?? 'A su correo de la ficha', no: 'No tiene correo en su ficha' },
+              { k: 'instagram', ico: <Instagram size={18} />, t: 'Instagram', c: canales.instagram, si: canales.instagram.ventana ? 'Escribió hace menos de 24 h' : 'Se abre su conversación; Meta solo deja contestar 24 h después de que escribe', no: 'No ha escrito por Instagram (Meta no deja escribir primero)' },
+              { k: 'facebook', ico: <Facebook size={18} />, t: 'Facebook', c: canales.facebook, si: canales.facebook.ventana ? 'Escribió hace menos de 24 h' : 'Se abre su conversación; Meta solo deja contestar 24 h después de que escribe', no: 'No ha escrito por Facebook (Meta no deja escribir primero)' },
+            ] as const).map((o) => (
+              <button key={o.k} type="button" className={'btn ' + (o.c.ok ? 'ghost' : 'ghost')} disabled={!o.c.ok || abriendo}
+                style={{ justifyContent: 'flex-start', minHeight: 56, textAlign: 'left', opacity: o.c.ok ? 1 : .55 }}
+                onClick={async () => {
+                  if (o.k === 'wa') { setPaso('wa'); return }
+                  if (o.k === 'correo') { setPaso('correo'); return }
+                  setAbriendo(true); setMsg(null)
+                  const r = await abrirConversacionCanal(cli.id, o.k)
+                  setAbriendo(false)
+                  if (!r.ok) { setMsg({ ok: false, texto: r.error }); return }
+                  cerrar(); onConversacion(r.conversacion, true)
+                }} data-testid={`escribir-canal-${o.k}`}>
+                {o.ico}<span style={{ display: 'grid', gap: 1 }}><b style={{ fontSize: 14 }}>{o.t}</b><small style={{ fontWeight: 400, color: 'var(--ink-3)' }}>{o.c.ok ? o.si : o.no}</small></span>
+              </button>
+            ))}
+            {msg && !msg.ok && <div className="pc-msg" role="alert">{msg.texto}</div>}
           </div>
         </Hoja>
       )}
