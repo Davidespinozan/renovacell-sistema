@@ -748,3 +748,10 @@ body.chat-open{overflow:hidden}
 /* VERSIÓN PUBLICADA · aviso discreto de versión nueva (arriba del contenido, no tapa nada). */
 .version-nueva{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;padding:9px 14px;border-radius:var(--r-sm);background:var(--hueso);color:var(--ink);font-size:13.5px}
 .version-nueva span{flex:1;min-width:180px}
+
+/* ROL EN LA BARRA DE ARRIBA (28 nov 2026): en computadora el rol vive junto al buscador y el menú lateral gana ese
+   espacio; en el celular (menú en cajón) se queda en el menú. */
+.top-rol{display:inline-flex;align-items:center;gap:7px;padding:7px 13px;border-radius:999px;background:var(--ok-bg);color:var(--green-deep);font-size:13px;font-weight:600;white-space:nowrap}
+.top-rol svg{width:15px;height:15px}
+@media (min-width:901px){.side .side-role{display:none}}
+@media (max-width:900px){.top-rol{display:none}}

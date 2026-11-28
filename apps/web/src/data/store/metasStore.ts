@@ -81,9 +81,9 @@ export function setGlobalRate(rate: number) {
 //   · fila del vendedor (seller = su correo): commission_rate = SU tasa sobre el total vendido;
 //   · fila `__jefe__:<correo>`: commission_rate = % que ese jefe de ventas cobra sobre lo de los demás.
 export const JEFE_PREFIX = '__jefe__:'
-/** Tasa del vendedor, o null si Dirección aún no se la pone. */
+/** Tasa del vendedor: la suya; si no tiene fila, la de un vendedor NUEVO (fila `__default__`, hoy 1.5 %); null si tampoco. */
 export function rateFor(email: string, filas: SalesTarget[] = live.current()): number | null {
-  const row = filas.find((t) => t.seller === email)
+  const row = filas.find((t) => t.seller === email) ?? filas.find((t) => t.seller === DEFAULT_KEY)
   return row ? Number(row.commission_rate) : null
 }
 export function jefeDe(filas: SalesTarget[] = live.current()): { email: string; tasa: number } | null {

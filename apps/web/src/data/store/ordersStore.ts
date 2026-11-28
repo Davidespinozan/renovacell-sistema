@@ -19,6 +19,7 @@ import { DOCTOR_ID, MOCK_ORDERS, MOCK_ORDER_ITEMS } from '../mock/orders'
 import { notify } from './notificationsStore'
 import { logAudit } from './auditStore'
 import { restockByReference } from './lotsStore'
+import { cargarCorrecciones } from '../ops/atribucion'
 import { hasSupabase, supabase, currentUserId } from '../../lib/supabase'
 import { alCambiarSesion } from '../../lib/sesion'
 import { refrescoSuave } from '../../lib/refrescoSuave'
@@ -114,12 +115,14 @@ let hgen = 0 // guard de generación: una hidratación obsoleta no pisa la más 
 async function hydrate() {
   if (!hasSupabase) return
   const g = ++hgen
+  const corr = cargarCorrecciones()   // CORRECCIÓN DE ATRIBUCIÓN (28 nov 2026): en paralelo con los pedidos
   // Por páginas y con desempate por id: sin esto PostgREST cortaba en 1,000 pedidos sin
   // avisar, y las colas y la cobranza se calculaban sobre un historial incompleto.
   const { data, error } = await leerTodo('los pedidos', (desde, hasta) => supabase
     .from('orders')
     .select(ORDER_COLS)
     .order('created_at', { ascending: false }).order('id').range(desde, hasta))
+  await corr
   if (g !== hgen) return // llegó una hidratación más nueva; ignora esta
   if (error) { console.warn('[orders] hydrate', error.message); hydrated = true; emit(); return }
   const rows = data ?? []

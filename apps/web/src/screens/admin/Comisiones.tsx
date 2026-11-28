@@ -76,11 +76,13 @@ export function Comisiones({ leer }: { leer?: typeof leerComisionesEquipo } = {}
 
   // HERRAMIENTAS DEL VENDEDOR · productos más y menos movidos del periodo (por piezas; los menos incluyen los que no se vendieron).
   const mov = useMemo(() => movimientoProductos(pedidos as Parameters<typeof movimientoProductos>[0], products, periodo, 5), [pedidos, products, periodo])
-  const rows = useMemo(() => est.filas.map((f) => {
+  // El dueño (tasa 0) no entra al esquema de comisiones (28 nov 2026): no aparece en la tabla.
+  const rows = useMemo(() => est.filas.filter((f) => f.tasa !== 0).map((f) => {
     const meta = metaDe(f.email)
     return { ...f, meta, avance: meta > 0 ? (f.vendido / meta) * 100 : 0 }
   }), [est, metaDe])
   const sinVend = est.sinVendedor
+  const tot = useMemo(() => rows.reduce((t, r) => ({ vendido: t.vendido + r.vendido, cobrado: t.cobrado + r.cobrado, comisionEstimada: t.comisionEstimada + r.comisionEstimada }), { vendido: 0, cobrado: 0, comisionEstimada: 0 }), [rows])
 
   const editarTasa = async (f: EstimacionVendedor) => {
     if (!puedeEditar) return
@@ -125,9 +127,9 @@ export function Comisiones({ leer }: { leer?: typeof leerComisionesEquipo } = {}
       </div>
 
       <div className="grid sigs">
-        <div className="card sig"><div className="chip"><Target size={18} /></div><div className="v">{money(est.totales.vendido)}</div><div className="k">Vendido</div><div className="s">pedidos del periodo atribuidos a vendedores</div></div>
-        <div className="card sig"><div className="chip"><Receipt size={18} /></div><div className="v">{money(est.totales.cobrado)}</div><div className="k">Cobrado en el periodo</div><div className="s">por fecha de pago, de pedidos con vendedor</div></div>
-        <div className="card sig"><div className="chip"><Percent size={18} /></div><div className="v">{money(est.totales.comisionEstimada)}</div><div className="k">Comisión estimada</div><div className="s">tasa de cada vendedor + jefe de ventas</div></div>
+        <div className="card sig"><div className="chip"><Target size={18} /></div><div className="v">{money(tot.vendido)}</div><div className="k">Vendido</div><div className="s">pedidos del periodo atribuidos a vendedores</div></div>
+        <div className="card sig"><div className="chip"><Receipt size={18} /></div><div className="v">{money(tot.cobrado)}</div><div className="k">Cobrado en el periodo</div><div className="s">por fecha de pago, de pedidos con vendedor</div></div>
+        <div className="card sig"><div className="chip"><Percent size={18} /></div><div className="v">{money(tot.comisionEstimada)}</div><div className="k">Comisión estimada</div><div className="s">tasa de cada vendedor + jefe de ventas</div></div>
         <div className="card sig"><div className="chip"><Trophy size={18} /></div><div className="v pa-sig-nombre">{rows[0] && rows[0].vendido > 0 ? rows[0].nombre.split('·')[0].trim() : '—'}</div><div className="k">Mayor venta del periodo</div><div className="s">{rows[0] && rows[0].vendido > 0 ? money(rows[0].vendido) : 'sin ventas'}</div></div>
       </div>
 

@@ -91,6 +91,8 @@ export function TopBar({ onMenu }: { onMenu: () => void }) {
           de la pantalla es el <h1>. */}
       <span className="top-logo" aria-hidden="true"><BrandLogo alt="" /></span>
       <div className="top-r">
+        {/* ROL EN LA BARRA (28 nov 2026, dueño: «en el menú de a lado roba espacio»): en computadora el rol va aquí. */}
+        {role !== 'doctor' && <span className="top-rol" data-testid="top-rol"><Icon name={r.icon} /> {r.label}</span>}
         <button type="button" className="icobtn top-buscar-movil" aria-label="Buscar" aria-expanded={buscando} onClick={() => { setBuscando(true); setOpen(true); window.setTimeout(() => inputRef.current?.focus(), 0) }} data-testid="top-buscar-movil"><Icon name="search" /></button>
         <div className={'top-busca' + (buscando ? ' top-busca--abierta' : '')} style={{ position: 'relative' }}>
           <div className="searchbox">

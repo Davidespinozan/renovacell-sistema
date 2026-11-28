@@ -327,7 +327,12 @@ export function VentasDetalle({ fuente, soloLectura = false }: { fuente?: { orde
                     <td data-label="Folio" className="mono">{o.external_ref}</td>
                     <td data-label="Fecha" className="vd-sec" style={{ whiteSpace: 'nowrap' }}>{fmtDate(o.created_at)}</td>
                     <td data-label="Cliente"><div className="vd-cliente"><b>{capitalizarNombre(clientName(o)) || clientName(o)}</b><small>{CANAL_TEXTO[canal]} · <span data-testid="venta-entrega">{entregaDeVenta(o).corto}</span></small></div></td>
-                    <td data-label="Vendedor" className="vd-sec">{vendedorDeVenta(o).nombre}</td>
+                    <td data-label="Vendedor" className="vd-sec">{vendedorDeVenta(o).nombre}{(() => {
+                      // «DE ANTONIO · VENDIÓ CLAUDIA» (28 nov 2026): si quien capturó no es el vendedor, se dice.
+                      const pid = (o.shipping_meta as { placed_by_id?: string } | null)?.placed_by_id
+                      const capt = pid ? vendedores.find((v) => v.id === pid) : undefined
+                      return capt && capt.email !== vendedorDeVenta(o).clave ? <span style={{ display: 'block', fontSize: 11.5, color: 'var(--ink-3)' }} data-testid="vd-capturo">vendió {capt.name}</span> : null
+                    })()}</td>
                     <td data-label="Monto" data-rol="valor" className="mono">{money(o.total)}</td>
                     <td data-label="Cobro" className="vd-sec"><span className={'pill ' + p.pill}>{p.label}</span>{avisoRef(o.id) && <span className="pill p-warn" style={{ marginLeft: 4 }} title={`Referencia repetida: ${avisoRef(o.id)}`} data-testid="venta-ref-repetida">Ref. repetida</span>}</td>
                     {conSeguimiento

@@ -13,6 +13,7 @@
 import type { OrderWithItems } from './hooks/useOrders'
 import { isSale } from './metrics'
 import { enPeriodo, type Periodo } from './periodo'
+import { correccionDe } from './ops/atribucion'
 
 export type LineaProducto = 'cosm' | 'prof'   // ya no se usa para comisionar (modelo por vendedor, 28 nov 2026)
 export interface Vendedor { id?: string; email: string; name: string }
@@ -60,6 +61,9 @@ export function sinCuentasOcultas<T extends { shipping_meta?: unknown }>(orders:
 
 export function vendedorDe(o: OrderWithItems, vendedores: Vendedor[]): string | null {
   const meta = (o.shipping_meta ?? {}) as { seller?: string | null; seller_profile_id?: string | null }
+  // CORRECCIÓN DE DIRECCIÓN (28 nov 2026): solo para pedidos que salieron sin vendedor; nunca reemplaza uno que sí lo traía.
+  const corr = !meta.seller_profile_id && !meta.seller ? correccionDe(o.id) : undefined
+  if (corr) return vendedores.find((v) => v.id && v.id === corr.seller_profile_id)?.email ?? corr.email
   if (meta.seller_profile_id) {
     const v = vendedores.find((s) => s.id && s.id === meta.seller_profile_id)
     if (v) return v.email
