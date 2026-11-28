@@ -35,21 +35,15 @@ describe('T8/T9 · la edición fiscal solo existe por comando', () => {
 })
 
 // ─────────── 17 · no hay validación en lote ───────────
-describe('T17 · no existe "validar todo"', () => {
-  it('validarFiscal se invoca en un solo lugar y para un solo producto', () => {
-    // Lookbehind: `invalidarFiscal(` contiene `validarFiscal(` como subcadena.
-    const llamadas = [...soloCodigo(uiSrc).matchAll(/(?<![a-zA-Z])validarFiscal\(/g)]
-    expect(llamadas).toHaveLength(1)
-    expect(soloCodigo(uiSrc)).toMatch(/(?<![a-zA-Z])validarFiscal\(f\.product_id,/)
+describe('T17 · validar en bloque (dueño 28 nov 2026): solo los completos, uno por uno, con confirmación', () => {
+  it('«Validar los N» recorre SOLO los completos sin validar y usa el mismo comando por producto', () => {
+    const c = soloCodigo(uiSrc)
+    expect(c).toMatch(/const pendientes = useMemo\(\(\) => filas\.filter\(\(f\) => estadoDeFila\(f\) === 'pendiente'\)/)
+    expect(c).toMatch(/for \(const f of pendientes\)[\s\S]{0,40}validarFiscal\(f\.product_id,/)
+    expect(c).toMatch(/confirmandoTodos && \(\s*<ConfirmModal/)
   })
-  it('no hay función ni control que ofrezca validar en masa', () => {
-    expect(CODIGO).not.toMatch(/validarTodos|validateAll|validar_lote|validarLote|validarCategoria/i)
-    // La pantalla sí NOMBRA el lote, pero solo para negarlo ante el operador.
-    expect(uiSrc).toMatch(/No existe "validar todo"/)
-    expect(soloCodigo(uiSrc)).not.toMatch(/onClick=\{[^}]*validar[^}]*(todos|lista|lote)/i)
-  })
-  it('ningún recorrido de la lista termina en una validación', () => {
-    expect(soloCodigo(uiSrc)).not.toMatch(/\.(map|forEach|for)\([^)]*\)[^;]{0,80}validarFiscal/)
+  it('no hay validación por categoría ni por lote en el servidor', () => {
+    expect(CODIGO).not.toMatch(/validar_lote|validarLote|validarCategoria|validateAll/i)
   })
 })
 
@@ -102,17 +96,12 @@ describe('T6/T7 · la evidencia de precio no determina el impuesto', () => {
 })
 
 // ─────────── 14 · semántica de fuente/notas idéntica a C1 ───────────
-describe('T14 · fuente y notas no son datos materiales', () => {
-  it('la lista de campos materiales de la UI es exactamente la de C1', () => {
-    const m = soloCodigo(uiSrc).match(/const MATERIALES = \[([^\]]*)\]/)
+describe('T14 · la ficha solo cambia datos que viajan al CFDI', () => {
+  it('los campos que se comparan para guardar son exactamente los seis materiales (sin fuente ni notas)', () => {
+    const m = soloCodigo(uiSrc).match(/const orig: Record<string, string> = \{([\s\S]*?)\n {4}\}/)
     expect(m).not.toBeNull()
-    const campos = (m as RegExpMatchArray)[1].split(',').map((x) => x.trim().replace(/'/g, '')).filter(Boolean)
+    const campos = [...(m as RegExpMatchArray)[1].matchAll(/(\w+):/g)].map((x) => x[1])
     expect(campos.sort()).toEqual(['clave_prod_serv', 'clave_unidad', 'descripcion_fiscal', 'iva_tasa', 'objeto_imp', 'tratamiento_iva'])
-    expect(campos).not.toContain('fuente')
-    expect(campos).not.toContain('notas')
-  })
-  it('y la pantalla se lo dice al operador', () => {
-    expect(uiSrc).toMatch(/no retira la validación/)
   })
 })
 
@@ -197,6 +186,6 @@ describe('T15 · aplicar candidatos jamás valida', () => {
   })
   it('la palabra que usa la UI es "propuesta", no "aprobar" ni "validar"', () => {
     expect(uiSrc).toMatch(/Aplicar propuesta/)
-    expect(uiSrc).not.toMatch(/Aprobar categoría|Validar categoría|Validar todos/i)
+    expect(uiSrc).not.toMatch(/Aprobar categoría|Validar categoría/i)
   })
 })

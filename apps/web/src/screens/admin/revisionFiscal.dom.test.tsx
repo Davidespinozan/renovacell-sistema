@@ -175,7 +175,7 @@ describe('T4/T5/T6/T7 · la evidencia histórica se muestra, y se muestra acotad
   it('T4 — al abrir un producto aparece su observación histórica con el rótulo que la limita', async () => {
     render(<RevisionFiscal />)
     await abrir('Sérum Oro')
-    expect(await screen.findByText(/NO ES AUTORIDAD FISCAL/)).toBeInTheDocument()
+    expect(await screen.findByText(/solo referencia, no decide nada fiscal/)).toBeInTheDocument()   // plegado y acotado
     expect(await screen.findByText('Serum facial')).toBeInTheDocument()
     expect(screen.getByText(/Asociada al producto por: EXACT_CONCAT/)).toBeInTheDocument()
   })
@@ -207,84 +207,68 @@ describe('T4/T5/T6/T7 · la evidencia histórica se muestra, y se muestra acotad
   })
 })
 
-// ─────────── 10 · 11 · 12 ───────────
-describe('T10/T11/T12 · validar es un acto humano explícito', () => {
-  it('T10 — el comando NO se llama hasta que la persona confirma, y se le muestra qué aprueba', async () => {
+// ─────────── FICHA EN PALABRAS NORMALES (28 nov 2026, dueño: «no se le entiende») ───────────
+describe('Ficha fiscal · dice si ya se puede facturar y se deja lista en un paso', () => {
+  it('pendiente: lo dice arriba y «Guardar y dejar listo» valida con en qué se basa', async () => {
+    mocks.cargarRevisionFiscal.mockResolvedValueOnce(FILAS).mockResolvedValueOnce([{ ...PENDIENTE, validado: true, validado_por_nombre: 'Claudia' }, VALIDADO, INCOMPLETO, MISMATCH])
     render(<RevisionFiscal />)
     await abrir('Sérum Oro')
-    fireEvent.change(await screen.findByLabelText(/En qué te basas/), { target: { value: 'criterio del contador' } })
-    const btn = screen.getByText('Validar este producto')
-    fireEvent.click(btn)
-    // Confirmación abierta: todavía ninguna llamada al servidor.
-    expect(mocks.validarFiscal).not.toHaveBeenCalled()
-    expect(await screen.findByText('Validar el dato fiscal')).toBeInTheDocument()
-    const modal = screen.getByText('Validar el dato fiscal').closest('.modal') as HTMLElement
-    expect(modal.textContent).toContain('Esto es lo que estás aprobando')
-    // La clasificación COMPLETA que se aprueba, dentro de la propia confirmación.
-    expect(modal.textContent).toContain('01010101')
-    expect(modal.textContent).toContain('H87')
-    expect(modal.textContent).toContain('Gravado')
-    expect(modal.textContent).toContain('Sérum facial 30 ml')
-    expect(modal.textContent).toContain('criterio del contador')
-    fireEvent.click(screen.getByText('Sí, validar'))
-    await waitFor(() => expect(mocks.validarFiscal).toHaveBeenCalledTimes(1))
-    expect(mocks.validarFiscal).toHaveBeenCalledWith('p1', 'criterio del contador', undefined)
+    expect(await screen.findByTestId('rf-estado')).toHaveTextContent('Datos completos')
+    expect((screen.getByTestId('rf-iva') as HTMLSelectElement).value).toBe('iva16')
+    fireEvent.change(screen.getByTestId('rf-fuente'), { target: { value: 'criterio del contador' } })
+    fireEvent.click(screen.getByTestId('rf-guardar-validar'))
+    await waitFor(() => expect(mocks.validarFiscal).toHaveBeenCalledWith('p1', 'criterio del contador'))
+    expect(mocks.editarFiscal).not.toHaveBeenCalled()   // no cambió nada: solo se deja listo
+    expect(await screen.findByText(/ya se puede facturar/)).toBeInTheDocument()
   })
-
-  it('T11 — un producto incompleto no se puede validar, y se dice qué falta', async () => {
+  it('incompleto: dice qué falta en palabras y no deja guardar', async () => {
     render(<RevisionFiscal />)
     await abrir('Peeling Medio')
-    const btn = await screen.findByText('Validar este producto')
-    expect(btn.closest('button')).toBeDisabled()
-    expect(screen.getByText(/No se puede validar un producto incompleto/)).toBeInTheDocument()
-    // Aparece en la lista y en el detalle: lo que importa es que se nombre en español.
-    expect(screen.getAllByText(/Clave de producto\/servicio del SAT/).length).toBeGreaterThan(0)
-    fireEvent.click(btn)
-    expect(mocks.validarFiscal).not.toHaveBeenCalled()
+    const estado = await screen.findByTestId('rf-estado')
+    expect(estado).toHaveTextContent('Todavía no se puede facturar')
+    expect(estado).toHaveTextContent('clave del SAT de 8 números')
+    expect(estado).toHaveTextContent('el IVA')
+    expect(screen.getByTestId('rf-guardar-validar')).toBeDisabled()
   })
-
-  it('T12 — tras validar, la pantalla relee al servidor y refleja el estado nuevo', async () => {
+  it('«Copiar de un producto parecido» llena clave, unidad e IVA; guardar edita y luego valida', async () => {
+    render(<RevisionFiscal />)
+    await abrir('Peeling Medio')
+    fireEvent.change(await screen.findByTestId('rf-copiar'), { target: { value: 'p2' } })   // Toxina (validada)
+    expect((screen.getByTestId('rf-clave') as HTMLInputElement).value).toBe('01010101')
+    expect((screen.getByTestId('rf-unidad') as HTMLSelectElement).value).toBe('H87')
+    expect((screen.getByTestId('rf-iva') as HTMLSelectElement).value).toBe('iva16')
+    fireEvent.click(screen.getByTestId('rf-guardar-validar'))
+    await waitFor(() => expect(mocks.validarFiscal).toHaveBeenCalled())
+    expect(mocks.editarFiscal).toHaveBeenCalledWith('p3', expect.objectContaining({ clave_prod_serv: '01010101', clave_unidad: 'H87', tratamiento_iva: 'gravado', iva_tasa: '0.16', objeto_imp: '02', descripcion_fiscal: 'Peeling Medio' }), 'Ficha fiscal')
+  })
+  it('IVA 0 % pone tasa cero sin capturar números', async () => {
     render(<RevisionFiscal />)
     await abrir('Sérum Oro')
-    fireEvent.change(await screen.findByLabelText(/En qué te basas/), { target: { value: 'oficio SAT' } })
-    // Ahora el servidor devolverá el producto YA validado.
-    mocks.cargarRevisionFiscal.mockResolvedValueOnce([
-      { ...PENDIENTE, validado: true, validado_at: '2026-10-01T10:00:00Z', validado_por_nombre: 'C.P. Ana Ruiz' },
-      VALIDADO, INCOMPLETO, MISMATCH,
-    ])
-    fireEvent.click(screen.getByText('Validar este producto'))
-    fireEvent.click(await screen.findByText('Sí, validar'))
-    await waitFor(() => expect(mocks.cargarRevisionFiscal).toHaveBeenCalledTimes(2))
-    expect(await screen.findByText(/Producto validado/)).toBeInTheDocument()
+    fireEvent.change(await screen.findByTestId('rf-iva'), { target: { value: 'iva0' } })
+    fireEvent.click(screen.getByTestId('rf-guardar-validar'))
+    await waitFor(() => expect(mocks.editarFiscal).toHaveBeenCalledWith('p1', { tratamiento_iva: 'tasa_cero', iva_tasa: '0' }, 'Ficha fiscal'))
   })
 })
 
-// ─────────── 13 ───────────
-describe('T13 · cambiar un dato material de un producto validado avisa y refleja la invalidación', () => {
-  it('avisa ANTES de guardar', async () => {
+describe('Ficha fiscal · producto ya listo', () => {
+  it('dice quién lo dejó listo; cambiar un dato avisa que se vuelve a dejar listo con lo nuevo', async () => {
     render(<RevisionFiscal />)
     await abrir('Toxina Botulínica')
-    const clave = await screen.findByLabelText(/Clave de unidad \(SAT\)/)
-    fireEvent.change(clave, { target: { value: 'E48' } })
-    expect(await screen.findByText(/Al guardar, la validación se retira/)).toBeInTheDocument()
+    expect(await screen.findByTestId('rf-estado')).toHaveTextContent('Ya se puede facturar')
+    expect(screen.getByTestId('rf-estado')).toHaveTextContent('C.P. Ana Ruiz')
+    expect(screen.getByTestId('rf-guardar-validar')).toBeDisabled()
+    fireEvent.change(screen.getByTestId('rf-unidad'), { target: { value: 'XBX' } })
+    expect(await screen.findByText(/se vuelve a dejar listo con estos datos nuevos/)).toBeInTheDocument()
+    expect(screen.getByTestId('rf-guardar-validar')).not.toBeDisabled()
   })
-
-  it('y después de guardar informa que hay que volver a validar', async () => {
-    mocks.editarFiscal.mockResolvedValueOnce({ ok: true, data: { validado: false, invalidado_por_el_cambio: true, faltantes: [] } })
+  it('quitar exige el motivo', async () => {
     render(<RevisionFiscal />)
     await abrir('Toxina Botulínica')
-    fireEvent.change(await screen.findByLabelText(/Clave de unidad \(SAT\)/), { target: { value: 'E48' } })
-    fireEvent.click(screen.getByText('Guardar borrador'))
-    expect(await screen.findByText(/quedó sin efecto porque cambió un dato fiscal material/)).toBeInTheDocument()
-    expect(mocks.editarFiscal).toHaveBeenCalledWith('p2', { clave_unidad: 'E48' }, undefined)
-  })
-
-  it('cambiar notas NO avisa de invalidación: no es un dato material', async () => {
-    render(<RevisionFiscal />)
-    await abrir('Toxina Botulínica')
-    const notas = await screen.findByLabelText(/Notas/)
-    fireEvent.change(notas, { target: { value: 'revisado con el contador' } })
-    expect(screen.queryByText(/Al guardar, la validación se retira/)).toBeNull()
+    fireEvent.click(await screen.findByTestId('rf-quitar'))
+    expect(screen.getByText('Quitar').closest('button')).toBeDisabled()
+    fireEvent.change(screen.getByPlaceholderText(/obligatorio/), { target: { value: 'el contador lo cambió' } })
+    fireEvent.click(screen.getByText('Quitar'))
+    await waitFor(() => expect(mocks.invalidarFiscal).toHaveBeenCalledWith('p2', 'el contador lo cambió'))
   })
 })
 
@@ -361,8 +345,8 @@ describe('T9b/T19b · estados de carga, vacío y falla', () => {
     mocks.editarFiscal.mockResolvedValueOnce({ ok: false, error: 'No tienes permiso para esta operación.' })
     render(<RevisionFiscal />)
     await abrir('Sérum Oro')
-    fireEvent.change(await screen.findByLabelText(/Clave de unidad \(SAT\)/), { target: { value: 'E48' } })
-    fireEvent.click(screen.getByText('Guardar borrador'))
+    fireEvent.change(await screen.findByTestId('rf-unidad'), { target: { value: 'XBX' } })
+    fireEvent.click(screen.getByTestId('rf-guardar-validar'))
     expect(await screen.findByText('No tienes permiso para esta operación.')).toBeInTheDocument()
   })
 })

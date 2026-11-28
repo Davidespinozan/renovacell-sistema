@@ -40,12 +40,11 @@ export const EXPLICACIONES = {
   },
   revision_fiscal: {
     titulo: 'Revisión fiscal',
-    que: 'Antes de facturar un producto, una persona tiene que confirmar con qué datos del SAT sale en la factura: su clave, su unidad y su IVA. Esa confirmación se hace aquí, producto por producto, y se llama «validar».',
+    que: 'Aquí se ve qué productos ya se pueden facturar y se llenan los datos que pide el SAT a los que les falten: qué es (su clave), cómo se cuenta (pieza o caja) y su IVA. Los datos los da el contador.',
     pasos: [
-      'En la lista busca el producto y toca «Revisar».',
-      'Compara los «Datos para la factura» con lo que indicó el contador. Si algo está mal, corrígelo y toca «Guardar borrador».',
-      'Escribe en qué te basas (por ejemplo: «hoja del contador») y toca «Validar este producto».',
-      'Repite con los demás. Conviene empezar por los que más se venden.',
+      'Si arriba dice «Validar los N», dale clic: deja listos de una vez todos los productos que ya tienen sus datos completos.',
+      'Para un producto que le falte algo, búscalo y tócalo. Arriba te dice qué le falta.',
+      'Llena lo que falte o usa «Copiar de un producto parecido», y dale «Guardar y dejar listo para facturar».',
     ],
     partes: [
       ['Productos', 'La lista de productos para validar. Aquí es donde se trabaja.'],

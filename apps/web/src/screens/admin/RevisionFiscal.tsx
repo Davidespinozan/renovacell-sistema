@@ -286,7 +286,7 @@ function TabProductos({ filas, categorias, loading, reload }: {
       </div>
 
       <div ref={panel}>
-        {sel && <DetalleProducto f={sel} onClose={() => setAbierto(null)} reload={reload} />}
+        {sel && <DetalleProducto f={sel} filas={filas} onClose={() => setAbierto(null)} reload={reload} />}
       </div>
     </div>
   )
@@ -295,320 +295,179 @@ function TabProductos({ filas, categorias, loading, reload }: {
 // ============================== DETALLE ==============================
 const vacio = (v: string | null | undefined) => (v == null ? '' : String(v))
 
-function DetalleProducto({ f, onClose, reload }: { f: FilaRevisionFiscal; onClose: () => void; reload: () => Promise<void> }) {
+// FICHA FISCAL EN PALABRAS NORMALES (28 nov 2026, dueño: «no se le entiende ni madres»). Antes eran 4 bloques con
+// 8 campos técnicos, «borrador», «fuente» repetida y un validar aparte. Ahora: arriba si ya se puede facturar o qué
+// falta; 4 datos con opciones; «Copiar de un producto parecido»; y UN botón que guarda y deja listo para facturar.
+// Las reglas del servidor no cambian (editar_fiscal_producto + validar_fiscal_producto, cada uno con su rastro).
+const UNIDADES_SAT: { valor: string; etiqueta: string }[] = [
+  { valor: 'H87', etiqueta: 'Pieza (H87)' }, { valor: 'XBX', etiqueta: 'Caja (XBX)' }, { valor: 'E48', etiqueta: 'Servicio (E48)' },
+  { valor: 'KGM', etiqueta: 'Kilogramo (KGM)' }, { valor: 'LTR', etiqueta: 'Litro (LTR)' },
+]
+type OpcionIva = '' | 'iva16' | 'iva0' | 'otro'
+const ivaDe = (trat: string, tasa: string): OpcionIva =>
+  trat === 'gravado' && Number(tasa) === 0.16 ? 'iva16' : trat === 'tasa_cero' ? 'iva0' : trat ? 'otro' : ''
+
+function DetalleProducto({ f, filas, onClose, reload }: { f: FilaRevisionFiscal; filas: FilaRevisionFiscal[]; onClose: () => void; reload: () => Promise<void> }) {
   const { data: evidencia, loading: cargandoEv } = useEvidenciaProducto(f.product_id)
-  const [version, setVersion] = useState(0)
-  const ficha = useFichaFiscal(f.product_id, version)
-  const [form, setForm] = useState({
+  const ficha = useFichaFiscal(f.product_id, 0)
+  const inicial = () => ({
     clave_prod_serv: vacio(f.clave_prod_serv), clave_unidad: vacio(f.clave_unidad),
     objeto_imp: vacio(f.objeto_imp), tratamiento_iva: vacio(f.tratamiento_iva),
-    iva_tasa: f.iva_tasa == null ? '' : String(f.iva_tasa),
-    descripcion_fiscal: vacio(f.descripcion_fiscal),
-    fuente: '', notas: '',
+    iva_tasa: f.iva_tasa == null ? '' : String(Number(f.iva_tasa)),
+    descripcion_fiscal: vacio(f.descripcion_fiscal) || f.nombre,
   })
-  const [motivo, setMotivo] = useState('')
-  const [fuenteVal, setFuenteVal] = useState('')
-  const [notasVal, setNotasVal] = useState('')
+  const [form, setForm] = useState(inicial)
+  useEffect(() => { setForm(inicial()) }, [f.product_id, f.validado, f.clave_prod_serv, f.clave_unidad, f.tratamiento_iva, f.iva_tasa, f.descripcion_fiscal])   // eslint-disable-line react-hooks/exhaustive-deps
+  const [fuente, setFuente] = useState('Datos del contador')
   const [aviso, setAviso] = useState<Aviso>(null)
   const [guardando, setGuardando] = useState(false)
-  const [confirmar, setConfirmar] = useState<'validar' | 'invalidar' | null>(null)
+  const [quitando, setQuitando] = useState(false)
+  const [motivoQuitar, setMotivoQuitar] = useState('')
+  const [verHistorico, setVerHistorico] = useState(false)
+  useEffect(() => { if (ficha?.fuente) setFuente(ficha.fuente) }, [ficha])
 
-  // La ficha llega después de la primera pintada: en cuanto está, se siembran
-  // `fuente` y `notas` para que el borrador muestre lo vigente y no un hueco falso.
-  useEffect(() => {
-    if (!ficha) return
-    setForm((v) => ({ ...v, fuente: vacio(ficha.fuente), notas: vacio(ficha.notas) }))
-    setFuenteVal((v) => (v === '' ? vacio(ficha.fuente) : v))
-  }, [ficha])
+  const iva = ivaDe(form.tratamiento_iva, form.iva_tasa)
+  const elegirIva = (v: OpcionIva) => setForm((x) => v === 'iva16' ? { ...x, tratamiento_iva: 'gravado', iva_tasa: '0.16', objeto_imp: '02' }
+    : v === 'iva0' ? { ...x, tratamiento_iva: 'tasa_cero', iva_tasa: '0', objeto_imp: '02' } : x)
 
-  const trat = TRATAMIENTOS.find((t) => t.valor === form.tratamiento_iva)
-  const llevaTasa = trat?.llevaTasa ?? false
+  // Copiar de un producto parecido: los ya validados, primero los de la misma categoría.
+  const parecidos = useMemo(() => filas.filter((x) => x.validado && x.product_id !== f.product_id)
+    .sort((a, b) => Number(b.categoria === f.categoria) - Number(a.categoria === f.categoria) || a.nombre.localeCompare(b.nombre)), [filas, f.product_id, f.categoria])
+  const copiarDe = (id: string) => {
+    const p = filas.find((x) => x.product_id === id); if (!p) return
+    setForm((x) => ({ ...x, clave_prod_serv: vacio(p.clave_prod_serv), clave_unidad: vacio(p.clave_unidad), objeto_imp: vacio(p.objeto_imp),
+      tratamiento_iva: vacio(p.tratamiento_iva), iva_tasa: p.iva_tasa == null ? '' : String(Number(p.iva_tasa)) }))
+    setAviso({ ok: true, text: `Se copiaron los datos de «${p.nombre}». Revísalos y dale «Guardar y dejar listo».` })
+  }
 
-  // Solo viajan los campos que el operador cambió: así "no lo toques" y "ponlo en
-  // nulo" siguen siendo cosas distintas para el comando.
   const cambios = useMemo<CambiosFiscales>(() => {
     const c: CambiosFiscales = {}
     const orig: Record<string, string> = {
-      clave_prod_serv: vacio(f.clave_prod_serv), clave_unidad: vacio(f.clave_unidad),
-      objeto_imp: vacio(f.objeto_imp), tratamiento_iva: vacio(f.tratamiento_iva),
-      iva_tasa: f.iva_tasa == null ? '' : String(f.iva_tasa),
-      descripcion_fiscal: vacio(f.descripcion_fiscal),
-      fuente: vacio(ficha?.fuente), notas: vacio(ficha?.notas),
+      clave_prod_serv: vacio(f.clave_prod_serv), clave_unidad: vacio(f.clave_unidad), objeto_imp: vacio(f.objeto_imp),
+      tratamiento_iva: vacio(f.tratamiento_iva), iva_tasa: f.iva_tasa == null ? '' : String(Number(f.iva_tasa)), descripcion_fiscal: vacio(f.descripcion_fiscal),
     }
     for (const [k, v] of Object.entries(form)) {
-      if (v.trim() === orig[k].trim()) continue
+      if (v.trim() === (orig[k] ?? '').trim()) continue
       ;(c as Record<string, string | null>)[k] = v.trim() === '' ? null : v.trim()
     }
     return c
-  }, [form, f, ficha])
+  }, [form, f])
   const sucio = Object.keys(cambios).length > 0
+  const falta = [
+    !/^\d{8}$/.test(form.clave_prod_serv.trim()) && '¿qué es? (clave del SAT de 8 números)',
+    !form.clave_unidad.trim() && '¿cómo se cuenta?',
+    !iva && 'el IVA',
+    !form.descripcion_fiscal.trim() && 'cómo aparece en la factura',
+  ].filter(Boolean) as string[]
 
-  // Un cambio en un dato MATERIAL de un producto validado tumba la validación. Lo
-  // avisamos ANTES de guardar; la base lo hace de todas formas.
-  const MATERIALES = ['clave_prod_serv', 'clave_unidad', 'objeto_imp', 'tratamiento_iva', 'iva_tasa', 'descripcion_fiscal']
-  const tumbaValidacion = f.validado && Object.keys(cambios).some((k) => MATERIALES.includes(k))
-
-  const guardar = async () => {
+  const guardarYValidar = async () => {
     setGuardando(true); setAviso(null)
-    const r = await editarFiscal(f.product_id, cambios, motivo.trim() || undefined)
+    if (sucio) {
+      const r = await editarFiscal(f.product_id, cambios, 'Ficha fiscal')
+      if (!r.ok) { setGuardando(false); setAviso({ ok: false, text: r.error }); return }
+    }
+    const v = await validarFiscal(f.product_id, fuente.trim() || 'Datos del contador')
     setGuardando(false)
-    if (!r.ok) { setAviso({ ok: false, text: r.error }); return }
-    setMotivo('')
-    setAviso({ ok: true, text: r.data.invalidado_por_el_cambio
-      ? 'Cambios guardados. La validación anterior quedó sin efecto porque cambió un dato fiscal material: hay que volver a validar.'
-      : 'Cambios guardados. Siguen siendo un borrador: todavía no están validados.' })
-    setVersion((v) => v + 1)
+    if (!v.ok) { setAviso({ ok: false, text: v.error }); await reload(); return }
+    setAviso({ ok: true, text: 'Listo: este producto ya se puede facturar.' })
     await reload()
   }
-
-  const validar = async () => {
+  const quitar = async () => {
     setGuardando(true); setAviso(null)
-    const r = await validarFiscal(f.product_id, fuenteVal.trim(), notasVal.trim() || undefined)
-    setGuardando(false); setConfirmar(null)
+    const r = await invalidarFiscal(f.product_id, motivoQuitar.trim())
+    setGuardando(false); setQuitando(false)
     if (!r.ok) { setAviso({ ok: false, text: r.error }); return }
-    setNotasVal('')
-    setAviso({ ok: true, text: 'Producto validado. Queda registrado quién validó, cuándo y en qué se basó.' })
-    setVersion((v) => v + 1)
+    setMotivoQuitar(''); setAviso({ ok: true, text: 'Se quitó: este producto ya no se puede facturar hasta volver a dejarlo listo.' })
     await reload()
   }
 
-  const invalidar = async () => {
-    setGuardando(true); setAviso(null)
-    const r = await invalidarFiscal(f.product_id, motivo.trim())
-    setGuardando(false); setConfirmar(null)
-    if (!r.ok) { setAviso({ ok: false, text: r.error }); return }
-    setMotivo('')
-    setAviso({ ok: true, text: 'Validación retirada. El producto no se puede facturar hasta volver a validarlo.' })
-    setVersion((v) => v + 1)
-    await reload()
-  }
-
-  const est = estadoDeFila(f)
-  const puedeValidar = !f.validado && f.faltantes.length === 0 && !sucio && fuenteVal.trim().length > 0
-
+  const listo = f.validado && !sucio
   return (
-    <>
-    <div className="card" style={{ padding: 16, minWidth: 0 }}>
+    <div className="card" style={{ padding: 16, minWidth: 0 }} data-testid="rf-ficha">
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
         <div>
-          <div className="eyebrow" style={{ margin: 0 }}>Revisión · {f.sku ?? 's/SKU'}</div>
-          <h2 style={{ margin: '2px 0 0', fontSize: 19 }}>{f.nombre}</h2>
+          <h2 style={{ margin: 0, fontSize: 19 }}>{f.nombre}</h2>
+          <div style={{ fontSize: 12.5, color: 'var(--muted)', marginTop: 2 }}>{f.sku ?? 's/SKU'} · {f.categoria ?? 'sin categoría'} · {f.unidad_comercial ?? 'sin unidad'} · {f.precio_final != null ? money(f.precio_final) : '—'}</div>
         </div>
-        <span className={`pill ${ESTADO[est].cls}`} style={{ marginTop: 4 }}>{ESTADO[est].label}</span>
-        <button type="button" className="btn ghost sm" style={{ marginLeft: 'auto' }} onClick={onClose} aria-label="Cerrar revisión"><X size={14} /> Cerrar</button>
+        <button type="button" className="btn ghost sm" style={{ marginLeft: 'auto' }} onClick={onClose} aria-label="Cerrar"><X size={14} /> Cerrar</button>
       </div>
 
-      {aviso && (
-        <p role="status" style={{ margin: '12px 0 0', padding: '10px 12px', borderRadius: 10, fontSize: 13,
-          background: aviso.ok ? 'var(--ok-bg)' : 'var(--danger-bg)' }}>
-          {aviso.text}
-        </p>
-      )}
+      {/* Lo primero: ¿se puede facturar? */}
+      <div style={{ ...BLOQUE, background: listo ? 'var(--ok-bg)' : 'var(--warn-bg)', fontSize: 14 }} data-testid="rf-estado">
+        {listo
+          ? <><b>✓ Ya se puede facturar.</b>{f.validado_por_nombre ? <span style={{ color: 'var(--ink-2)' }}> Lo dejó listo {f.validado_por_nombre}{f.validado_at ? ` el ${new Date(f.validado_at).toLocaleDateString('es-MX')}` : ''}.</span> : null}</>
+          : falta.length
+            ? <><b>Todavía no se puede facturar.</b> Falta: {falta.join(', ')}.</>
+            : <><b>Datos completos.</b> Dale «Guardar y dejar listo» para poder facturarlo.</>}
+      </div>
+      {aviso && <p role="status" style={{ margin: '10px 0 0', padding: '9px 12px', borderRadius: 10, fontSize: 13, background: aviso.ok ? 'var(--ok-bg)' : 'var(--danger-bg)' }}>{aviso.text}</p>}
+
+      <section style={{ ...BLOQUE, backgroundColor: 'var(--cp-surface)', border: '1px solid var(--line)' }}>
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginBottom: 12 }}>
+          <b style={{ fontSize: 14 }}>Datos que pide el SAT</b>
+          {parecidos.length > 0 && (
+            <select defaultValue="" onChange={(e) => { if (e.target.value) copiarDe(e.target.value); e.target.value = '' }} aria-label="Copiar de un producto parecido"
+              style={{ ...INP, width: 'auto', marginLeft: 'auto', maxWidth: 340 }} data-testid="rf-copiar">
+              <option value="">Copiar de un producto parecido…</option>
+              {parecidos.map((p) => <option key={p.product_id} value={p.product_id}>{p.categoria === f.categoria ? '★ ' : ''}{p.nombre}</option>)}
+            </select>
+          )}
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
+          <Campo label="¿Qué es? · clave del SAT" hint="8 números, la da el contador (ej. 53131619 = cosméticos)">
+            <input value={form.clave_prod_serv} onChange={(e) => setForm({ ...form, clave_prod_serv: e.target.value.replace(/\D/g, '').slice(0, 8) })} inputMode="numeric" style={INP} data-testid="rf-clave" />
+          </Campo>
+          <Campo label="¿Cómo se cuenta?" hint="pieza, caja…">
+            <select value={UNIDADES_SAT.some((u) => u.valor === form.clave_unidad) || !form.clave_unidad ? form.clave_unidad : '__otra'} onChange={(e) => setForm({ ...form, clave_unidad: e.target.value === '__otra' ? form.clave_unidad : e.target.value })} style={INP} data-testid="rf-unidad">
+              <option value="">Elige…</option>
+              {UNIDADES_SAT.map((u) => <option key={u.valor} value={u.valor}>{u.etiqueta}</option>)}
+              {form.clave_unidad && !UNIDADES_SAT.some((u) => u.valor === form.clave_unidad) && <option value="__otra">Otra: {form.clave_unidad}</option>}
+            </select>
+          </Campo>
+          <Campo label="IVA" hint="lo que diga el contador">
+            <select value={iva} onChange={(e) => elegirIva(e.target.value as OpcionIva)} style={INP} data-testid="rf-iva">
+              <option value="">Elige…</option>
+              <option value="iva16">Lleva IVA 16 %</option>
+              <option value="iva0">IVA 0 % (tasa cero)</option>
+              {iva === 'otro' && <option value="otro">Otro: {TRATAMIENTOS.find((t) => t.valor === form.tratamiento_iva)?.etiqueta ?? form.tratamiento_iva}</option>}
+            </select>
+          </Campo>
+          <Campo label="Cómo aparece en la factura" hint="el nombre que verá el cliente">
+            <input value={form.descripcion_fiscal} onChange={(e) => setForm({ ...form, descripcion_fiscal: e.target.value })} style={INP} data-testid="rf-descripcion" />
+          </Campo>
+        </div>
+        {f.validado && sucio && <p style={{ margin: '10px 0 0', fontSize: 12.5, color: 'var(--warn)' }}><AlertTriangle size={13} /> Al guardar, se vuelve a dejar listo con estos datos nuevos.</p>}
+        <div style={{ marginTop: 14, display: 'flex', gap: 10, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+          <Campo label="¿De dónde salen los datos?" hint="queda registrado con tu nombre">
+            <input value={fuente} onChange={(e) => setFuente(e.target.value)} style={{ ...INP, minWidth: 240 }} data-testid="rf-fuente" />
+          </Campo>
+          <button type="button" className="btn" disabled={guardando || falta.length > 0 || (listo && !sucio)} onClick={() => void guardarYValidar()} data-testid="rf-guardar-validar">
+            <BadgeCheck size={14} /> {guardando ? 'Guardando…' : 'Guardar y dejar listo para facturar'}
+          </button>
+        </div>
+      </section>
+
+      <details style={{ marginTop: 14 }} open={verHistorico} onToggle={(e) => setVerHistorico((e.target as HTMLDetailsElement).open)}>
+        <summary style={{ cursor: 'pointer', fontSize: 13, color: 'var(--ink-2)' }}>Ver a cuánto se vendía antes (solo referencia, no decide nada fiscal)</summary>
+        <div style={{ marginTop: 8 }}>
+          {cargandoEv && <p style={{ fontSize: 12.5, color: 'var(--muted)' }}>Buscando…</p>}
+          {!cargandoEv && evidencia.length === 0 && <p style={{ fontSize: 12.5, color: 'var(--muted)' }}>No hay precios anteriores de este producto.</p>}
+          {evidencia.map((o) => <Observacion key={o.id} o={o} />)}
+        </div>
+      </details>
 
       {f.validado && (
-        <p style={{ margin: '12px 0 0', fontSize: 12.5, color: 'var(--muted)' }}>
-          <Lock size={12} /> Validado{f.validado_por_nombre ? ` por ${f.validado_por_nombre}` : ''}
-          {f.validado_at ? ` el ${new Date(f.validado_at).toLocaleString('es-MX')}` : ''}.
-        </p>
+        <div style={{ marginTop: 14, fontSize: 12.5 }}>
+          {!quitando
+            ? <button type="button" className="btn ghost sm" onClick={() => setQuitando(true)} data-testid="rf-quitar"><Unlink size={13} /> Ya no se debe facturar así (quitar)</button>
+            : <span style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <input value={motivoQuitar} onChange={(e) => setMotivoQuitar(e.target.value)} placeholder="¿Por qué? (obligatorio)" style={{ ...INP, width: 260 }} />
+                <button type="button" className="btn ghost sm" disabled={guardando || motivoQuitar.trim().length < 3} onClick={() => void quitar()}>Quitar</button>
+                <button type="button" className="btn ghost sm" onClick={() => setQuitando(false)}>Cancelar</button>
+              </span>}
+        </div>
       )}
-
-      {/* ---------- 1. VERDAD COMERCIAL ---------- */}
-      <section style={{ ...BLOQUE, background: '#F4F6F3', borderLeft: '3px solid var(--ink-3)' }}>
-        <div className="eyebrow" style={{ marginTop: 0 }}>
-          <Lock size={12} /> 1 · Cómo se vende
-          <span style={{ fontWeight: 400, textTransform: 'none' }}> — solo consulta, aquí no se cambia</span>
-        </div>
-        <div style={{ display: 'flex', gap: 22, flexWrap: 'wrap', fontSize: 13 }}>
-          <Dato k="Categoría" v={f.categoria ?? '—'} />
-          <Dato k="Unidad comercial" v={f.unidad_comercial ?? 'sin unidad'} />
-          <Dato k="Precio final" v={f.precio_final != null ? money(f.precio_final) : '—'} />
-        </div>
-        {!f.unidad_comercial && (
-          <p style={{ margin: '8px 0 0', fontSize: 12.5, color: 'var(--muted)' }}>
-            Este producto no tiene unidad comercial registrada. No impide validarlo, pero conviene elegir
-            la clave de unidad del SAT con más cuidado.
-          </p>
-        )}
-        <p style={{ margin: '8px 0 0', fontSize: 12.5, color: 'var(--muted)' }}>
-          El precio es final: así se cobró. Desde esta pantalla no se modifica ningún precio.
-        </p>
-      </section>
-
-      {/* ---------- 2. BORRADOR FISCAL ---------- */}
-      <section style={{ ...BLOQUE, backgroundColor: 'var(--cp-surface)', borderLeft: '3px solid var(--green-deep)' }}>
-        <div className="eyebrow" style={{ marginTop: 0 }}>
-          <Pencil size={12} /> 2 · Datos para la factura
-          <span style={{ fontWeight: 400, textTransform: 'none' }}> — se pueden corregir{f.validado ? '' : '; no cuentan hasta que alguien los valide'}</span>
-        </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 12 }}>
-          <Campo label="Clave de producto/servicio (SAT)" hint="8 dígitos">
-            <input value={form.clave_prod_serv} onChange={(e) => setForm({ ...form, clave_prod_serv: e.target.value })} inputMode="numeric" style={INP} />
-          </Campo>
-          <Campo label="Clave de unidad (SAT)" hint="hasta 3 caracteres, p. ej. H87">
-            <input value={form.clave_unidad} onChange={(e) => setForm({ ...form, clave_unidad: e.target.value.toUpperCase() })} style={INP} />
-          </Campo>
-          <Campo label="Objeto de impuesto">
-            <select value={form.objeto_imp} onChange={(e) => setForm({ ...form, objeto_imp: e.target.value })} style={INP}>
-              <option value="">Sin definir</option>
-              {OBJETOS.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}
-            </select>
-          </Campo>
-          <Campo label="Tratamiento de IVA">
-            <select value={form.tratamiento_iva} onChange={(e) => {
-              const v = e.target.value
-              const t = TRATAMIENTOS.find((x) => x.valor === v)
-              // Si el tratamiento no lleva tasa, se limpia: la base rechaza la mezcla.
-              setForm({ ...form, tratamiento_iva: v, iva_tasa: t?.llevaTasa ? form.iva_tasa : '' })
-            }} style={INP}>
-              <option value="">Sin definir</option>
-              {TRATAMIENTOS.map((t) => <option key={t.valor} value={t.valor}>{t.etiqueta}</option>)}
-            </select>
-          </Campo>
-          <Campo label="Tasa de IVA" hint={llevaTasa ? 'gravado: 0.16 · tasa cero: 0' : 'no aplica a este tratamiento'}>
-            <input value={form.iva_tasa} onChange={(e) => setForm({ ...form, iva_tasa: e.target.value })} inputMode="decimal"
-              disabled={!llevaTasa} style={INP} />
-          </Campo>
-          <Campo label="Descripción fiscal" hint="lo que verá el cliente en la factura">
-            <input value={form.descripcion_fiscal} onChange={(e) => setForm({ ...form, descripcion_fiscal: e.target.value })} style={INP} />
-          </Campo>
-          <Campo label="Fuente" hint="en qué se basa esta configuración">
-            <input value={form.fuente} onChange={(e) => setForm({ ...form, fuente: e.target.value })} style={INP} />
-          </Campo>
-          <Campo label="Notas" hint="contexto para quien revise después">
-            <input value={form.notas} onChange={(e) => setForm({ ...form, notas: e.target.value })} style={INP} />
-          </Campo>
-        </div>
-        <p style={{ margin: '8px 0 0', fontSize: 12.5, color: 'var(--muted)' }}>
-          Cambiar <b>fuente</b> o <b>notas</b> no retira la validación: no son datos que viajen al CFDI.
-        </p>
-
-        {f.advertencias?.length > 0 && (
-          <ul style={{ margin: '10px 0 0', paddingLeft: 18, fontSize: 12.5, color: 'var(--muted)' }}>
-            {f.advertencias.map((a) => <li key={a}>{a}</li>)}
-          </ul>
-        )}
-
-        {tumbaValidacion && (
-          <p style={{ margin: '10px 0 0', padding: '9px 12px', borderRadius: 10, fontSize: 12.5, background: 'var(--warn-bg)' }}>
-            <AlertTriangle size={13} /> Estás cambiando un dato fiscal material de un producto ya validado.
-            Al guardar, la validación se retira y habrá que validarlo de nuevo.
-          </p>
-        )}
-
-        <div style={{ marginTop: 12, display: 'flex', gap: 10, alignItems: 'flex-end', flexWrap: 'wrap' }}>
-          <Campo label="Motivo del cambio" hint="opcional, queda en la bitácora">
-            <input value={motivo} onChange={(e) => setMotivo(e.target.value)} style={{ ...INP, minWidth: 240 }} />
-          </Campo>
-          <button type="button" className="btn" disabled={!sucio || guardando} onClick={() => void guardar()}>
-            <Check size={14} /> {guardando ? 'Guardando…' : 'Guardar borrador'}
-          </button>
-          {sucio && <span style={{ fontSize: 12.5, color: 'var(--muted)' }}>Guardar no valida nada.</span>}
-        </div>
-      </section>
-
-      {/* ---------- 3. EVIDENCIA HISTÓRICA ---------- */}
-      <section style={{ ...BLOQUE, background: 'var(--warn-bg)', borderLeft: '3px solid var(--warn)' }}>
-        <div className="eyebrow" style={{ marginTop: 0 }}>3 · Precios del histórico <span style={{ fontWeight: 400, textTransform: 'none' }}>— solo referencia</span></div>
-        {/* El aviso que impide el malentendido más caro de esta pantalla: va en
-            grande, no escondido en un encabezado pequeño. */}
-        <p style={{ margin: '0 0 8px', fontSize: 14, fontWeight: 700, color: 'var(--warn)', display: 'flex', alignItems: 'center', gap: 7 }}>
-          <AlertTriangle size={16} /> EVIDENCIA HISTÓRICA COMERCIAL — NO ES AUTORIDAD FISCAL
-        </p>
-        <p style={{ margin: '0 0 10px', fontSize: 12.5, color: 'var(--ink-2)' }}>
-          Lo que sigue son observaciones de <b>PRECIO</b> tomadas de la conciliación histórica. Sirven para
-          orientar la revisión. <b>Ninguna determina el tratamiento de IVA ni la clave del SAT</b>, y nada de
-          esto valida un producto.
-        </p>
-        {cargandoEv && <p style={{ fontSize: 12.5, color: 'var(--muted)' }}>Buscando evidencia…</p>}
-        {!cargandoEv && evidencia.length === 0 && (
-          <p style={{ fontSize: 12.5, color: 'var(--muted)' }}>
-            Sin evidencia histórica para este producto. No es un problema: solo significa que no apareció en
-            la conciliación. Decide con criterio fiscal, no con el histórico.
-          </p>
-        )}
-        {evidencia.map((o) => <Observacion key={o.id} o={o} />)}
-      </section>
-
-      {/* ---------- VALIDACIÓN ---------- */}
-      <section style={{ marginTop: 22, paddingTop: 16, borderTop: '1px solid var(--line)' }}>
-        <div className="eyebrow"><BadgeCheck size={13} /> 4 · Validar <span style={{ fontWeight: 400, textTransform: 'none' }}>— tu confirmación de que los datos están bien</span></div>
-        {f.validado ? (
-          <div style={{ display: 'flex', gap: 10, alignItems: 'flex-end', flexWrap: 'wrap' }}>
-            <Campo label="Motivo para retirar la validación" hint="obligatorio">
-              <input value={motivo} onChange={(e) => setMotivo(e.target.value)} style={{ ...INP, minWidth: 260 }} />
-            </Campo>
-            <button type="button" className="btn ghost sm" disabled={guardando || motivo.trim() === ''} onClick={() => setConfirmar('invalidar')}>
-              <Unlink size={14} /> Retirar validación
-            </button>
-          </div>
-        ) : (
-          <>
-            <p style={{ margin: '0 0 10px', fontSize: 12.5, color: 'var(--muted)' }}>
-              Validar es tu decisión, producto por producto. Quedará registrado tu nombre, la fecha y en qué
-              te basaste. No existe "validar todo".
-            </p>
-            {f.faltantes.length > 0 && (
-              <p style={{ margin: '0 0 10px', padding: '9px 12px', borderRadius: 10, fontSize: 12.5, background: 'var(--danger-bg)' }}>
-                Falta completar: <b>{f.faltantes.map(faltanteTexto).join(' · ')}</b>. No se puede validar un
-                producto incompleto.
-              </p>
-            )}
-            {sucio && (
-              <p style={{ margin: '0 0 10px', fontSize: 12.5, color: 'var(--muted)' }}>
-                Tienes cambios sin guardar. Guarda el borrador antes de validar, para que valides exactamente
-                lo que quedó registrado.
-              </p>
-            )}
-            <div style={{ display: 'flex', gap: 10, alignItems: 'flex-end', flexWrap: 'wrap' }}>
-              <Campo label="¿En qué te basas?" hint="criterio del contador, oficio, catálogo del SAT…">
-                <input value={fuenteVal} onChange={(e) => setFuenteVal(e.target.value)} style={{ ...INP, minWidth: 260 }} />
-              </Campo>
-              <Campo label="Notas" hint="opcional">
-                <input value={notasVal} onChange={(e) => setNotasVal(e.target.value)} style={{ ...INP, minWidth: 200 }} />
-              </Campo>
-              <button type="button" className="btn" disabled={!puedeValidar || guardando} onClick={() => setConfirmar('validar')}>
-                <BadgeCheck size={14} /> Validar este producto
-              </button>
-            </div>
-          </>
-        )}
-      </section>
-
     </div>
-
-      {confirmar === 'validar' && (
-        <ConfirmModal
-          title="Validar el dato fiscal"
-          message={
-            <span>
-              Vas a declarar correcto el dato fiscal de <b>{f.nombre}</b>. A partir de aquí este producto
-              puede facturarse con <b>exactamente</b> esta configuración, y tu nombre queda asociado a la decisión.
-              <span style={{ display: 'block', marginTop: 10, padding: '10px 12px', borderRadius: 10, background: 'var(--ok-bg)', fontSize: 12.5 }}>
-                <b>Esto es lo que estás aprobando:</b>
-                <span style={{ display: 'block' }}>Clave producto/servicio: <b className="mono">{f.clave_prod_serv ?? '—'}</b></span>
-                <span style={{ display: 'block' }}>Clave de unidad: <b className="mono">{f.clave_unidad ?? '—'}</b></span>
-                <span style={{ display: 'block' }}>Objeto de impuesto: <b>{OBJETOS.find((o) => o.valor === f.objeto_imp)?.etiqueta ?? f.objeto_imp ?? '—'}</b></span>
-                <span style={{ display: 'block' }}>Tratamiento de IVA: <b>{TRATAMIENTOS.find((t) => t.valor === f.tratamiento_iva)?.etiqueta ?? f.tratamiento_iva ?? '—'}</b>{f.iva_tasa != null ? <> · tasa <b>{f.iva_tasa}</b></> : null}</span>
-                <span style={{ display: 'block' }}>Descripción fiscal: <b>{f.descripcion_fiscal ?? '—'}</b></span>
-                <span style={{ display: 'block', marginTop: 6 }}>Te basas en: <b>{fuenteVal.trim()}</b></span>
-              </span>
-            </span>
-          }
-          confirmLabel="Sí, validar"
-          onClose={() => setConfirmar(null)}
-          onConfirm={() => void validar()}
-        />
-      )}
-      {confirmar === 'invalidar' && (
-        <ConfirmModal
-          title="Retirar la validación"
-          message={`"${f.nombre}" dejará de poder facturarse hasta que alguien lo valide de nuevo. Los pedidos ya facturados no se tocan.`}
-          confirmLabel="Sí, retirar"
-          onClose={() => setConfirmar(null)}
-          onConfirm={() => void invalidar()}
-        />
-      )}
-    </>
   )
 }
 
