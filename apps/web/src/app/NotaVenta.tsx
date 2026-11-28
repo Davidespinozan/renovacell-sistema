@@ -18,6 +18,7 @@ import { useEnlaceFactura, type EnlaceFactura } from '../data/ops/autofactura'
 import { fechaLarga } from '../../../../supabase/functions/_shared/autofactura'
 import { cfdiTimbradoReal, estadoCancelacion } from '../data/ops/cfdi'
 import type { OrderWithItems } from '../data/hooks/useOrders'
+import { enviarNotaPorWhatsApp } from '../data/ops/notaVentaWhatsApp'
 
 export const LEMA_MARCA = 'Tecnologías Antiedad'
 
@@ -125,11 +126,21 @@ export function BotonNotaVenta({ order, className = 'btn ghost sm', telefono }: 
     }))
     return () => { cancelAnimationFrame(cuadro); document.title = tituloPrevio; document.body.classList.remove('printing-remision'); window.removeEventListener('afterprint', fin) }
   }, [imprimiendo, order.external_ref])
+  const [envio, setEnvio] = useState<{ ok: boolean; texto: string } | null>(null)
+  const [enviando, setEnviando] = useState(false)
+  const textoNota = () => textoNotaVenta(order, (it) => { const p = products.find((x) => x.id === it.product_id); return `${p?.name ?? 'Producto'} ×${cantidadVista(p, it.qty)}` }, enlace)
+  // POR DENTRO (28 nov 2026): por el WhatsApp de Renovacell, y queda en la conversación del cliente.
+  const porDentro = async () => {
+    setEnviando(true); setEnvio(null)
+    const r = await enviarNotaPorWhatsApp(order.id, textoNota(), enlace?.url ?? null)
+    setEnviando(false)
+    setEnvio(r.ok ? { ok: true, texto: r.texto } : { ok: false, texto: r.error })
+  }
   const whatsapp = () => {
     const meta = (order.shipping_meta ?? {}) as { customer?: { phone?: string } | null }
     const d = (telefono ?? meta.customer?.phone ?? '').replace(/\D/g, '')
     const numero = d.length === 10 ? `52${d}` : d.length === 12 && d.startsWith('52') ? d : ''
-    const texto = textoNotaVenta(order, (it) => { const p = products.find((x) => x.id === it.product_id); return `${p?.name ?? 'Producto'} ×${cantidadVista(p, it.qty)}` }, enlace)
+    const texto = textoNota()
     window.open(`https://wa.me/${numero}?text=${encodeURIComponent(texto)}`, '_blank')
   }
   return (
@@ -139,9 +150,11 @@ export function BotonNotaVenta({ order, className = 'btn ghost sm', telefono }: 
         <div className="overlay nv-overlay" onClick={() => setAbierta(false)} data-testid="nota-venta-ventana">
           <div className="nv-ventana" onClick={(e) => e.stopPropagation()}>
             <NotaVentaView order={order} enlace={enlace} />
+            {envio && <div className={'pc-msg' + (envio.ok ? ' ok' : '')} role={envio.ok ? 'status' : 'alert'} data-testid="nota-venta-envio" style={{ margin: '0 16px 8px' }}>{envio.texto}</div>}
             <div className="nv-acciones">
               <button type="button" className="btn ghost" onClick={() => setAbierta(false)}>Cerrar</button>
-              <button type="button" className="btn ghost" onClick={whatsapp} data-testid="nota-venta-whatsapp"><Icon name="chat" /> Enviar por WhatsApp</button>
+              {order.customer_id && <button type="button" className="btn ghost" disabled={enviando} onClick={() => void porDentro()} data-testid="nota-venta-whatsapp-dentro"><Icon name="chat" /> {enviando ? 'Enviando…' : 'Enviar por WhatsApp de Renovacell'}</button>}
+              <button type="button" className="btn ghost" onClick={whatsapp} data-testid="nota-venta-whatsapp"><Icon name="chat" /> Abrir en mi WhatsApp</button>
               <button type="button" className="btn" disabled={imprimiendo} onClick={() => setImprimiendo(true)} data-testid="nota-venta-imprimir"><Icon name="download" /> Imprimir o guardar PDF</button>
             </div>
           </div>
