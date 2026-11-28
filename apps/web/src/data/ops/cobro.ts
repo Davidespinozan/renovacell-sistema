@@ -3,7 +3,7 @@
 // FACULTAD DE COBRAR"). Caja, Levantar pedido, Enviar o recoger, eventos, chat y la lista de pedidos por cobrar usan
 // estas mismas formas; el servidor (cobrar_venta / crear_pedido_con_entrega_y_cobro / vender_pos) las valida.
 import { supabase } from '../../lib/supabase'
-import { sumarDias } from '../periodo'
+import { hoyNegocio, sumarDias } from '../periodo'
 
 export type FormaPago = 'efectivo' | 'tarjeta' | 'transferencia' | 'por_cobrar' | 'link' | 'al_recibir' | 'credito'
 export interface CobroElegido {
@@ -17,7 +17,14 @@ export interface CobroElegido {
   motivo?: string | null
   /** Paga al recibir: cómo va a pagar en la puerta (lo ve el chofer). */
   con?: 'efectivo' | 'tarjeta' | 'transferencia' | null
+  /** «Paga más tarde» de un cliente de confianza: pasa a Almacén sin esperar el pago (28 nov 2026, dueño). */
+  confianza?: boolean
 }
+/** CONFIANZA (28 nov 2026, dueño: «que ellos decidan si pasarla a Almacén aunque no haya pagado, porque confían en
+ *  ciertas personas»). Va por el MISMO camino del crédito (el servidor libera el pedido, queda a nombre de quien vendió
+ *  y Dirección recibe el aviso), con 7 días para pagar; aparece en «Por cobrar» como cualquier pendiente. */
+export const DIAS_CONFIANZA = 7
+export const MOTIVO_CONFIANZA = 'Cliente de confianza: sale a Almacén sin esperar el pago'
 /** Dónde se cobra: en mostrador el producto sale en el momento (solo con pago o crédito); en pedido, todas las formas. */
 export type ModoCobro = 'mostrador' | 'pedido'
 
@@ -77,6 +84,7 @@ export function faltaEnCobro(c: CobroElegido | null, total: number, modo: ModoCo
 
 /** Lo que el servidor espera (sin llaves vacías). */
 export function cobroParaServidor(c: CobroElegido): Record<string, unknown> {
+  if (c.forma === 'por_cobrar' && c.confianza) return { forma: 'credito', vence: sumarDias(hoyNegocio(), DIAS_CONFIANZA), motivo: MOTIVO_CONFIANZA }
   const o: Record<string, unknown> = { forma: c.forma }
   if (c.forma === 'efectivo' && c.recibido != null) o.recibido = c.recibido
   if ((c.forma === 'transferencia' || c.forma === 'tarjeta') && c.referencia?.trim()) o.referencia = c.referencia.trim()
@@ -97,6 +105,7 @@ export function resultadoCobro(c: CobroElegido, vence?: string | null): { pagado
       return { pagado: false, texto: `pasa a Almacén y se cobra${con} al entregarlo (o al recogerlo en sucursal).` }
     }
     case 'por_cobrar':
+      if (c.confianza) return { pagado: false, texto: `pasa a Almacén aunque todavía no paga (cliente de confianza). El pago queda pendiente en «Cobrar pedidos»: tiene ${DIAS_CONFIANZA} días. Dirección recibió el aviso.` }
       return { pagado: false, texto: 'quedó POR CONFIRMAR: cuando pague, tócalo en «Cobrar pedidos» → Confirmar venta, y en ese momento pasa a Almacén.' }
     case 'link':
       return { pagado: false, texto: 'quedó por cobrar con link de pago: sácalo en la app de BanBajío y pégalo en «Cobrar pedidos». Pasa a Almacén cuando se pague.' }

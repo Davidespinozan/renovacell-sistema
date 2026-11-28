@@ -127,6 +127,17 @@ export function FormaDePago({ total, modo, tipoEntrega = null, value, onChange, 
           <div style={{ fontSize: 11.5, color: 'var(--ink-3)' }}>El crédito queda a tu nombre y Dirección recibe el aviso.</div>
         </div>
       )}
+      {value?.forma === 'por_cobrar' && (
+        <label style={{ marginTop: 10, display: 'flex', gap: 10, alignItems: 'flex-start', padding: '10px 12px', borderRadius: 12, border: '1px solid ' + (value.confianza ? 'var(--green-deep)' : 'var(--line)'), background: value.confianza ? 'var(--ok-bg, #EAF4EC)' : 'transparent', cursor: 'pointer' }} data-testid={`${testId}-confianza`}>
+          <input type="checkbox" checked={!!value.confianza} onChange={(e) => onChange({ ...value, confianza: e.target.checked })} style={{ marginTop: 3, width: 18, height: 18 }} data-testid={`${testId}-confianza-check`} />
+          <span style={{ fontSize: 13 }}>
+            <b>Mandar a Almacén aunque no haya pagado</b> (cliente de confianza)
+            <span style={{ display: 'block', fontSize: 12, color: 'var(--ink-3)', marginTop: 2 }}>
+              {value.confianza ? 'Sale a preparar hoy. El pago queda pendiente en «Cobrar pedidos» (7 días) y Dirección recibe el aviso.' : 'Si no la marcas, el pedido espera el pago para pasar a Almacén.'}
+            </span>
+          </span>
+        </label>
+      )}
       {value?.forma === 'link' && (
         <div style={{ marginTop: 8, fontSize: 12, color: 'var(--ink-3)' }}>Después de crear el pedido, saca el link en la app de BanBajío por {money(total)} y pégalo en «Cobrar pedidos»: el sistema se lo manda al cliente.</div>
       )}
