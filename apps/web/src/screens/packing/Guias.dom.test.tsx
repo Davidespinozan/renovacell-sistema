@@ -22,6 +22,14 @@ const pestana = { location: { href: '' }, close: vi.fn() }
 beforeEach(() => { cleanup(); h.envios = [DHL]; h.etiqueta.mockReset(); h.anular.mockReset(); h.recargaEnvios.mockReset(); h.recargaPedidos.mockReset(); pestana.location.href = ''; pestana.close.mockReset(); window.open = vi.fn(() => pestana as unknown as Window) })
 
 describe('Guías', () => {
+  it('guía capturada a mano (T1): sin descargar etiqueta, sin recolección ni anular por API; lo dice', () => {
+    h.envios = [{ ...DHL, carrier: 'DHL (T1)', provider_meta: { manual: true, fuera_del_sistema: true }, status: 'in_transit' }]
+    render(<Guias />)
+    expect(screen.getByText(/Guía capturada a mano/)).toBeTruthy()
+    expect(screen.queryByTestId('descargar-etiqueta')).toBeNull()
+    expect(screen.queryByText(/Agendar recolección/)).toBeNull()
+    expect(screen.queryByText(/Anular guía/)).toBeNull()
+  })
   it('guía de paquetería recién generada: no dice "En camino" y avisa que no incluye recolección', () => {
     render(<Guias />)
     expect(screen.getByText(/Guía generada · por entregar a paquetería/)).toBeTruthy()

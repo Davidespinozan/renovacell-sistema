@@ -16,6 +16,9 @@ import { anularGuia } from '../../data/shipping/anularGuia'
 import { useOpId } from '../../data/hooks/useOpId'
 import { reloadShipments } from '../../data/store/shipmentsStore'
 import { reloadOrders } from '../../data/store/ordersStore'
+import { clienteDePedido } from '../../data/mock/profiles'
+import { orderAddress } from '../../data/ops/shippingAddress'
+import { capitalizarNombre } from '../../lib/nombres'
 
 function shipPill(status: string | null): { label: string; pill: string } {
   switch (status) {
@@ -85,6 +88,9 @@ function RastreoDeGuia({ orderId }: { orderId: string }) {
   return <RastreoEnvio rastreo={rastreo} cargando={cargando} onActualizar={actualizar} />
 }
 
+/** Guía capturada a mano (Estafeta manual, autobús, T1, o DHL hecha en su portal): sin etiqueta, recolección ni anulación por API. */
+const esManual = (s: { provider_meta?: Record<string, unknown> | null }) => !!(s.provider_meta as { manual?: boolean } | null)?.manual
+
 export function Guias() {
   const { data: shipments } = useShipments()
   const { data: orders } = useAllOrders()
@@ -148,14 +154,25 @@ export function Guias() {
                 return (
                   <React.Fragment key={s.id}>
                   <tr>
-                    <td data-label="Pedido" className="mono">{folioOf[s.order_id] ?? s.order_id}</td>
+                    {/* DETALLE DEL PEDIDO (28 nov 2026, dueño): como en Preparar y Por enviar: cliente, productos y destino */}
+                    <td data-label="Pedido" data-testid="guia-pedido">{(() => {
+                      const o = orders.find((x) => x.id === s.order_id)
+                      if (!o) return <span className="mono">{folioOf[s.order_id] ?? s.order_id}</span>
+                      const d = orderAddress(o.shipping_meta, null)
+                      const lugar = [d?.city, d?.state].filter(Boolean).join(', ')
+                      const nombre = clienteDePedido(o).name
+                      return (<>
+                        <b style={{ display: 'block' }}>{capitalizarNombre(nombre) || nombre}</b>
+                        <span style={{ fontSize: 12, color: 'var(--ink-3)' }}><span className="mono">{o.external_ref}</span> · {(o.items ?? []).length} producto{(o.items ?? []).length === 1 ? '' : 's'}{lugar ? ` · ${lugar}` : ''}</span>
+                      </>)
+                    })()}</td>
                     <td data-label="Método">
                       {s.driver_id ? (
                         <span><Icon name="usercheck" style={{ width: 13, height: 13, display: 'inline', verticalAlign: '-2px' }} /> {driverName(s.driver_id)}</span>
                       ) : (
                         <span>{s.carrier} {s.tracking_number && <span className="lc" style={{ marginLeft: 6 }}>{s.tracking_number}</span>}{(s.provider_meta as Record<string, unknown> | null)?.ambiente === 'test' && <span className="pill p-warn" style={{ marginLeft: 6 }} data-testid="guia-sandbox">T1 · ambiente de pruebas</span>}
                           {s.status === 'cancelado' && guiaAnulada(s) && <span className="lc" style={{ marginLeft: 6, textDecoration: 'line-through', color: 'var(--ink-3)' }}>{guiaAnulada(s)}</span>}
-                          {s.tracking_number && <span style={{ display: 'block', fontSize: 11.5, color: 'var(--ink-3)', marginTop: 2 }}>{s.pickup_confirmation ? 'La paquetería pasará por el paquete (recolección agendada).' : 'La guía no incluye recolección: entrega el paquete en una sucursal o agenda la recolección aquí abajo.'}</span>}
+                          {s.tracking_number && <span style={{ display: 'block', fontSize: 11.5, color: 'var(--ink-3)', marginTop: 2 }}>{esManual(s) ? 'Guía capturada a mano (hecha en el portal de la paquetería).' : s.pickup_confirmation ? 'La paquetería pasará por el paquete (recolección agendada).' : 'La guía no incluye recolección: entrega el paquete en una sucursal o agenda la recolección aquí abajo.'}</span>}
                         </span>
                       )}
                     </td>
@@ -165,14 +182,14 @@ export function Guias() {
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'stretch', maxWidth: 210 }}>
                       {s.label_url
                         ? <a className="btn ghost sm" href={s.label_url} target="_blank" rel="noreferrer"><Icon name="download" style={{ width: 13, height: 13 }} /> Guía</a>
-                        : s.tracking_number && !s.driver_id && !((s as { provider_meta?: { manual?: boolean } | null }).provider_meta?.manual)   // guía capturada a mano: no hay etiqueta del sistema
+                        : s.tracking_number && !s.driver_id && !esManual(s)   // guía capturada a mano: no hay etiqueta del sistema
                           ? <button className="btn ghost sm" type="button" disabled={bajando === s.id} onClick={() => void descargar(s.order_id, s.id)} data-testid="descargar-etiqueta"><Icon name="download" style={{ width: 13, height: 13 }} /> {bajando === s.id ? 'Abriendo…' : 'Descargar etiqueta'}</button>
                           : null}
                       {(() => { const o = orders.find((x) => x.id === s.order_id); return o && s.status !== 'cancelado' ? <BotonRemision order={o} envio={s} /> : null })()}
                       </div>
                     </td>
                   </tr>
-                  {s.tracking_number && !s.driver_id && s.status !== 'delivered' && s.status !== 'cancelado' && (
+                  {s.tracking_number && !s.driver_id && s.status !== 'delivered' && s.status !== 'cancelado' && !esManual(s) && (
                     <tr><td colSpan={5} style={{ paddingTop: 0 }}>
                       <RecoleccionGuia orderId={s.order_id} agendada={recoleccionDe(s)} onCambio={reloadShipments} />
                       {estadoVisible(s) === 'guia_generada' && !s.pickup_confirmation && <AnularGuia orderId={s.order_id} guia={s.tracking_number} folio={folioOf[s.order_id] ?? ''} />}
