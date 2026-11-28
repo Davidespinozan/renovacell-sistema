@@ -7,7 +7,7 @@
 // la conversación sigue montada debajo y al cerrar el doctor vuelve al mismo punto del chat.
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { ChevronDown, ShoppingBag } from 'lucide-react'
-import { carrito as clientePorDefecto, ETIQUETA_DISPONIBILIDAD, ETIQUETA_PROBLEMA, formatoMXN, type Carrito, type ClienteCarrito, type Preparacion } from '../../data/ops/carrito'
+import { carrito as clientePorDefecto, ETIQUETA_DISPONIBILIDAD, avisoFaltan, ETIQUETA_PROBLEMA, formatoMXN, type Carrito, type ClienteCarrito, type Preparacion } from '../../data/ops/carrito'
 import { CheckoutCanonico, domicilioLegadoDelDoctor } from '../checkout/CheckoutCanonico'
 import { payOrder, reloadOrders } from '../../data/store/ordersStore'
 import { AvisoEnvioGratisVista, useAvisoEnvioGratis } from '../../app/AvisoEnvioGratis'   // ENT-P · mismo aviso que el Catálogo
@@ -121,6 +121,7 @@ export function CarritoPanel({ conversationId, cartId, soloLectura = false, clie
                     {it.presentacion ? `${it.presentacion} · ` : ''}{ETIQUETA_DISPONIBILIDAD[it.disponibilidad] ?? it.disponibilidad}
                     {it.precio.estado === 'autorizado' && it.precio.unitario != null ? ` · ${formatoMXN(precioVista(prodDe(it.product_id), it.precio.unitario))} ${esMediaCaja(prodDe(it.product_id)) ? 'por caja' : 'c/u'}${it.precio.por_volumen ? ' (volumen)' : ''}` : it.precio.estado === 'requiere_verificacion' ? ' · precio al verificar' : it.precio.estado === 'sin_precio' ? ' · precio a consultar' : ''}
                   </div>
+                  {avisoFaltan(it) && <div className="rc-cart-faltan" data-testid="carrito-faltan">{avisoFaltan(it)} · el pedido sale completo cuando llegue</div>}
                 </div>
                 <div className="rc-cart-ctl">
                   {puedeMutar && <button type="button" className="rc-mini" disabled={ocupado} aria-label="Quitar uno" onClick={() => mutar(() => it.cantidad <= 1 ? cliente.quitar(cart.cart_id, it.product_id) : cliente.actualizar(cart.cart_id, it.product_id, it.cantidad - 1))}>−</button>}

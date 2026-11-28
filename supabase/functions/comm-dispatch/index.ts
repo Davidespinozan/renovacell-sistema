@@ -37,6 +37,24 @@ interface Reclamado {
   to_address: string; to_name: string | null; payload: Record<string, unknown>
 }
 
+// SOBRE PEDIDO (28 nov 2026): «Recibimos tu pedido / tu pago» dicen qué no está en almacén. El contenido encolado no
+// cambia (es evidencia); al enviar se lee el pedido. Si algo falla, el correo sale como siempre.
+// deno-lint-ignore no-explicit-any
+async function conSobrePedido(db: any, m: Reclamado): Promise<Record<string, unknown>> {
+  const base = m.payload ?? {}
+  if (m.plantilla !== 'pedido_recibido' && m.plantilla !== 'pago_recibido') return base
+  try {
+    const { data: fila } = await db.from('comm_outbox').select('order_id').eq('id', m.id).maybeSingle()
+    if (!fila?.order_id) return base
+    const { data: o } = await db.from('orders').select('status, shipping_meta').eq('id', fila.order_id).maybeSingle()
+    const sp = ((o?.shipping_meta ?? {}) as { sobre_pedido?: Array<{ product_id: string; faltan: number }> }).sobre_pedido ?? []
+    if (!sp.length || !['pending_payment', 'paid'].includes(String(o?.status ?? ''))) return base
+    const { data: ps } = await db.from('products').select('id, name').in('id', sp.map((x) => x.product_id))
+    const nom = new Map(((ps ?? []) as Array<{ id: string; name: string }>).map((p) => [p.id, p.name]))
+    return { ...base, sobre_pedido: sp.map((x) => ({ nombre: nom.get(x.product_id) ?? 'un producto', faltan: x.faltan })) }
+  } catch { return base }
+}
+
 Deno.serve(conCors(async (req) => {
   if (req.method !== 'POST') return json(405, { error: 'método no permitido' })
 
@@ -83,7 +101,7 @@ Deno.serve(conCors(async (req) => {
         const { data: anulada } = await caller.from('shipments').select('id').eq('provider_meta->anulada->>tracking', rastreo).limit(1).maybeSingle()
         if (anulada) throw new Error(`GUIA_ANULADA: la guía ${rastreo} de este aviso se anuló, no reenviar`)
       }
-      const r = renderizar(m.plantilla, m.payload ?? {}, m.to_name)
+      const r = renderizar(m.plantilla, await conSobrePedido(caller, m), m.to_name)
       const env = await enviarCorreo(cfg, {
         para: m.to_address, asunto: r.asunto, texto: r.texto, html: r.html,
         llaveIdempotencia: m.idempotency_key,

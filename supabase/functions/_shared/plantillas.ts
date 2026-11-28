@@ -50,6 +50,15 @@ export function urlRastreo(paq: string, numero: string): string | null {
   return null
 }
 
+// SOBRE PEDIDO (28 nov 2026, dueño: «¿le avisa al comprador que pide un producto agotado?»). El correo dice por escrito
+// qué no está en almacén y que el pedido sale completo cuando llegue. comm-dispatch lo agrega al enviar (lee el pedido).
+export function listaSobrePedido(d: Record<string, unknown>): string | null {
+  const sp = Array.isArray(d.sobre_pedido) ? (d.sobre_pedido as Array<Record<string, unknown>>) : []
+  const xs = sp.map((x) => { const n = String(x.nombre ?? '').trim(); const f = Number(x.faltan ?? 0); return n ? `${n}${f > 0 ? ` (${f} ${f === 1 ? 'pieza' : 'piezas'})` : ''}` : '' }).filter(Boolean)
+  if (xs.length === 0) return null
+  return xs.length === 1 ? xs[0] : `${xs.slice(0, -1).join(', ')} y ${xs[xs.length - 1]}`
+}
+
 function cuerpo(p: Plantilla, d: Record<string, unknown>): Cuerpo {
   const folio = String(d.folio ?? '').trim()
   const ref = folio ? `pedido ${folio}` : 'pedido'
@@ -57,14 +66,18 @@ function cuerpo(p: Plantilla, d: Record<string, unknown>): Cuerpo {
   switch (p) {
     case 'pedido_recibido': {
       const total = dinero(d.total)
+      const sp = listaSobrePedido(d)
       return { asunto: `Recibimos tu ${ref}`, titulo: 'Recibimos tu pedido', parrafos: [
         'Gracias por tu pedido. En cuanto confirmemos tu pago lo preparamos para envío.',
+        ...(sp ? [`Importante: ${sp} no está en nuestro almacén en este momento. Tu pedido sale completo en cuanto llegue esa mercancía y te avisamos cuando vaya en camino.`] : []),
       ], datos: [...fila('Pedido', folio), ...fila('Total', total)] }
     }
     case 'pago_recibido': {
       const monto = dinero(d.monto); const m = METODO[String(d.metodo ?? '')]
+      const sp = listaSobrePedido(d)
       return { asunto: `Pago recibido · ${ref}`, titulo: 'Recibimos tu pago', parrafos: [
-        'Gracias. Ya estamos preparando tu pedido y te avisaremos cuando salga a entrega.',
+        sp ? `Gracias. ${sp.charAt(0).toUpperCase() + sp.slice(1)} todavía no llega a nuestro almacén: tu pedido sale completo en cuanto llegue y te avisaremos cuando salga a entrega.`
+          : 'Gracias. Ya estamos preparando tu pedido y te avisaremos cuando salga a entrega.',
       ], datos: [...fila('Pedido', folio), ...fila('Monto', monto), ...fila('Forma de pago', m ? m.charAt(0).toUpperCase() + m.slice(1) : '')] }
     }
     case 'pedido_enviado': {

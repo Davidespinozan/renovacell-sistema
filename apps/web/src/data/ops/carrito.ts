@@ -9,6 +9,7 @@ export type EstadoPrecio = 'autorizado' | 'requiere_verificacion' | 'sin_precio'
 export interface ItemCarrito {
   product_id: string; nombre: string; presentacion: string | null; imagen_url: string | null; cantidad: number; vendible: boolean; visible: boolean
   disponibilidad: 'disponible' | 'no_disponible' | 'no_vendible' | 'requiere_verificacion' | string
+  faltan?: number; hay?: number | null   // SOBRE PEDIDO (28 nov 2026): piezas que no están en almacén y llegan después
   precio: { estado: EstadoPrecio; unitario?: number; subtotal?: number; por_volumen?: boolean; moneda?: string; motivo?: string }
 }
 export interface Carrito {
@@ -77,6 +78,13 @@ export class ClienteCarrito {
 }
 export const carrito = new ClienteCarrito()
 
+/** Aviso de sobre pedido del renglón: «Hay 3 · 7 llegan después» o, si no hay nada, «Llega después (sobre pedido)». */
+export function avisoFaltan(it: Pick<ItemCarrito, 'faltan' | 'hay' | 'cantidad'>): string | null {
+  const f = Number(it.faltan ?? 0)
+  if (!(f > 0)) return null
+  const hay = Number(it.hay ?? 0)
+  return hay > 0 ? `Hay ${hay} · ${f} llega${f === 1 ? '' : 'n'} después (sobre pedido)` : `${f === 1 ? 'Llega' : `Las ${f} llegan`} después: sin existencia ahora (sobre pedido)`
+}
 export const ETIQUETA_DISPONIBILIDAD: Record<string, string> = { disponible: 'Disponible', sobre_pedido: 'Sobre pedido (se envía al llegar)', no_disponible: 'Sin disponibilidad', no_vendible: 'No disponible', requiere_verificacion: 'Al verificar tu cuenta' }
 export const formatoMXN = (n: number) => new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' }).format(n)
 // Etiquetas de problemas/rechazos del checkout (compartidas por el panel del chat y el Catálogo).
