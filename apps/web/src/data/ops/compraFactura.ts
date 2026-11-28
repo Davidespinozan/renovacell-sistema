@@ -79,3 +79,16 @@ export async function crearCompra(opId: string, c: CabeceraCompra, renglones: Re
   const detalle = m.replace(/^.*?[A-Z_]{4,}:\s*/, '')
   return { ok: false, error: /COMPRA_DUPLICADA/.test(m) ? `Esa factura ya está registrada: ${detalle}` : /NO_AUTORIZADO/.test(m) ? 'Solo Dirección o Facturación registran compras.' : detalle || 'No se pudo registrar la compra.' }
 }
+
+/** CORREGIR PRODUCTO (28 nov 2026, Claudia) · cambia el producto de un renglón de compra que Almacén AÚN no recibe. */
+export async function corregirProductoCompra(replenishmentId: string, productId: string, motivo: string): Promise<{ ok: true; antes?: string; despues?: string } | { ok: false; error: string }> {
+  if (!hasSupabase) return { ok: false, error: 'Requiere conexión con el servidor.' }
+  try {
+    const { data, error } = await supabase.rpc('compra_corregir_producto' as never, { p_replenishment: replenishmentId, p_product: productId, p_motivo: motivo.trim() } as never)
+    if (!error) { const d = (data ?? {}) as { antes?: string; despues?: string }; return { ok: true, antes: d.antes, despues: d.despues } }
+    const m = (error as { message?: string }).message ?? ''
+    return { ok: false, error: /YA_RECIBIDA/.test(m) ? 'Almacén ya recibió producto de esta compra: ya no se cambia aquí; corrígelo con un ajuste de inventario.'
+      : /MOTIVO_REQUERIDO/.test(m) ? 'Escribe por qué se corrige.' : /NO_AUTORIZADO/.test(m) ? 'Solo Dirección o Facturación corrigen compras.'
+      : /PRODUCTO_INVALIDO/.test(m) ? 'Ese producto no existe o no está activo.' : 'No se pudo corregir. Intenta de nuevo.' }
+  } catch { return { ok: false, error: 'No hay conexión con el servidor. Intenta de nuevo.' } }
+}

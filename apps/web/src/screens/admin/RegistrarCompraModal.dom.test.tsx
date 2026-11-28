@@ -36,7 +36,7 @@ describe('registrar compra a mano', () => {
   it('dos productos, proveedor y costos → una compra con dos renglones', async () => {
     const hecho = vi.fn()
     render(<RegistrarCompraModal productos={productos} onClose={() => {}} onHecho={hecho} />)
-    const registrar = screen.getByTestId('compra-registrar') as HTMLButtonElement
+    const registrar = screen.getByTestId('compra-revisar') as HTMLButtonElement
     expect(registrar.disabled).toBe(true)
     fireEvent.change(screen.getByTestId('compra-proveedor'), { target: { value: 'Distribuidora X' } })
     fireEvent.click(screen.getByTestId('compra-agregar'))
@@ -45,7 +45,12 @@ describe('registrar compra a mano', () => {
     expect(registrar.disabled).toBe(true)   // falta el segundo renglón
     elegir(1, 'botox', /Botox/); fireEvent.change(cant[1], { target: { value: '5' } }); fireEvent.change(costo[1], { target: { value: '3200' } })
     expect(registrar.disabled).toBe(false)
-    fireEvent.click(registrar)
+    expect(screen.getAllByTestId('compra-elegido')[1]).toHaveTextContent('✓ Botox 100 UI · TOX-001')   // el nombre completo a la vista
+    fireEvent.click(registrar)   // REVISAR ANTES DE REGISTRAR: aún no se guarda
+    expect(h.llamadas).toHaveLength(0)
+    const rev = screen.getByTestId('compra-revision')
+    expect(rev).toHaveTextContent('NABOTA 100 UI · TOX-007'); expect(rev).toHaveTextContent('$18,000'); expect(rev).toHaveTextContent('$16,000')
+    fireEvent.click(screen.getByTestId('compra-registrar'))
     await waitFor(() => expect(hecho).toHaveBeenCalled())
     expect(h.llamadas[0]).toMatchObject({ c: { proveedor: 'Distribuidora X', origen: 'manual' }, r: [{ product_id: 'p1', qty: 20, unit_cost: 900 }, { product_id: 'p2', qty: 5, unit_cost: 3200 }] })
     expect(localStorage.length).toBe(0)   // al registrar, el borrador se borra

@@ -83,6 +83,8 @@ export function RecibirMercanciaModal({ po, isAdmin, onClose, onDone }: {
           <button className="mclose" type="button" aria-label="Cerrar" onClick={onClose}><X size={16} /></button>
         </div>
         <div className="mbody">
+          {/* 28 nov 2026 · si llegó otro producto, no se recibe como el equivocado: Dirección corrige la compra primero. */}
+          {mode === 'recibir' && <div className="sysnote" style={{ marginBottom: 10, fontSize: 12.5 }} data-testid="recibir-otro-producto"><span>¿Llegó <b>otro producto</b> del que dice aquí? No lo recibas todavía: avisa a Dirección para que use «Corregir producto» en Compras y luego lo recibes con el correcto.</span></div>}
           {isAdmin && hasSupabase && (
             <div className="seg" style={{ marginBottom: 12 }}>
               {abierta && <button type="button" className={mode === 'recibir' ? 'active' : undefined} onClick={() => setMode('recibir')}>Recibir</button>}

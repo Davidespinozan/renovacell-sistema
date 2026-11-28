@@ -26,7 +26,8 @@ import { pendingQty, isOpen, PUEDE_MARCAR_PAGADO } from '../../data/store/compra
 import { RecibirMercanciaModal, STATUS_LABEL, STATUS_PILL, TIPO_LABEL } from '../warehouse/RecibirMercanciaModal'
 import type { ProductSafe } from '../../data/types'
 import { aInterno, aVista, cantidadVista, esMediaCaja, factor, precioVista } from '../../lib/cajas'
-import { RegistrarCompraModal } from './RegistrarCompraModal'   // COMPRA CON FACTURA (26 nov 2026)
+import { RegistrarCompraModal, BuscarProducto } from './RegistrarCompraModal'
+import { corregirProductoCompra } from '../../data/ops/compraFactura'   // COMPRA CON FACTURA (26 nov 2026)
 import { reloadCompras } from '../../data/store/comprasStore'
 
 // NIVELES POR PRODUCTO (27 nov 2026, dueño: «Dirección no puede ajustar el inventario sugerido, y si el stock es
@@ -55,6 +56,7 @@ export function Reabastecimiento() {
   const puedeComprarPago = puedeComprar
   const [receiving, setReceiving] = useState<PurchaseOrder | null>(null)
   const [replen, setReplen] = useState<{ product: ProductSafe; suggested: number; existencia: number; nivel: NivelStock; enCamino: number } | null>(null)   // solo producción interna
+  const [corrigiendo, setCorrigiendo] = useState<PurchaseOrder | null>(null)   // CORREGIR PRODUCTO (28 nov 2026, Claudia)
   const [compraDe, setCompraDe] = useState<{ product: ProductSafe; suggested: number; existencia: number; nivel: NivelStock; enCamino: number } | null>(null)   // UNA SOLA PUERTA
   const niveles = useNivelesStock()
   const [ajustando, setAjustando] = useState<ProductSafe | null>(null)
@@ -110,6 +112,10 @@ export function Reabastecimiento() {
         <div><button className="btn" type="button" onClick={() => setConFactura(true)} data-testid="btn-compra-factura"><ShoppingCart size={14} /> Registrar compra (con o sin factura)</button></div>
       )}
       {conFactura && <RegistrarCompraModal productos={products} onClose={() => setConFactura(false)} onHecho={(t) => { setConFactura(false); toast(true, t); reloadCompras() }} />}
+      {corrigiendo && (
+        <CorregirProductoModal compra={corrigiendo} productos={products} onClose={() => setCorrigiendo(null)}
+          onHecho={(t) => { setCorrigiendo(null); toast(true, t); reloadCompras() }} />
+      )}
       {compraDe && (
         <RegistrarCompraModal productos={products} onClose={() => setCompraDe(null)} onHecho={(t) => { setCompraDe(null); toast(true, t); reloadCompras() }}
           inicial={{ product_id: compraDe.product.id, qty: compraDe.suggested > 0 ? String(aVista(compraDe.product, compraDe.suggested)) : '', unit_cost: String(precioVista(compraDe.product, costOf(compraDe.product.id)) || '') }}
@@ -256,6 +262,10 @@ export function Reabastecimiento() {
                       {!isOpen(o) && isAdmin && hasSupabase && (
                         <button className="btn ghost sm" type="button" title="Producto de más que llegó con esta compra: entrada separada autorizada por Dirección" onClick={() => setReceiving(o)}>Registrar excedente</button>
                       )}
+                      {o.kind === 'compra' && o.status === 'pendiente' && !(o.received_qty ?? 0) && puedeComprar && (
+                        <button className="btn ghost sm" type="button" title="Se capturó otro producto: cámbialo por el que de verdad llegó (antes de que Almacén lo reciba)" data-testid="btn-corregir-producto"
+                          onClick={() => setCorrigiendo(o)}>Corregir producto</button>
+                      )}
                       {o.kind === 'compra' && !o.paid && puedeComprar && (
                         <button className="btn ghost sm" type="button" title="Registrar el pago al proveedor (independiente de la recepción)" data-testid="btn-pagado"
                           onClick={() => setPagando(o)}><DollarSign size={13} /> Registrar pago</button>
@@ -330,6 +340,48 @@ const lbl: React.CSSProperties = { display: 'block', fontSize: 11.5, fontWeight:
 
 // P2-1 · Una intención de compra = UN op_id (useOpId): doble clic, timeout o reintento devuelven
 // la MISMA orden. Solo tras un alta confirmada se renueva el op_id para la siguiente compra.
+/** CORREGIR PRODUCTO DE UNA COMPRA (28 nov 2026, Claudia: «ingresé implante de arteria pero llegó de riñón, ¿qué procede?»).
+ *  Mientras Almacén no la recibe: se elige el producto correcto y el motivo; cantidad y costo se quedan. Queda en bitácora. */
+function CorregirProductoModal({ compra, productos, onClose, onHecho, corregir = corregirProductoCompra }: { compra: PurchaseOrder; productos: ProductSafe[]; onClose: () => void; onHecho: (t: string) => void; corregir?: typeof corregirProductoCompra }) {
+  const [prod, setProd] = useState('')
+  const [motivo, setMotivo] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  const catalogo = useMemo(() => productos.filter((p) => p.active !== false && p.id !== compra.product_id).sort((a, b) => a.name.localeCompare(b.name)), [productos, compra.product_id])
+  const elegido = productos.find((p) => p.id === prod)
+  const fld: React.CSSProperties = { padding: '8px 10px', border: '1px solid var(--line)', borderRadius: 9, fontSize: 13.5, background: 'var(--cp-surface)', fontFamily: 'inherit', width: '100%' }
+  const guardar = async () => {
+    setBusy(true); setErr(null)
+    const r = await corregir(compra.id, prod, motivo)
+    setBusy(false)
+    if (!r.ok) { setErr(r.error); return }
+    onHecho(`Compra corregida: ${compra.product_name} → ${r.despues ?? elegido?.name ?? ''}. Almacén ya la ve con el producto correcto.`)
+  }
+  return (
+    <div className="overlay">
+      <div className="modal" style={{ maxWidth: 560 }} data-testid="corregir-producto">
+        <div className="mhead"><div><h3>Corregir producto de la compra</h3><div className="ms">{compra.supplier ?? 'Proveedor'} · {compra.qty} u</div></div>
+          <button className="mclose" type="button" aria-label="Cerrar" onClick={onClose}><X size={16} /></button></div>
+        <div className="mbody" style={{ display: 'grid', gap: 10 }}>
+          <div className="sysnote"><span>Se capturó: <b>{compra.product_name}</b>. Elige el producto que de verdad llegó. La cantidad y el costo no cambian. Solo se puede mientras Almacén no lo recibe.</span></div>
+          <label style={{ fontSize: 12 }}>Producto correcto
+            <BuscarProducto catalogo={catalogo} value={prod} onChange={setProd} estilo={fld} />
+            {elegido && <span style={{ display: 'block', marginTop: 3, fontSize: 12, fontWeight: 600 }} data-testid="corregir-elegido">✓ {elegido.name}{elegido.sku ? ` · ${elegido.sku}` : ''}</span>}
+          </label>
+          <label style={{ fontSize: 12 }}>¿Por qué se corrige?
+            <input style={fld} value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ej. llegó implante de riñón, no de arteria" maxLength={300} data-testid="corregir-motivo" />
+          </label>
+          {err && <div role="alert" style={{ padding: '9px 11px', borderRadius: 10, background: 'var(--danger-bg)', color: 'var(--danger)', fontSize: 13 }}>{err}</div>}
+          <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
+            <button className="btn ghost" type="button" onClick={onClose}>Cancelar</button>
+            <button className="btn" type="button" disabled={!prod || motivo.trim().length < 3 || busy} onClick={() => void guardar()} data-testid="corregir-guardar">{busy ? 'Corrigiendo…' : 'Corregir'}</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 /** Lo que hay, lo que viene y los niveles del producto, en una frase (para la ventana de compra). */
 function textoContexto({ product, existencia, enCamino, nivel, suggested }: { product: ProductSafe; existencia: number; enCamino: number; nivel: NivelStock; suggested: number }): string {
   return `${product.name} · Hay ${cantidadVista(product, existencia, 'u')}${enCamino > 0 ? ` y vienen ${cantidadVista(product, enCamino, 'u')} en camino` : ''}. Su mínimo es ${cantidadVista(product, nivel.minimo)} y su ideal ${cantidadVista(product, nivel.ideal)}.`

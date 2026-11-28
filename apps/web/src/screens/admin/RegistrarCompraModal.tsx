@@ -25,7 +25,7 @@ export function buscarProductos(catalogo: ProductSafe[], q: string, max = 8): Pr
 }
 
 /** Buscador de producto: escribe parte del nombre y elige de la lista. */
-function BuscarProducto({ catalogo, value, onChange, estilo }: { catalogo: ProductSafe[]; value: string; onChange: (id: string) => void; estilo: React.CSSProperties }) {
+export function BuscarProducto({ catalogo, value, onChange, estilo }: { catalogo: ProductSafe[]; value: string; onChange: (id: string) => void; estilo: React.CSSProperties }) {
   const elegido = catalogo.find((p) => p.id === value)
   const [q, setQ] = useState('')
   const [abierto, setAbierto] = useState(false)
@@ -96,6 +96,8 @@ export function RegistrarCompraModal({ productos, onClose, onHecho, inicial, onP
   const catalogo = useMemo(() => productos.filter((p) => p.active !== false).sort((a, b) => a.name.localeCompare(b.name)), [productos])
   const total = filas.reduce((s, f) => s + (Number(f.qty) || 0) * (Number(f.unit_cost) || 0), 0)
   const listo = cab.proveedor.trim().length >= 2 && filas.length > 0 && filas.every((f) => f.product_id && Number(f.qty) > 0 && Number(f.unit_cost) > 0)
+  const nombreDe = (id: string) => { const p = productos.find((x) => x.id === id); return p ? `${p.name}${p.sku ? ` · ${p.sku}` : ''}` : '' }
+  const [revisando, setRevisando] = useState(false)
   const mcDe = (f: Fila) => esMediaCaja(productos.find((x) => x.id === f.product_id))
   const set = (k: string, patch: Partial<Fila>) => setFilas((xs) => xs.map((f) => (f.key === k ? { ...f, ...patch } : f)))
 
@@ -177,6 +179,7 @@ export function RegistrarCompraModal({ productos, onClose, onHecho, inicial, onP
               <div key={f.key} style={{ display: 'grid', gridTemplateColumns: 'minmax(180px, 2fr) 90px 120px 32px 32px', gap: 6, alignItems: 'end' }} data-testid="compra-renglon">
                 <label style={{ fontSize: 12 }}>{f.descripcion ? <span style={{ color: 'var(--ink-3)' }}>Factura: {f.descripcion}{f.facturaQty ? ` (${f.facturaQty})` : ''}{f.grupo && f.facturaQty ? <b style={{ color: repartido(f.grupo) === f.facturaQty ? 'var(--ok)' : 'var(--warn)' }}> · repartidos {repartido(f.grupo)} de {f.facturaQty}</b> : null}</span> : 'Producto *'}
                   <BuscarProducto catalogo={catalogo} value={f.product_id} onChange={(id) => set(f.key, { product_id: id })} estilo={inp} />
+                  {f.product_id && <span style={{ display: 'block', marginTop: 3, fontSize: 12, fontWeight: 600, color: 'var(--ink)' }} data-testid="compra-elegido">✓ {nombreDe(f.product_id)}</span>}
                 </label>
                 <label style={{ fontSize: 12 }}>{mcDe(f) ? 'Cajas' : 'Cantidad'}<input style={inp} inputMode={mcDe(f) ? 'decimal' : 'numeric'} value={f.qty} onChange={(e) => set(f.key, { qty: mcDe(f) ? e.target.value.replace(/[^0-9.]/g, '') : e.target.value.replace(/[^0-9]/g, '') })} data-testid="compra-cantidad" /></label>
                 <label style={{ fontSize: 12 }}>{mcDe(f) ? 'Costo por caja' : 'Costo unitario'}<input style={inp} inputMode="decimal" value={f.unit_cost} onChange={(e) => set(f.key, { unit_cost: e.target.value.replace(/[^0-9.]/g, '') })} data-testid="compra-costo" /></label>
@@ -192,10 +195,31 @@ export function RegistrarCompraModal({ productos, onClose, onHecho, inicial, onP
             <span>Total <b className="mono">{money(total)}</b>{cab.subtotal ? <span style={{ color: 'var(--ink-3)' }}> · factura {money(cab.subtotal)}</span> : null}</span>
           </div>
           {error && <div role="alert" style={{ padding: '10px 12px', borderRadius: 10, background: 'var(--danger-bg)', color: 'var(--danger)', fontSize: 13 }}>{error}</div>}
+          {/* REVISAR ANTES DE REGISTRAR (28 nov 2026, Claudia: «necesito cotejar antes de registrar la compra»). */}
+          {revisando && (
+            <div className="sysnote" style={{ display: 'block' }} data-testid="compra-revision">
+              <b style={{ display: 'block', marginBottom: 6 }}>Revisa contra la factura antes de registrar ({cab.proveedor.trim()}):</b>
+              <table style={{ width: '100%', fontSize: 12.5, borderCollapse: 'collapse' }}>
+                <thead><tr style={{ textAlign: 'left', color: 'var(--ink-3)' }}><th>Producto</th><th style={{ textAlign: 'right' }}>Cantidad</th><th style={{ textAlign: 'right' }}>Costo</th><th style={{ textAlign: 'right' }}>Importe</th></tr></thead>
+                <tbody>{filas.map((f) => (
+                  <tr key={f.key} style={{ borderTop: '1px solid var(--line)' }} data-testid="compra-revision-fila">
+                    <td style={{ padding: '4px 0' }}>{nombreDe(f.product_id)}</td>
+                    <td style={{ textAlign: 'right' }} className="mono">{f.qty}{mcDe(f) ? ' cajas' : ''}</td>
+                    <td style={{ textAlign: 'right' }} className="mono">{money(Number(f.unit_cost) || 0)}</td>
+                    <td style={{ textAlign: 'right' }} className="mono">{money((Number(f.qty) || 0) * (Number(f.unit_cost) || 0))}</td>
+                  </tr>))}
+                </tbody>
+              </table>
+              <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 10 }}>
+                <button className="btn ghost" type="button" onClick={() => setRevisando(false)} data-testid="compra-volver">Corregir algo</button>
+                <button className="btn" type="button" disabled={guardando || !listo} onClick={() => void guardar()} data-testid="compra-registrar">{guardando ? 'Registrando…' : 'Todo cuadra: registrar compra'}</button>
+              </div>
+            </div>
+          )}
           <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', alignItems: 'center', flexWrap: 'wrap' }}>
             {onProduccion && <button className="btn ghost sm" type="button" style={{ marginRight: 'auto' }} onClick={onProduccion} data-testid="compra-es-produccion">¿Lo producen ustedes? Registrar producción interna</button>}
             <button className="btn ghost" type="button" onClick={onClose}>Cancelar</button>
-            <button className="btn" type="button" disabled={!listo || guardando || !!leyendo} onClick={() => void guardar()} data-testid="compra-registrar">{guardando ? 'Registrando…' : 'Registrar compra'}</button>
+            <button className="btn" type="button" disabled={!listo || guardando || !!leyendo} onClick={() => setRevisando(true)} data-testid="compra-revisar">Revisar y registrar</button>
           </div>
         </div>
       </div>

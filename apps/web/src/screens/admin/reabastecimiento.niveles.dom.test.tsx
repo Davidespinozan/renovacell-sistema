@@ -9,8 +9,8 @@ import { resolve } from 'node:path'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, cleanup, within, waitFor } from '@testing-library/react'
 
-const h = vi.hoisted(() => ({ role: 'admin', compras: [] as unknown[], crear: vi.fn(async () => ({ ok: true })), compra: vi.fn(async (..._a: unknown[]) => ({ ok: true, renglones: 1 })) }))
-vi.mock('../../data/ops/compraFactura', async (orig) => ({ ...(await orig<object>()), leerEquivalencias: async () => [], crearCompra: (...a: unknown[]) => h.compra(...a) }))
+const h = vi.hoisted(() => ({ role: 'admin', compras: [] as unknown[], crear: vi.fn(async () => ({ ok: true })), compra: vi.fn(async (..._a: unknown[]) => ({ ok: true, renglones: 1 })), corregir: vi.fn(async (..._a: unknown[]) => ({ ok: true, despues: 'Producto bajo' })) }))
+vi.mock('../../data/ops/compraFactura', async (orig) => ({ ...(await orig<object>()), leerEquivalencias: async () => [], crearCompra: (...a: unknown[]) => h.compra(...a), corregirProductoCompra: (...a: unknown[]) => h.corregir(...a) }))
 vi.mock('../../auth/RoleContext', () => ({ useRole: () => ({ role: h.role, user: { name: 'Dirección' } }), useRoleOpcional: () => ({ role: h.role, screen: 'compras', capabilities: [] }) }))
 vi.mock('../../data/hooks/useProducts', () => ({ useProducts: () => ({ data: [
   { id: 'p-bajo', name: 'Producto bajo', price: 100, unit: null }, { id: 'p-ok', name: 'Producto con existencia', price: 100, unit: null },
@@ -90,6 +90,7 @@ describe('<Reabastecimiento> · siempre se puede comprar', () => {
     fireEvent.change(screen.getByTestId('compra-proveedor'), { target: { value: 'Proveedor Uno' } })
     fireEvent.change(screen.getByTestId('compra-cantidad'), { target: { value: '500' } })      // más de lo sugerido: se permite
     fireEvent.change(screen.getByTestId('compra-costo'), { target: { value: '40' } })
+    fireEvent.click(screen.getByTestId('compra-revisar'))
     fireEvent.click(screen.getByTestId('compra-registrar'))
     await waitFor(() => expect(h.compra).toHaveBeenCalledTimes(1))
     expect(h.compra.mock.calls[0]).toMatchObject([expect.any(String), { proveedor: 'Proveedor Uno' }, [{ product_id: 'p-bajo', qty: 500, unit_cost: 40 }]])
@@ -182,5 +183,25 @@ describe('dónde se guardan y quién puede', () => {
     expect(sql).toContain("public.auth_role() in ('admin', 'billing', 'warehouse', 'packing')")
     expect(sql).toContain('revoke all on function public.stock_niveles() from public, anon'); expect(sql).toContain('revoke all on function public.stock_nivel_guardar(uuid, integer, integer) from public, anon')
     expect(sql).not.toMatch(/create table|alter table|create index/i)                       // solo funciones
+  })
+})
+
+describe('<Reabastecimiento> · corregir el producto de una compra (Claudia)', () => {
+  it('solo mientras Almacén no recibe nada: elige el producto correcto con motivo', async () => {
+    h.compras = [{ id: 'c2', product_id: 'p-ok', product_name: 'Producto ok', qty: 5, received_qty: 0, unit_cost: 50, kind: 'compra', supplier: 'Aramix', status: 'pendiente', paid: false, created_at: '2026-11-28T10:00:00Z' },
+      { id: 'c1', product_id: 'p-camino', product_name: 'Producto en camino', qty: 30, received_qty: 10, unit_cost: 50, kind: 'compra', supplier: 'Proveedor', status: 'parcial', paid: false, created_at: '2026-11-25T10:00:00Z' }]
+    render(<Reabastecimiento />)
+    const botones = screen.getAllByTestId('btn-corregir-producto')
+    expect(botones).toHaveLength(1)   // la parcial (ya recibió 10) no se corrige aquí
+    fireEvent.click(botones[0])
+    const m = screen.getByTestId('corregir-producto')
+    expect(m).toHaveTextContent('Se capturó: Producto ok')
+    const caja = screen.getByTestId('compra-producto')
+    fireEvent.focus(caja); fireEvent.change(caja, { target: { value: 'bajo' } })
+    fireEvent.mouseDown(screen.getAllByTestId('compra-producto-opcion')[0])
+    expect(screen.getByTestId('corregir-guardar')).toBeDisabled()   // falta el motivo
+    fireEvent.change(screen.getByTestId('corregir-motivo'), { target: { value: 'llegó otro producto' } })
+    fireEvent.click(screen.getByTestId('corregir-guardar'))
+    await waitFor(() => expect(h.corregir).toHaveBeenCalledWith('c2', 'p-bajo', 'llegó otro producto'))
   })
 })
