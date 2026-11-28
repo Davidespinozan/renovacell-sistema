@@ -144,8 +144,45 @@ function TabProductos({ filas, categorias, loading, reload }: {
     if (abierto) panel.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }, [abierto])
 
+  // VALIDAR TODOS (28 nov 2026, dueño: «ya te di todos los datos»): los datos los dio el contador; validar uno por uno no
+  // aporta. Un clic valida TODOS los completos sin validar con la misma regla del servidor (cada uno con su rastro y la
+  // firma de quien lo hace). Los incompletos no se tocan y se dicen por nombre.
+  const pendientes = useMemo(() => filas.filter((f) => estadoDeFila(f) === 'pendiente'), [filas])
+  const incompletos = useMemo(() => filas.filter((f) => estadoDeFila(f) === 'incompleto'), [filas])
+  const [confirmandoTodos, setConfirmandoTodos] = useState(false)
+  const [progreso, setProgreso] = useState<{ hechos: number; total: number; fallas: string[] } | null>(null)
+  const validarTodos = async () => {
+    setConfirmandoTodos(false)
+    const total = pendientes.length; const fallas: string[] = []; let hechos = 0
+    setProgreso({ hechos, total, fallas })
+    for (const f of pendientes) {
+      const r = await validarFiscal(f.product_id, 'Datos fiscales del contador (Excel de claves, unidad e IVA, 26–27 nov 2026)')
+      if (r.ok) hechos += 1; else fallas.push(`${f.sku ?? ''} ${f.nombre}: ${r.error}`.trim())
+      setProgreso({ hechos, total, fallas: [...fallas] })
+    }
+    await reload()
+  }
+
   return (
     <div className="grid" style={{ gap: 16 }}>
+      {(pendientes.length > 0 || progreso) && (
+        <div className="sysnote" style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }} data-testid="rf-validar-todos">
+          <BadgeCheck size={18} aria-hidden />
+          <span style={{ flex: 1, minWidth: 220 }}>
+            {progreso
+              ? progreso.hechos + progreso.fallas.length < progreso.total
+                ? <>Validando… {progreso.hechos} de {progreso.total}</>
+                : <><b>Listo: {progreso.hechos} productos validados.</b>{progreso.fallas.length ? ` ${progreso.fallas.length} no se pudieron: ${progreso.fallas.join(' · ')}` : ' Ya se puede facturar con ellos.'}</>
+              : <><b>{pendientes.length} productos tienen sus datos fiscales completos</b> (los del contador) y falta validarlos para poder facturar.{incompletos.length ? ` ${incompletos.length} siguen incompletos y no se tocan: ${incompletos.slice(0, 4).map((f) => f.nombre).join(', ')}${incompletos.length > 4 ? '…' : ''}.` : ''}</>}
+          </span>
+          {!progreso && <button type="button" className="btn" onClick={() => setConfirmandoTodos(true)} data-testid="rf-validar-todos-btn"><Check size={14} /> Validar los {pendientes.length}</button>}
+        </div>
+      )}
+      {confirmandoTodos && (
+        <ConfirmModal title={`Validar ${pendientes.length} productos`} confirmLabel="Sí, validar todos"
+          message={<>Se validan con los datos que dio el contador (clave SAT, unidad e IVA). Quedan a tu nombre como quien validó, con fecha. Si después el contador corrige alguno, se edita y se vuelve a validar.</>}
+          onConfirm={() => void validarTodos()} onClose={() => setConfirmandoTodos(false)} />
+      )}
       <div className="card" style={{ padding: 0, minWidth: 0 }}>
         <div className="filters" style={{ padding: '14px 16px' }}>
           <div className="eyebrow" style={{ margin: 0 }}><FileSearch size={13} /> Productos vendibles · {lista.length}</div>
