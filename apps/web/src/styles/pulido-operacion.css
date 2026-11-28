@@ -94,7 +94,7 @@
 .hoy-filtros{display:flex;flex-wrap:wrap;gap:8px}
 .hoy-filtros .fchip{min-height:40px;display:inline-flex;align-items:center;gap:6px}
 /* LISTA + DETALLE (27 nov 2026) · renglones cortos en UNA tarjeta; el pedido elegido se abre al lado (o en una hoja). */
-.rh.rh--almacen{max-width:1360px}
+.rh.rh--almacen{max-width:none}
 .hoy-md{display:grid;grid-template-columns:minmax(340px,5fr) minmax(0,6fr);gap:16px;align-items:start}
 .hoy-md--solo{grid-template-columns:minmax(0,1fr)}
 .hoy-lista{box-shadow:var(--ds-shadow)}
