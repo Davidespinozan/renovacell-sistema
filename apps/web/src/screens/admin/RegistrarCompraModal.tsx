@@ -1,19 +1,80 @@
 // COMPRA CON FACTURA (26 nov 2026, dueño): registrar lo que se le compró a un proveedor, con todos sus renglones, desde
 // el XML del CFDI (exacto), desde el PDF (lo lee la IA y se revisa) o a mano. La factura NO es obligatoria. Cada renglón
 // queda «por recibir» para Almacén; el producto elegido para cada renglón se recuerda para la siguiente factura.
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { borrarBorrador, leerBorrador, useGuardarBorrador } from '../../data/store/borradores'
 import { FileUp, Plus, Trash2, X } from 'lucide-react'
 import { money } from '../../lib/format'
 import { newOpId } from '../../data/ops/w1Command'
 import { crearCompra, leerEquivalencias, leerPdfFactura, leerXmlCfdi, subirArchivoCompra, sugerirProducto, type CabeceraCompra, type FacturaLeida } from '../../data/ops/compraFactura'
 import type { ProductSafe } from '../../data/types'
 
-interface Fila { key: string; product_id: string; qty: string; unit_cost: string; descripcion: string; clave: string | null }
+// 28 nov 2026 (Claudia, Dirección): (1) buscar el producto escribiendo («placenta») en vez de una lista larga; (2) lo
+// capturado se guarda en este equipo mientras se escribe y se recupera si la ventana se cierra; (3) un renglón de la
+// factura (p. ej. «90 hidrolizados» de varios tipos) se reparte en varios productos con «Repartir».
+interface Fila { key: string; product_id: string; qty: string; unit_cost: string; descripcion: string; clave: string | null; facturaQty?: number | null; grupo?: string | null }
 const filaVacia = (): Fila => ({ key: crypto.randomUUID(), product_id: '', qty: '', unit_cost: '', descripcion: '', clave: null })
+const BORRADOR = 'compra-proveedor'
+const norm = (t: string) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+/** Productos que contienen TODAS las palabras escritas (sin acentos), en nombre o clave. */
+export function buscarProductos(catalogo: ProductSafe[], q: string, max = 8): ProductSafe[] {
+  const palabras = norm(q).split(/\s+/).filter(Boolean)
+  if (!palabras.length) return []
+  return catalogo.filter((p) => { const t = norm(`${p.name} ${p.sku ?? ''}`); return palabras.every((w) => t.includes(w)) }).slice(0, max)
+}
+
+/** Buscador de producto: escribe parte del nombre y elige de la lista. */
+function BuscarProducto({ catalogo, value, onChange, estilo }: { catalogo: ProductSafe[]; value: string; onChange: (id: string) => void; estilo: React.CSSProperties }) {
+  const elegido = catalogo.find((p) => p.id === value)
+  const [q, setQ] = useState('')
+  const [abierto, setAbierto] = useState(false)
+  const [i, setI] = useState(0)
+  const caja = useRef<HTMLInputElement | null>(null)
+  const res = useMemo(() => buscarProductos(catalogo, q), [catalogo, q])
+  const elegir = (id: string) => { onChange(id); setQ(''); setAbierto(false) }
+  return (
+    <div style={{ position: 'relative' }}>
+      <input ref={caja} style={{ ...estilo, borderColor: value ? 'var(--line)' : 'var(--warn)' }} placeholder="Escribe para buscar: placenta, hidrolizado…"
+        value={abierto ? q : elegido ? `${elegido.name}${elegido.sku ? ` · ${elegido.sku}` : ''}` : q}
+        onFocus={() => { setAbierto(true); setQ('') }} onBlur={() => setTimeout(() => setAbierto(false), 150)}
+        onChange={(e) => { setQ(e.target.value); setI(0); setAbierto(true) }}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowDown') { e.preventDefault(); setI((x) => Math.min(x + 1, res.length - 1)) }
+          else if (e.key === 'ArrowUp') { e.preventDefault(); setI((x) => Math.max(x - 1, 0)) }
+          else if (e.key === 'Enter' && res[i]) { e.preventDefault(); elegir(res[i].id); caja.current?.blur() }
+        }}
+        aria-label="Buscar producto" data-testid="compra-producto" />
+      {abierto && q.trim() && (
+        <div role="listbox" style={{ position: 'absolute', zIndex: 5, left: 0, right: 0, top: '100%', marginTop: 2, background: 'var(--cp-surface)', border: '1px solid var(--line)', borderRadius: 9, boxShadow: '0 6px 20px rgba(0,0,0,.12)', maxHeight: 260, overflowY: 'auto' }} data-testid="compra-producto-lista">
+          {res.length === 0 ? <div style={{ padding: '8px 10px', fontSize: 12.5, color: 'var(--ink-3)' }}>Ningún producto con «{q.trim()}».</div>
+            : res.map((p, k) => (
+              <button key={p.id} type="button" role="option" aria-selected={k === i} onMouseDown={(e) => { e.preventDefault(); elegir(p.id) }}
+                style={{ display: 'block', width: '100%', textAlign: 'left', padding: '8px 10px', fontSize: 13, border: 0, background: k === i ? 'var(--ok-bg)' : 'transparent', color: 'var(--ink)', cursor: 'pointer', fontFamily: 'inherit' }}
+                data-testid="compra-producto-opcion">{p.name}{p.sku ? <span style={{ color: 'var(--ink-3)' }}> · {p.sku}</span> : null}</button>
+            ))}
+        </div>
+      )}
+    </div>
+  )
+}
 
 export function RegistrarCompraModal({ productos, onClose, onHecho }: { productos: ProductSafe[]; onClose: () => void; onHecho: (texto: string) => void }) {
-  const [cab, setCab] = useState<CabeceraCompra>({ proveedor: '', proveedor_rfc: null, factura_folio: null, factura_uuid: null, factura_fecha: null, origen: 'manual', archivo_path: null })
-  const [filas, setFilas] = useState<Fila[]>([filaVacia()])
+  const [previo] = useState(() => leerBorrador<{ cab: CabeceraCompra; filas: Fila[] }>(BORRADOR))
+  const [cab, setCab] = useState<CabeceraCompra>(previo?.cab ?? { proveedor: '', proveedor_rfc: null, factura_folio: null, factura_uuid: null, factura_fecha: null, origen: 'manual', archivo_path: null })
+  const [filas, setFilas] = useState<Fila[]>(previo?.filas?.length ? previo.filas : [filaVacia()])
+  const [recuperado, setRecuperado] = useState(!!previo)
+  const vacio = !cab.proveedor.trim() && !cab.archivo_path && filas.every((f) => !f.product_id && !f.qty && !f.unit_cost)
+  useGuardarBorrador(BORRADOR, { cab, filas }, vacio)
+  const empezarDeCero = () => { borrarBorrador(BORRADOR); setRecuperado(false); setCab({ proveedor: '', proveedor_rfc: null, factura_folio: null, factura_uuid: null, factura_fecha: null, origen: 'manual', archivo_path: null }); setFilas([filaVacia()]); setAviso(null) }
+  // Repartir un renglón de la factura en otro producto (mismo costo y descripción; la cantidad se reparte a mano).
+  const repartir = (f: Fila) => setFilas((xs) => {
+    const g = f.grupo ?? f.key
+    const i = xs.findIndex((x) => x.key === f.key)
+    const nueva: Fila = { key: crypto.randomUUID(), product_id: '', qty: '', unit_cost: f.unit_cost, descripcion: f.descripcion, clave: f.clave, facturaQty: f.facturaQty ?? null, grupo: g }
+    const ys = xs.map((x) => (x.key === f.key ? { ...x, grupo: g } : x))
+    return [...ys.slice(0, i + 1), nueva, ...ys.slice(i + 1)]
+  })
+  const repartido = (g: string) => filas.filter((x) => x.grupo === g).reduce((s, x) => s + (Number(x.qty) || 0), 0)
   const [equiv, setEquiv] = useState<Array<{ proveedor_rfc: string; clave: string; product_id: string }>>([])
   const [leyendo, setLeyendo] = useState<string | null>(null)
   const [aviso, setAviso] = useState<string | null>(null)
@@ -30,7 +91,7 @@ export function RegistrarCompraModal({ productos, onClose, onHecho }: { producto
   const aplicar = (f: FacturaLeida, origen: 'xml' | 'pdf', path: string) => {
     setCab((c) => ({ ...c, proveedor: f.proveedor || c.proveedor, proveedor_rfc: f.rfc, factura_folio: f.folio, factura_uuid: f.uuid, factura_fecha: f.fecha, subtotal: f.subtotal, total: f.total, origen, archivo_path: path }))
     if (f.renglones.length) {
-      setFilas(f.renglones.map((r) => ({ key: crypto.randomUUID(), product_id: sugerirProducto(r, f.rfc, catalogo, equiv) ?? '', qty: String(Math.round(r.cantidad)), unit_cost: r.costo_unitario ? String(r.costo_unitario) : '', descripcion: r.descripcion, clave: r.clave })))
+      setFilas(f.renglones.map((r) => ({ key: crypto.randomUUID(), product_id: sugerirProducto(r, f.rfc, catalogo, equiv) ?? '', qty: String(Math.round(r.cantidad)), unit_cost: r.costo_unitario ? String(r.costo_unitario) : '', descripcion: r.descripcion, clave: r.clave, facturaQty: Math.round(r.cantidad) })))
     }
     const sinProducto = f.renglones.filter((r) => !sugerirProducto(r, f.rfc, catalogo, equiv)).length
     setAviso(`Se leyeron ${f.renglones.length} renglones${origen === 'pdf' ? ' del PDF (revísalos: los leyó la IA)' : ' del XML'}.${sinProducto ? ` Elige el producto en ${sinProducto} renglón${sinProducto === 1 ? '' : 'es'}.` : ''} Revisa cantidades y costos antes de registrar.`)
@@ -65,12 +126,13 @@ export function RegistrarCompraModal({ productos, onClose, onHecho }: { producto
       filas.map((f) => ({ product_id: f.product_id, qty: Math.round(Number(f.qty)), unit_cost: Number(f.unit_cost), descripcion: f.descripcion || null, clave: f.clave })))
     setGuardando(false)
     if (!r.ok) { setError(r.error); return }
+    borrarBorrador(BORRADOR)
     onHecho(`Compra registrada: ${r.renglones} producto${r.renglones === 1 ? '' : 's'} por recibir. Almacén ya la ve en «Recibir mercancía».`)
   }
 
   const inp: React.CSSProperties = { padding: '7px 9px', border: '1px solid var(--line)', borderRadius: 9, fontSize: 13, background: 'var(--cp-surface)', fontFamily: 'inherit', width: '100%' }
   return (
-    <div className="overlay" onClick={onClose}>
+    <div className="overlay">
       <div className="modal" style={{ maxWidth: 860 }} onClick={(e) => e.stopPropagation()} data-testid="registrar-compra">
         <div className="mhead"><h3>Registrar compra a proveedor</h3><button className="mclose" type="button" aria-label="Cerrar" onClick={onClose}><X size={16} /></button></div>
         <div className="mbody" style={{ display: 'grid', gap: 12 }}>
@@ -80,6 +142,12 @@ export function RegistrarCompraModal({ productos, onClose, onHecho }: { producto
             <input type="file" accept=".xml,.pdf,application/pdf,text/xml,application/xml,image/jpeg,image/png" style={{ display: 'none' }} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void cargarArchivo(f) }} />
             <span className="btn ghost sm">Elegir archivo</span>
           </label>
+          {recuperado && (
+            <div className="sysnote" role="status" style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }} data-testid="compra-recuperada">
+              <span style={{ flex: 1 }}>Recuperamos la compra que estabas capturando ({filas.filter((f) => f.product_id).length} producto{filas.filter((f) => f.product_id).length === 1 ? '' : 's'}). Se guarda sola en este equipo mientras escribes.</span>
+              <button type="button" className="btn ghost sm" onClick={empezarDeCero} data-testid="compra-de-cero">Empezar de cero</button>
+            </div>
+          )}
           {leyendo && <div style={{ fontSize: 13, color: 'var(--ink-3)' }} role="status">{leyendo}</div>}
           {aviso && <div className="sysnote" role="status" data-testid="compra-aviso">{aviso}</div>}
 
@@ -94,15 +162,13 @@ export function RegistrarCompraModal({ productos, onClose, onHecho }: { producto
           <div style={{ display: 'grid', gap: 6 }}>
             <div className="eyebrow">Productos</div>
             {filas.map((f) => (
-              <div key={f.key} style={{ display: 'grid', gridTemplateColumns: 'minmax(180px, 2fr) 90px 120px 32px', gap: 6, alignItems: 'end' }} data-testid="compra-renglon">
-                <label style={{ fontSize: 12 }}>{f.descripcion ? <span style={{ color: 'var(--ink-3)' }}>Factura: {f.descripcion}</span> : 'Producto *'}
-                  <select style={{ ...inp, borderColor: f.product_id ? 'var(--line)' : 'var(--warn)' }} value={f.product_id} onChange={(e) => set(f.key, { product_id: e.target.value })} data-testid="compra-producto">
-                    <option value="">Elige el producto…</option>
-                    {catalogo.map((p) => <option key={p.id} value={p.id}>{p.name}{p.sku ? ` · ${p.sku}` : ''}</option>)}
-                  </select>
+              <div key={f.key} style={{ display: 'grid', gridTemplateColumns: 'minmax(180px, 2fr) 90px 120px 32px 32px', gap: 6, alignItems: 'end' }} data-testid="compra-renglon">
+                <label style={{ fontSize: 12 }}>{f.descripcion ? <span style={{ color: 'var(--ink-3)' }}>Factura: {f.descripcion}{f.facturaQty ? ` (${f.facturaQty})` : ''}{f.grupo && f.facturaQty ? <b style={{ color: repartido(f.grupo) === f.facturaQty ? 'var(--ok)' : 'var(--warn)' }}> · repartidos {repartido(f.grupo)} de {f.facturaQty}</b> : null}</span> : 'Producto *'}
+                  <BuscarProducto catalogo={catalogo} value={f.product_id} onChange={(id) => set(f.key, { product_id: id })} estilo={inp} />
                 </label>
                 <label style={{ fontSize: 12 }}>Cantidad<input style={inp} inputMode="numeric" value={f.qty} onChange={(e) => set(f.key, { qty: e.target.value.replace(/[^0-9]/g, '') })} data-testid="compra-cantidad" /></label>
                 <label style={{ fontSize: 12 }}>Costo unitario<input style={inp} inputMode="decimal" value={f.unit_cost} onChange={(e) => set(f.key, { unit_cost: e.target.value.replace(/[^0-9.]/g, '') })} data-testid="compra-costo" /></label>
+                <button type="button" className="btn ghost sm" aria-label="Repartir en otro producto" title="Repartir este renglón en otro producto (p. ej. 90 hidrolizados de varios tipos)" onClick={() => repartir(f)} data-testid="compra-repartir"><Plus size={14} /></button>
                 <button type="button" className="btn ghost sm" aria-label="Quitar renglón" disabled={filas.length === 1} onClick={() => setFilas((xs) => xs.filter((x) => x.key !== f.key))}><Trash2 size={14} /></button>
               </div>
             ))}
