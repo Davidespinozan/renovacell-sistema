@@ -80,12 +80,12 @@ export function PanelDireccion({ enAlmacen, atrasados, onVer }: { enAlmacen: num
           <span className="pd-kpi-p">{pctCobrado} % de lo vendido</span>
           <span className="pd-barra" aria-hidden><i style={{ width: `${pctCobrado}%` }} /></span>
         </button>
-        <button type="button" className={'pd-kpi' + (c.porCobrar > 0 ? ' pd-kpi--warn' : '')} onClick={() => onVer('cobrar')} data-testid="pd-por-cobrar">
-          <span className="pd-kpi-t">Por cobrar</span>
-          <b className="pd-kpi-v">{money(c.porCobrar)}</b>
-          <span className="pd-kpi-p">{c.pedidosEsperan > 0
-            ? <>{c.pedidosPorCobrar - c.pedidosEsperan} ya vendido{c.pedidosPorCobrar - c.pedidosEsperan === 1 ? '' : 's'} · {c.pedidosEsperan} esperan pago ({money(c.esperanPago)})</>
-            : <>{c.pedidosPorCobrar} pedido{c.pedidosPorCobrar === 1 ? '' : 's'}</>}</span>
+        {/* POR COBRAR (28 nov 2026, dueño: «¿los 194 mil son el 4 % no cobrado?»). La cifra grande es SOLO lo vendido que
+            falta cobrar (cuadra con «Cobrado · % de lo vendido»); lo que solo espera pago aún no es venta y va aparte. */}
+        <button type="button" className={'pd-kpi' + (c.porCobrar - c.esperanPago > 0.5 ? ' pd-kpi--warn' : '')} onClick={() => onVer('cobrar')} data-testid="pd-por-cobrar">
+          <span className="pd-kpi-t">Por cobrar de lo vendido</span>
+          <b className="pd-kpi-v">{money(Math.max(0, c.porCobrar - c.esperanPago))}</b>
+          <span className="pd-kpi-p">{c.pedidosPorCobrar - c.pedidosEsperan} pedido{c.pedidosPorCobrar - c.pedidosEsperan === 1 ? '' : 's'} ya vendido{c.pedidosPorCobrar - c.pedidosEsperan === 1 ? '' : 's'}{c.pedidosEsperan > 0 ? <> · aparte, {c.pedidosEsperan} esperan pago ({money(c.esperanPago)})</> : null}</span>
           <span className="pd-kpi-link">Ver a quién cobrar →</span>
         </button>
         <button type="button" className={'pd-kpi' + (atrasados > 0 ? ' pd-kpi--dang' : '')} onClick={() => onVer('almacen')} data-testid="pd-almacen">
