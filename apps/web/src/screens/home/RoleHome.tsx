@@ -56,7 +56,26 @@ import { abrirMisVentas } from '../sales/MisVentas'
 import { BotonCotizar, CotizacionesPorCerrar } from './CotizacionesInicio'   // COTIZACIONES EN INICIO
 import { PanelDireccion } from './PanelDireccion'
 import { PanelVentas } from './PanelVentas'   // PANEL DE VENTAS (28 nov 2026)
-import { isSale } from '../../data/metrics'   // PANEL DE DIRECCIÓN (28 nov 2026)
+import { isSale } from '../../data/metrics'
+import { cobrarVenta, DIAS_CONFIANZA } from '../../data/ops/cobro'
+import { reloadOrders } from '../../data/store/ordersStore'
+import { reloadMoney } from '../../data/store/moneyStore'
+
+/** CLIENTE DE CONFIANZA EN UN PEDIDO YA HECHO (28 nov 2026, dueño): un toque desde «Esperan pago» lo manda a Almacén sin
+ *  esperar el pago (mismo camino que «Paga más tarde» + casilla: crédito a 7 días, aviso a Dirección). */
+function BotonSinPago({ o }: { o: { id: string; external_ref: string | null } }) {
+  const [busy, setBusy] = useState(false)
+  const mandar = async () => {
+    if (!(await confirmar(`¿Mandar ${o.external_ref ?? 'el pedido'} a Almacén aunque no ha pagado? Es para clientes de confianza: el pago queda pendiente (${DIAS_CONFIANZA} días) y Dirección recibe el aviso.`, { aceptar: 'Sí, mandarlo a Almacén' }))) return
+    setBusy(true)
+    const r = await cobrarVenta(o.id, { forma: 'por_cobrar', confianza: true }, globalThis.crypto?.randomUUID?.() ?? String(Date.now()))
+    setBusy(false)
+    if (!r.ok) { toast(r.error, 'error'); return }
+    toast(`${o.external_ref ?? 'Pedido'} ya pasó a Almacén. El pago sigue pendiente.`)
+    void reloadOrders(); void reloadMoney()
+  }
+  return <button type="button" className="btn ghost sm" disabled={busy} onClick={() => void mandar()} data-testid="sin-pago-almacen">{busy ? 'Mandando…' : 'A Almacén sin pago'}</button>
+}   // PANEL DE DIRECCIÓN (28 nov 2026)
 import { entregaDelPedido, salidaDePedido } from '../../data/ops/entrega'
 
 export function RoleHome() {
@@ -135,7 +154,7 @@ export function HomeVendedor() {
                   <span className="taskrow-t">{clienteDe(o)}</span>
                   <span className="taskrow-d"><span className="mono">{o.external_ref}</span> · {money(o.total ?? 0)} · pedido el {fmtDate(o.created_at)}</span>
                 </span>
-                <button type="button" className="btn sm" onClick={() => setCobrando(o)} data-testid="inicio-confirmar-pago">Confirmar pago</button>
+                <span style={{ display: 'inline-flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}><BotonSinPago o={o} /><button type="button" className="btn sm" onClick={() => setCobrando(o)} data-testid="inicio-confirmar-pago">Confirmar pago</button></span>
               </div>
             ))}
           </div>
@@ -328,7 +347,7 @@ function PorCobrarEquipo({ pedidos, onVerTodos }: { pedidos: ReturnType<typeof u
         <span className="taskrow-t">{capitalizarNombre(meta(o).customer?.name ?? '') || 'Cliente'} · {money(saldo(o))}</span>
         <span className="taskrow-d"><span className="mono">{o.external_ref}</span> · {quien(o)} · pedido el {fmtDate(o.created_at)}{extra ? ` · ${extra}` : ''}</span>
       </span>
-      <button type="button" className="btn sm" onClick={() => setCobrando(o)} data-testid={testid + '-cobrar'}>Cobrar</button>
+      <span style={{ display: 'inline-flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>{testid === 'dir-espera-pago' && <BotonSinPago o={o} />}<button type="button" className="btn sm" onClick={() => setCobrando(o)} data-testid={testid + '-cobrar'}>Cobrar</button></span>
     </div>
   )
   const suma = (xs: typeof pedidos) => xs.reduce((s, o) => s + saldo(o), 0)
