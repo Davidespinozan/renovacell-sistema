@@ -304,8 +304,9 @@ function AtencionHumanaLista({ panel, nombres, onAbrir }: { panel: PanelCanal; n
 }
 
 /** En una conversación de canal abierta: quién la atiende, "Tomar conversación" y si se puede escribir (y por qué no). */
-export function BarraTomaCanal({ conversationId, cliente = clientePorDefecto, onControl, intervaloMs = 10_000 }: {
+export function BarraTomaCanal({ conversationId, cliente = clientePorDefecto, onControl, intervaloMs = 10_000, compacta = false }: {
   conversationId: string; cliente?: ClienteCanalOperacion; onControl?: (c: ControlConversacion | null) => void; intervaloMs?: number
+  compacta?: boolean   // dentro del chat (Dirección · Conversaciones), sin tarjeta propia
 }) {
   const [ctl, setCtl] = useState<ControlConversacion | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -328,7 +329,7 @@ export function BarraTomaCanal({ conversationId, cliente = clientePorDefecto, on
   if (error) return <div role="alert" className="rc-wa-aviso" data-testid="toma-error">{error}</div>
   if (!ctl || !ctl.canal) return null
   return (
-    <div className="card" style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', padding: '10px 12px' }} data-testid="barra-toma">
+    <div className={compacta ? 'bq-toma' : 'card'} style={compacta ? undefined : { display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', padding: '10px 12px' }} data-testid="barra-toma">
       <span className={'pill ' + (ctl.atiende === 'ia' ? 'p-ok' : ctl.atiende === 'nadie' ? 'p-neu' : ctl.soy_yo ? 'p-ok' : 'p-warn')} data-testid="toma-quien">{textoAtiende(ctl)}</span>
       {ctl.envio_pausado && <span className="pill p-dang" data-testid="toma-pausa">Envíos pausados: lo que escribas queda retenido</span>}
       <span style={{ flex: 1, minWidth: 200, fontSize: 12.5, color: 'var(--ink-3)' }} data-testid="toma-explica">

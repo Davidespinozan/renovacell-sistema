@@ -14,7 +14,7 @@ import { textoEspera, KINDS_COMERCIALES } from '../../data/ops/atencionComercial
 import { recargarAtencion } from '../../data/store/atencionStore'
 import { onNuevaNotificacion } from '../../data/store/notificationsStore'
 import { consumirIntento, useIntento } from '../../data/store/navIntentStore'
-import { ChatCanonico } from '../chat/ChatCanonico'
+import { ChatCanonico, type AccionChat } from '../chat/ChatCanonico'
 import { usePanelCliente, accionesIneVisitante } from '../chat/PanelCliente'
 import { ResultadosMensajes } from '../chat/BuscarMensajes'
 import { OrigenChip } from '../chat/OrigenConversacion'
@@ -191,34 +191,30 @@ function Panel({ id, c, cliente, chat, canalOp, onCambio, onCerrar, abrirReasign
   const pc = usePanelCliente({ conversationId: id, chat, onCambio, activo: !!c })   // CONV-WHATSAPP · Dirección hace lo mismo que ventas, también con doctores con cuenta
   const bloqueo = canal ? (control ? (control.canal && !control.puede_escribir ? (MOTIVO_NO_ESCRIBIR[control.motivo_no_escribir ?? ''] ?? 'Solo lectura.') : null) : 'Comprobando quién atiende…') : null
   const e = c ? estadoLinea(c) : null
+  const espera = c ? [e?.texto, c.atencion ? textoEspera(c.atencion) : null].filter(Boolean).join(' · ') : ''
+  const accionesDireccion: AccionChat[] = [
+    ...(reasignable && c?.seller_id ? [{ clave: 'reasignar', etiqueta: 'Reasignar a otro vendedor', detalle: 'Pasa esta solicitud a otra persona del equipo', onElegir: () => setModal('solicitud') }] : []),
+    ...(c?.profile_id && c.seller_id ? [{ clave: 'cartera', etiqueta: 'Cambiar vendedor de cartera', detalle: `Hoy: ${c.seller_nombre ?? 'sin vendedor'}`, onElegir: () => setModal('cartera') }] : []),
+  ]
   return (
     <div className="bq-conv" data-testid="bq-panel">
-      {/* UNA LÍNEA (28 nov 2026, dueño: «en Dirección se ve todo muy apachurrado»): origen, nombre, espera y acciones
-          juntos; el chat (que ya muestra el nombre grande) se queda con casi toda la altura. */}
-      <div className="bq-conv-head">
-        <button type="button" className="btn ghost sm bq-volver" onClick={onCerrar} aria-label="Volver a la lista" data-testid="bq-volver"><ArrowLeft size={16} /></button>
-        <div className="bq-conv-info">
-          {c?.contacto && <span className={'pill ' + PILL_FUENTE[c.contacto.fuente]}>{ETIQUETA_FUENTE[c.contacto.fuente]}</span>}
-          <b className="bq-conv-nombre" data-testid="bq-panel-nombre">{nombre}</b>
-          <span className="bq-conv-sub">{[telefono(c?.contacto?.detalle), e?.texto, c && c.atencion ? textoEspera(c.atencion) : null].filter(Boolean).join(' · ')}</span>
-        </div>
-      {c && (sinAsesor || reasignable || (c.profile_id && c.seller_id)) && (
-        <div className="bq-acciones" data-testid="bq-acciones">
-          {sinAsesor && <>
-            <SelectorVendedor vendedores={vendedores} nuevos={!!c.profile_id} valor={sel} onCambio={setSel} etiqueta={c.profile_id ? 'Vendedor de cartera' : 'Vendedor para esta conversación'} />
-            <button type="button" className="btn btn-primary" disabled={!sel} onClick={() => void asignar()} data-testid="bq-asignar">{c.profile_id ? 'Asignar a su cartera' : 'Asignar'}</button>
-          </>}
-          {reasignable && c.seller_id && <button type="button" className="btn" onClick={() => setModal('solicitud')} data-testid="bq-reasignar">Reasignar</button>}
-          {c.profile_id && c.seller_id && <button type="button" className="btn ghost" onClick={() => setModal('cartera')} data-testid="bq-cartera">Cambiar vendedor de cartera</button>}
+      {/* COMO EN VENTAS (28 nov 2026, dueño: «me gusta más cómo está organizado en Ventas»): el chat va solo, con el nombre
+          una vez. Reasignar y cartera van en el menú «+»; quién atiende y «Tomar conversación» en una franja dentro del chat;
+          la espera en una etiqueta. Arriba solo queda «Asignar» cuando nadie la tiene (necesita elegir vendedor). */}
+      {c && sinAsesor && (
+        <div className="bq-conv-head" data-testid="bq-acciones">
+          <span className="bq-conv-sub">Nadie atiende esta conversación.</span>
+          <SelectorVendedor vendedores={vendedores} nuevos={!!c.profile_id} valor={sel} onCambio={setSel} etiqueta={c.profile_id ? 'Vendedor de cartera' : 'Vendedor para esta conversación'} />
+          <button type="button" className="btn btn-primary" disabled={!sel} onClick={() => void asignar()} data-testid="bq-asignar">{c.profile_id ? 'Asignar a su cartera' : 'Asignar'}</button>
         </div>
       )}
-      </div>
       {msg && <div role={msg.ok ? 'status' : 'alert'} style={{ fontSize: 13, color: msg.ok ? 'var(--green-deep)' : 'var(--danger)' }} data-testid="bq-msg">{msg.texto}</div>}
-      {canal && <BarraTomaCanal conversationId={id} cliente={canalOp} onControl={setControl} />}
       <div className="bq-chat">
         {/* EXPEDIENTE EN EL CHAT · ¿quién es?, vincular, alta verificada, acceso, cotizar, pago y recibo: dentro de la conversación. */}
-        <ChatCanonico embebido asesor puedeEmpresa conversationId={id} cliente={chat} nombreCliente={nombre} bloqueoEscritura={bloqueo}
-          tira={<><OrigenChip conversationId={id} />{pc.tira}</>} acciones={pc.acciones} hoja={pc.hoja}
+        <ChatCanonico embebido asesor puedeEmpresa conversationId={id} cliente={chat} nombreCliente={nombre} telefono={c?.contacto?.detalle ?? null} bloqueoEscritura={bloqueo}
+          barra={canal ? <BarraTomaCanal conversationId={id} cliente={canalOp} onControl={setControl} compacta /> : undefined}
+          tira={<><OrigenChip conversationId={id} />{espera && <span className="pill p-neu bq-espera" data-testid="bq-panel-espera">{espera}</span>}{pc.tira}</>}
+          acciones={[...accionesDireccion, ...pc.acciones]} hoja={pc.hoja}
           accionesAdjunto={c && !c.profile_id ? accionesIneVisitante(id, ine, (lado, a, url) => elegirIne(id, lado, a, url)) : undefined}
           etiquetaSalir="Cerrar" onSalir={onCerrar} onFin={() => { onCambio(); onCerrar() }} />
       </div>
@@ -293,7 +289,13 @@ const CSS = `
 .bq-head .btn { min-height: 36px; }
 .bq-chat { min-width: 0; }
 /* El chat llena lo que queda de la ventana (sin que la página se desplace). */
-@media (min-width: 901px) { .bq .rc-chat--embebido { height: calc(100vh / var(--zoom-app, 1) - 300px); min-height: 420px; } }
+@media (min-width: 901px) { .bq .rc-chat--embebido { height: calc(100vh / var(--zoom-app, 1) - 230px); min-height: 420px; } }
+/* Quién atiende + «Tomar conversación», como franja delgada dentro del chat (debajo del nombre). */
+.rc-barra:has(.bq-toma) { overflow: visible; padding: 6px 12px; }
+.bq-toma { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; width: 100%; }
+.bq-toma [data-testid="toma-explica"] { flex: 1; min-width: 160px; font-size: 12.5px; color: var(--ink-3); }
+.rc-barra .bq-toma .btn-primary { min-height: 34px !important; padding: 0 14px; border-radius: var(--pill); background: var(--green-deep); border-color: var(--green-deep); color: var(--cp-surface); }
+.bq-espera { font-weight: 500; }
 @media (max-width: 900px) {
   .bq-cuerpo { grid-template-columns: minmax(0, 1fr); }
   .bq-lista { position: static; max-height: none; }
