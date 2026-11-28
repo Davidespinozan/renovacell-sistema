@@ -17,9 +17,8 @@ import { consumirIntento, useIntento } from '../../data/store/navIntentStore'
 import { ChatCanonico, type AccionChat } from '../chat/ChatCanonico'
 import { inicialesDe } from '../chat/Asesorias'
 import { avatarColor } from '../../lib/format'
-import { SelectorClienteVentas } from '../pos/SelectorCliente'
-import { BuscadorClientes } from '../../data/ops/buscarClientes'
-import { EscribirWhatsApp } from '../chat/EscribirWhatsApp'
+import { EscribirACliente } from '../chat/EscribirACliente'
+import { Prospectar } from '../pos/Prospectar'
 import { usePanelCliente, accionesIneVisitante } from '../chat/PanelCliente'
 import { ResultadosMensajes } from '../chat/BuscarMensajes'
 import { OrigenChip } from '../chat/OrigenConversacion'
@@ -95,9 +94,8 @@ export function BandejaConversaciones({ cliente = clientePorDefecto, chat = chat
   const alCambiar = useCallback(async () => { await cargar(); void recargarAtencion() }, [cargar])
   const [reasignar, setReasignar] = useState<string | null>(null)
   // ESCRIBIR A UN CLIENTE (28 nov 2026, como en Ventas): elegir de la cartera, mandar el mensaje aprobado y abrir su chat.
-  const buscadorClientes = React.useRef<BuscadorClientes | null>(null)
   const [eligiendo, setEligiendo] = useState(false)
-  const [escribirA, setEscribirA] = useState<{ id: string; nombre: string } | null>(null)
+  const [nuevoContacto, setNuevoContacto] = useState(false)   // alta de alguien que no está en la base + su primer WhatsApp
   const [avisoNav, setAvisoNav] = useState<string | null>(null)
 
   const lista = useMemo(() => {
@@ -116,7 +114,8 @@ export function BandejaConversaciones({ cliente = clientePorDefecto, chat = chat
           todo lo ancho; al abrir una conversación, la lista se hace angosta y el chat ocupa el resto. */}
       <div className="bq-barra card">
         <div className="bq-busca"><Search size={15} /><input placeholder="Buscar nombre, número o mensaje" value={busca} onChange={(e) => setBusca(e.target.value)} aria-label="Buscar conversación" data-testid="bq-busca" /></div>
-        <button type="button" className="btn sm" onClick={() => { buscadorClientes.current ??= new BuscadorClientes(); setEligiendo(true) }} data-testid="bq-escribir-cliente"><MessageCirclePlus size={15} aria-hidden /> Escribir a un cliente</button>
+        <button type="button" className="btn sm" onClick={() => setEligiendo(true)} data-testid="bq-escribir-cliente"><MessageCirclePlus size={15} aria-hidden /> Escribir a un cliente</button>
+        <button type="button" className="btn ghost sm" onClick={() => setNuevoContacto(true)} data-testid="bq-nuevo-contacto">＋ Nuevo contacto</button>
         <EnlaceContactoBotones />
         <button type="button" className="btn ghost sm" onClick={() => void cargar()} aria-label="Actualizar" title="Actualizar" data-testid="bq-actualizar"><RefreshCw size={15} /></button>
         <button type="button" className="btn ghost sm" onClick={() => setAjustes(true)} data-testid="bq-ajustes" title="Canales y horario" aria-label="Canales y horario"><Settings2 size={15} /></button>
@@ -174,14 +173,12 @@ export function BandejaConversaciones({ cliente = clientePorDefecto, chat = chat
             : null}
         </section>}
       </div>
-      {eligiendo && buscadorClientes.current && (
-        <SelectorClienteVentas buscador={buscadorClientes.current} onClose={() => setEligiendo(false)} onPick={(x) => { setEligiendo(false); if (x) setEscribirA({ id: x.id, nombre: x.name }) }} />
-      )}
-      <EscribirWhatsApp cliente={escribirA} onCerrar={() => setEscribirA(null)} onListo={(conv, ventana) => {
-        setEscribirA(null); void cargar()
+      <EscribirACliente abierto={eligiendo} onCerrar={() => setEligiendo(false)} onConversacion={(conv, ventana) => {
+        void cargar()
         setAvisoNav(ventana ? 'Te escribió en las últimas 24 horas: escríbele normal aquí.' : 'Mensaje enviado por WhatsApp. Cuando conteste, sigue la plática aquí.')
         setAbierta(conv)
       }} />
+      <Prospectar abierto={nuevoContacto} onCerrar={() => { setNuevoContacto(false); void cargar() }} />
       {ajustes && <ModalAjustes cliente={cliente} canalOp={canalOp} onHorario={onHorario} onCerrar={() => setAjustes(false)} onAbrir={(id) => { setAjustes(false); setAbierta(id) }} />}
     </div>
   )
