@@ -256,7 +256,7 @@ const CSS = `
 .bq { display: grid; gap: 12px; min-width: 0; }
 .bq-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
 .bq-cuerpo { display: grid; grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); gap: 12px; align-items: start; min-width: 0; }
-.bq-lista { padding: 10px !important; display: grid; gap: 8px; max-height: calc(100vh - 170px); overflow: auto; position: sticky; top: 12px; }
+.bq-lista { padding: 10px !important; display: grid; gap: 8px; max-height: calc(100vh / var(--zoom-app, 1) - 170px); overflow: auto; position: sticky; top: 12px; }
 .bq-busca { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 12px; padding: 0 10px; color: var(--ink-3); background: var(--cp-surface, #fff); }
 .bq-busca input { border: 0; outline: none; flex: 1; min-height: 40px; font: inherit; font-size: 14px; background: transparent; color: var(--ink); }
 .bq-vistas { flex-wrap: nowrap; width: 100%; }
@@ -277,7 +277,7 @@ const CSS = `
 .bq-l3 { font-size: 12.5px; display: flex; align-items: center; gap: 6px; }
 .bq-punto { width: 8px; height: 8px; border-radius: 50%; background: var(--danger); display: inline-block; }
 .bq-vacio { color: var(--ink-3); font-size: 13.5px; padding: 16px 8px; text-align: center; }
-.bq-elige { display: grid; place-content: center; justify-items: center; gap: 8px; min-height: calc(100vh - 230px); border-radius: var(--r); background-color: #e9ede7;
+.bq-elige { display: grid; place-content: center; justify-items: center; gap: 8px; min-height: calc(100vh / var(--zoom-app, 1) - 230px); border-radius: var(--r); background-color: #e9ede7;
   background-image: radial-gradient(rgba(0,90,13,.055) 1.1px, transparent 1.2px), radial-gradient(rgba(0,90,13,.04) 1px, transparent 1.1px); background-size: 22px 22px, 22px 22px; background-position: 0 0, 11px 11px; }
 .bq-elige b { font-size: 17px; font-weight: 600; color: var(--ink); }
 .bq-elige-ico { width: 60px; height: 60px; border-radius: 50%; display: grid; place-items: center; background: #fff; color: var(--green-deep); box-shadow: 0 1px 3px rgba(11,20,14,.12); }

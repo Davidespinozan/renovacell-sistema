@@ -2,7 +2,7 @@
    Bienvenida → requiere atención → continuar → accesos. Solo tokens existentes (packages/ui/tokens.css).
    Tres niveles visuales: atención (acento por tono), continuar (tarjeta neutra), información (accesos). */
 
-.rh{display:grid;gap:18px;align-content:start;max-width:1080px;width:100%;min-width:0}
+.rh{display:grid;gap:18px;align-content:start;max-width:none;width:100%;min-width:0}
 /* Recepción: el saludo abre siempre el Inicio, sobre el verde oscuro de marca. */
 .rh-hello{position:relative;overflow:hidden;display:flex;align-items:center;gap:14px;padding:22px 24px;border-radius:var(--r);background:radial-gradient(120% 150% at 100% 0%,rgba(51,174,100,.30),transparent 58%),var(--chrome-grad);background-color:var(--side-bg);border:1px solid rgba(255,255,255,.08);box-shadow:var(--sh-card);color:#fff;min-width:0}
 .rh-av{width:48px;height:48px;border-radius:50%;flex:none;display:grid;place-items:center;object-fit:cover;background:var(--grad-green);color:#fff;font-weight:700;font-size:16px;border:2px solid rgba(255,255,255,.45)}
@@ -161,7 +161,7 @@
 .rh-promos .promo-card{max-width:none}
 .rh-visor{position:fixed;inset:0;z-index:1200;background:rgba(10,36,18,.92);display:grid;place-items:center;padding:16px}
 .rh-visor-cuerpo{display:grid;gap:12px;justify-items:center;max-width:min(92vw,520px)}
-.rh-visor-cuerpo img{max-height:min(80vh,920px);max-width:100%;width:auto;border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,.45)}
+.rh-visor-cuerpo img{max-height:min(calc(80vh / var(--zoom-app, 1)),920px);max-width:100%;width:auto;border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,.45)}
 .rh-visor-acciones{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
 .rh-visor-acciones .btn.ghost{background:rgba(255,255,255,.12);color:#fff;border-color:rgba(255,255,255,.45);box-shadow:none}
 .rh-visor-acciones .btn.ghost:hover{background:rgba(255,255,255,.22)}
@@ -304,11 +304,29 @@
 .pd-vend-f .pd-barra{margin-top:5px}
 @media (max-width:1100px){.pd-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.pd-fila{grid-template-columns:minmax(0,1fr)}}
 /* Celular plano y ligero (dueño): cifras en dos columnas, sin gráfica de barras. */
-@media (max-width:640px){.pd-kpi{padding:14px}.pd-kpi-v{font-size:22px}.pd-kpi-link,.pd-kpi-cambio{display:none}.pd-fila .pd-card:first-child{display:none}}
+/* CELULAR (28 nov 2026, dueño: «mejoraste solo en desktop»): lo mismo, compacto, como el KpiTile de CuboPolar. */
+@media (max-width:640px){
+  .rh .rh-hello.rh-hello--panel{padding:16px 16px 18px !important;border-radius:18px !important}
+  .rh .rh-hello.rh-hello--panel .rh-hello-h{font-size:22px !important}
+  .rh .rh-hello.rh-hello--panel .rh-av{display:none}
+  .rh .rh-hello.rh-hello--panel .rh-hello-extra .btn{flex:1 1 0;justify-content:center}
+  .pd-kpis{gap:10px}
+  .pd-kpi{padding:12px 13px;border-radius:14px;gap:2px}
+  .pd-kpi-t{font-size:10.5px}
+  .pd-kpi-v{font-size:21px}
+  .pd-kpi-p{font-size:12px}
+  .pd-kpi-cambio{font-size:11px;margin-top:3px}
+  .pd-kpi-link{display:none}
+  .pd-fila{gap:10px}
+  .pd-card{padding:14px;border-radius:14px}
+  .pd-barras{height:120px;gap:6px;--pd-h:70px}
+  .pd-col-v{font-size:9.5px}
+  .pd-col-d{font-size:10px}
+}
 
 /* PANEL (28 nov 2026, dueño: «como el dashboard de Numa»): el encabezado de los Inicios vuelve a ser la franja verde de
    marca (ancla la página), solo en computadora; en celular sigue plano y ligero. */
-@media (min-width:641px){
+@media all{
   .rh .rh-hello.rh-hello--panel{background:radial-gradient(120% 160% at 100% 0%,rgba(51,174,100,.32),transparent 58%),linear-gradient(120deg,#0E2A1D 0%,#123826 100%) !important;border-radius:22px !important;padding:24px 28px !important;color:#fff !important;box-shadow:0 10px 30px rgba(14,42,29,.18) !important}
   .rh .rh-hello.rh-hello--panel .rh-av{background:rgba(255,255,255,.14) !important;color:#fff !important}
   .rh .rh-hello.rh-hello--panel .rh-role{color:#A9C7B6 !important;letter-spacing:.14em;text-transform:uppercase;font-weight:600}
@@ -321,3 +339,8 @@
 .pd-kpi--ok:hover{transform:none}
 .pd-kpi--ok .pd-kpi-t,.pd-kpi--ok .pd-kpi-v{color:var(--green-deep)}
 div.pd-kpi{cursor:default}div.pd-kpi:hover{transform:none;border-color:var(--line)}
+/* MI RUTA EN NÚMEROS (chofer): barra de avance del día dentro de la franja verde. */
+.rh-ruta{display:flex;flex-direction:column;gap:6px;font-size:13.5px;color:#D5E5DB;min-width:220px;flex:1}
+.rh-ruta b{color:#fff}
+.rh-ruta-barra{display:block;height:8px;border-radius:99px;background:rgba(255,255,255,.22);overflow:hidden}
+.rh-ruta-barra i{display:block;height:100%;background:#4CC27A;border-radius:99px}

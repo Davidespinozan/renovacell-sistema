@@ -511,7 +511,7 @@ export function HomeAlmacen({ etiqueta = 'Almacén y empaque' }: { etiqueta?: st
   return (
     <div className="rh rh--almacen" data-testid="home-almacen">
       {fuentes}
-      <Bienvenida nombre={user?.name ?? ''} avatarUrl={user?.avatarUrl} titulo={saludo(user?.name)} etiqueta={etiqueta}
+      <Bienvenida nombre={user?.name ?? ''} avatarUrl={user?.avatarUrl} titulo={saludo(user?.name)} etiqueta={etiqueta} panel
         detalle="Lo de hoy, en una sola pantalla: prepara, envía y lo demás pendiente." />
       <HoyAlmacen />
       {resto.length > 0 && (
@@ -557,12 +557,23 @@ export function HomeChofer() {
   const tel = telParaMarcar(parada?.phone)
   const porCobrar = pedido && pedido.payment_status !== 'paid' && pedido.total != null ? `Cobrar ${money(pedido.total)} al entregar` : null
   const atajos = useAccesos([{ key: 'driver_home', label: 'Mis entregas', icon: 'truck' }])
+  const hoyD = hoyNegocio()
+  const entregadasHoy = (comoDueno || driverId) ? shipments.filter((s) => (comoDueno ? !!s.driver_id : s.driver_id === driverId) && s.status === 'delivered' && s.delivered_at && diaNegocio(s.delivered_at) === hoyD).length : 0
+  const cobrarHoy = mias.reduce((t, s) => { const o = orders.find((x) => x.id === s.order_id); return t + (o && o.payment_status !== 'paid' && o.total != null ? Number(o.total) : 0) }, 0)
   return (
     // Pulido (29 oct): sin etiqueta "Chofer" (ya la dice la barra superior) y el resumen del día en el saludo;
     // el vacío de abajo no repite la misma frase. .rh--chofer acota el CSS (vacío en tarjeta, atajo a lo ancho).
     <div className="rh rh--chofer" data-testid="home-chofer">
-      <Bienvenida nombre={user?.name ?? ''} avatarUrl={user?.avatarUrl} titulo={saludo(user?.name)}
-        detalle={mias.length ? `Hoy: ${mias.length} entrega${mias.length === 1 ? '' : 's'} por hacer.` : 'Hoy: sin entregas asignadas por ahora.'} />
+      <Bienvenida nombre={user?.name ?? ''} avatarUrl={user?.avatarUrl} titulo={saludo(user?.name)} etiqueta="Mi ruta" panel
+        detalle={mias.length ? `Hoy: ${mias.length} entrega${mias.length === 1 ? '' : 's'} por hacer.` : 'Hoy: sin entregas asignadas por ahora.'}>
+        {/* MI RUTA EN NÚMEROS (28 nov 2026, «como Dirección y Ventas»): avance del día y lo que hay que cobrar. */}
+        {(entregadasHoy + mias.length) > 0 && (
+          <div className="rh-ruta" data-testid="chofer-avance">
+            <span className="rh-ruta-barra" aria-hidden><i style={{ width: `${Math.round((entregadasHoy / (entregadasHoy + mias.length)) * 100)}%` }} /></span>
+            <span>{entregadasHoy} de {entregadasHoy + mias.length} entregadas{cobrarHoy > 0 ? <> · cobrar hoy <b>{money(cobrarHoy)}</b></> : null}</span>
+          </div>
+        )}
+      </Bienvenida>
       {incidencias.length > 0 && (
         <Seccion titulo="Requiere tu atención" nivel="atencion" conteo={incidencias.length} id="atencion">
           <Tarjetas>

@@ -40,7 +40,7 @@
    alto que la pantalla: se desplaza dentro de sí para que "Cobrar" nunca quede inalcanzable. En teléfono
    (≤900 px) no hay sticky: la barra de venta lleva al ticket. */
 @media (min-width:901px){
-  .pos-ticket{position:sticky;top:16px;max-height:calc(100vh - 120px);max-height:calc(100dvh - 120px);overflow-y:auto;overscroll-behavior:contain}
+  .pos-ticket{position:sticky;top:16px;max-height:calc(calc(100vh / var(--zoom-app, 1)) - 120px);max-height:calc(calc(100dvh / var(--zoom-app, 1)) - 120px);overflow-y:auto;overscroll-behavior:contain}
 }
 .posthumb.pos-noimg{display:grid;place-items:center;color:var(--ink-3);background:var(--hueso)}
 .posthumb.pos-noimg svg{width:26px;height:26px;opacity:.55}
@@ -105,7 +105,7 @@
 .hoy-renglon{min-height:60px;cursor:pointer}
 .hoy-renglon .taskrow-d .mono{font-size:12.5px}
 .hoy-renglon--sel,button.hoy-renglon--sel:hover{background:var(--ds-brand-soft)}
-.hoy-detalle{position:sticky;top:88px;display:grid;gap:16px;padding:22px;max-height:calc(100vh - 108px);overflow:auto;box-shadow:var(--ds-shadow)}
+.hoy-detalle{position:sticky;top:88px;display:grid;gap:16px;padding:22px;max-height:calc(calc(100vh / var(--zoom-app, 1)) - 108px);overflow:auto;box-shadow:var(--ds-shadow)}
 .hoy-detalle-cuerpo{display:grid;gap:16px;min-width:0}
 .hoy-detalle-cab{display:grid;gap:6px}
 .hoy-detalle-nombre{font-size:var(--ds-fs-xl);font-weight:600;line-height:1.25;color:var(--ink)}

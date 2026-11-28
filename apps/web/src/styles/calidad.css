@@ -364,7 +364,7 @@ input.interruptor:focus-visible{outline:2px solid var(--green-deep);outline-offs
 /* ── Bandeja de conversaciones (escritorio): dos columnas de ALTURA COMPLETA, estilo Front/Intercom
    (antes la lista medía ~190 px y dejaba vacía su columna mientras el panel llegaba hasta abajo) ── */
 @media (min-width:901px){
-  .bq .bq-cuerpo{align-items:stretch;height:calc(100vh - 190px);height:calc(100dvh - 190px);min-height:520px}
+  .bq .bq-cuerpo{align-items:stretch;height:calc(calc(100vh / var(--zoom-app, 1)) - 190px);height:calc(calc(100dvh / var(--zoom-app, 1)) - 190px);min-height:520px}
   .bq .bq-lista{position:static;max-height:none;height:100%;display:flex;flex-direction:column;gap:8px}
   .bq .bq-lista .bq-items{flex:1;overflow-y:auto;align-content:start;margin:0 -4px;padding:0 4px}
   .bq .bq-panel{height:100%;overflow:hidden;display:flex;flex-direction:column}

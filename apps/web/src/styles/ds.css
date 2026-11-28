@@ -42,7 +42,7 @@
 
 /* ── Hoja inferior (celular) / diálogo (escritorio): encabezado y acción fijos, solo el cuerpo hace scroll ── */
 .ds-hoja-fondo{position:fixed;inset:0;z-index:85;background:var(--ds-overlay);display:flex;align-items:flex-end;justify-content:center;animation:ds-fundido var(--ds-dur) var(--ds-ease)}
-.ds-hoja{display:flex;flex-direction:column;width:100%;max-height:92dvh;background:var(--ds-surface);border-radius:var(--ds-r-lg) var(--ds-r-lg) 0 0;
+.ds-hoja{display:flex;flex-direction:column;width:100%;max-height:calc(92dvh / var(--zoom-app, 1));background:var(--ds-surface);border-radius:var(--ds-r-lg) var(--ds-r-lg) 0 0;
   box-shadow:var(--ds-shadow-sheet);animation:ds-hoja var(--ds-dur) var(--ds-ease);padding-bottom:env(safe-area-inset-bottom,0px)}
 .ds-hoja-cab{display:flex;align-items:center;gap:12px;padding:16px 18px 10px;border-bottom:1px solid var(--ds-border)}
 .ds-hoja-cab h3{flex:1;margin:0;font:600 var(--ds-fs-lg)/1.25 var(--ds-font);color:var(--ds-ink)}
@@ -51,7 +51,7 @@
 .ds-hoja-pie{padding:12px 18px 16px;border-top:1px solid var(--ds-border);display:flex;gap:10px;justify-content:flex-end}
 @media (min-width:901px){
   .ds-hoja-fondo{align-items:center}
-  .ds-hoja{width:min(560px,94vw);border-radius:var(--ds-r-lg);max-height:86vh}
+  .ds-hoja{width:min(560px,94vw);border-radius:var(--ds-r-lg);max-height:calc(86vh / var(--zoom-app, 1))}
   .ds-hoja--ancha{width:min(880px,94vw)}
 }
 @keyframes ds-fundido{from{opacity:0}}

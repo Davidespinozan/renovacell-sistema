@@ -157,7 +157,7 @@ td .mono, td.mono { white-space: nowrap; }
 .sysnote > :not(svg) { min-width: 0; }
 .sysnote:not(:has(> svg)) { display: block; }
 @media (max-width: 900px) {
-  .main { min-height: 100vh; min-height: 100dvh; }
+  .main { min-height: calc(100vh / var(--zoom-app, 1)); min-height: calc(100dvh / var(--zoom-app, 1)); }
 }
 @media (max-width: 640px) {
   /* Listas dentro de UNA tarjeta: la fila de una tabla-tarjeta dentro de .card es un renglón con divisor, no otra tarjeta. */

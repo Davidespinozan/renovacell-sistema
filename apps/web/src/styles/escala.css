@@ -1,0 +1,9 @@
+/* ESCALA DE ESCRITORIO (28 nov 2026, dueño: «tengo que subir el zoom a 150 para que se vea mejor en mi compu»).
+   En pantallas anchas todo se veía chico: se agranda TODO el sistema según el ancho de la ventana, como el zoom del
+   navegador pero automático. Las alturas «de pantalla completa» (vh) se dividen entre --zoom-app en todas las hojas de
+   estilo para que el menú y el chat no se salgan de la ventana. Celular y tablet no cambian. Se quita de un golpe. */
+@media (min-width:1200px){html{zoom:1.1;--zoom-app:1.1}}
+@media (min-width:1440px){html{zoom:1.2;--zoom-app:1.2}}
+@media (min-width:1680px){html{zoom:1.3;--zoom-app:1.3}}
+@media (min-width:1920px){html{zoom:1.4;--zoom-app:1.4}}
+@media (min-width:2400px){html{zoom:1.6;--zoom-app:1.6}}

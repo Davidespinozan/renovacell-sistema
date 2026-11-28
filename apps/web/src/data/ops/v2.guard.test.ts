@@ -61,7 +61,7 @@ describe('V2-B · redactor, móvil y CSS', () => {
     expect(p).toMatch(/'Revisar pedido' : 'Revisar para pedir'/)
   })
   it('19/20/22 · móvil: dvh + teclado, bloqueo de scroll, reduced-motion; .btn-primary y variables definidas', () => {
-    expect(shell).toMatch(/\.chat-drawer\{width:100%;height:calc\(100dvh - var\(--rc-kb,0px\)\)/)
+    expect(shell).toMatch(/\.chat-drawer\{width:100%;height:calc\((100dvh|calc\(100dvh \/ var\(--zoom-app, 1\)\)) - var\(--rc-kb,0px\)\)/)
     expect(shell).toMatch(/body\.chat-open\{overflow:hidden\}/)
     expect(codigo(lanzadorSrc)).toMatch(/document\.body\.classList\.add\('chat-open'\)/)
     expect(codigo(lanzadorSrc)).toMatch(/window\.visualViewport/)

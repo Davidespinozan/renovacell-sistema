@@ -80,4 +80,4 @@ a.pp-tel:focus-visible{outline:3px solid var(--green-soft);outline-offset:2px}
 .dcat-nombre{background:none;border:0;padding:0;margin:0;font:inherit;color:inherit;text-align:left;cursor:pointer}
 .dcat-nombre:hover,.dcat-nombre:focus-visible{text-decoration:underline;text-underline-offset:3px}
 .dcat-ficha{max-width:560px;width:100%}
-.dcat-ficha .mbody{max-height:min(78vh,760px);overflow:auto}
+.dcat-ficha .mbody{max-height:min(calc(78vh / var(--zoom-app, 1)),760px);overflow:auto}

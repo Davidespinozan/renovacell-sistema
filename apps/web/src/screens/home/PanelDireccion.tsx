@@ -98,7 +98,7 @@ export function PanelDireccion({ enAlmacen, atrasados, onVer }: { enAlmacen: num
             {c.dias.map((x) => (
               <div key={x.dia} className={'pd-col' + (x.hoy ? ' hoy' : '')}>
                 <span className="pd-col-v">{x.total > 0 ? corto(x.total) : '—'}</span>
-                <span className="pd-col-b" style={{ height: `${Math.max(3, Math.round((x.total / maxDia) * 150))}px` }} />
+                <span className="pd-col-b" style={{ height: `max(3px, calc(var(--pd-h, 150px) * ${(x.total / maxDia).toFixed(3)}))` }} />
                 <span className="pd-col-d">{x.hoy ? 'hoy' : x.etiqueta}</span>
               </div>
             ))}
