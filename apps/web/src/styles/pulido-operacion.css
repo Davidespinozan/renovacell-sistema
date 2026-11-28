@@ -182,15 +182,74 @@
 .elote-resultado{padding:10px 12px;border-radius:var(--ds-r);background:var(--ok-bg);color:var(--green-deep);font-size:13.5px;font-weight:600}
 .elote-resultado--falla{background:var(--warn-bg);color:var(--warn)}
 .hoy-le-toca{font-size:13px;color:var(--ds-text-2);background:var(--ds-subtle);border-radius:var(--ds-r);padding:10px 12px}
-/* POR FACTURA (28 nov 2026): una tarjeta por factura; adentro sus productos */
-.rc-facturas{display:grid;gap:10px;padding:6px 14px 12px}
-.rc-factura{border:1px solid var(--line);border-radius:var(--ds-r);background:var(--cp-surface);overflow:hidden}
-.rc-factura[open]{border-color:var(--ds-success-line)}
-.rc-factura > summary{list-style:none;cursor:pointer;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 14px;padding:12px 14px;background:var(--ds-success-bg)}
+/* POR FACTURA (28 nov 2026): lista limpia, una fila por factura; se abre para ver sus productos */
+.rc-facturas{display:grid;margin:4px 14px 12px;border:1px solid var(--line);border-radius:var(--ds-r);overflow:hidden;background:var(--cp-surface)}
+.rc-factura + .rc-factura{border-top:1px solid var(--line)}
+.rc-factura > summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;align-items:center;gap:8px 18px;padding:12px 14px;transition:background .15s}
 .rc-factura > summary::-webkit-details-marker{display:none}
+.rc-factura > summary:hover{background:var(--cp-slate-50,var(--bg))}
+.rc-factura[open] > summary{background:var(--cp-slate-50,var(--bg));border-bottom:1px solid var(--line)}
 .rc-factura-info{display:grid;gap:2px;min-width:0}
-.rc-factura-info b{font-size:14.5px}
+.rc-factura-info b{font-size:14.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rc-factura-info > span{font-size:12.5px;color:var(--ink-3)}
-.rc-ver{color:var(--ds-success);font-weight:600}
-.rc-factura[open] .rc-ver{display:none}
-.rc-factura > table{margin:0 10px 8px;width:calc(100% - 20px)}
+.rc-factura-pzas{display:grid;justify-items:end;line-height:1.2}
+.rc-factura-pzas b{font-size:16px;font-variant-numeric:tabular-nums}
+.rc-factura-pzas span{font-size:11.5px;color:var(--ink-3)}
+.rc-factura-chev{display:grid;place-items:center;width:28px;height:28px;color:var(--ink-3);transition:transform .15s}
+.rc-factura[open] .rc-factura-chev{transform:rotate(90deg)}
+.rc-factura > table{margin:4px 10px 8px;width:calc(100% - 20px)}
+@media (max-width:640px){
+  .rc-facturas{margin:4px 10px 10px}
+  .rc-factura > summary{grid-template-columns:minmax(0,1fr) auto;gap:8px 10px}
+  .rc-factura-pzas{grid-column:2;grid-row:1}
+  .rc-factura > summary .btn{grid-column:1;grid-row:2;justify-self:start}
+  .rc-factura-chev{grid-column:2;grid-row:2;justify-self:end}
+}
+/* INVENTARIO V2 (28 nov 2026): cifras que filtran + lista compacta por producto que se abre en sus lotes */
+.inv-kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+.inv-kpi{all:unset;box-sizing:border-box;cursor:pointer;display:flex;flex-direction:column;gap:2px;padding:14px 16px;border-radius:var(--ds-r);background:var(--cp-surface);border:1px solid var(--line);min-width:0;transition:border-color .15s}
+.inv-kpi:hover{border-color:var(--green-soft)}
+.inv-kpi:focus-visible{outline:2px solid var(--green-deep);outline-offset:2px}
+.inv-kpi.is-on{border-color:var(--green-deep);box-shadow:inset 0 0 0 1px var(--green-deep)}
+.inv-kpi-t{font-size:11px;letter-spacing:.08em;text-transform:uppercase;font-weight:600;color:var(--ink-3)}
+.inv-kpi-v{font-size:26px;font-weight:800;letter-spacing:-.02em;line-height:1.15;color:var(--ink);font-variant-numeric:tabular-nums}
+.inv-kpi-p{font-size:12px;color:var(--ink-3)}
+.inv-kpi--warn .inv-kpi-v{color:var(--warn)}
+.inv-kpi--dang .inv-kpi-v{color:var(--danger)}
+.inv-filtros{flex-wrap:wrap;gap:10px}
+.inv-filtros .searchbox{flex:1 1 280px}
+.inv-lista{padding:0;overflow:hidden}
+.inv-prod + .inv-prod{border-top:1px solid var(--line)}
+.inv-row{all:unset;box-sizing:border-box;cursor:pointer;width:100%;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(90px,auto) 28px;align-items:center;gap:6px 16px;padding:12px 16px;transition:background .15s}
+.inv-row:hover,.inv-prod.is-open > .inv-row{background:var(--cp-slate-50,var(--bg))}
+.inv-row:focus-visible{outline:2px solid var(--green-deep);outline-offset:-2px}
+.inv-row--cero{cursor:default;grid-template-columns:minmax(0,1fr) auto}
+.inv-row--cero + .inv-row--cero{border-top:1px solid var(--line)}
+.inv-row-main{display:grid;gap:2px;min-width:0}
+.inv-row-nom{font-size:14.5px;font-weight:600;color:var(--ink);overflow-wrap:anywhere}
+.inv-row-sub{font-size:12.5px;color:var(--ink-3)}
+.inv-row-tot{display:grid;justify-items:end;line-height:1.2}
+.inv-row-tot b{font-size:16px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.inv-row-tot small{font-size:11.5px;color:var(--ink-3)}
+.inv-chev{display:grid;place-items:center;color:var(--ink-3);transition:transform .15s}
+.inv-prod.is-open .inv-chev{transform:rotate(90deg)}
+.inv-lotes{display:grid;padding:2px 16px 10px 28px;border-top:1px solid var(--line)}
+.inv-lote{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:6px 14px;padding:10px 0}
+.inv-lote + .inv-lote{border-top:1px dashed var(--line)}
+.inv-lote.is-cero{opacity:.6}
+.inv-lote-info{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;min-width:0}
+.inv-lote-info .lc{font-weight:600;font-size:13px}
+.inv-lote-loc{font-size:12px;color:var(--ink-3)}
+.inv-lote .lq{font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
+.inv-lote .inv-acc{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
+@media (max-width:900px){ .inv-kpis{grid-template-columns:repeat(3,minmax(0,1fr))} }
+@media (max-width:640px){
+  .inv-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .inv-kpi{padding:10px 12px}
+  .inv-kpi-v{font-size:21px}
+  .inv-row{grid-template-columns:minmax(0,1fr) auto 20px;padding:11px 12px}
+  .inv-row > .pill{grid-column:1;grid-row:2;justify-self:start}
+  .inv-lotes{padding:2px 12px 10px}
+  .inv-lote{grid-template-columns:minmax(0,1fr) auto}
+  .inv-lote .inv-acc{grid-column:1 / -1;justify-content:flex-start}
+}

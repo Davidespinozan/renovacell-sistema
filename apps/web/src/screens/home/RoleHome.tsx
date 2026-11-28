@@ -68,7 +68,7 @@ function BotonSinPago({ o }: { o: { id: string; external_ref: string | null } })
   const mandar = async () => {
     if (!(await confirmar(`¿Mandar ${o.external_ref ?? 'el pedido'} a Almacén aunque no ha pagado? Es para clientes de confianza: el pago queda pendiente (${DIAS_CONFIANZA} días) y Dirección recibe el aviso.`, { aceptar: 'Sí, mandarlo a Almacén' }))) return
     setBusy(true)
-    const r = await cobrarVenta(o.id, { forma: 'por_cobrar', confianza: true }, globalThis.crypto?.randomUUID?.() ?? String(Date.now()))
+    const r = await cobrarVenta(o.id, { forma: 'por_cobrar', confianza: true }, globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2))
     setBusy(false)
     if (!r.ok) { toast(r.error, 'error'); return }
     toast(`${o.external_ref ?? 'Pedido'} ya pasó a Almacén. El pago sigue pendiente.`)

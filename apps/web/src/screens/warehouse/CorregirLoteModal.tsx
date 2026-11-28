@@ -6,15 +6,15 @@ import { hasSupabase, supabase } from '../../lib/supabase'
 import { recargarInventario } from '../../data/store/lotsStore'
 import { hoyNegocio } from '../../data/periodo'
 
-export interface LoteACorregir { id: string; lot_code: string; expiry_date: string | null; producto?: string }
+export interface LoteACorregir { id: string; lot_code: string; expiry_date: string | null; producto?: string; captura?: boolean }   // captura: lote migrado «POR CAPTURAR»
 type Rpc = (fn: string, args: Record<string, unknown>) => PromiseLike<{ error: { message?: string } | null }>
 const rpcPorDefecto: Rpc = (fn, args) => supabase.rpc(fn as never, args as never) as unknown as PromiseLike<{ error: { message?: string } | null }>
 const legible = (m?: string) => { const t = (m ?? '').replace(/^[A-Z_]+:\s*/, '').trim(); return t ? t.charAt(0).toUpperCase() + t.slice(1) : 'No se pudo corregir el lote.' }
 
 export function CorregirLoteModal({ lote, onClose, onListo, rpc = rpcPorDefecto }: { lote: LoteACorregir | null; onClose: () => void; onListo: (texto: string) => void; rpc?: Rpc }) {
   const [cad, setCad] = useState(lote?.expiry_date ?? '')
-  const [codigo, setCodigo] = useState(lote?.lot_code ?? '')
-  const [motivo, setMotivo] = useState('')
+  const [codigo, setCodigo] = useState(lote?.captura ? '' : (lote?.lot_code ?? ''))
+  const [motivo, setMotivo] = useState(lote?.captura ? 'Captura del inventario inicial (Odoo)' : '')
   const [ocupado, setOcupado] = useState(false)
   const [error, setError] = useState<string | null>(null)
   if (!lote) return null
@@ -32,13 +32,14 @@ export function CorregirLoteModal({ lote, onClose, onListo, rpc = rpcPorDefecto 
     onListo(`Lote corregido: ${cambioCod ?? lote.lot_code}${cambioCad ? ` · caduca ${cambioCad}` : ''}`)
   }
   return (
-    <Hoja abierta onCerrar={onClose} titulo={`Corregir lote ${lote.lot_code}${lote.producto ? ` · ${lote.producto}` : ''}`} testid="corregir-lote"
-      pie={<button type="button" className="btn" disabled={ocupado || (!cambioCad && !cambioCod) || motivo.trim().length < 3} onClick={() => void guardar()} data-testid="corregir-lote-guardar">{ocupado ? 'Guardando…' : 'Guardar corrección'}</button>}>
+    <Hoja abierta onCerrar={onClose} titulo={lote.captura ? `Capturar lote${lote.producto ? ` · ${lote.producto}` : ''}` : `Corregir lote ${lote.lot_code}${lote.producto ? ` · ${lote.producto}` : ''}`} testid="corregir-lote"
+      pie={<button type="button" className="btn" disabled={ocupado || (lote.captura ? !(cambioCad && cambioCod) : (!cambioCad && !cambioCod)) || motivo.trim().length < 3} onClick={() => void guardar()} data-testid="corregir-lote-guardar">{ocupado ? 'Guardando…' : lote.captura ? 'Guardar lote' : 'Guardar corrección'}</button>}>
       <div className="corregir-lote">
         <label>Caducidad<input type="date" value={cad} onChange={(e) => setCad(e.target.value)} data-testid="corregir-lote-cad" /></label>
         {raro && <small className="corregir-lote-aviso">Revisa el año: caduca hasta {anio}.</small>}
         <label>Código de lote<input value={codigo} maxLength={60} onChange={(e) => setCodigo(e.target.value)} data-testid="corregir-lote-codigo" /></label>
         <label>¿Por qué se corrige?<input value={motivo} maxLength={300} onChange={(e) => setMotivo(e.target.value)} placeholder="p. ej. la caja dice 2027 y se capturó 2207" data-testid="corregir-lote-motivo" /></label>
+        {lote.captura && <small>Escribe el lote y la caducidad tal como vienen en la caja.</small>}
         <small>Queda registrado quién lo corrigió, qué decía antes y por qué.</small>
         {error && <div className="pc-msg" role="alert" data-testid="corregir-lote-error">{error}</div>}
       </div>

@@ -99,7 +99,7 @@ export function Entradas() {
           <div className="eyebrow" style={{ margin: 0 }}>Facturas por recibir · {facturas.length}</div>
         </div>
         {/* POR FACTURA (28 nov 2026, Alberto): una tarjeta por factura (proveedor, folio, fecha); adentro, lo que trae. */}
-        <div className="rc-facturas" data-testid="compras-juntas">
+        {facturas.length > 0 && <div className="rc-facturas" data-testid="compras-juntas">
           {facturas.map((f) => {
             const cab = f.compra_id ? cabeceras[f.compra_id] : undefined
             const folio = folioCorto(cab?.factura_folio)
@@ -109,12 +109,11 @@ export function Entradas() {
                 <summary>
                   <div className="rc-factura-info">
                     <b>{cab?.proveedor ?? f.proveedor ?? 'Compra a proveedor'}</b>
-                    <span>{f.compra_id ? (folio ? <>Factura <span className="mono" title={cab?.factura_folio ?? ''}>{folio}</span></> : 'Compra sin folio') : 'Orden sin factura'} · registrada el {fmtDate(f.fecha)}</span>
-                    <span>{f.lineas.length} producto{f.lineas.length === 1 ? '' : 's'} · {piezas} pza{piezas === 1 ? '' : 's'} por recibir <span className="rc-ver">· ver qué trae</span></span>
+                    <span>{f.compra_id ? (folio ? <>Factura <span className="mono" title={cab?.factura_folio ?? ''}>{folio}</span></> : 'Compra sin folio') : 'Sin factura'} · {fmtDate(f.fecha)} · {f.lineas.length} producto{f.lineas.length === 1 ? '' : 's'}</span>
                   </div>
-                  {f.lineas.length > 1 && f.compra_id && (
-                    <button className="btn sm" type="button" onClick={(e) => { e.preventDefault(); setRecibiendoCompra({ compra_id: f.compra_id!, proveedor: f.proveedor, fecha: f.fecha, lineas: f.lineas }) }} data-testid="btn-recibir-compra"><Icon name="check" /> Recibir toda la factura</button>
-                  )}
+                  <div className="rc-factura-pzas"><b>{piezas}</b><span>pza{piezas === 1 ? '' : 's'} por recibir</span></div>
+                  <button className="btn sm" type="button" onClick={(e) => { e.preventDefault(); if (f.lineas.length > 1 && f.compra_id) setRecibiendoCompra({ compra_id: f.compra_id, proveedor: f.proveedor, fecha: f.fecha, lineas: f.lineas }); else setReceiving(f.lineas[0]) }} data-testid={f.lineas.length > 1 && f.compra_id ? 'btn-recibir-compra' : 'btn-recibir-factura'}><Icon name="check" /> Recibir</button>
+                  <span className="rc-factura-chev" aria-hidden title="Ver productos"><Icon name="chevronRight" /></span>
                 </summary>
                 <table className="tbl-cards">
                   <thead><tr><th>Producto</th><th>Pedido</th><th>Recibido</th><th>Pendiente</th><th>Estado</th><th></th></tr></thead>
@@ -134,8 +133,8 @@ export function Entradas() {
               </details>
             )
           })}
-          {pendientes.length === 0 && <div style={{ color: 'var(--ink-3)', padding: '4px 2px 8px' }}>No hay compras pendientes de recibir. Si llegó mercancía sin compra registrada, regístrala abajo en «Entradas sin compra», o carga todo de una vez en «Cargar inventario (CSV)».</div>}
-        </div>
+        </div>}
+        {pendientes.length === 0 && <div style={{ color: 'var(--ink-3)', padding: '2px 16px 14px', fontSize: 13.5 }}>No hay facturas pendientes de recibir. Si llegó mercancía sin compra registrada, regístrala abajo en «Entradas sin compra», o carga todo de una vez en «Cargar inventario (CSV)».</div>}
         {cerradas.length > 0 && (
           <div style={{ padding: '4px 16px 14px', fontSize: 12, color: 'var(--ink-3)' }}>
             Últimas cerradas: {cerradas.map((o) => `${o.product_name} (${STATUS_LABEL[o.status].toLowerCase()})`).join(' · ')}
