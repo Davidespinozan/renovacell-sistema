@@ -107,7 +107,7 @@ export function BandejaConversaciones({ cliente = clientePorDefecto, chat = chat
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
           <EnlaceContactoBotones />
           <button type="button" className="btn ghost sm" onClick={() => void cargar()} aria-label="Actualizar" data-testid="bq-actualizar"><RefreshCw size={15} /></button>
-          <button type="button" className="btn ghost sm" onClick={() => setAjustes(true)} data-testid="bq-ajustes"><Settings2 size={15} style={{ marginRight: 6 }} />Canales y horario</button>
+          <button type="button" className="btn ghost sm" onClick={() => setAjustes(true)} data-testid="bq-ajustes" title="Canales y horario"><Settings2 size={15} style={{ marginRight: 6 }} />Canales y horario</button>
         </div>
       </div>
       {error && <div role="alert" className="card" style={{ background: 'var(--danger-bg)', color: 'var(--danger)' }}>{error}</div>}
@@ -193,18 +193,15 @@ function Panel({ id, c, cliente, chat, canalOp, onCambio, onCerrar, abrirReasign
   const e = c ? estadoLinea(c) : null
   return (
     <div className="bq-conv" data-testid="bq-panel">
+      {/* UNA LÍNEA (28 nov 2026, dueño: «en Dirección se ve todo muy apachurrado»): origen, nombre, espera y acciones
+          juntos; el chat (que ya muestra el nombre grande) se queda con casi toda la altura. */}
       <div className="bq-conv-head">
         <button type="button" className="btn ghost sm bq-volver" onClick={onCerrar} aria-label="Volver a la lista" data-testid="bq-volver"><ArrowLeft size={16} /></button>
-        <div style={{ minWidth: 0, flex: 1 }}>
-          <div className="bq-l1" style={{ gap: 8, justifyContent: 'flex-start' }}>
-            {c?.contacto && <span className={'pill ' + PILL_FUENTE[c.contacto.fuente]}>{ETIQUETA_FUENTE[c.contacto.fuente]}</span>}
-            <b style={{ fontSize: 16 }} data-testid="bq-panel-nombre">{nombre}</b>
-          </div>
-          <div style={{ fontSize: 13, color: 'var(--ink-3)' }}>
-            {[telefono(c?.contacto?.detalle), e?.texto, c && c.atencion ? textoEspera(c.atencion) : null].filter(Boolean).join(' · ')}
-          </div>
+        <div className="bq-conv-info">
+          {c?.contacto && <span className={'pill ' + PILL_FUENTE[c.contacto.fuente]}>{ETIQUETA_FUENTE[c.contacto.fuente]}</span>}
+          <b className="bq-conv-nombre" data-testid="bq-panel-nombre">{nombre}</b>
+          <span className="bq-conv-sub">{[telefono(c?.contacto?.detalle), e?.texto, c && c.atencion ? textoEspera(c.atencion) : null].filter(Boolean).join(' · ')}</span>
         </div>
-      </div>
       {c && (sinAsesor || reasignable || (c.profile_id && c.seller_id)) && (
         <div className="bq-acciones" data-testid="bq-acciones">
           {sinAsesor && <>
@@ -215,6 +212,7 @@ function Panel({ id, c, cliente, chat, canalOp, onCambio, onCerrar, abrirReasign
           {c.profile_id && c.seller_id && <button type="button" className="btn ghost" onClick={() => setModal('cartera')} data-testid="bq-cartera">Cambiar vendedor de cartera</button>}
         </div>
       )}
+      </div>
       {msg && <div role={msg.ok ? 'status' : 'alert'} style={{ fontSize: 13, color: msg.ok ? 'var(--green-deep)' : 'var(--danger)' }} data-testid="bq-msg">{msg.texto}</div>}
       {canal && <BarraTomaCanal conversationId={id} cliente={canalOp} onControl={setControl} />}
       <div className="bq-chat">
@@ -255,7 +253,7 @@ function ModalAjustes({ cliente, canalOp, onHorario, onCerrar, onAbrir }: { clie
 const CSS = `
 .bq { display: grid; gap: 12px; min-width: 0; }
 .bq-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
-.bq-cuerpo { display: grid; grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); gap: 12px; align-items: start; min-width: 0; }
+.bq-cuerpo { display: grid; grid-template-columns: minmax(280px, 340px) minmax(0, 1fr); gap: 12px; align-items: start; min-width: 0; }
 .bq-lista { padding: 10px !important; display: grid; gap: 8px; max-height: calc(100vh / var(--zoom-app, 1) - 170px); overflow: auto; position: sticky; top: 12px; }
 .bq-busca { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 12px; padding: 0 10px; color: var(--ink-3); background: var(--cp-surface, #fff); }
 .bq-busca input { border: 0; outline: none; flex: 1; min-height: 40px; font: inherit; font-size: 14px; background: transparent; color: var(--ink); }
@@ -282,12 +280,20 @@ const CSS = `
 .bq-elige b { font-size: 17px; font-weight: 600; color: var(--ink); }
 .bq-elige-ico { width: 60px; height: 60px; border-radius: 50%; display: grid; place-items: center; background: #fff; color: var(--green-deep); box-shadow: 0 1px 3px rgba(11,20,14,.12); }
 .bq-panel { padding: 12px !important; min-width: 0; }
-.bq-conv { display: grid; gap: 10px; min-width: 0; }
-.bq-conv-head { display: flex; gap: 8px; align-items: flex-start; }
+.bq-conv { display: grid; gap: 8px; min-width: 0; }
+.bq-conv-head { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.bq-conv-info { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; flex: 1; min-width: 0; }
+.bq-conv-nombre { font-size: 15px; }
+.bq-conv-sub { font-size: 12.5px; color: var(--ink-3); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bq-volver { display: none; }
-.bq-acciones { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-.bq-acciones .btn, .bq-acciones select { min-height: 40px; }
+.bq-acciones { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-left: auto; }
+.bq-acciones .btn, .bq-acciones select { min-height: 36px; font-size: 13px; }
+.bq-acciones label { font-size: 12px; }
+.bq-head { min-height: 0; }
+.bq-head .btn { min-height: 36px; }
 .bq-chat { min-width: 0; }
+/* El chat llena lo que queda de la ventana (sin que la página se desplace). */
+@media (min-width: 901px) { .bq .rc-chat--embebido { height: calc(100vh / var(--zoom-app, 1) - 300px); min-height: 420px; } }
 @media (max-width: 900px) {
   .bq-cuerpo { grid-template-columns: minmax(0, 1fr); }
   .bq-lista { position: static; max-height: none; }
