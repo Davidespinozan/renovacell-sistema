@@ -253,3 +253,59 @@
   .inv-lote{grid-template-columns:minmax(0,1fr) auto}
   .inv-lote .inv-acc{grid-column:1 / -1;justify-content:flex-start}
 }
+/* HORARIOS V2 (28 nov 2026): semana a todo el ancho, resumen del día y línea de tiempo con tarjetas */
+.ag-barra{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.ag-barra > b{font-size:14px}
+.ag-barra-total{margin-left:auto;font-size:12.5px;color:var(--ink-3)}
+.ag-dias{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}
+.ag-dia{all:unset;box-sizing:border-box;cursor:pointer;display:grid;gap:1px;padding:10px 12px;border-radius:var(--ds-r);border:1px solid var(--line);background:var(--cp-surface);transition:border-color .15s}
+.ag-dia:hover{border-color:var(--green-soft)}
+.ag-dia:focus-visible{outline:2px solid var(--green-deep);outline-offset:2px}
+.ag-dia.is-on{background:var(--green-deep);border-color:var(--green-deep);color:var(--cp-surface)}
+.ag-dia-n{font-size:11px;text-transform:uppercase;letter-spacing:.06em;font-weight:700}
+.ag-dia-f{font-size:16px;font-weight:700;font-variant-numeric:tabular-nums}
+.ag-dia-c{font-size:11.5px;opacity:.8}
+.ag-dia.is-vacio:not(.is-on) .ag-dia-c{color:var(--ink-3)}
+.ag-panel{padding:16px 18px}
+.ag-panel-h{display:flex;align-items:center;justify-content:space-between;gap:10px 16px;flex-wrap:wrap;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.ag-panel-h h4{margin:0;font-size:16px;font-weight:700;text-transform:capitalize}
+.ag-res{display:flex;flex-wrap:wrap;gap:6px}
+.ag-res span{font-size:12.5px;padding:4px 10px;border-radius:999px;background:var(--cp-slate-50,var(--bg));color:var(--ink-2)}
+.ag-res span.is-ok{background:var(--ds-success-bg);color:var(--ds-success)}
+.ag-res span.is-warn{background:var(--warn-bg);color:var(--warn)}
+.ag-res-vacio{font-size:12.5px;color:var(--ink-3)}
+.ag-linea{display:grid}
+.ag-slot{display:grid;grid-template-columns:72px minmax(0,1fr);gap:14px;padding:12px 0;border-bottom:1px solid var(--line)}
+.ag-slot:last-child{border-bottom:0}
+.ag-hora{display:grid;align-content:start;gap:1px;padding-top:2px}
+.ag-hora b{font-size:15px}
+.ag-hora > span.mono{font-size:12px;color:var(--ink-3)}
+.ag-hora .pill{justify-self:start;margin-top:4px}
+.ag-entregas{display:grid;gap:8px;min-width:0}
+.ag-card{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 16px;padding:12px 14px;border:1px solid var(--line);border-left:3px solid var(--green-deep);border-radius:var(--ds-r);background:var(--cp-surface)}
+.ag-card.is-sinpago{border-left-color:var(--warn)}
+.ag-card.is-hecha{border-left-color:var(--ds-success);opacity:.75}
+.ag-card.is-cancel{border-left-color:var(--danger);opacity:.6}
+.ag-card-main{display:grid;gap:4px;min-width:0}
+.ag-card-top{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.ag-cliente{font-size:15px}
+.ag-meta{font-size:12.5px;color:var(--ink-3)}
+.ag-dir{display:flex;gap:6px;align-items:flex-start;font-size:13px;color:var(--ink-2)}
+.ag-dir svg{flex:none;margin-top:2px;color:var(--ink-3)}
+.ag-dir em{font-style:normal;color:var(--ink-3)}
+.ag-aviso{margin-top:4px;padding:8px 10px;border-radius:10px;background:var(--warn-bg);color:var(--warn);font-size:12.5px}
+.ag-acc{display:flex;flex-direction:column;align-items:stretch;gap:6px}
+.ag-acc .btn{justify-content:flex-start;white-space:nowrap}
+.ag-repro{grid-column:1 / -1}
+.ag-nadie{font-size:12.5px;color:var(--ink-3);align-self:center}
+.ag-libres{display:flex;gap:12px;align-items:center;padding:8px 0 8px 86px;font-size:12.5px;color:var(--ink-3);border-bottom:1px dashed var(--line)}
+.ag-libres:last-child{border-bottom:0}
+@media (max-width:900px){ .ag-dias{display:flex;overflow-x:auto;scrollbar-width:none} .ag-dia{flex:none;min-width:84px} }
+@media (max-width:640px){
+  .ag-panel{padding:12px}
+  .ag-slot{grid-template-columns:1fr;gap:6px}
+  .ag-hora{display:flex;gap:8px;align-items:baseline}
+  .ag-card{grid-template-columns:1fr}
+  .ag-acc{flex-direction:row;flex-wrap:wrap}
+  .ag-libres{padding-left:0}
+}

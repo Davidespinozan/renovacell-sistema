@@ -62,6 +62,12 @@ const IcoTel = () => (
   </svg>
 )
 
+const IcoUbic = () => (
+  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z" /><circle cx="12" cy="9.5" r="2.5" />
+  </svg>
+)
+
 type Bloque = { tipo: 'slot'; slot: SlotAgenda } | { tipo: 'libres'; slots: SlotAgenda[] }
 /** Junta los horarios libres consecutivos en un solo bloque: la agenda muestra lo ocupado, no 16 filas de "libre". */
 function agrupar(slots: SlotAgenda[]): Bloque[] {
@@ -120,54 +126,76 @@ function Slot({ dia, slot, puedeReprogramar, abierto, onAbrir, onCerrar, onListo
   const lleno = slot.pedidos.length >= slot.cupo
   // Los libres llegan agrupados (agrupar); la píldora solo marca ocupación, con mayúscula inicial.
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(96px, 110px) 1fr', gap: 10, padding: '10px 0', borderTop: '1px solid var(--line)' }} data-testid={`agenda-${dia.fecha}-${slot.inicio}`}>
-      <div>
-        <div className="mono" style={{ fontSize: 14, fontWeight: 700 }}>{slot.inicio}–{slot.fin}</div>
-        {!libre && <span className={'pill ' + (lleno ? 'p-ok' : 'p-warn')} style={{ marginTop: 4 }}>{lleno ? (slot.cupo > 1 ? `Lleno · ${slot.pedidos.length}` : 'Ocupado') : `${slot.pedidos.length} de ${slot.cupo}`}</span>}
+    <div className="ag-slot" data-testid={`agenda-${dia.fecha}-${slot.inicio}`}>
+      <div className="ag-hora">
+        <b className="mono">{slot.inicio}</b><span className="mono">{slot.fin}</span>
+        {!libre && slot.cupo > 1 && <span className={'pill ' + (lleno ? 'p-ok' : 'p-warn')}>{slot.pedidos.length}/{slot.cupo}</span>}
       </div>
-      <div style={{ display: 'grid', gap: 8 }}>
-        {libre && <span style={{ fontSize: 12.5, color: 'var(--ink-3)', alignSelf: 'center' }}>Nadie agendado.</span>}
+      <div className="ag-entregas">
+        {libre && <span className="ag-nadie">Nadie agendado.</span>}
         {slot.pedidos.map((p) => {
-          // Si el envío dice lo mismo que el pedido ("Entregado" y "Entregado · Manuel"), una sola píldora con el chofer.
           const o = pedidos.find((x) => x.id === p.order_id)
           const liberado = dinero[p.order_id]?.liberado ?? p.pagado
           const sv = p.estado_pedido ? statusView(p.estado_pedido as never, { liberado }) : null
           const ep = sv?.label ?? ESTADO_PEDIDO[p.estado_pedido ?? ''] ?? p.estado_pedido ?? ''
           const vivo = !['cancelled', 'delivered', 'fulfilled', 'shipped'].includes(p.estado_pedido ?? '')
           const esperaPago = vivo && !liberado
+          const entregado = ['delivered', 'fulfilled'].includes(p.estado_pedido ?? '') || p.envio_estado === 'delivered'
           const nItems = o?.items?.length ?? null
           const vendedora = (o?.shipping_meta as { seller?: string } | null)?.seller
           const ee = p.envio_estado ? ESTADO_ENVIO[p.envio_estado] ?? p.envio_estado : null
           const mismo = ee != null && ee === ep
+          const dir = direccionCorta(p)
           return (
-          <div key={p.order_id} style={{ fontSize: 13 }} data-testid={`agenda-pedido-${p.order_id}`}>
-            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-              <b style={{ fontSize: 14 }}>{capitalizarNombre(p.cliente) || p.cliente}</b>
-              <span className={'pill ' + (p.estado_pedido === 'cancelled' ? 'p-dang' : sv?.pill ?? 'p-neu')} data-testid={`agenda-paso-${p.order_id}`}>{ep}{mismo && p.chofer ? ` · ${p.chofer}` : ''}</span>
-              {ee && !mismo && <span className="pill p-neu">{ee}{p.chofer ? ` · ${p.chofer}` : ''}</span>}
-              {!ee && vivo && !esperaPago && <span className="pill p-neu">Sin chofer asignado</span>}
-            </div>
-            <div style={{ color: 'var(--ink-3)', fontSize: 12, marginTop: 2 }}>
-              <span className="mono">{p.folio ?? '—'}</span>{nItems != null ? ` · ${nItems} producto${nItems === 1 ? '' : 's'}` : ''}{p.total != null ? ` · ${money(Number(p.total))}` : ''}{vendedora ? ` · vendió ${capitalizarNombre(vendedora)}` : ''}
-            </div>
-            {esperaPago && (
-              <div className="sysnote" style={{ marginTop: 6, background: 'var(--warn-bg)', borderColor: 'transparent', color: 'var(--warn)', fontSize: 12.5 }} data-testid={`agenda-sin-pago-${p.order_id}`}>
-                <span><b>Sin pagar:</b> no aparece en «Preparar» hasta que Ventas confirme el pago o Dirección le dé crédito.{vendedora ? ` Avísale a ${capitalizarNombre(vendedora)}.` : ''}</span>
+          <div key={p.order_id} className={'ag-card' + (esperaPago ? ' is-sinpago' : '') + (entregado ? ' is-hecha' : '') + (p.estado_pedido === 'cancelled' ? ' is-cancel' : '')} data-testid={`agenda-pedido-${p.order_id}`}>
+            <div className="ag-card-main">
+              <div className="ag-card-top">
+                <b className="ag-cliente">{capitalizarNombre(p.cliente) || p.cliente}</b>
+                <span className={'pill ' + (p.estado_pedido === 'cancelled' ? 'p-dang' : sv?.pill ?? 'p-neu')} data-testid={`agenda-paso-${p.order_id}`}>{ep}{mismo && p.chofer ? ` · ${p.chofer}` : ''}</span>
+                {ee && !mismo && <span className="pill p-neu">{ee}{p.chofer ? ` · ${p.chofer}` : ''}</span>}
+                {!ee && vivo && !esperaPago && <span className="pill p-warn">Sin chofer</span>}
               </div>
-            )}
-            <div style={{ color: 'var(--ink-2)', marginTop: 2 }}>{direccionCorta(p)}{p.direccion?.refs ? ` · Ref.: ${p.direccion.refs}` : ''}</div>
-            <div style={{ color: 'var(--ink-3)', fontSize: 12, marginTop: 2, display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-              {p.telefono ? <a href={`tel:${p.telefono}`} className="tap-link pp-tel" aria-label={`Llamar al ${telLegible(p.telefono)}`}><IcoTel /> {telLegible(p.telefono)}</a> : <span>Sin teléfono</span>}
-              {p.flete ? <span>Flete {money(p.flete)}</span> : <span>Flete gratis</span>}
-              {puedeReprogramar && p.estado_pedido !== 'cancelled' && p.estado_pedido !== 'delivered' && abierto !== p.order_id && (
-                <button type="button" className="btn ghost sm" style={{ marginLeft: 'auto' }} onClick={() => onAbrir(p.order_id)} data-testid={`agenda-cambiar-${p.order_id}`}><Icon name="clock" /> Cambiar horario</button>
+              <div className="ag-meta">
+                <span className="mono">{p.folio ?? '—'}</span>{nItems != null ? ` · ${nItems} producto${nItems === 1 ? '' : 's'}` : ''}{p.total != null ? ` · ${money(Number(p.total))}` : ''}{vendedora ? ` · vendió ${capitalizarNombre(vendedora)}` : ''}{p.flete ? ` · flete ${money(p.flete)}` : ''}
+              </div>
+              <div className="ag-dir"><IcoUbic /> <span>{dir}{p.direccion?.refs ? <em> · Ref.: {p.direccion.refs}</em> : null}</span></div>
+              {esperaPago && (
+                <div className="ag-aviso" data-testid={`agenda-sin-pago-${p.order_id}`}>
+                  <b>Sin pagar:</b> no aparece en «Preparar» hasta que Ventas confirme el pago o Dirección le dé crédito.{vendedora ? ` Avísale a ${capitalizarNombre(vendedora)}.` : ''}
+                </div>
               )}
             </div>
-            {abierto === p.order_id && <Reprogramar pedido={p} actual={{ fecha: dia.fecha, inicio: slot.inicio }} onListo={onListo} onCancelar={onCerrar} reprogramar={reprogramar} cargarHorarios={cargarHorarios} />}
+            <div className="ag-acc">
+              {p.telefono ? <a href={`tel:${p.telefono}`} className="btn ghost sm" aria-label={`Llamar al ${telLegible(p.telefono)}`}><IcoTel /> {telLegible(p.telefono)}</a> : <span className="ag-nadie">Sin teléfono</span>}
+              {p.direccion && <a className="btn ghost sm" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(dir)}`} target="_blank" rel="noreferrer" data-testid={`agenda-mapa-${p.order_id}`}><IcoUbic /> Mapa</a>}
+              {puedeReprogramar && p.estado_pedido !== 'cancelled' && p.estado_pedido !== 'delivered' && abierto !== p.order_id && (
+                <button type="button" className="btn ghost sm" onClick={() => onAbrir(p.order_id)} data-testid={`agenda-cambiar-${p.order_id}`}><Icon name="clock" /> Cambiar horario</button>
+              )}
+            </div>
+            {abierto === p.order_id && <div className="ag-repro"><Reprogramar pedido={p} actual={{ fecha: dia.fecha, inicio: slot.inicio }} onListo={onListo} onCancelar={onCerrar} reprogramar={reprogramar} cargarHorarios={cargarHorarios} /></div>}
           </div>
           )
         })}
       </div>
+    </div>
+  )
+}
+
+/** Resumen del día de un vistazo: cuántas, cuántas ya entregadas, sin pagar y sin chofer. */
+function ResumenDia({ dia }: { dia: DiaAgenda }) {
+  const { byOrder: dinero } = useOrderMoney()
+  const ps = dia.slots.flatMap((s) => s.pedidos).filter((p) => p.estado_pedido !== 'cancelled')
+  const hechas = ps.filter((p) => ['delivered', 'fulfilled'].includes(p.estado_pedido ?? '') || p.envio_estado === 'delivered').length
+  const vivos = ps.filter((p) => !['delivered', 'fulfilled', 'shipped'].includes(p.estado_pedido ?? ''))
+  const sinPago = vivos.filter((p) => !(dinero[p.order_id]?.liberado ?? p.pagado)).length
+  const sinChofer = vivos.filter((p) => (dinero[p.order_id]?.liberado ?? p.pagado) && !p.envio_estado).length
+  if (ps.length === 0) return <span className="ag-res-vacio">Sin entregas este día</span>
+  return (
+    <div className="ag-res" data-testid="agenda-resumen">
+      <span><b>{ps.length}</b> entrega{ps.length === 1 ? '' : 's'}</span>
+      <span className="is-ok"><b>{hechas}</b> entregada{hechas === 1 ? '' : 's'}</span>
+      {sinPago > 0 && <span className="is-warn"><b>{sinPago}</b> sin pagar</span>}
+      {sinChofer > 0 && <span className="is-warn"><b>{sinChofer}</b> sin chofer</span>}
     </div>
   )
 }
@@ -193,12 +221,12 @@ export function AgendaEntregas({ cargar = agendaEntregasLocales, reprogramar = r
   return (
     <div className="grid" style={{ gap: 14 }} data-testid="agenda-entregas">
       {!sinTitulo && <PageHead title="Horarios de entrega">{puedeReprogramar ? 'Las entregas locales de cada día, por horario. Si hace falta, mueve una a otro horario.' : 'Las entregas locales de cada día, por horario, tal como se le prometieron al cliente.'}</PageHead>}
-      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+      <div className="ag-barra">
         <button type="button" className="btn ghost sm" onClick={() => { setDesde(sumarDias(desde, -7)); setDiaSel(null) }} aria-label="Semana anterior" data-testid="agenda-prev"><Icon name="chevronLeft" /></button>
-        <b style={{ fontSize: 13.5 }}>{fechaCorta(desde)} – {fechaCorta(hasta)}</b>
+        <b>{fechaCorta(desde)} – {fechaCorta(hasta)}</b>
         <button type="button" className="btn ghost sm" onClick={() => { setDesde(sumarDias(desde, 7)); setDiaSel(null) }} aria-label="Semana siguiente" data-testid="agenda-next"><Icon name="chevronRight" /></button>
         {desde !== hoy && <button type="button" className="btn ghost sm" onClick={() => { setDesde(hoy); setDiaSel(null) }} data-testid="agenda-hoy">Hoy</button>}
-        <span style={{ marginLeft: 'auto', fontSize: 12.5, color: 'var(--ink-3)' }} data-testid="agenda-total">{cargando && !data ? 'Cargando…' : `${totalSemana} entrega${totalSemana === 1 ? '' : 's'} esta semana`}</span>
+        <span className="ag-barra-total" data-testid="agenda-total">{cargando && !data ? 'Cargando…' : `${totalSemana} entrega${totalSemana === 1 ? '' : 's'} esta semana`}</span>
         <button type="button" className="btn ghost sm" onClick={() => void recargar()} data-testid="agenda-actualizar">Actualizar</button>
       </div>
       {error && <div role="alert" className="card" style={{ color: 'var(--danger)', fontSize: 13 }} data-testid="agenda-error">{error}</div>}
@@ -206,33 +234,34 @@ export function AgendaEntregas({ cargar = agendaEntregasLocales, reprogramar = r
       {data && dias.length === 0 && <Vacio icono="clock" titulo="No hay días de entrega en esta semana." pista="Los días de salida del chofer se configuran en la regla de entrega." />}
       {dias.length > 0 && dia && (
         <>
-          <div role="tablist" aria-label="Día" style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 2, scrollbarWidth: 'none' }}>
+          <div role="tablist" aria-label="Día" className="ag-dias">
             {dias.map((d) => {
               const on = d.fecha === dia.fecha
               return (
-                <button key={d.fecha} type="button" role="tab" aria-selected={on} onClick={() => { setDiaSel(d.fecha); setAbierto(null) }} data-testid={`agenda-dia-${d.fecha}`}
-                  style={{ flex: 'none', minWidth: 72, minHeight: 48, padding: '6px 10px', borderRadius: 11, border: '1px solid ' + (on ? 'var(--green-deep)' : 'var(--line)'), background: on ? 'var(--green-deep)' : 'var(--card, #fff)', color: on ? '#fff' : 'inherit', fontFamily: 'inherit', cursor: 'pointer' }}>
-                  <span style={{ display: 'block', fontSize: 11, textTransform: 'uppercase', letterSpacing: '.04em', fontWeight: 700 }}>{d.hoy ? 'hoy' : fechaCorta(d.fecha).split(' ')[0].slice(0, 3)}</span>
-                  <span style={{ display: 'block', fontSize: 13, fontWeight: 600 }}>{d.fecha.slice(8, 10)}/{d.fecha.slice(5, 7)}</span>
-                  <span style={{ display: 'block', fontSize: 10.5, opacity: 0.85 }}>{d.entregas === 0 ? 'sin entregas' : `${d.entregas} entrega${d.entregas === 1 ? '' : 's'}`}</span>
+                <button key={d.fecha} type="button" role="tab" aria-selected={on} className={'ag-dia' + (on ? ' is-on' : '') + (d.entregas === 0 ? ' is-vacio' : '')} onClick={() => { setDiaSel(d.fecha); setAbierto(null) }} data-testid={`agenda-dia-${d.fecha}`}>
+                  <span className="ag-dia-n">{d.hoy ? 'Hoy' : fechaCorta(d.fecha).split(' ')[0].slice(0, 3)}</span>
+                  <span className="ag-dia-f">{d.fecha.slice(8, 10)}/{d.fecha.slice(5, 7)}</span>
+                  <span className="ag-dia-c">{d.entregas === 0 ? 'sin entregas' : `${d.entregas} entrega${d.entregas === 1 ? '' : 's'}`}</span>
                 </button>
               )
             })}
           </div>
-          <div className="card" data-testid={`agenda-dia-panel-${dia.fecha}`}>
-            <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap', marginBottom: 4 }}>
-              <h4 style={{ margin: 0, fontSize: 14.5, fontWeight: 700, textTransform: 'capitalize' }}>{dia.hoy ? 'Hoy · ' : ''}{fechaCorta(dia.fecha)}</h4>
-              <span style={{ fontSize: 12.5, color: 'var(--ink-3)' }}>{dia.entregas} entrega{dia.entregas === 1 ? '' : 's'} · {dia.slots.length} {dia.slots.length === 1 ? 'horario' : 'horarios'}</span>
+          <div className="card ag-panel" data-testid={`agenda-dia-panel-${dia.fecha}`}>
+            <div className="ag-panel-h">
+              <h4>{dia.hoy ? 'Hoy · ' : ''}{fechaCorta(dia.fecha)}</h4>
+              <ResumenDia dia={dia} />
             </div>
-            {dia.slots.length === 0 && <div style={{ fontSize: 13, color: 'var(--ink-3)' }}>Ese día no hay horarios configurados.</div>}
-            {agrupar(dia.slots).map((b) => b.tipo === 'slot' ? (
-              <Slot key={b.slot.inicio} dia={dia} slot={b.slot} puedeReprogramar={puedeReprogramar} abierto={abierto} onAbrir={setAbierto} onCerrar={() => setAbierto(null)} onListo={avisar} reprogramar={reprogramar} cargarHorarios={cargarHorarios} />
-            ) : (
-              <div key={b.slots[0].inicio} className="pp-libres" data-testid={`agenda-libres-${dia.fecha}-${b.slots[0].inicio}`}>
-                <span className="mono">{b.slots[0].inicio}–{b.slots[b.slots.length - 1].fin}</span>
-                <span>{b.slots.length === 1 ? 'Horario libre' : `${b.slots.length} horarios libres`}</span>
-              </div>
-            ))}
+            {dia.slots.length === 0 && <div className="ag-nadie">Ese día no hay horarios configurados.</div>}
+            <div className="ag-linea">
+              {agrupar(dia.slots).map((b) => b.tipo === 'slot' ? (
+                <Slot key={b.slot.inicio} dia={dia} slot={b.slot} puedeReprogramar={puedeReprogramar} abierto={abierto} onAbrir={setAbierto} onCerrar={() => setAbierto(null)} onListo={avisar} reprogramar={reprogramar} cargarHorarios={cargarHorarios} />
+              ) : (
+                <div key={b.slots[0].inicio} className="ag-libres" data-testid={`agenda-libres-${dia.fecha}-${b.slots[0].inicio}`}>
+                  <span className="mono">{b.slots[0].inicio}–{b.slots[b.slots.length - 1].fin}</span>
+                  <span>{b.slots.length === 1 ? 'Horario libre' : `${b.slots.length} horarios libres`}</span>
+                </div>
+              ))}
+            </div>
           </div>
         </>
       )}

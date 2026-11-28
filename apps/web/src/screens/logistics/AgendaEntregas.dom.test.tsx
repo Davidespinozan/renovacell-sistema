@@ -34,6 +34,6 @@ describe('<AgendaEntregas> con detalle', () => {
     expect(fila).toHaveTextContent(/Eucalipto 1701, La Campiña, C\.P\. 80060, Culiacan/)
     expect(screen.getByTestId('agenda-paso-o1')).toHaveTextContent('Por confirmar')
     expect(screen.queryByTestId('agenda-sin-pago-o2')).toBeNull()
-    expect(screen.getByTestId('agenda-pedido-o2')).toHaveTextContent('Sin chofer asignado')
+    expect(screen.getByTestId('agenda-pedido-o2')).toHaveTextContent('Sin chofer')
   })
 })
