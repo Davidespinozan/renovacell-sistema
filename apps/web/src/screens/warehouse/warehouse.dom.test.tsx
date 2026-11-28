@@ -37,7 +37,7 @@ describe('<Entradas>', () => {
   it('UX-2 · "Recibir mercancía": compras pendientes primero; la entrada excepcional va aparte y cerrada', () => {
     renderWithRole(<Entradas />)
     expect(screen.getByText('Recibir mercancía')).toBeInTheDocument()
-    expect(screen.getByText(/Compras pendientes de recibir/)).toBeInTheDocument()
+    expect(screen.getByText(/Facturas por recibir/)).toBeInTheDocument()
     expect(screen.queryByPlaceholderText('Ej. MGP-90-C')).toBeNull()
     fireEvent.click(screen.getByTestId('btn-excepcional'))
     expect(screen.getByPlaceholderText('Ej. MGP-90-C')).toBeInTheDocument()

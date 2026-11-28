@@ -6,7 +6,7 @@
 // son otra cosa: solo Dirección, con motivo, en su propia sección. La carga inicial de inventario
 // va por "Importar / Migración" (idempotente por lote), no por aquí.
 import { GuiaInventario } from '../../app/GuiaInventario'
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { Icon } from '../../app/icons'
 import { PageHead } from '../../app/PageHead'
 import { ExportButton } from '../../app/ExportButton'
@@ -22,7 +22,8 @@ import { hasSupabase } from '../../lib/supabase'
 import { pendingQty, isOpen } from '../../data/store/comprasStore'
 import { RecibirMercanciaModal, STATUS_LABEL, STATUS_PILL, TIPO_LABEL } from './RecibirMercanciaModal'
 import { RecibirCompraModal } from './RecibirCompraModal'
-import { comprasPorRecibir, type CompraPorRecibir } from '../../data/ops/recibirCompra'
+import { facturasPorRecibir, folioCorto, type CompraPorRecibir } from '../../data/ops/recibirCompra'
+import { leerCabecerasCompra, type CabeceraFactura } from '../../data/ops/pagosProveedor'
 import { aInterno, cantidadVista, esMediaCaja, factor } from '../../lib/cajas'
 
 // W1 · D-04: una entrada SIN compra requiere Dirección y motivo. "Carga inicial" NO va aquí (Importar / Migración).
@@ -63,7 +64,10 @@ export function Entradas() {
   const avisar = (ok: boolean, text: string) => { setToast({ ok, text }); if (ok) window.setTimeout(() => setToast(null), 4000) }
 
   const pendientes = useMemo(() => compras.filter(isOpen), [compras])
-  const comprasJuntas = useMemo(() => comprasPorRecibir(pendientes), [pendientes])
+  const facturas = useMemo(() => facturasPorRecibir(pendientes), [pendientes])
+  const [cabeceras, setCabeceras] = useState<Record<string, CabeceraFactura>>({})
+  const idsCompra = useMemo(() => facturas.map((f) => f.compra_id).filter((x): x is string => !!x).sort().join(','), [facturas])
+  useEffect(() => { let vivo = true; void leerCabecerasCompra(idsCompra ? idsCompra.split(',') : []).then((c) => { if (vivo) setCabeceras(c) }); return () => { vivo = false } }, [idsCompra])
   const cerradas = useMemo(() => compras.filter((o) => !isOpen(o)).slice(0, 8), [compras])
 
   const lotById = useMemo(() => {
@@ -92,37 +96,45 @@ export function Entradas() {
       <div className="card" style={{ padding: 0 }}>
         <div style={{ padding: '16px 16px 6px', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           <Icon name="download" />
-          <div className="eyebrow" style={{ margin: 0 }}>Compras pendientes de recibir · {pendientes.length}</div>
+          <div className="eyebrow" style={{ margin: 0 }}>Facturas por recibir · {facturas.length}</div>
         </div>
-        {/* RECIBIR LA COMPRA COMPLETA (27 nov 2026) · una compra con varios productos se recibe en una sola pantalla. */}
-        {comprasJuntas.length > 0 && (
-          <div className="rc-juntas" data-testid="compras-juntas">
-            {comprasJuntas.map((c) => (
-              <div key={c.compra_id} className="rc-junta">
-                <div><b>{c.proveedor ?? 'Compra a proveedor'}</b><span>{c.lineas.length} productos por recibir · registrada el {fmtDate(c.fecha)}</span></div>
-                <button className="btn sm" type="button" onClick={() => setRecibiendoCompra(c)} data-testid="btn-recibir-compra"><Icon name="check" /> Recibir toda la compra</button>
-              </div>
-            ))}
-          </div>
-        )}
-        <div style={{ padding: '0 14px 8px' }}>
-          <table className="tbl-cards">
-            <thead><tr><th>Producto</th><th>Tipo · proveedor</th><th>Pedido</th><th>Recibido</th><th>Pendiente</th><th>Estado</th><th></th></tr></thead>
-            <tbody>
-              {pendientes.map((o) => { const p = prodById[o.product_id]; const u = (n: number) => (esMediaCaja(p) ? cantidadVista(p, n) : `${n} u`); return ( // CAJAS-MEDIOS
-                <tr key={o.id} data-testid="compra-pendiente">
-                  <td data-label="Producto">{o.product_name}</td>
-                  <td data-label="Tipo · proveedor">{TIPO_LABEL[o.kind]}{o.supplier && <div style={{ fontSize: 11, color: 'var(--ink-3)', marginTop: 2 }}>{o.supplier}</div>}</td>
-                  <td data-label="Pedido" className="mono">{u(o.qty)}</td>
-                  <td data-label="Recibido" className="mono">{u(o.received_qty ?? 0)}</td>
-                  <td data-label="Pendiente" className="mono" style={{ color: 'var(--warn)', fontWeight: 700 }}>{u(pendingQty(o))}</td>
-                  <td data-label="Estado"><span className={'pill ' + STATUS_PILL[o.status]}>{STATUS_LABEL[o.status]}</span></td>
-                  <td data-label=""><button className="btn sm" type="button" onClick={() => setReceiving(o)} data-testid="btn-recibir"><Icon name="check" /> Recibir mercancía</button></td>
-                </tr>
-              ) })}
-              {pendientes.length === 0 && <tr><td colSpan={7} style={{ color: 'var(--ink-3)' }}>No hay compras pendientes de recibir. Si llegó mercancía sin compra registrada, regístrala abajo en «Entradas sin compra», o carga todo de una vez en «Cargar inventario (CSV)».</td></tr>}
-            </tbody>
-          </table>
+        {/* POR FACTURA (28 nov 2026, Alberto): una tarjeta por factura (proveedor, folio, fecha); adentro, lo que trae. */}
+        <div className="rc-facturas" data-testid="compras-juntas">
+          {facturas.map((f) => {
+            const cab = f.compra_id ? cabeceras[f.compra_id] : undefined
+            const folio = folioCorto(cab?.factura_folio)
+            const piezas = f.lineas.reduce((s, o) => s + pendingQty(o), 0)
+            return (
+              <details key={f.clave} className="rc-factura" data-testid="factura-por-recibir" open={facturas.length === 1}>
+                <summary>
+                  <div className="rc-factura-info">
+                    <b>{cab?.proveedor ?? f.proveedor ?? 'Compra a proveedor'}</b>
+                    <span>{f.compra_id ? (folio ? <>Factura <span className="mono" title={cab?.factura_folio ?? ''}>{folio}</span></> : 'Compra sin folio') : 'Orden sin factura'} · registrada el {fmtDate(f.fecha)}</span>
+                    <span>{f.lineas.length} producto{f.lineas.length === 1 ? '' : 's'} · {piezas} pza{piezas === 1 ? '' : 's'} por recibir <span className="rc-ver">· ver qué trae</span></span>
+                  </div>
+                  {f.lineas.length > 1 && f.compra_id && (
+                    <button className="btn sm" type="button" onClick={(e) => { e.preventDefault(); setRecibiendoCompra({ compra_id: f.compra_id!, proveedor: f.proveedor, fecha: f.fecha, lineas: f.lineas }) }} data-testid="btn-recibir-compra"><Icon name="check" /> Recibir toda la factura</button>
+                  )}
+                </summary>
+                <table className="tbl-cards">
+                  <thead><tr><th>Producto</th><th>Pedido</th><th>Recibido</th><th>Pendiente</th><th>Estado</th><th></th></tr></thead>
+                  <tbody>
+                    {f.lineas.map((o) => { const p = prodById[o.product_id]; const u = (n: number) => (esMediaCaja(p) ? cantidadVista(p, n) : `${n} u`); return ( // CAJAS-MEDIOS
+                      <tr key={o.id} data-testid="compra-pendiente">
+                        <td data-label="Producto">{o.product_name}{!f.compra_id && <div style={{ fontSize: 11, color: 'var(--ink-3)', marginTop: 2 }}>{TIPO_LABEL[o.kind]}</div>}</td>
+                        <td data-label="Pedido" className="mono">{u(o.qty)}</td>
+                        <td data-label="Recibido" className="mono">{u(o.received_qty ?? 0)}</td>
+                        <td data-label="Pendiente" className="mono" style={{ color: 'var(--warn)', fontWeight: 700 }}>{u(pendingQty(o))}</td>
+                        <td data-label="Estado"><span className={'pill ' + STATUS_PILL[o.status]}>{STATUS_LABEL[o.status]}</span></td>
+                        <td data-label=""><button className="btn sm ghost" type="button" onClick={() => setReceiving(o)} data-testid="btn-recibir"><Icon name="check" /> Recibir este</button></td>
+                      </tr>
+                    ) })}
+                  </tbody>
+                </table>
+              </details>
+            )
+          })}
+          {pendientes.length === 0 && <div style={{ color: 'var(--ink-3)', padding: '4px 2px 8px' }}>No hay compras pendientes de recibir. Si llegó mercancía sin compra registrada, regístrala abajo en «Entradas sin compra», o carga todo de una vez en «Cargar inventario (CSV)».</div>}
         </div>
         {cerradas.length > 0 && (
           <div style={{ padding: '4px 16px 14px', fontSize: 12, color: 'var(--ink-3)' }}>

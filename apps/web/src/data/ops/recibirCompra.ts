@@ -36,3 +36,21 @@ export function resumenRecepcion(rs: Array<{ producto: string; ok: boolean; erro
   if (mal.length === 0) return { ok: true, texto: `Recibiste ${bien} producto${bien === 1 ? '' : 's'}: ya están en inventario.${resto}` }
   return { ok: false, texto: `Entraron ${bien} de ${rs.length}. No entró: ${mal.map((m) => m.producto).join(', ')}. ${mal[0].error ?? 'Revisa y vuelve a confirmar.'}` }
 }
+
+// POR FACTURA (28 nov 2026, Alberto: «que lo que va a entrar sea por factura, y que adentro venga lo que viene en la
+// factura»). TODO lo pendiente se agrupa por su compra (factura), aunque tenga un solo renglón; lo que no trae compra
+// (órdenes sueltas) va cada uno en su propia tarjeta.
+export interface FacturaPorRecibir { clave: string; compra_id: string | null; proveedor: string | null; fecha: string; lineas: PurchaseOrder[] }
+export function facturasPorRecibir(pendientes: PurchaseOrder[]): FacturaPorRecibir[] {
+  const m = new Map<string, PurchaseOrder[]>()
+  for (const o of pendientes) { const k = o.compra_id ? o.compra_id : `suelta:${o.id}`; m.set(k, [...(m.get(k) ?? []), o]) }
+  return [...m.entries()]
+    .map(([clave, ls]) => ({ clave, compra_id: ls[0].compra_id ?? null, proveedor: ls[0].supplier, fecha: ls[0].created_at, lineas: [...ls].sort((a, b) => a.product_name.localeCompare(b.product_name)) }))
+    .sort((a, b) => (a.fecha < b.fecha ? -1 : 1))
+}
+/** Folio corto y legible: un UUID del SAT o un folio larguísimo se muestran por sus últimos 8 caracteres. */
+export function folioCorto(folio: string | null | undefined): string | null {
+  const f = (folio ?? '').trim()
+  if (!f) return null
+  return f.length > 12 ? `…${f.replace(/-/g, '').slice(-8).toUpperCase()}` : f
+}
