@@ -52,7 +52,7 @@ describe('<BandejaConversaciones>', () => {
     montar()
     await waitFor(() => expect(screen.getAllByTestId('bq-item')).toHaveLength(2))
     expect(screen.getAllByTestId('bq-item')[0]).toHaveTextContent('Dra.Maria Jose Vea C.')
-    expect(screen.getAllByTestId('bq-item')[0]).toHaveTextContent('«La wegovy»')
+    expect(screen.getAllByTestId('bq-item')[0]).toHaveTextContent('La wegovy')
     expect(screen.getByTestId('bq-vista-por_atender')).toHaveTextContent('Por atender2')
     fireEvent.click(screen.getByTestId('bq-vista-en_atencion'))
     expect(screen.getAllByTestId('bq-item')).toHaveLength(1); expect(screen.getByTestId('bq-estado')).toHaveTextContent('Atiende Lucía · Ventas')

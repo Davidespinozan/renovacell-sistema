@@ -6,7 +6,7 @@
 // del día). La autoridad sigue en la base: aquí solo se muestran y se piden acciones.
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { Cargando } from '../../app/EmptyState'
-import { Settings2, Search, ArrowLeft, RefreshCw, MessageCircle } from 'lucide-react'
+import { Settings2, Search, ArrowLeft, RefreshCw, MessageCirclePlus } from 'lucide-react'
 import { atencion as clientePorDefecto, ETIQUETA_FUENTE, textoEstadoHorario, type BandejaUnificada, type ClienteAtencion, type FuenteConversacion, type GrupoBandeja, type ItemBandeja, type Pendientes, type Vendedor } from '../../data/ops/atencion'
 import { chat as chatPorDefecto, type ClienteChat } from '../../data/ops/chat'
 import { canalOperacion as canalOpPorDefecto, MOTIVO_NO_ESCRIBIR, type ClienteCanalOperacion, type ControlConversacion } from '../../data/ops/canalOperacion'
@@ -15,6 +15,11 @@ import { recargarAtencion } from '../../data/store/atencionStore'
 import { onNuevaNotificacion } from '../../data/store/notificationsStore'
 import { consumirIntento, useIntento } from '../../data/store/navIntentStore'
 import { ChatCanonico, type AccionChat } from '../chat/ChatCanonico'
+import { inicialesDe } from '../chat/Asesorias'
+import { avatarColor } from '../../lib/format'
+import { SelectorClienteVentas } from '../pos/SelectorCliente'
+import { BuscadorClientes } from '../../data/ops/buscarClientes'
+import { EscribirWhatsApp } from '../chat/EscribirWhatsApp'
 import { usePanelCliente, accionesIneVisitante } from '../chat/PanelCliente'
 import { ResultadosMensajes } from '../chat/BuscarMensajes'
 import { OrigenChip } from '../chat/OrigenConversacion'
@@ -89,6 +94,11 @@ export function BandejaConversaciones({ cliente = clientePorDefecto, chat = chat
   }, [intento, datos])
   const alCambiar = useCallback(async () => { await cargar(); void recargarAtencion() }, [cargar])
   const [reasignar, setReasignar] = useState<string | null>(null)
+  // ESCRIBIR A UN CLIENTE (28 nov 2026, como en Ventas): elegir de la cartera, mandar el mensaje aprobado y abrir su chat.
+  const buscadorClientes = React.useRef<BuscadorClientes | null>(null)
+  const [eligiendo, setEligiendo] = useState(false)
+  const [escribirA, setEscribirA] = useState<{ id: string; nombre: string } | null>(null)
+  const [avisoNav, setAvisoNav] = useState<string | null>(null)
 
   const lista = useMemo(() => {
     const q = busca.trim().toLowerCase()
@@ -102,18 +112,19 @@ export function BandejaConversaciones({ cliente = clientePorDefecto, chat = chat
   return (
     <div className="bq" data-testid="bandeja-unificada" data-abierta={abierta ? 'si' : 'no'}>
       <style>{CSS}</style>
-      <div className="bq-head">
-        <div className="eyebrow crumb" style={{ margin: 0 }}>Dirección · Conversaciones</div>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-          <EnlaceContactoBotones />
-          <button type="button" className="btn ghost sm" onClick={() => void cargar()} aria-label="Actualizar" data-testid="bq-actualizar"><RefreshCw size={15} /></button>
-          <button type="button" className="btn ghost sm" onClick={() => setAjustes(true)} data-testid="bq-ajustes" title="Canales y horario"><Settings2 size={15} style={{ marginRight: 6 }} />Canales y horario</button>
-        </div>
+      {/* COMO EN VENTAS (28 nov 2026): UNA barra (buscar, escribir a un cliente, enlace, actualizar, canales) y la lista a
+          todo lo ancho; al abrir una conversación, la lista se hace angosta y el chat ocupa el resto. */}
+      <div className="bq-barra card">
+        <div className="bq-busca"><Search size={15} /><input placeholder="Buscar nombre, número o mensaje" value={busca} onChange={(e) => setBusca(e.target.value)} aria-label="Buscar conversación" data-testid="bq-busca" /></div>
+        <button type="button" className="btn sm" onClick={() => { buscadorClientes.current ??= new BuscadorClientes(); setEligiendo(true) }} data-testid="bq-escribir-cliente"><MessageCirclePlus size={15} aria-hidden /> Escribir a un cliente</button>
+        <EnlaceContactoBotones />
+        <button type="button" className="btn ghost sm" onClick={() => void cargar()} aria-label="Actualizar" title="Actualizar" data-testid="bq-actualizar"><RefreshCw size={15} /></button>
+        <button type="button" className="btn ghost sm" onClick={() => setAjustes(true)} data-testid="bq-ajustes" title="Canales y horario" aria-label="Canales y horario"><Settings2 size={15} /></button>
       </div>
+      {avisoNav && <div className="rc-aviso-nav" role="status" data-testid="bq-aviso">{avisoNav}</div>}
       {error && <div role="alert" className="card" style={{ background: 'var(--danger-bg)', color: 'var(--danger)' }}>{error}</div>}
       <div className="bq-cuerpo">
         <aside className="bq-lista card" aria-label="Conversaciones">
-          <div className="bq-busca"><Search size={15} /><input placeholder="Buscar nombre, número o mensaje" value={busca} onChange={(e) => setBusca(e.target.value)} aria-label="Buscar conversación" data-testid="bq-busca" /></div>
           {/* HERRAMIENTAS DEL VENDEDOR · la palabra también se busca DENTRO de todas las conversaciones, no solo en el último mensaje */}
           <ResultadosMensajes q={busca} onAbrir={(id) => { setBusca(''); setAbierta(id) }} />
           <div className="seg bq-vistas" role="tablist" aria-label="Qué conversaciones ver">
@@ -138,27 +149,39 @@ export function BandejaConversaciones({ cliente = clientePorDefecto, chat = chat
               return (
                 <li key={c.conversation_id}>
                   <button type="button" className={'bq-item' + (abierta === c.conversation_id ? ' sel' : '')} onClick={() => setAbierta(c.conversation_id)} data-testid="bq-item">
-                    <div className="bq-l1">
-                      <b className="bq-nombre">{nombreSolicitud(c).replace(/ · sin cuenta$/, '')}</b>
-                      <span className="bq-hora">{hace(c.hace_min)}</span>
-                    </div>
-                    <div className="bq-l2">
-                      {c.contacto && <span className={'pill ' + PILL_FUENTE[c.contacto.fuente]} data-testid="bq-fuente-pill">{ETIQUETA_FUENTE[c.contacto.fuente]}</span>}
-                      <span className="bq-texto">{c.contacto?.ultimo_texto ? `«${c.contacto.ultimo_texto}»` : ''}</span>
-                    </div>
-                    <div className="bq-l3" style={{ color: COLOR[e.tono] }} data-testid="bq-estado">{e.tono === 'dang' && <span className="bq-punto" />}{e.texto}</div>
+                    <span className="bq-av" style={{ background: avatarColor(nombreSolicitud(c)) }} aria-hidden>{inicialesDe(nombreSolicitud(c).replace(/ · sin cuenta$/, ''))}</span>
+                    <span className="bq-item-tx">
+                      <span className="bq-l1">
+                        <b className="bq-nombre">{nombreSolicitud(c).replace(/ · sin cuenta$/, '')}</b>
+                        <span className="bq-hora">{hace(c.hace_min)}</span>
+                      </span>
+                      <span className="bq-texto">{c.contacto?.ultimo_texto ?? ''}</span>
+                      <span className="bq-l3">
+                        {telefono(c.contacto?.detalle) && <span className="bq-tel">{telefono(c.contacto?.detalle)}</span>}
+                        {c.contacto && <span className={'pill ' + PILL_FUENTE[c.contacto.fuente]} data-testid="bq-fuente-pill">{ETIQUETA_FUENTE[c.contacto.fuente]}</span>}
+                        <span style={{ color: COLOR[e.tono] }} data-testid="bq-estado">{e.tono === 'dang' && <span className="bq-punto" />}{e.texto}</span>
+                      </span>
+                    </span>
                   </button>
                 </li>
               )
             })}
           </ul>
         </aside>
-        <section className="bq-panel card" aria-label="Conversación abierta">
+        {abierta && <section className="bq-panel card" aria-label="Conversación abierta">
           {abierta
             ? <Panel key={abierta} id={abierta} c={seleccion} cliente={cliente} chat={chat} canalOp={canalOp} onCambio={alCambiar} onCerrar={() => setAbierta(null)} abrirReasignar={reasignar === abierta} onReasignarAbierto={() => setReasignar(null)} />
-            : <div className="bq-vacio bq-elige"><span className="bq-elige-ico"><MessageCircle size={28} /></span><b>Conversaciones de clientes</b><span>Elige una conversación de la lista para leerla y atenderla.</span></div>}
-        </section>
+            : null}
+        </section>}
       </div>
+      {eligiendo && buscadorClientes.current && (
+        <SelectorClienteVentas buscador={buscadorClientes.current} onClose={() => setEligiendo(false)} onPick={(x) => { setEligiendo(false); if (x) setEscribirA({ id: x.id, nombre: x.name }) }} />
+      )}
+      <EscribirWhatsApp cliente={escribirA} onCerrar={() => setEscribirA(null)} onListo={(conv, ventana) => {
+        setEscribirA(null); void cargar()
+        setAvisoNav(ventana ? 'Te escribió en las últimas 24 horas: escríbele normal aquí.' : 'Mensaje enviado por WhatsApp. Cuando conteste, sigue la plática aquí.')
+        setAbierta(conv)
+      }} />
       {ajustes && <ModalAjustes cliente={cliente} canalOp={canalOp} onHorario={onHorario} onCerrar={() => setAjustes(false)} onAbrir={(id) => { setAjustes(false); setAbierta(id) }} />}
     </div>
   )
@@ -249,7 +272,19 @@ function ModalAjustes({ cliente, canalOp, onHorario, onCerrar, onAbrir }: { clie
 const CSS = `
 .bq { display: grid; gap: 12px; min-width: 0; }
 .bq-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
-.bq-cuerpo { display: grid; grid-template-columns: minmax(280px, 340px) minmax(0, 1fr); gap: 12px; align-items: start; min-width: 0; }
+.bq-barra { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 10px 12px !important; margin-bottom: 12px; }
+.bq-barra .bq-busca { flex: 1 1 280px; }
+.bq-barra .btn { min-height: 38px; }
+.bq-cuerpo { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-items: start; min-width: 0; }
+.bq[data-abierta="si"] .bq-cuerpo { grid-template-columns: minmax(280px, 340px) minmax(0, 1fr); }
+.bq[data-abierta="no"] .bq-vistas { width: auto; justify-content: flex-start; }
+.bq[data-abierta="no"] .bq-vistas button { flex: none; padding: 8px 18px; }
+.bq[data-abierta="no"] .bq-lista { max-height: none; position: static; }
+.bq-av { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-weight: 700; font-size: 15px; flex: none; }
+.bq[data-abierta="si"] .bq-av { width: 38px; height: 38px; font-size: 13px; }
+.bq-item-tx { display: grid; gap: 2px; min-width: 0; flex: 1; }
+.bq-tel { color: var(--ink-3); }
+.bq-l3 { flex-wrap: wrap; }
 .bq-lista { padding: 10px !important; display: grid; gap: 8px; max-height: calc(100vh / var(--zoom-app, 1) - 170px); overflow: auto; position: sticky; top: 12px; }
 .bq-busca { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 12px; padding: 0 10px; color: var(--ink-3); background: var(--cp-surface, #fff); }
 .bq-busca input { border: 0; outline: none; flex: 1; min-height: 40px; font: inherit; font-size: 14px; background: transparent; color: var(--ink); }
@@ -259,8 +294,8 @@ const CSS = `
 .bq-n-alerta { background: var(--danger); color: #fff; }
 .bq-sub { display: flex; gap: 8px; align-items: center; justify-content: space-between; font-size: 12px; color: var(--ink-3); flex-wrap: wrap; }
 .bq-sub select { padding: 6px 8px; border-radius: 10px; border: 1px solid var(--line); font: inherit; font-size: 12.5px; min-height: 34px; background: var(--cp-surface, #fff); }
-.bq-items { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
-.bq-item { width: 100%; text-align: left; background: transparent; border: 0; border-radius: 10px; padding: 10px; display: grid; gap: 3px; cursor: pointer; color: inherit; font: inherit; }
+.bq-items { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
+.bq-item { width: 100%; text-align: left; background: transparent; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 12px 10px; display: flex; gap: 12px; align-items: center; cursor: pointer; color: inherit; font: inherit; }
 .bq-item:hover { background: var(--cp-hover, rgba(0,0,0,.04)); }
 .bq-item.sel { background: var(--green-bg, rgba(46,125,50,.10)); }
 .bq-l1 { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; min-width: 0; }
