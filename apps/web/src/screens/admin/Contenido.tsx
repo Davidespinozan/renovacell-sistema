@@ -157,7 +157,7 @@ function ProductModal({ product, unidadesUsadas, onClose, onSave }: {
   const [active, setActive] = useState(product?.active !== false)
   const [showLanding, setShowLanding] = useState(product?.show_landing !== false)
   const [showPortal, setShowPortal] = useState(product?.show_portal !== false)
-  const [sobrePedido, setSobrePedido] = useState(product?.sobre_pedido === true)   // SOBRE PEDIDO (26 nov 2026)
+  const [sobrePedido, setSobrePedido] = useState(product ? product.sobre_pedido === true : true)   // SOBRE PEDIDO (26 nov 2026)
   // El costo no viene con el producto: vive en otra tabla y se pide aparte.
   const [cost, setCost] = useState('')
   const [costLoading, setCostLoading] = useState(Boolean(product))
