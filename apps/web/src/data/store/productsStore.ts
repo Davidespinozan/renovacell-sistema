@@ -89,7 +89,8 @@ export async function createProduct(input: ProductInput): Promise<Escritura> {
       description: input.description, price: input.price, unit: input.unit?.trim() || null,
       image_url: input.image_url, active: input.active,
       show_landing: showLanding, show_portal: showPortal,
-    }).select('id').single().then((res) => { nuevoId = res.data?.id; return res }))
+      sobre_pedido: input.sobre_pedido ?? true,   // DUEÑO 28 nov 2026: todo producto se puede pedir aunque esté agotado
+    } as never).select('id').single().then((res) => { nuevoId = res.data?.id; return res }))
   if (!r.ok) return r
   logAudit({ actor: 'Administración', action: 'Producto creado', resource: input.name })
   if (input.cost != null && !Number.isNaN(input.cost) && nuevoId) await setProductCost(nuevoId, input.cost, input.name)
@@ -182,7 +183,7 @@ export async function importCatalog(rows: ImportRow[]): Promise<ImportResult> {
     let sku = (r.sku || '').trim()
     if (sku && have.has(sku.toLowerCase())) { res.skipped += 1; continue }
     if (!sku) sku = `IMP-${String(n).padStart(4, '0')}` // sin SKU en el origen → uno estable
-    const ins = await supabase.from('products').insert({ sku, name: r.name.trim(), line: r.line, category: r.category ?? '', price: r.price, unit: null, active: true }).select('id').single()
+    const ins = await supabase.from('products').insert({ sku, name: r.name.trim(), line: r.line, category: r.category ?? '', price: r.price, unit: null, active: true, sobre_pedido: true } as never).select('id').single()
     if (ins.error || !ins.data) { reject(r, `${r.name}: ${ins.error?.message ?? 'no se pudo crear'}`); continue }
     res.created += 1
     if (sku) have.add(sku.toLowerCase())
