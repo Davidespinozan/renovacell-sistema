@@ -98,6 +98,13 @@ export function RegistrarCompraModal({ productos, onClose, onHecho, inicial, onP
   const listo = cab.proveedor.trim().length >= 2 && filas.length > 0 && filas.every((f) => f.product_id && Number(f.qty) > 0 && Number(f.unit_cost) > 0)
   const nombreDe = (id: string) => { const p = productos.find((x) => x.id === id); return p ? `${p.name}${p.sku ? ` · ${p.sku}` : ''}` : '' }
   const [revisando, setRevisando] = useState(false)
+  // SIN FACTURA TAMBIÉN CON IVA (28 nov 2026, dueño: «antes de tesorería ya debería capturar lo mismo sin factura»):
+  // si no se leyó una factura, se pregunta si lleva IVA y cuál es el total que se le paga (editable para casos mixtos).
+  const sinFactura = cab.total == null
+  const [ivaManual, setIvaManual] = useState<'iva16' | 'sin'>('iva16')
+  const [totalManualTxt, setTotalManualTxt] = useState('')
+  const totalCalculado = Math.round(total * (ivaManual === 'iva16' ? 1.16 : 1) * 100) / 100
+  const totalAPagar = totalManualTxt.trim() && Number(totalManualTxt) > 0 ? Math.round(Number(totalManualTxt) * 100) / 100 : totalCalculado
   const mcDe = (f: Fila) => esMediaCaja(productos.find((x) => x.id === f.product_id))
   const set = (k: string, patch: Partial<Fila>) => setFilas((xs) => xs.map((f) => (f.key === k ? { ...f, ...patch } : f)))
 
@@ -135,7 +142,8 @@ export function RegistrarCompraModal({ productos, onClose, onHecho, inicial, onP
 
   const guardar = async () => {
     setGuardando(true); setError(null)
-    const r = await crearCompra(op, { ...cab, proveedor: cab.proveedor.trim(), total: cab.total ?? Math.round(total * 100) / 100 },
+    const cabFinal = sinFactura ? { ...cab, subtotal: Math.round(total * 100) / 100, total: totalAPagar } : cab
+    const r = await crearCompra(op, { ...cabFinal, proveedor: cab.proveedor.trim() },
       filas.map((f) => { const pr = productos.find((x) => x.id === f.product_id); return { product_id: f.product_id, qty: aInterno(pr, Number(f.qty)), unit_cost: Math.round((Number(f.unit_cost) / factor(pr)) * 100) / 100, descripcion: f.descripcion || null, clave: f.clave } }))
     setGuardando(false)
     if (!r.ok) { setError(r.error); return }
@@ -193,6 +201,17 @@ export function RegistrarCompraModal({ productos, onClose, onHecho, inicial, onP
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13.5 }}>
             <span style={{ color: 'var(--ink-3)' }}>Costo sin IVA. No suma inventario hasta que Almacén recibe con lote y caducidad.</span>
             <span data-testid="compra-totales">Subtotal <b className="mono">{money2(total)}</b>
+              {sinFactura && total > 0 && (
+                <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginLeft: 6 }}>
+                  <select value={ivaManual} onChange={(e) => { setIvaManual(e.target.value as 'iva16' | 'sin'); setTotalManualTxt('') }} aria-label="IVA de la compra" style={{ ...inp, width: 'auto', padding: '4px 8px' }} data-testid="compra-iva">
+                    <option value="iva16">+ IVA 16 %</option>
+                    <option value="sin">No lleva IVA</option>
+                  </select>
+                  <span>Total a pagar</span>
+                  <input value={totalManualTxt || totalCalculado.toFixed(2)} onChange={(e) => setTotalManualTxt(e.target.value.replace(/[^0-9.]/g, ''))} inputMode="decimal" aria-label="Total a pagar"
+                    title="Lo que de verdad se le paga al proveedor; cámbialo si es distinto (por ejemplo, productos con y sin IVA)" style={{ ...inp, width: 120, padding: '4px 8px' }} data-testid="compra-total-pagar" />
+                </span>
+              )}
               {cab.total != null && cab.subtotal != null
                 ? <span> · IVA <b className="mono">{money2(cab.total - cab.subtotal)}</b> · <b>Total a pagar <span className="mono">{money2(cab.total)}</span></b>
                     {Math.abs(cab.subtotal - total) >= 0.01 ? <span style={{ color: 'var(--warn)' }}> · ojo: la factura dice subtotal {money2(cab.subtotal)}</span> : null}</span>
@@ -216,7 +235,7 @@ export function RegistrarCompraModal({ productos, onClose, onHecho, inicial, onP
                 </tbody>
               </table>
               <div style={{ textAlign: 'right', marginTop: 6, fontSize: 13 }} data-testid="compra-revision-totales">
-                Subtotal <b className="mono">{money2(total)}</b>{cab.total != null && cab.subtotal != null ? <> · IVA <b className="mono">{money2(cab.total - cab.subtotal)}</b> · Total a pagar <b className="mono">{money2(cab.total)}</b></> : ' · sin IVA (no se subió factura)'}
+                Subtotal <b className="mono">{money2(total)}</b>{cab.total != null && cab.subtotal != null ? <> · IVA <b className="mono">{money2(cab.total - cab.subtotal)}</b> · Total a pagar <b className="mono">{money2(cab.total)}</b></> : <> · {ivaManual === 'iva16' ? 'IVA 16 %' : 'sin IVA'} · Total a pagar <b className="mono">{money2(totalAPagar)}</b></>}
               </div>
               <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 10 }}>
                 <button className="btn ghost" type="button" onClick={() => setRevisando(false)} data-testid="compra-volver">Corregir algo</button>
