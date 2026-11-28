@@ -54,6 +54,7 @@ export function Reabastecimiento() {
   }, [idsPagadas])   // eslint-disable-line react-hooks/exhaustive-deps
   const { role } = useRole()
   const isAdmin = role === 'admin'
+  const puedeNiveles = role === 'admin' || role === 'warehouse'   // DUEÑO 28 nov 2026: Almacén también ajusta mínimo e ideal
   // Misma autoridad que el servidor (comando + RLS): Dirección y Facturación crean compras y registran el pago.
   const puedeComprar = PUEDE_MARCAR_PAGADO(role)
   const puedeComprarPago = puedeComprar
@@ -187,7 +188,7 @@ export function Reabastecimiento() {
                         <span className="mono" style={nivel.propio ? { fontWeight: 600 } : { color: 'var(--ink-3)' }} title={nivel.propio ? 'Nivel propio de este producto' : 'Nivel general: aplica a los productos sin nivel propio'}>
                           {cantidadVista(p, nivel.minimo)} · {cantidadVista(p, nivel.ideal)}
                         </span>
-                        {isAdmin && <button className="rc-link" type="button" style={{ padding: 0 }} onClick={() => setAjustando(p)} data-testid="btn-niveles">Ajustar</button>}
+                        {puedeNiveles && <button className="rc-link" type="button" style={{ padding: 0 }} onClick={() => setAjustando(p)} data-testid="btn-niveles">Ajustar</button>}
                       </span>
                     </td>
                     <td data-label="Sugerido" className="mono" style={bajo && sugerido > 0 ? undefined : { color: 'var(--ink-3)' }} data-testid="celda-sugerido">
@@ -477,7 +478,7 @@ function ComprarModal({ product, suggested, existencia, nivel, enCamino, onClose
   )
 }
 
-// NIVELES DE UN PRODUCTO · Dirección decide cuándo se considera «Bajo» (mínimo) y hasta cuánto conviene reponer (ideal).
+// NIVELES DE UN PRODUCTO · Dirección o Almacén deciden cuándo se considera «Bajo» (mínimo) y hasta cuánto conviene reponer (ideal).
 // En media caja se escribe en cajas, como el resto de la pantalla; se guarda en unidades internas.
 function NivelesModal({ product, nivel, existencia, onClose, onHecho }: {
   product: ProductSafe; nivel: NivelStock; existencia: number; onClose: () => void; onHecho: (texto: string) => void

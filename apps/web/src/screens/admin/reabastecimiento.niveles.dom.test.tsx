@@ -102,10 +102,10 @@ describe('<Reabastecimiento> · siempre se puede comprar', () => {
     expect(screen.getByTestId('comprar-modal')).toHaveTextContent('Producción interna')
     expect(screen.queryByTestId('registrar-compra')).toBeNull()
   })
-  it('Almacén ve los niveles y lo que viene en camino, pero no compra ni ajusta', () => {
+  it('Almacén ve los niveles y lo que viene en camino, no compra, pero SÍ ajusta mínimo e ideal (dueño, 28 nov)', () => {
     h.role = 'warehouse'
     render(<Reabastecimiento />)
-    expect(screen.queryByTestId('btn-comprar')).toBeNull(); expect(screen.queryByTestId('btn-niveles')).toBeNull()
+    expect(screen.queryByTestId('btn-comprar')).toBeNull(); expect(within(fila('p-ok')).getByTestId('btn-niveles')).toBeInTheDocument()
     expect(within(fila('p-ok')).getByTestId('celda-niveles')).toHaveTextContent('20 · 60')
     expect(within(fila('p-camino')).getByTestId('pill-en-camino')).toBeInTheDocument()
     expect(fila('p-bajo')).toHaveTextContent('Lo compra Dirección')
