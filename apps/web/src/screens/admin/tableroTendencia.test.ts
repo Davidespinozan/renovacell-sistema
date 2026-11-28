@@ -23,3 +23,14 @@ describe('serieMes', () => {
     expect(s[14].anterior).toBe(300)
   })
 })
+
+describe('la gráfica cuadra con «Ventas» (28 nov 2026)', () => {
+  it('no suma lo que espera pago ni borradores', () => {
+    const s = serieMes([
+      { created_at: '2026-11-02T18:00:00Z', total: 1000, status: 'paid' },
+      { created_at: '2026-11-02T18:00:00Z', total: 500, status: 'pending_payment' },
+      { created_at: '2026-11-02T18:00:00Z', total: 300, status: 'draft' },
+    ], '2026-11-02')
+    expect(s[1].este).toBe(1000)
+  })
+})

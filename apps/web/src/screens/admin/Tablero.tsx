@@ -122,10 +122,12 @@ export function Tablero() {
           <b>{cifra(kMes, (k) => money(k.cobrado_neto))}</b>
           <small>{avance == null ? 'de lo vendido en el mes' : `${Math.round(avance)}% de lo vendido`}</small>
         </div>
-        <div className={'tb-cifra' + (cxc.data && cxc.data.total > 0 ? ' tb-cifra--warn' : '')}>
-          <span>Te deben</span>
-          <b>{cifra(cxc, (c) => money(c.total))}</b>
-          <small>{cxc.data ? `${cxc.data.pedidos} ${cxc.data.pedidos === 1 ? 'pedido' : 'pedidos'} con saldo` : 'saldo a hoy'}</small>
+        {/* TE DEBEN (28 nov 2026, dueño: «dice que deben 185 mil y cobrado va en 96 %, no cuadra»). Separado en lo que
+            de verdad se debe (mercancía entregada o liberada a crédito) y lo que solo espera pago, que aún no es venta. */}
+        <div className={'tb-cifra' + (cxc.data && cxc.data.a_credito > 0 ? ' tb-cifra--warn' : '')} data-testid="tb-te-deben">
+          <span>Te deben · a crédito</span>
+          <b>{cifra(cxc, (c) => money(c.a_credito))}</b>
+          <small>{cxc.data ? (cxc.data.total - cxc.data.a_credito > 0.5 ? <>+ {money(cxc.data.total - cxc.data.a_credito)} en pedidos que esperan pago (aún no son venta)</> : 'mercancía entregada o liberada sin pagar') : 'saldo a hoy'}</small>
         </div>
         <div className={'tb-cifra' + (porSurtir.length ? ' tb-cifra--warn' : '')}>
           <span>Por preparar</span>
@@ -363,7 +365,9 @@ export function serieMes(orders: PedidoSerie[], hoy: string) {
   const pre = (a: number, b: number) => `${a}-${String(b).padStart(2, '0')}-`
   const este = new Array(diasEste + 1).fill(0), ant = new Array(diasAnt + 1).fill(0)
   for (const o of orders) {
-    if (!o.created_at || o.status === 'cancelled') continue
+    // Misma regla que «Ventas» (isSale): lo que aún espera pago o es borrador no es venta (28 nov 2026: la gráfica
+    // sumaba los pedidos por confirmar y no cuadraba con la cifra de arriba).
+    if (!o.created_at || !o.status || ['cancelled', 'draft', 'pending_payment'].includes(o.status)) continue
     const d = diaNegocio(o.created_at); const n = Number(d.slice(8, 10))
     if (d.startsWith(pre(y, m))) este[n] += Number(o.total ?? 0)
     else if (d.startsWith(pre(py, pm))) ant[n] += Number(o.total ?? 0)

@@ -20,7 +20,7 @@ const corto = (n: number) => (n >= 1_000_000 ? `$${(n / 1_000_000).toFixed(1)}M`
 
 export interface CifrasDireccion {
   mes: string; vendido: number; pedidos: number; vendidoPrevio: number | null
-  cobrado: number; porCobrar: number; pedidosPorCobrar: number
+  cobrado: number; porCobrar: number; pedidosPorCobrar: number; esperanPago: number; pedidosEsperan: number
   dias: Array<{ dia: string; etiqueta: string; total: number; hoy: boolean }>
   vendedores: Array<{ clave: string; nombre: string; revenue: number; orders: number }>
 }
@@ -41,6 +41,9 @@ export function cifrasDireccion(orders: OrderWithItems[], dinero: Record<string,
   const cobrado = delMes.filter(isSale).reduce((t, o) => t + Number(dinero[o.id]?.cobrado_neto ?? 0), 0)
   const conSaldo = vivos.filter((o) => Number(dinero[o.id]?.saldo ?? 0) > 0.009)
   const porCobrar = conSaldo.reduce((t, o) => t + Number(dinero[o.id]?.saldo ?? 0), 0)
+  // Lo que solo espera pago aún no es venta: se dice aparte para que cuadre con «Cobrado · % de lo vendido» (28 nov 2026).
+  const esperan = conSaldo.filter((o) => o.status === 'pending_payment')
+  const esperanPago = esperan.reduce((t, o) => t + Number(dinero[o.id]?.saldo ?? 0), 0)
   const dias = Array.from({ length: 7 }, (_, i) => {
     const dia = sumarDias(hoy, i - 6)
     const total = orders.filter((o) => isSale(o) && diaNegocio(o.created_at ?? '') === dia).reduce((t, o) => t + Number(o.total ?? 0), 0)
@@ -48,7 +51,7 @@ export function cifrasDireccion(orders: OrderWithItems[], dinero: Record<string,
     return { dia, etiqueta: `${DIAS[dow]} ${Number(dia.slice(8))}`, total, hoy: dia === hoy }
   })
   const vendedores = ventasPorVendedor(delMes, vendedoresEquipo).map((v) => ({ clave: v.clave, nombre: v.nombre, revenue: v.revenue, orders: v.orders }))
-  return { mes: MESES[m - 1], vendido: s.revenue, pedidos: s.orders, vendidoPrevio, cobrado, porCobrar, pedidosPorCobrar: conSaldo.length, dias, vendedores }
+  return { mes: MESES[m - 1], vendido: s.revenue, pedidos: s.orders, vendidoPrevio, cobrado, porCobrar, pedidosPorCobrar: conSaldo.length, esperanPago, pedidosEsperan: esperan.length, dias, vendedores }
 }
 
 export function PanelDireccion({ enAlmacen, atrasados, onVer }: { enAlmacen: number; atrasados: number; onVer: (a: 'ventas' | 'cobrar' | 'almacen' | 'comisiones') => void }) {
@@ -80,7 +83,9 @@ export function PanelDireccion({ enAlmacen, atrasados, onVer }: { enAlmacen: num
         <button type="button" className={'pd-kpi' + (c.porCobrar > 0 ? ' pd-kpi--warn' : '')} onClick={() => onVer('cobrar')} data-testid="pd-por-cobrar">
           <span className="pd-kpi-t">Por cobrar</span>
           <b className="pd-kpi-v">{money(c.porCobrar)}</b>
-          <span className="pd-kpi-p">{c.pedidosPorCobrar} pedido{c.pedidosPorCobrar === 1 ? '' : 's'}</span>
+          <span className="pd-kpi-p">{c.pedidosEsperan > 0
+            ? <>{c.pedidosPorCobrar - c.pedidosEsperan} ya vendido{c.pedidosPorCobrar - c.pedidosEsperan === 1 ? '' : 's'} · {c.pedidosEsperan} esperan pago ({money(c.esperanPago)})</>
+            : <>{c.pedidosPorCobrar} pedido{c.pedidosPorCobrar === 1 ? '' : 's'}</>}</span>
           <span className="pd-kpi-link">Ver a quién cobrar →</span>
         </button>
         <button type="button" className={'pd-kpi' + (atrasados > 0 ? ' pd-kpi--dang' : '')} onClick={() => onVer('almacen')} data-testid="pd-almacen">
