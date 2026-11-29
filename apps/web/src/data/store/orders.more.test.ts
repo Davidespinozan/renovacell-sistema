@@ -56,9 +56,9 @@ describe('gastosStore', () => {
     const g = await gasto(addGasto({ fecha: '2026-07-01', categoria: 'Marketing', concepto: 'Anuncios QA', monto: 1500 }))
     expect(gastosSnapshot().some((x) => x.id === g.id && x.monto === 1500)).toBe(true)
   })
-  it('removeGasto lo elimina', async () => {
+  it('removeGasto lo CANCELA (no se borra: queda con su motivo y deja de contar)', async () => {
     const g = await gasto(addGasto({ fecha: '2026-07-02', categoria: 'Renta', concepto: 'QA borrar', monto: 100 }))
-    await removeGasto(g.id)
-    expect(gastosSnapshot().some((x) => x.id === g.id)).toBe(false)
+    await removeGasto(g.id, 'capturado dos veces')
+    expect(gastosSnapshot().find((x) => x.id === g.id)).toMatchObject({ cancelado: true, cancelado_motivo: 'capturado dos veces' })
   })
 })

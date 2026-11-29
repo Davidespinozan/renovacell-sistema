@@ -1,7 +1,10 @@
 // FINANZAS (Dirección). Estado de resultados (utilidad real con costos),
 // posición financiera (por cobrar / por pagar) y registro de gastos. Datos
 // SENSIBLES (costos/utilidad): solo Dirección. Lógica pura en data/ops/finanzas.
-import React, { useMemo, useState } from 'react'
+import { useBankAccounts } from '../../data/hooks/useBankAccounts'
+import { hasSupabase, supabase } from '../../lib/supabase'
+import type { addGasto as addGastoTipo } from '../../data/store/gastosStore'
+import React, { useEffect, useMemo, useState } from 'react'
 import { CargandoKpis } from '../../app/EmptyState'
 import { confirmar } from '../../app/dialogos'   // CALIDAD VISUAL · diálogos del sistema
 import { TrendingUp, TrendingDown, Wallet, Plus, X, Trash2, ArrowDownCircle, ArrowUpCircle, AlertTriangle, Receipt } from 'lucide-react'
@@ -49,7 +52,7 @@ export function Finanzas() {
   const fGastos = useMemo(() => gastos.filter((g) => enPeriodo(g.fecha, range)), [gastos, range])
   const cxp = useMemo(() => cuentasPorPagar(compras), [compras])
   const porPagar = useMemo(() => compras.filter((p) => p.kind === 'compra' && !p.paid), [compras])
-  const porCat = useMemo(() => gastosPorCategoria(fGastos), [fGastos])
+  const porCat = useMemo(() => gastosPorCategoria(fGastos.filter((g) => !g.cancelado)), [fGastos])   // los cancelados no cuentan
   const dinero = (n: number | null | undefined) => (n == null ? 'No confiable' : money(n))
 
   return (
@@ -205,20 +208,21 @@ export function Finanzas() {
         </div>
         <div style={{ padding: '0 14px 8px' }}>
           <table className="tbl-cards">
-            <thead><tr><th>Fecha</th><th>Categoría</th><th>Concepto</th><th>Monto</th><th></th></tr></thead>
+            <thead><tr><th>Fecha</th><th>Categoría</th><th>Concepto</th><th>Monto</th><th>Pagado con</th><th></th></tr></thead>
             <tbody>
               {fGastos.map((g) => (
-                <tr key={g.id}>
+                <tr key={g.id} style={g.cancelado ? { opacity: 0.5 } : undefined}>
                   <td data-label="Fecha" style={{ whiteSpace: 'nowrap' }}>{fmtDate(g.fecha)}</td>
                   <td data-label="Categoría"><span className="pill p-neu">{g.categoria}</span></td>
-                  <td data-label="Concepto">{g.concepto}</td>
-                  <td data-label="Monto" data-rol="valor" className="mono">{money(g.monto)}</td>
+                  <td data-label="Concepto">{g.concepto}{g.factura ? <div style={{ fontSize: 11.5, color: 'var(--ink-3)' }}>Factura {g.factura}</div> : null}{g.cancelado ? <div style={{ fontSize: 11.5, color: 'var(--danger)' }}>Cancelado: {g.cancelado_motivo}</div> : null}</td>
+                  <td data-label="Monto" data-rol="valor" className="mono">{g.cancelado ? <s>{money(g.monto)}</s> : money(g.monto)}{g.iva ? <div style={{ fontSize: 11.5, color: 'var(--ink-3)' }}>IVA {money(g.iva)}</div> : null}</td>
+                  <td data-label="Pagado con" style={{ fontSize: 12.5 }}>{pagoDe(g)}</td>
                   <td data-label="" style={{ textAlign: 'right' }}>
-                    <button className="btn ghost sm" type="button" onClick={async () => { if ((await confirmar(`¿Eliminar el gasto "${g.concepto}" por ${money(g.monto)}? No se puede deshacer.`))) void removeGasto(g.id) }}><Trash2 size={14} /></button>
+                    {!g.cancelado && <button className="btn ghost sm" type="button" title="Cancelar gasto" onClick={() => { const m = window.prompt?.(`¿Por qué se cancela «${g.concepto}» por ${money(g.monto)}?`) ?? ''; if (m.trim().length >= 3) void removeGasto(g.id, m.trim()) }}><Trash2 size={14} /></button>}
                   </td>
                 </tr>
               ))}
-              {fGastos.length === 0 && <tr><td colSpan={5} style={{ color: 'var(--ink-3)' }}>Sin gastos en el periodo.</td></tr>}
+              {fGastos.length === 0 && <tr><td colSpan={6} style={{ color: 'var(--ink-3)' }}>Sin gastos en el periodo.</td></tr>}
             </tbody>
           </table>
         </div>
@@ -228,6 +232,11 @@ export function Finanzas() {
       {open && <GastoModal onClose={() => setOpen(false)} onSave={async (g) => { const r = await addGasto(g); if (r.ok) setOpen(false) }} />}
     </div>
   )
+}
+
+function pagoDe(g: { pagado_con?: string | null; cuenta_id?: string | null }): string {
+  if (!g.pagado_con) return '—'
+  return g.pagado_con === 'efectivo' ? 'Efectivo (caja)' : g.pagado_con === 'tarjeta' ? 'Tarjeta' : 'Transferencia'
 }
 
 function Stat({ icon, v, k, s, accent }: { icon: React.ReactNode; v: string; k: string; s: string; accent?: 'ok' | 'dang' | 'warn' }) {
@@ -244,12 +253,22 @@ function Stat({ icon, v, k, s, accent }: { icon: React.ReactNode; v: string; k: 
   )
 }
 
-function GastoModal({ onClose, onSave }: { onClose: () => void; onSave: (g: { fecha: string; categoria: GastoCategoria; concepto: string; monto: number }) => void }) {
+function GastoModal({ onClose, onSave }: { onClose: () => void; onSave: (g: Parameters<typeof addGastoTipo>[0]) => void }) {
   const today = hoyNegocio()
   const [fecha, setFecha] = useState(today)
   const [categoria, setCategoria] = useState<GastoCategoria>('Otros')
   const [concepto, setConcepto] = useState('')
   const [monto, setMonto] = useState('')
+  const [iva, setIva] = useState('')
+  const [pago, setPago] = useState<'efectivo' | 'tarjeta' | 'transferencia'>('transferencia')
+  const { data: cuentasTodas } = useBankAccounts()
+  const cuentas = cuentasTodas.filter((c) => c.active)
+  const [cuenta, setCuenta] = useState('')
+  const [proveedor, setProveedor] = useState('')
+  const [factura, setFactura] = useState('')
+  const [proveedores, setProveedores] = useState<Array<{ id: string; nombre: string }>>([])
+  useEffect(() => { if (!hasSupabase) return; void (supabase.from('proveedores' as never) as unknown as { select: (c: string) => { eq: (k: string, v: boolean) => { order: (k: string) => PromiseLike<{ data: unknown }> } } }).select('id, nombre').eq('activo', true).order('nombre').then(({ data }) => setProveedores((data ?? []) as Array<{ id: string; nombre: string }>)) }, [])
+  useEffect(() => { if (!cuenta && cuentas.length) setCuenta((cuentas.find((c) => c.is_default) ?? cuentas[0]).id) }, [cuentas.length])   // eslint-disable-line react-hooks/exhaustive-deps
   const n = Math.max(0, Number(monto) || 0)
   const valid = concepto.trim() !== '' && n > 0
 
@@ -278,12 +297,28 @@ function GastoModal({ onClose, onSave }: { onClose: () => void; onSave: (g: { fe
           </div>
           <label style={lbl}>Concepto</label>
           <input style={fld} value={concepto} onChange={(e) => setConcepto(e.target.value)} placeholder="p. ej. Renta bodega" autoFocus />
-          <label style={lbl}>Monto (MXN)</label>
-          <input type="number" min={1} style={fld} value={monto} onChange={(e) => setMonto(e.target.value)} placeholder="0" />
+          <div className="form-grid-2">
+            <div><label style={lbl}>Monto total (MXN)</label>
+              <input type="number" min={1} style={fld} value={monto} onChange={(e) => setMonto(e.target.value)} placeholder="0" /></div>
+            <div><label style={lbl}>IVA incluido (opcional)</label>
+              <input type="number" min={0} style={fld} value={iva} onChange={(e) => setIva(e.target.value)} placeholder={n > 0 ? `p. ej. ${(n - n / 1.16).toFixed(2)}` : '0'} /></div>
+          </div>
+          <div className="form-grid-2">
+            <div><label style={lbl}>¿Con qué se pagó?</label>
+              <select style={fld} value={pago} onChange={(e) => setPago(e.target.value as typeof pago)}><option value="transferencia">Transferencia</option><option value="tarjeta">Tarjeta</option><option value="efectivo">Efectivo (caja)</option></select></div>
+            {pago !== 'efectivo' && <div><label style={lbl}>De qué cuenta</label>
+              <select style={fld} value={cuenta} onChange={(e) => setCuenta(e.target.value)}><option value="">— Sin especificar —</option>{cuentas.map((c) => <option key={c.id} value={c.id}>{c.bank_name} ·{(c.clabe ?? c.account_number ?? '').slice(-4)}</option>)}</select></div>}
+          </div>
+          <div className="form-grid-2">
+            <div><label style={lbl}>Proveedor (opcional)</label>
+              <select style={fld} value={proveedor} onChange={(e) => setProveedor(e.target.value)}><option value="">— Ninguno —</option>{proveedores.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}</select></div>
+            <div><label style={lbl}>Factura (folio, opcional)</label>
+              <input style={fld} value={factura} maxLength={80} onChange={(e) => setFactura(e.target.value)} placeholder="p. ej. A-1234" /></div>
+          </div>
 
           <div style={{ display: 'flex', gap: 10, marginTop: 18, justifyContent: 'flex-end' }}>
             <button className="btn ghost" type="button" onClick={onClose}>Cancelar</button>
-            <button className="btn" type="button" disabled={!valid} style={!valid ? { opacity: 0.5, cursor: 'not-allowed' } : undefined} onClick={() => onSave({ fecha, categoria, concepto: concepto.trim(), monto: n })}>Guardar gasto</button>
+            <button className="btn" type="button" disabled={!valid} style={!valid ? { opacity: 0.5, cursor: 'not-allowed' } : undefined} onClick={() => onSave({ fecha, categoria, concepto: concepto.trim(), monto: n, iva: iva === '' ? null : Number(iva), pagado_con: pago, cuenta_id: pago === 'efectivo' ? null : cuenta || null, proveedor_id: proveedor || null, factura })}>Guardar gasto</button>
           </div>
         </div>
       </div>
