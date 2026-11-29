@@ -13,9 +13,10 @@ export function emailValido(email: string): boolean {
 }
 
 // Devuelve true si Facturama confirmó el envío; false si hubo error (ya notificado).
-export async function sendCfdi(orderId: string, email?: string): Promise<boolean> {
+export async function sendCfdi(orderId: string, email?: string, docId?: string): Promise<boolean> {
   const clean = (email ?? '').trim().toLowerCase()
-  const body: { order_id: string; email?: string } = { order_id: orderId }
+  const body: { order_id: string; email?: string; doc_id?: string } = { order_id: orderId }
+  if (docId) body.doc_id = docId
   if (clean) body.email = clean
 
   const { data, error } = await supabase.functions.invoke('cfdi-send', { body })

@@ -15,7 +15,10 @@ const posFetch = cancelSrc.indexOf('fetch(')
 
 describe('A/K) claim atómico ANTES del DELETE; sin claim → 409; sin loops', () => {
   it('UPDATE condicional (cancel null / rechazada) con .select() ANTES del fetch', () => {
-    const orIdx = cancelSrc.indexOf('invoice_meta->cancel->>status.is.null,invoice_meta->cancel->>status.eq.rechazada')
+    // FACTURAR EN PARTES: la ruta es la cancelación de la factura completa o la de UNA parte (cancel_partes.p<n>).
+    expect(cancelSrc).toMatch(/'invoice_meta->cancel'/)
+    expect(cancelSrc).toMatch(/invoice_meta->cancel_partes->\$\{parte\.clave\}/)
+    const orIdx = cancelSrc.indexOf('${ruta}->>status.is.null,${ruta}->>status.eq.rechazada')
     expect(orIdx).toBeGreaterThan(-1)
     expect(orIdx).toBeLessThan(posFetch) // el claim precede al DELETE
     expect(cancelSrc).toMatch(/\.select\('id'\)/)
@@ -40,7 +43,7 @@ describe('I) network/timeout ambiguo → conserva solicitada, NO libera, NO rein
     expect(cancelSrc).toMatch(/fiscal_incierto/)
     // El catch NO libera (no restaura invoice_meta original en la rama de timeout).
     const catchIdx = cancelSrc.indexOf('fiscal_incierto')
-    const releaseIdx = cancelSrc.indexOf("cancel->>claim_id")
+    const releaseIdx = cancelSrc.indexOf('${ruta}->>claim_id')
     // La liberación (por claim_id) ocurre en la rama de error HTTP, DESPUÉS del bloque de timeout.
     expect(releaseIdx).toBeGreaterThan(catchIdx)
   })
@@ -48,8 +51,8 @@ describe('I) network/timeout ambiguo → conserva solicitada, NO libera, NO rein
 
 describe('G/H) liberación SOLO del propio claim (por claim_id) en error HTTP inequívoco', () => {
   it('el release condiciona por cancel->>status=solicitada Y cancel->>claim_id', () => {
-    expect(cancelSrc).toMatch(/\.eq\('invoice_meta->cancel->>status', 'solicitada'\)/)
-    expect(cancelSrc).toMatch(/\.eq\('invoice_meta->cancel->>claim_id', claimId\)/)
+    expect(cancelSrc).toMatch(/\.eq\(`\$\{ruta\}->>status`, 'solicitada'\)/)
+    expect(cancelSrc).toMatch(/\.eq\(`\$\{ruta\}->>claim_id`, claimId\)/)
   })
 })
 

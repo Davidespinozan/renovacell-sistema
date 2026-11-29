@@ -105,3 +105,21 @@ describe('Edge cfdi', () => {
     expect(cfdiSrc).not.toMatch(/FACTURAMA_URL/)
   })
 })
+
+// FACTURAR EN PARTES (28 nov 2026) · cada parte factura su importe exacto (cantidad fraccionaria) con SU forma de pago.
+describe('factura en partes', () => {
+  it('usa el importe de la parte (no qty × precio redondeado) y la forma de pago guardada', () => {
+    const p = base({
+      order: { id: 'o1', folio: 'S1', status: 'paid', payment_status: 'paid', total: 40000, shipping_cost: 0, currency: 'MXN' },
+      lineas: [{ product_id: 'p1', sku: 'BTX100', nombre: 'Botox 100', qty: 36.363636, unit_price: 1100.000011, importe: 40000, ...f16 }],
+      cobros: [{ method: 'tarjeta', amount: 70700 }], parte: { n: 1, total: 40000, envio: 0, forma_pago: '28' },
+    })
+    const a = armarConceptos(p)
+    expect(a.ok).toBe(true)
+    if (a.ok) { expect(a.total).toBe(40000); expect(a.formaPago).toBe('28'); expect(a.items[0].Quantity).toBe(36.363636) }
+  })
+  it('la forma elegida al timbrar manda sobre la de la parte', () => {
+    const a = armarConceptos(base({ parte: { n: 1, total: 2320, envio: 0, forma_pago: '28' } }), '04')
+    expect(a.ok && a.formaPago).toBe('04')
+  })
+})

@@ -23,8 +23,8 @@ function saneaNombre(name: string | undefined, format: CfdiFormat): string {
 }
 
 // Devuelve true si la descarga se disparó; false si hubo error (ya notificado).
-export async function downloadCfdi(orderId: string, format: CfdiFormat): Promise<boolean> {
-  const { data, error } = await supabase.functions.invoke('cfdi-download', { body: { order_id: orderId, format } })
+export async function downloadCfdi(orderId: string, format: CfdiFormat, docId?: string): Promise<boolean> {
+  const { data, error } = await supabase.functions.invoke('cfdi-download', { body: { order_id: orderId, format, ...(docId ? { doc_id: docId } : {}) } })
   if (error || !data?.base64) {
     let reason = ''
     try {

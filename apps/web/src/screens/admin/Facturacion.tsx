@@ -27,6 +27,8 @@ import { cifra } from '../../app/Kpi'
 import { tieneCfdi, cfdiTimbradoReal, estadoCancelacion } from '../../data/ops/cfdi'
 import { estadoFiscalPedido, mensajeEstadoFiscal, SIN_SOLICITUD, type EstadoFiscalPedido } from '../../data/ops/fiscalIntent'
 import { TimbrarCFDI } from './TimbrarCFDI'   // TIMBRADO REAL (2 nov 2026)
+import { FacturarEnPartes } from './FacturarEnPartes'   // FACTURAR EN PARTES (28 nov 2026)
+import { hayPartesVivas, partesFiscales, type ParteFiscal } from '../../data/ops/facturaPartes'
 import { FacturaGlobal } from './FacturaGlobal'   // FACTURA GLOBAL MENSUAL (26 nov 2026)
 import { downloadCfdi } from '../../data/ops/cfdiDownload'
 import { sendCfdi, emailValido } from '../../data/ops/cfdiSend'
@@ -373,6 +375,16 @@ export function BillDetail({ order, productsById, clientName, clientEmail = '', 
   const [solicitando, setSolicitando] = useState(false)
   // Al confirmarse la cancelación el servidor libera el documento → se vuelve a leer para ofrecer «Volver a facturar».
   useEffect(() => { let vivo = true; estadoFiscalPedido(order.id).then((e) => { if (vivo) setFis(e) }); return () => { vivo = false } }, [order.id, cancelState])
+  // FACTURAR EN PARTES (28 nov 2026): con partes vivas, la factura completa no se ofrece; cada parte se maneja en su tarjeta.
+  const [partes, setPartes] = useState<ParteFiscal[]>([])
+  const [verPartes, setVerPartes] = useState(0)
+  useEffect(() => { let vivo = true; void partesFiscales(order.id).then((x) => { if (vivo) setPartes(x) }); return () => { vivo = false } }, [order.id, verPartes])
+  const enPartes = hayPartesVivas(partes)
+  const recargarFiscal = () => { setVerPartes((n) => n + 1); void estadoFiscalPedido(order.id).then(setFis) }
+  const renglonesVenta = useMemo(() => order.items.filter((it) => it.product_id).map((it) => ({
+    product_id: it.product_id as string, nombre: productsById[it.product_id ?? '']?.name ?? 'Producto',
+    qty: Number(it.qty), importe: Math.round(Number(it.qty) * Number(it.unit_price) * 100) / 100,
+  })), [order.items, productsById])
   const solicitarFactura = async () => {
     if (solicitando) return
     setSolicitando(true)
@@ -474,7 +486,7 @@ export function BillDetail({ order, productsById, clientName, clientEmail = '', 
             <CobroModal order={order} saldo={dinero ? dinero.saldo : (order.total ?? 0)} onClose={() => setCobrando(false)} />
           )}
 
-          {emitida && uuid && (
+          {emitida && uuid && !enPartes && (
             <div className="sysnote" style={{ marginTop: 14 }}>
               <FileCheck2 size={16} />
               <span>CFDI emitido · UUID <b className="mono">{uuid}</b></span>
@@ -633,7 +645,7 @@ export function BillDetail({ order, productsById, clientName, clientEmail = '', 
             )}
             {/* W3-A · El estado manda. `incierto` NO ofrece reintento: se concilia.
                 Y "Solicitar factura" ya no promete un timbrado: registra la intención durable. */}
-            {emitida ? (
+            {enPartes ? null : emitida ? (
               <button className="btn" type="button" disabled style={{ opacity: 0.6, cursor: 'default' }}>
                 <FileCheck2 size={15} /> CFDI emitido
               </button>
@@ -666,6 +678,10 @@ export function BillDetail({ order, productsById, clientName, clientEmail = '', 
               </div>
             )}
           </div>
+          {order.status !== 'cancelled' && (!emitida || enPartes) && (
+            <FacturarEnPartes orderId={order.id} renglones={renglonesVenta} envio={Number(order.shipping_cost ?? 0)} receptorPedido={snapshot}
+              partes={partes} pagado={paid} onCambio={recargarFiscal} />
+          )}
         </div>
       </div>
     </div>

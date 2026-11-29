@@ -11,6 +11,7 @@ const obs = observador('cfdi-cancel-status')
 import { accionActualizacion, actualizaCancelStatus, auditarSeguro, mapeaStatusDetalle, puedeConsultar } from './rules.ts'
 import { resolverFacturama } from '../_shared/facturama.ts'
 import { conCors } from '../_shared/cors.ts'   // CC-0B.2 · lista blanca de orígenes (antes '*')
+import { conCancelParte, vistaParte } from '../_shared/cfdiParte.ts'
 
 const cors = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -36,14 +37,19 @@ Deno.serve(conCors(async (req) => {
   const who = { user: { id: q.quien.uid } }
   if (!tieneRol(q.quien, ['admin', 'billing'])) return json(403, { error: 'Solo Dirección/Facturación puede consultar.' })
 
-  let payload: { order_id?: string }
+  let payload: { order_id?: string; doc_id?: string }
   try { payload = await req.json() } catch { return json(400, { error: 'JSON inválido.' }) }
   if (!payload.order_id) return json(400, { error: 'Falta order_id.' })
 
   const { data: order, error: oErr } = await admin.from('orders').select('external_ref, invoice_meta').eq('id', payload.order_id).single()
   if (oErr || !order) return json(404, { error: 'Pedido no encontrado.' })
 
-  const gate = puedeConsultar((order as { invoice_meta?: unknown }).invoice_meta)
+  const original = (order as { invoice_meta?: unknown }).invoice_meta
+  // FACTURAR EN PARTES: con doc_id se consulta SOLO esa parte (su estado vive en invoice_meta.cancel_partes.p<n>).
+  const parte = payload.doc_id ? await vistaParte(admin, payload.order_id, payload.doc_id, original) : null
+  if (payload.doc_id && !parte) return json(404, { error: 'parte_no_encontrada', message: 'Esa parte de la factura no existe en este pedido.' })
+  const vista = parte ? parte.meta : original
+  const gate = puedeConsultar(vista)
   if (!gate.ok) return json(409, { error: gate.error, message: gate.message })
 
   // Lectura remota del detalle (NUNCA DELETE).
@@ -55,12 +61,13 @@ Deno.serve(conCors(async (req) => {
   if (!r.ok) { obs('consultar', 'provider_error', { code: r.status, mensaje: 'Facturama respondió error al consultar estatus' }); return json(502, { error: 'facturama', message: x?.Message ?? x?.message ?? 'No se pudo consultar el estatus.' }) }
 
   const nuevo = mapeaStatusDetalle(x?.Status)
-  const resource = order.external_ref ?? payload.order_id
+  const resource = (order.external_ref ?? payload.order_id) + (parte ? ` · parte ${parte.n}` : '')
   // Estatus desconocido/ausente → conservar 'pendiente' sin cambios ni error remoto que altere estado.
   if (!nuevo || nuevo === 'pendiente') return json(200, { ok: true, cancel: { status: 'pendiente' }, changed: false })
 
   const now = new Date().toISOString()
-  const meta = actualizaCancelStatus((order as { invoice_meta?: unknown }).invoice_meta, nuevo, now)
+  const sub = actualizaCancelStatus(vista, nuevo, now)
+  const meta = parte ? conCancelParte(original, parte.clave, (sub as { cancel?: unknown }).cancel) : sub
   const accion = accionActualizacion('pendiente', nuevo)
   if (accion) await auditarSeguro(() => caller.rpc('log_audit', { p_action: accion, p_resource: resource, p_detail: JSON.stringify({ at: now, status: nuevo }), p_actor_name: 'Administración' }))
 

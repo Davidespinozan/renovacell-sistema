@@ -13,6 +13,8 @@ export interface LineaFiscal {
   tratamiento_iva: string | null; iva_tasa: number | null; descripcion_fiscal: string | null; validado: boolean
   /** Unidad comercial del producto (products.unit), p. ej. «Media caja/10 viales». La pone la Edge; ver `cantidadFiscal`. */
   unidad_venta?: string | null
+  /** FACTURAR EN PARTES: importe exacto de la línea en esta parte (la cantidad puede ser fraccionaria). */
+  importe?: number | null
 }
 export interface ConceptoFiscal { clave_prod_serv: string | null; clave_unidad: string | null; objeto_imp: string | null; tratamiento_iva: string | null; iva_tasa: number | null; descripcion_fiscal: string | null; validado: boolean }
 export interface Preparado {
@@ -22,6 +24,8 @@ export interface Preparado {
   lineas: LineaFiscal[]; envio: ConceptoFiscal | null; cobros: Array<{ method: string; amount: number }>
   emisor: { rfc: string; razon_social: string; regimen_fiscal: string; cp: string }
   faltantes: string[]; listo: boolean
+  /** FACTURAR EN PARTES (28 nov 2026): la porción del pedido que factura este documento; trae su forma de pago. */
+  parte?: { n: number; total: number; envio: number; forma_pago: string | null } | null
 }
 export interface ItemFacturama {
   ProductCode: string; IdentificationNumber?: string; Description: string; Unit: string; UnitCode: string
@@ -97,14 +101,14 @@ export function armarConceptos(p: Preparado, formaElegida?: string | null): Arma
   if (GENERICO.test(p.receiver?.rfc ?? '')) falta.push('Factura a público en general aún no soportada: captura el RFC del cliente.')
   const items: ItemFacturama[] = []; let base = 0; let iva = 0
   for (const l of p.lineas) {
-    const c = concepto(l.nombre, l.sku, cantidadFiscal(Number(l.qty), l.clave_unidad, l.unidad_venta), Number(l.qty) * Number(l.unit_price), l)
+    const c = concepto(l.nombre, l.sku, cantidadFiscal(Number(l.qty), l.clave_unidad, l.unidad_venta), l.importe != null ? Number(l.importe) : Number(l.qty) * Number(l.unit_price), l)
     if (c.ok) { items.push(c.item); base += c.base; iva += c.iva } else falta.push(c.error)
   }
   if (Number(p.order.shipping_cost) > 0) {
     if (!p.envio) falta.push('Envío: configura y valida su clave SAT en Revisión fiscal.')
     else { const c = concepto('Envío', null, 1, Number(p.order.shipping_cost), p.envio); if (c.ok) { items.push(c.item); base += c.base; iva += c.iva } else falta.push(c.error) }
   }
-  const fp = formaDePago(p.cobros, formaElegida)
+  const fp = formaDePago(p.cobros, formaElegida || p.parte?.forma_pago)
   if (!fp.ok) falta.push(fp.error)
   const total = r2(items.reduce((s, i) => s + i.Total, 0))
   // Con importes a 6 decimales, el redondeo del comprobante puede mover a lo más 1 centavo; más que eso, no se timbra.

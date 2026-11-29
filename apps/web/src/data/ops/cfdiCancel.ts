@@ -21,8 +21,8 @@ async function reason(error: unknown): Promise<string> {
 }
 
 // Devuelve el nuevo estado si Facturama respondió; null si hubo error (ya notificado).
-export async function cancelCfdi(orderId: string, motive: MotivoCancel): Promise<CancelStatus | null> {
-  const { data, error } = await supabase.functions.invoke('cfdi-cancel', { body: { order_id: orderId, motive, confirm: true } })
+export async function cancelCfdi(orderId: string, motive: MotivoCancel, docId?: string): Promise<CancelStatus | null> {
+  const { data, error } = await supabase.functions.invoke('cfdi-cancel', { body: { order_id: orderId, motive, confirm: true, ...(docId ? { doc_id: docId } : {}) } })
   if (error || !data?.ok) {
     const r = await reason(error)
     notify({ text: `Cancelación · ${r || 'no se pudo cancelar el CFDI'}`, roles: ['admin'], screen: 'av_fin' })
@@ -35,8 +35,8 @@ export async function cancelCfdi(orderId: string, motive: MotivoCancel): Promise
 }
 
 // Sincroniza el estatus de una cancelación PENDIENTE (solo lectura remota; nunca cancela).
-export async function refreshCancelStatus(orderId: string): Promise<CancelStatus | null> {
-  const { data, error } = await supabase.functions.invoke('cfdi-cancel-status', { body: { order_id: orderId } })
+export async function refreshCancelStatus(orderId: string, docId?: string): Promise<CancelStatus | null> {
+  const { data, error } = await supabase.functions.invoke('cfdi-cancel-status', { body: { order_id: orderId, ...(docId ? { doc_id: docId } : {}) } })
   if (error || !data?.ok) {
     const r = await reason(error)
     notify({ text: `Cancelación · ${r || 'no se pudo actualizar el estatus'}`, roles: ['admin'], screen: 'av_fin' })

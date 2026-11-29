@@ -14,6 +14,7 @@ const obs = observador('cfdi-send')
 import { auditarSeguro, emailValido, envioExitoso, normalizaEmail, puedeEnviar } from './rules.ts'
 import { resolverFacturama } from '../_shared/facturama.ts'
 import { conCors } from '../_shared/cors.ts'   // CC-0B.2 · lista blanca de orígenes (antes '*')
+import { vistaParte } from '../_shared/cfdiParte.ts'
 
 const cors = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -45,7 +46,7 @@ Deno.serve(conCors(async (req) => {
   const who = { user: { id: q.quien.uid } }
   if (!tieneRol(q.quien, ['admin', 'billing'])) return json(403, { error: 'Solo Dirección/Facturación puede enviar.' })
 
-  let payload: { order_id?: string; email?: unknown }
+  let payload: { order_id?: string; doc_id?: string; email?: unknown }
   try { payload = await req.json() } catch { return json(400, { error: 'JSON inválido.' }) }
   if (!payload.order_id) return json(400, { error: 'Falta order_id.' })
 
@@ -54,6 +55,10 @@ Deno.serve(conCors(async (req) => {
     .select('external_ref, doctor_id, customer_id, invoice_meta').eq('id', payload.order_id).single()
   if (oErr || !order) return json(404, { error: 'Pedido no encontrado.' })
 
+  // FACTURAR EN PARTES: con doc_id se envía SOLO esa parte, al correo de SU receptor.
+  const parte = payload.doc_id ? await vistaParte(admin, payload.order_id, payload.doc_id, (order as { invoice_meta?: unknown }).invoice_meta) : null
+  if (payload.doc_id && !parte) return json(404, { error: 'parte_no_encontrada', message: 'Esa parte de la factura no existe en este pedido.' })
+  if (parte) (order as { invoice_meta?: unknown }).invoice_meta = parte.meta
   const gate = puedeEnviar((order as { invoice_meta?: unknown }).invoice_meta)
   if (!gate.ok) return json(409, { error: gate.error, message: gate.message })
 
@@ -84,7 +89,7 @@ Deno.serve(conCors(async (req) => {
     if (!emailValido(email)) return json(422, { error: 'email_invalid', message: 'El correo de facturación no es válido.' })
   }
 
-  const resource = order.external_ref ?? payload.order_id
+  const resource = (order.external_ref ?? payload.order_id) + (parte ? ` · parte ${parte.n}` : '')
   const at = new Date().toISOString()
 
   // POST a Facturama, una vez por correo (VARIOS CORREOS, 28 nov 2026: hasta 3). Falla si alguno falla.
