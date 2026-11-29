@@ -34,16 +34,17 @@ export function LinksPago({ cliente = clientePorDefecto }: { cliente?: ClienteLi
   // AUDITORÍA VENTAS (19 nov 2026) · la vendedora pide el link por su cliente (antes solo lo podía pedir el doctor desde su
   // portal, y casi ningún cliente tiene portal). Pedidos vivos sin pagar que aún no tienen un link activo.
   const { data: pedidos } = useAllOrders()
-  const conLink = new Set(activos.map((l) => l.order_id))
+  // VARIOS LINKS (28 nov 2026): un pedido con link abierto sigue aquí (se le puede mandar otro por otro monto).
   const porCobrar = pedidos.filter((o) => o.status !== 'cancelled' && o.status !== 'draft' && o.payment_status !== 'paid' && o.payment_status !== 'refunded'
-    && !conLink.has(o.id) && (o.total ?? 0) > 0)   // COBRO-U · también las ventas de Caja a crédito
+    && (o.total ?? 0) > 0)
+  const linksAbiertos = (id: string) => activos.filter((l) => l.order_id === id)   // COBRO-U · también las ventas de Caja a crédito
   // POR CONFIRMAR (dueño, 26 nov 2026): primero lo que espera el pago para pasar a Almacén; luego lo que ya salió sin pagar.
   const { byOrder: dinero } = useOrderMoney()
   const idsPorConfirmar = new Set(pedidosPorConfirmar(porCobrar, dinero).map((o) => o.id))
   const porConfirmar = porCobrar.filter((o) => idsPorConfirmar.has(o.id))
   const yaSalieron = porCobrar.filter((o) => !idsPorConfirmar.has(o.id))
   // ABONOS (28 nov 2026): cuánto ha pagado y cuánto falta, a la vista.
-  const abonoDe = (id: string) => { const d = dinero[id]; const c = Number(d?.cobrado_neto ?? 0); return c > 0.009 ? ` · abonado ${money(c)} · falta ${money(Number(d?.saldo ?? 0))}` : '' }
+  const abonoDe = (id: string) => { const d = dinero[id]; const c = Number(d?.cobrado_neto ?? 0); const ls = linksAbiertos(id); return (c > 0.009 ? ` · abonado ${money(c)} · falta ${money(Number(d?.saldo ?? 0))}` : '') + (ls.length ? ` · ${ls.length} link${ls.length === 1 ? '' : 's'} abierto${ls.length === 1 ? '' : 's'} por ${money(ls.reduce((t, l) => t + Number(l.monto), 0))}` : '') }
   const clienteDe = (o: { shipping_meta?: unknown }) => capitalizarNombre(((o.shipping_meta as { customer?: { name?: string } } | null)?.customer?.name) ?? '') || 'Cliente'
   const [pidiendo, setPidiendo] = useState<string | null>(null)
   const [cobrando, setCobrando] = useState<{ id: string; external_ref: string | null; total: number | null; shipping_meta?: unknown } | null>(null)
@@ -51,28 +52,32 @@ export function LinksPago({ cliente = clientePorDefecto }: { cliente?: ClienteLi
   // no tienen que pedirlo a Dirección»). Antes era «Pedir link» y después pegarlo: ahora se pega y se manda de una vez.
   const [mandandoA, setMandandoA] = useState<string | null>(null)
   const [urlNueva, setUrlNueva] = useState('')
+  const [montoNuevo, setMontoNuevo] = useState('')
   const mandar = async (id: string, folio: string) => {
     const u = urlNueva.trim()
     if (!dominioDe(u)) { setError('El link debe empezar con https://'); return }
     setPidiendo(id); setError(null)
-    const r = await cliente.solicitar(id)
+    const falta = Number(dinero[id]?.saldo ?? 0)
+    const monto = montoNuevo.trim() === '' ? falta : Number(montoNuevo)
+    const r = await cliente.nuevo(id, monto)
     const linkId = r.ok ? (r.data as { id?: string } | null)?.id : null
     const env = r.ok && linkId ? await cliente.enviar(linkId, u) : null
     setPidiendo(null)
     if (!r.ok) { setError(r.error ?? 'No se pudo registrar el link.'); return }
     if (!env || !env.ok) { setError(env?.error ?? 'El link quedó registrado pero no se pudo mandar; mándalo desde la lista de abajo.'); void cargar(); return }
-    setMandandoA(null); setUrlNueva('')
+    setMandandoA(null); setUrlNueva(''); setMontoNuevo('')
     setAviso(`Listo: el link de ${folio} se le mandó al cliente por WhatsApp y correo, y queda en su pedido.`)
     void cargar()
   }
   const botonLink = (o: { id: string; external_ref: string | null }) => mandandoA === o.id ? (
     <span className="lp-mandar" data-testid="link-mandar-form">
+      <input className="input lp-monto" inputMode="decimal" placeholder={`$ ${Number(dinero[o.id]?.saldo ?? 0).toLocaleString('es-MX')} (lo que falta)`} value={montoNuevo} onChange={(e) => setMontoNuevo(e.target.value.replace(/[^\d.]/g, ''))} data-testid="link-mandar-monto" title="Monto del link: vacío = todo lo que falta" />
       <input className="input" autoFocus placeholder="Pega el link de BanBajío (https://…)" value={urlNueva} onChange={(e) => setUrlNueva(e.target.value)} data-testid="link-mandar-url" />
       <button type="button" className="btn sm" disabled={pidiendo === o.id || !dominioDe(urlNueva.trim())} onClick={() => void mandar(o.id, o.external_ref ?? 'el pedido')} data-testid="link-mandar-enviar"><Send size={14} /> {pidiendo === o.id ? 'Mandando…' : 'Mandar'}</button>
       <button type="button" className="btn ghost sm" onClick={() => { setMandandoA(null); setUrlNueva('') }}>Cancelar</button>
       {urlNueva && dominioDe(urlNueva.trim()) && !esBanBajio(dominioDe(urlNueva.trim())) && <small style={{ color: 'var(--warn)' }}>⚠️ No parece de BanBajío: revisa que sea el correcto.</small>}
     </span>
-  ) : <button type="button" className="btn ghost sm" onClick={() => { setMandandoA(o.id); setUrlNueva(''); setAviso(null) }} data-testid="link-pedir"><CreditCard size={14} aria-hidden /> Mandar link</button>
+  ) : <button type="button" className="btn ghost sm" onClick={() => { setMandandoA(o.id); setUrlNueva(''); setMontoNuevo(''); setAviso(null) }} data-testid="link-pedir"><CreditCard size={14} aria-hidden /> {linksAbiertos(o.id).length ? 'Mandar otro link' : 'Mandar link'}</button>
   const hecho = async (p: Promise<{ ok: boolean; error?: string }>, ok: string) => { const r = await p; if (r.ok) setAviso(ok); else setError(r.error ?? 'No se pudo.'); void cargar() }
 
   return (

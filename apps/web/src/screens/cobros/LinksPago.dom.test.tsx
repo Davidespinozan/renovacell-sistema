@@ -13,6 +13,7 @@ function falso(over: Partial<ClienteLinksPago> = {}, lista: LinkPago[] = [base])
   return {
     lista: async () => ({ ok: true, data: lista }),
     solicitar: vi.fn(async () => ({ ok: true as const, data: { ...base, via: 'portal' as const } })),
+    nuevo: vi.fn(async () => ({ ok: true as const, data: { ...base, via: 'personal' as const } })),
     dePedido: async () => ({ ok: true, data: null }),
     enviar: vi.fn(async () => ({ ok: true as const, data: { ...base, estado: 'enviado' as const, whatsapp: true } })),
     cancelar: vi.fn(async () => ({ ok: true as const, data: { ...base, estado: 'cancelado' as const } })),

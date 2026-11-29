@@ -376,3 +376,4 @@
 .pdp-d.is-sin{color:var(--warn)}
 .pdp-q{font-size:12px;color:var(--ink-3)}
 @media (max-width:640px){.pdp-fila{grid-template-columns:auto auto minmax(0,1fr)}.pdp-d{grid-column:1 / -1}.pdp-q{grid-column:1 / -1}}
+.lp-monto{flex:0 0 150px !important}

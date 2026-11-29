@@ -26,6 +26,8 @@ const rpc = async <T>(fn: string, args: Record<string, unknown>): Promise<Res<T>
 export const linksPago = {
   lista: () => rpc<LinkPago[]>('links_pago_lista', {}),
   solicitar: (order: string) => rpc<LinkPago>('link_pago_solicitar', { p_order: order }),
+  /** VARIOS LINKS (28 nov 2026): el equipo crea un link con SU monto (≤ lo que falta). */
+  nuevo: (order: string, monto: number) => rpc<LinkPago>('link_pago_nuevo', { p_order: order, p_monto: monto }),
   dePedido: (order: string) => rpc<LinkPago | null>('link_pago_de_pedido', { p_order: order }),
   enviar: (id: string, url: string) => rpc<LinkPago & { whatsapp: boolean }>('link_pago_enviar', { p_link: id, p_url: url }),
   cancelar: (id: string, motivo: string | null) => rpc<LinkPago>('link_pago_cancelar', { p_link: id, p_motivo: motivo }),
