@@ -309,3 +309,12 @@
   .ag-acc{flex-direction:row;flex-wrap:wrap}
   .ag-libres{padding-left:0}
 }
+/* COSTOS DE ENVÍO (28 nov 2026) */
+.ce-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media (max-width:900px){.ce-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.ce-form{display:grid;gap:10px}
+.ce-form label{display:grid;gap:4px;font-size:13px}
+.ce-2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media (max-width:520px){.ce-2{grid-template-columns:1fr}}
+.ce-costo-edit{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.ce-costo-edit input{width:100px}

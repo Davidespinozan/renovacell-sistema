@@ -3,6 +3,7 @@
 import { Vacio } from '../../app/EmptyState'
 import { Phone, Navigation } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { RegistrarGasto } from '../logistics/CostosEnvio'
 // Orden de la ruta elegido por el chofer, persistido por chofer (sobrevive recargas del día).
 import { Icon } from '../../app/icons'
 import { fmtDate, money } from '../../lib/format'
@@ -48,6 +49,8 @@ export function MisEntregas() {
     return m
   }, [orders])
 
+  const [gasto, setGasto] = useState(false)   // COSTOS DE ENVÍO · registrar gasolina
+  const [avisoGasto, setAvisoGasto] = useState<string | null>(null)
   const [firmas, setFirmas] = useState<Record<string, File | null>>({}) // FIRMA DE ENTREGA · firma lista (PNG local)
   const [uploading, setUploading] = useState<Record<string, boolean>>({}) // guardando la firma / entregando
   const [upErr, setUpErr] = useState<Record<string, boolean>>({}) // la subida falló (reintentar)
@@ -299,7 +302,13 @@ export function MisEntregas() {
 
   return (
     <div className="grid" style={{ gap: 16 }}>
-      <div className="eyebrow">{comoDueno ? 'Todas las rutas' : `Mi ruta · ${driverName(driverId)}`}</div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+        <div className="eyebrow" style={{ margin: 0 }}>{comoDueno ? 'Todas las rutas' : `Mi ruta · ${driverName(driverId)}`}</div>
+        {/* COSTOS DE ENVÍO (28 nov 2026) · el chofer registra su gasolina en el momento; Almacén y Dirección también pueden */}
+        {!comoDueno && <button type="button" className="btn ghost sm" style={{ marginLeft: 'auto' }} onClick={() => { setAvisoGasto(null); setGasto(true) }} data-testid="chofer-registrar-gasolina">⛽ Registrar gasolina</button>}
+      </div>
+      {avisoGasto && <div className="pc-msg ok" role="status">{avisoGasto}</div>}
+      <RegistrarGasto abierto={gasto} esChofer onCerrar={() => setGasto(false)} onListo={(t) => { setGasto(false); setAvisoGasto(t) }} />
 
       {/* CHOFER EN EL MAPA · aviso honesto de que se comparte la ubicación (solo en ruta) */}
       {enRuta && rastreo === 'activo' && (
