@@ -19,6 +19,7 @@ import { fechaLarga } from '../../../../supabase/functions/_shared/autofactura'
 import { cfdiTimbradoReal, estadoCancelacion } from '../data/ops/cfdi'
 import type { OrderWithItems } from '../data/hooks/useOrders'
 import { enviarNotaPorWhatsApp } from '../data/ops/notaVentaWhatsApp'
+import { enviarCorreoCliente } from '../data/ops/correoCliente'
 
 export const LEMA_MARCA = 'Tecnologías Antiedad'
 
@@ -136,6 +137,15 @@ export function BotonNotaVenta({ order, className = 'btn ghost sm', telefono }: 
     setEnviando(false)
     setEnvio(r.ok ? { ok: true, texto: r.texto } : { ok: false, texto: r.error })
   }
+  // POR CORREO (28 nov 2026): la misma nota, al correo de su ficha; sale por el buzón de correos (se ve en «Correos al cliente»).
+  const porCorreo = async () => {
+    if (!order.customer_id) return
+    setEnviando(true); setEnvio(null)
+    const texto = textoNota().replace(/\*/g, '')
+    const r = await enviarCorreoCliente(order.customer_id, `Nota de venta ${order.external_ref ?? ''}`.trim(), texto)
+    setEnviando(false)
+    setEnvio(r.ok ? { ok: true, texto: `Listo: la nota va en camino a ${r.para}.` } : { ok: false, texto: r.error })
+  }
   const whatsapp = () => {
     const meta = (order.shipping_meta ?? {}) as { customer?: { phone?: string } | null }
     const d = (telefono ?? meta.customer?.phone ?? '').replace(/\D/g, '')
@@ -155,6 +165,7 @@ export function BotonNotaVenta({ order, className = 'btn ghost sm', telefono }: 
               <button type="button" className="btn ghost" onClick={() => setAbierta(false)}>Cerrar</button>
               {order.customer_id && <button type="button" className="btn ghost" disabled={enviando} onClick={() => void porDentro()} data-testid="nota-venta-whatsapp-dentro"><Icon name="chat" /> {enviando ? 'Enviando…' : 'Enviar por WhatsApp de Renovacell'}</button>}
               <button type="button" className="btn ghost" onClick={whatsapp} data-testid="nota-venta-whatsapp"><Icon name="chat" /> Abrir en mi WhatsApp</button>
+              {order.customer_id && <button type="button" className="btn ghost" disabled={enviando} onClick={() => void porCorreo()} data-testid="nota-venta-correo"><Icon name="mail" /> Enviar por correo</button>}
               <button type="button" className="btn" disabled={imprimiendo} onClick={() => setImprimiendo(true)} data-testid="nota-venta-imprimir"><Icon name="download" /> Imprimir o guardar PDF</button>
             </div>
           </div>
