@@ -57,3 +57,16 @@ describe('envioExitoso — solo 2xx Y success===true', () => {
     expect(envioExitoso(200, null)).toBe(false)
   })
 })
+
+import { emailValido as ev2 } from '../../../../../supabase/functions/cfdi-send/rules'
+import { correosDe, validateFiscalProfile } from './fiscal'
+describe('VARIOS CORREOS de facturación (28 nov 2026)', () => {
+  it('hasta 3 válidos, separados por coma o punto y coma', () => {
+    expect(ev2('a@x.com, b@y.mx')).toBe(true)
+    expect(ev2('a@x.com;b@y.mx;c@z.mx')).toBe(true)
+    expect(ev2('a@x.com, malo')).toBe(false)
+    expect(ev2('a@x.com,b@x.com,c@x.com,d@x.com')).toBe(false)
+    expect(correosDe(' A@x.com ;b@y.mx ')).toEqual(['a@x.com', 'b@y.mx'])
+    expect(validateFiscalProfile({ rfc: 'XAXX010101000', razon_social: 'A', regimen: '616', cp: '80000', uso_cfdi: 'S01', email_facturacion: 'a@x.com, b@y.mx' }).errors.email_facturacion).toBeUndefined()
+  })
+})

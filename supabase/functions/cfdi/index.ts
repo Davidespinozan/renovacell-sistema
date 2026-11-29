@@ -98,9 +98,15 @@ Deno.serve(conCors(async (req) => {
     const hayCorreo = /@/.test(prep.receiver?.email_facturacion ?? '')
     if (res.clase === 'timbrado' && res.providerRef && hayCorreo) {
       try {
-        const qs = new URLSearchParams({ CfdiType: 'issued', CfdiId: String(res.providerRef), Email: prep.receiver.email_facturacion })
-        const m = await fetch(`${deps.base}/Cfdi?${qs.toString()}`, { method: 'POST', headers: { Authorization: deps.auth, Accept: 'application/json' }, signal: AbortSignal.timeout(15_000) })
-        correo = m.ok && ((await m.json().catch(() => ({}))) as { success?: boolean }).success === true
+        // VARIOS CORREOS (28 nov 2026): se manda a cada uno (hasta 3); «enviado» si llegó a todos.
+        const destinos = String(prep.receiver.email_facturacion).split(/[,;\s]+/).map((x: string) => x.trim()).filter((x: string) => /@/.test(x)).slice(0, 3)
+        let todos = destinos.length > 0
+        for (const dest of destinos) {
+          const qs = new URLSearchParams({ CfdiType: 'issued', CfdiId: String(res.providerRef), Email: dest })
+          const m = await fetch(`${deps.base}/Cfdi?${qs.toString()}`, { method: 'POST', headers: { Authorization: deps.auth, Accept: 'application/json' }, signal: AbortSignal.timeout(15_000) })
+          todos = todos && m.ok && ((await m.json().catch(() => ({}))) as { success?: boolean }).success === true
+        }
+        correo = todos
       } catch { /* el CFDI ya existe; el envío se puede repetir desde la pantalla */ }
       // Rastro del envío automático, igual que el manual (`cfdi-send`). Nunca tumba la respuesta: la factura ya existe.
       try {

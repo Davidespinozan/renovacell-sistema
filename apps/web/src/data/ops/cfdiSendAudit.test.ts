@@ -51,7 +51,10 @@ describe('D) la lógica interna hace UN solo POST a Facturama (sin reintentos)',
     const fetches = indexSrc.match(/fetch\(/g) ?? []
     expect(fetches.length).toBe(1)
     expect(indexSrc).toMatch(/\/Cfdi\?/)
-    // No hay bucles alrededor del envío (nada de retry/while/for sobre el POST).
-    expect(indexSrc).not.toMatch(/\b(for|while)\b/)
+    // Sin reintentos: el único bucle es UNO por correo distinto (VARIOS CORREOS, 28 nov 2026: hasta 3), y se corta al primer fallo.
+    expect(indexSrc).not.toMatch(/\bwhile\b/)
+    expect(indexSrc.match(/\bfor\b/g) ?? []).toHaveLength(1)
+    expect(indexSrc).toMatch(/for \(const dest of destinos\)/)
+    expect(indexSrc).toMatch(/if \(!envioExitoso\(r\.status, data\)\) break/)
   })
 })

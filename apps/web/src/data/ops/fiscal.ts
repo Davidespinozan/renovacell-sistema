@@ -60,7 +60,8 @@ export function validateFiscalProfile(input: unknown): { ok: boolean; errors: Pa
   if (!f.uso_cfdi) errors.uso_cfdi = 'Uso de CFDI requerido.'
   else if (!esUsoCfdiValido(f.uso_cfdi)) errors.uso_cfdi = 'Uso de CFDI no válido.'
   if (!f.email_facturacion) errors.email_facturacion = 'Correo de facturación requerido.'
-  else if (!EMAIL_RE.test(f.email_facturacion)) errors.email_facturacion = 'Correo de facturación no válido.'
+  else if (correosDe(f.email_facturacion).length > 3) errors.email_facturacion = 'Máximo 3 correos de facturación.'
+  else if (!correosDe(f.email_facturacion).every((e) => EMAIL_RE.test(e))) errors.email_facturacion = 'Correo de facturación no válido.'
   return { ok: Object.keys(errors).length === 0, errors }
 }
 
@@ -70,4 +71,7 @@ export function isFiscalProfileComplete(input: unknown): boolean {
 }
 
 // Vacío canónico para inicializar formularios.
+/** VARIOS CORREOS (28 nov 2026): el correo de facturación acepta hasta 3, separados por coma. */
+export const correosDe = (v: string): string[] => v.split(/[,;\s]+/).map((x) => x.trim().toLowerCase()).filter(Boolean)
+export const unirCorreos = (v: string): string => correosDe(v).join(', ')
 export const emptyFiscalProfile = (): FiscalProfile => ({ rfc: '', razon_social: '', regimen: '', cp: '', uso_cfdi: '', email_facturacion: '' })

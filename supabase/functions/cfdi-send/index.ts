@@ -87,11 +87,16 @@ Deno.serve(conCors(async (req) => {
   const resource = order.external_ref ?? payload.order_id
   const at = new Date().toISOString()
 
-  // POST a Facturama. Solo comportamiento default (sin Subject/Comments/IssuerEmail/IncludePayBtn).
-  const qs = new URLSearchParams({ CfdiType: 'issued', CfdiId: gate.facturamaId, Email: email })
+  // POST a Facturama, una vez por correo (VARIOS CORREOS, 28 nov 2026: hasta 3). Falla si alguno falla.
   const auth = 'Basic ' + btoa(`${user}:${pass}`)
-  const r = await fetch(`${facBase}/Cfdi?${qs.toString()}`, { method: 'POST', headers: { Authorization: auth, Accept: 'application/json' } })
-  const data = await r.json().catch(() => ({}))
+  const destinos = email.split(/[,;\s]+/).map((x) => x.trim()).filter(Boolean).slice(0, 3)
+  let r = new Response(null, { status: 500 }); let data: unknown = {}
+  for (const dest of destinos) {
+    const qs = new URLSearchParams({ CfdiType: 'issued', CfdiId: gate.facturamaId, Email: dest })
+    r = await fetch(`${facBase}/Cfdi?${qs.toString()}`, { method: 'POST', headers: { Authorization: auth, Accept: 'application/json' } })
+    data = await r.json().catch(() => ({}))
+    if (!envioExitoso(r.status, data)) break
+  }
 
   if (!envioExitoso(r.status, data)) {
     // deno-lint-ignore no-explicit-any

@@ -4,7 +4,7 @@
 import React from 'react'
 import { REGIMENES_OPTIONS, nombreRegimen } from '../data/sat/regimenesFiscales'
 import { USOS_CFDI_OPTIONS, nombreUsoCfdi } from '../data/sat/usosCfdi'
-import { validateFiscalProfile, personTypeFromRfc, type FiscalProfile } from '../data/ops/fiscal'
+import { unirCorreos, validateFiscalProfile, personTypeFromRfc, type FiscalProfile } from '../data/ops/fiscal'
 
 const inp: React.CSSProperties = { width: '100%', padding: '10px 12px', border: '1px solid var(--line)', borderRadius: 14, fontFamily: 'inherit', fontSize: 13.5, outline: 'none', backgroundColor: 'var(--cp-surface)', marginTop: 6 }
 const lbl: React.CSSProperties = { display: 'block', fontSize: 11, fontWeight: 700, letterSpacing: '.04em', textTransform: 'uppercase', color: 'var(--ink-3)', marginTop: 14 }
@@ -56,8 +56,8 @@ export function FiscalFields({ value, onChange, showErrors = false }: {
       {showErrors && errors.uso_cfdi && <div style={err}>{errors.uso_cfdi}</div>}
 
       <label style={lbl}>Correo de facturación</label>
-      <input style={inp} type="email" value={value.email_facturacion} placeholder="facturacion@cliente.mx"
-        onChange={(e) => set({ email_facturacion: e.target.value.trim().toLowerCase() })} />
+      <input style={inp} type="text" inputMode="email" value={value.email_facturacion} placeholder="facturacion@cliente.mx (puedes poner hasta 3, separados por coma)"
+        onChange={(e) => set({ email_facturacion: e.target.value.toLowerCase() })} onBlur={(e) => set({ email_facturacion: unirCorreos(e.target.value) })} />
       {showErrors && errors.email_facturacion && <div style={err}>{errors.email_facturacion}</div>}
     </div>
   )

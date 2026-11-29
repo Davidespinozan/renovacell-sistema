@@ -36,8 +36,9 @@ export function normalizaEmail(raw: unknown): string {
 // Regex conservador: un `@`, dominio con al menos un punto, sin espacios. Suficiente para
 // bloquear entradas obviamente inválidas antes de llamar a Facturama.
 export function emailValido(email: string): boolean {
-  if (!email || email.length > 254) return false
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+  if (!email || email.length > 254 * 3) return false
+  const lista = email.split(/[,;\s]+/).filter(Boolean)   // VARIOS CORREOS (28 nov 2026): hasta 3
+  return lista.length > 0 && lista.length <= 3 && lista.every((e) => e.length <= 254 && /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(e))
 }
 
 // ¿Éxito real del envío de Facturama? Solo HTTP 2xx Y success===true. Cualquier otra cosa = fallo.
