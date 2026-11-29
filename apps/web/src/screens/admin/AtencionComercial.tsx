@@ -510,7 +510,7 @@ function PestanaWhatsApp({ cliente, chat, canalOp }: { cliente: ClienteAtencion;
 /** Conversaciones → Bandeja (BANDEJA-2): bandeja única de Dirección, todas las conversaciones de todos los orígenes. */
 export function AtencionComercialPantalla() {
   const { setScreen } = useRole()
-  return <BandejaConversaciones onHorario={() => { abrirPestanaAtencion('horario'); setScreen('av_cartera') }} />
+  return <BandejaConversaciones onHorario={() => setScreen('conv_horario')} />
 }
 /** Equipo → Cartera y horario: cartera por vendedor, vendedores elegibles, horario y alertas. */
 export function CarteraHorarioPantalla() {

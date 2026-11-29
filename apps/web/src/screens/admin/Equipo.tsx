@@ -65,46 +65,47 @@ export function Equipo() {
         <button className="btn sm" type="button" onClick={() => setOpen(true)}><UserPlus size={14} /> Nuevo usuario</button>
       </div>
 
-      {users.map((u) => (
-        <div key={u.id} className="card" style={{ opacity: u.active ? 1 : 0.6 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <UserAvatar name={u.name} url={u.avatarUrl} />
-            <div style={{ minWidth: 0, flex: 1 }}>
-              <div style={{ fontWeight: 600 }}>{u.name}</div>
-              <div style={{ fontSize: 12.5, color: 'var(--ink-3)' }}>{u.email}</div>
-            </div>
-            <span className="pill p-neu">{getRole(u.role).label}</span>
-            {u.active && <EtiquetaPush estado={push} id={u.id} />}
-            {!u.active && <span className="pill p-dang">{u.baja ? 'Baja' : 'Suspendido'}</span>}
-            {/* CALIDAD VISUAL · acciones de la cuenta en «⋯» (eran 4 botones por persona; «Dar de baja» al final y en rojo) */}
-            <MenuAcciones etiqueta={`Opciones de ${u.name}`} acciones={[
-              { etiqueta: 'Editar', icono: <Pencil size={15} />, onElegir: () => setEditing(u) },
-              { etiqueta: 'Cambiar contraseña', icono: <KeyRound size={15} />, onElegir: () => setPwFor(u) },
-              u.active ? { etiqueta: 'Suspender', icono: <Ban size={15} />, onElegir: () => void onToggle(u) } : { etiqueta: 'Reactivar', icono: <RotateCcw size={15} />, onElegir: () => void onToggle(u), activa: true },
-              ...(u.active ? [{ etiqueta: 'Dar de baja', icono: <Trash2 size={15} />, onElegir: () => onDelete(u), peligro: true }] : []),
-            ]} />
-          </div>
-
-          {/* CALIDAD VISUAL · responsabilidades plegadas: resumen de una línea; al abrir, interruptores (eran 7 chips por persona) */}
-          <details className="resp">
-            <summary>
-              <span className="resp-t">Responsabilidades</span>
-              <span className="resp-r">{CAPABILITIES.filter((c) => u.capabilities.includes(c.key)).map((c) => c.label).join(' · ') || 'Ninguna'}</span>
-            </summary>
-            <div className="resp-lista">
-              {CAPABILITIES.map((c) => {
-                const on = u.capabilities.includes(c.key)
-                return (
-                  <label key={c.key} className="resp-item">
-                    <span>{c.label}</span>
-                    <input type="checkbox" role="switch" className="interruptor" checked={on} onChange={() => toggleCapability(u.id, c.key)} aria-label={`${c.label} para ${u.name}`} />
-                  </label>
-                )
-              })}
-            </div>
-          </details>
-        </div>
-      ))}
+      {/* PERSONAS (28 nov 2026, dueño: «visualmente y funcionalmente dejan mucho que desear»): UNA lista con un renglón por
+          persona (antes, una tarjeta alta por cada una). Las responsabilidades se ven como etiquetas y se cambian al abrir. */}
+      <div className="eq-resumen">{users.filter((u) => u.active).length} activas · {users.length} personas</div>
+      <div className="card eq-lista">
+        {users.map((u) => {
+          const caps = CAPABILITIES.filter((c) => u.capabilities.includes(c.key))
+          return (
+            <details key={u.id} className={'eq-fila' + (u.active ? '' : ' is-inactiva')} data-testid="eq-persona">
+              <summary>
+                <UserAvatar name={u.name} url={u.avatarUrl} />
+                <span className="eq-quien"><b>{u.name}</b><span>{u.email}</span></span>
+                <span className="eq-rol"><span className="pill p-neu">{getRole(u.role).label}</span>{!u.active && <span className="pill p-dang">{u.baja ? 'Baja' : 'Suspendido'}</span>}</span>
+                <span className="eq-caps">{caps.length === 0 ? <span className="eq-caps-no">Sin responsabilidades extra</span> : caps.slice(0, 3).map((c) => <span key={c.key} className="eq-cap">{c.label}</span>)}{caps.length > 3 && <span className="eq-cap eq-cap--mas">+{caps.length - 3}</span>}</span>
+                <span className="eq-push">{u.active && <EtiquetaPush estado={push} id={u.id} />}</span>
+                <span onClick={(e) => e.preventDefault()} className="eq-menu">
+                  <MenuAcciones etiqueta={`Opciones de ${u.name}`} acciones={[
+                    { etiqueta: 'Editar', icono: <Pencil size={15} />, onElegir: () => setEditing(u) },
+                    { etiqueta: 'Cambiar contraseña', icono: <KeyRound size={15} />, onElegir: () => setPwFor(u) },
+                    u.active ? { etiqueta: 'Suspender', icono: <Ban size={15} />, onElegir: () => void onToggle(u) } : { etiqueta: 'Reactivar', icono: <RotateCcw size={15} />, onElegir: () => void onToggle(u), activa: true },
+                    ...(u.active ? [{ etiqueta: 'Dar de baja', icono: <Trash2 size={15} />, onElegir: () => onDelete(u), peligro: true }] : []),
+                  ]} />
+                </span>
+              </summary>
+              <div className="eq-detalle">
+                <div className="eq-detalle-t">Responsabilidades de {u.name.split(' ')[0]}</div>
+                <div className="resp-lista">
+                  {CAPABILITIES.map((c) => {
+                    const on = u.capabilities.includes(c.key)
+                    return (
+                      <label key={c.key} className="resp-item">
+                        <span>{c.label}</span>
+                        <input type="checkbox" role="switch" className="interruptor" checked={on} onChange={() => toggleCapability(u.id, c.key)} aria-label={`${c.label} para ${u.name}`} />
+                      </label>
+                    )
+                  })}
+                </div>
+              </div>
+            </details>
+          )
+        })}
+      </div>
 
       {open && <NewUser onClose={() => setOpen(false)} onSave={addUser} onDone={(m) => flash(m)} />}
       {editing && <EditUser user={editing} onClose={() => setEditing(null)} onSave={updateUser} onDone={(m) => flash(m)} />}

@@ -196,6 +196,16 @@ export function ConfigReparto({ cliente = clientePorDefecto, onCambio, version =
 }
 
 /** Horario (CC-7) + umbrales (CHV2-A) + reparto (181) en un solo lugar. */
+/** Conversaciones → Horario y reparto (28 nov 2026): horario de atención, alertas por espera y reparto, en UN lugar. */
+export function HorarioAtencionPantalla() {
+  return (
+    <div className="grid" style={{ gap: 14, maxWidth: 1040 }} data-testid="horario-reparto">
+      <div style={{ display: 'grid', gap: 2 }}><b style={{ fontSize: 17 }}>Horario y reparto</b><span style={{ fontSize: 12.5, color: 'var(--ink-3)' }}>Cuándo se atiende, cuándo se avisa por espera y cómo se reparten las conversaciones sin vendedor. Quién recibe conversaciones se ve en Equipo → Carteras.</span></div>
+      <HorarioYAlertas />
+    </div>
+  )
+}
+
 export function HorarioYAlertas({ cliente = clientePorDefecto, onCambio }: { cliente?: ClienteAtencion; onCambio?: () => void }) {
   const [version, setVersion] = useState(0)   // HORARIO-P1 · cada guardado exitoso del horario refresca la tarjeta de alertas
   return (

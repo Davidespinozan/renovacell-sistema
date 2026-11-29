@@ -47,7 +47,6 @@ import { AtajosMovil, Bienvenida, Cargando, ErrorLectura, Nota, Seccion, Tarjeta
 import { capitalizarNombre, saludo } from '../../lib/nombres'
 import { HomeDoctor } from './HomeDoctor'
 import { RecordatorioAvisos } from '../../app/RecordatorioAvisos'
-import { abrirPestanaAtencion } from '../admin/AtencionComercial'
 import { oportunidadesPromo, type OportunidadPromo } from '../../data/ops/busqueda'
 import { carteraPlazos, textoPlazo, textoSinCompra, tonoPlazo, type ClientePlazo } from '../../data/ops/carteraPlazos'
 import { fmtDate, money } from '../../lib/format'
@@ -428,7 +427,7 @@ export function HomeDireccion() {
         {est.error && <ErrorLectura texto={`No se pudo actualizar la atención comercial. ${est.error}`} onReintentar={() => void recargarAtencion()} />}
         {horario && !horario.configurado && (
           <Nota tono="warn"><span><b>{TEXTO_HORARIO_PENDIENTE}.</b> Las alertas por tiempo de espera están en pausa hasta configurarlo.</span>
-            <button type="button" className="btn rh-btn" onClick={() => { abrirPestanaAtencion('horario'); setScreen('av_cartera') }} data-testid="btn-configurar-horario">Configurar horario</button></Nota>
+            <button type="button" className="btn rh-btn" onClick={() => setScreen('conv_horario')} data-testid="btn-configurar-horario">Configurar horario</button></Nota>
         )}
         {!est.listo ? <Cargando /> : interv.length === 0 ? (
           !est.error && <Vacio titulo="No hay solicitudes comerciales que requieran intervención." detalle="Las solicitudes sin vendedor o escaladas aparecerán aquí." testid="vacio-intervencion" />

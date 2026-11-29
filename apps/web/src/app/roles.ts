@@ -74,7 +74,7 @@ export const ROLES: RoleDef[] = [
       { key: 'g_finanzas', label: 'Finanzas', icon: 'dashboard', section: 'Finanzas' },          // Finanzas · Cierre de caja
       { key: 'g_cobros', label: 'Cobros', icon: 'receipt', section: 'Finanzas' },                // Pagos por validar · Revisión económica
       { key: 'g_facturacion', label: 'Facturación', icon: 'receipt', section: 'Finanzas' },      // Facturación · Revisión fiscal
-      { key: 'g_equipo', label: 'Equipo', icon: 'usercheck', section: 'Equipo y sistema' },                // Personas · Cartera y horario · Metas
+      { key: 'g_equipo', label: 'Equipo', icon: 'usercheck', section: 'Equipo y sistema' },                // Personas · Carteras · Metas
       { key: 'g_sistema', label: 'Configuración', icon: 'store', section: 'Equipo y sistema' },           // Configuración · Bitácora
     ],
   },
@@ -273,7 +273,7 @@ export const canManageHub = (key: RoleKey): boolean => key === 'admin'
 // deja pedida la pestaña. Lo que ya no tiene entrada propia (bandeja, seguimiento del vendedor, hoy de Almacén) cae en Inicio.
 export const SUBPANTALLAS: Record<string, Array<{ key: string; label: string }>> = {
   g_clientes: [{ key: 'av_doc', label: 'Clientes' }, { key: 'av_repetidos', label: 'Repetidos' }, { key: 'crm_embudo', label: 'Embudo de ventas' }, { key: 'llamar_hoy', label: 'Prospección' }, { key: 'cartera_plazos', label: 'Plazos de cartera' }, { key: 'av_verif', label: 'Por verificar' }, { key: 'av_clasificar', label: 'Clasificar' }],   // DUEÑO 23 nov 2026: «nosotros no mandamos nada a los clientes; eso lo harán los vendedores» → sin invitaciones masivas de Dirección
-  g_conversaciones: [{ key: 'av_atencion', label: 'Bandeja' }, { key: 'asesorias', label: 'Asignadas' }, { key: 'av_mensajes', label: 'Correos al cliente' }, { key: 'difusiones', label: 'Difusiones' }, { key: 'seguimientos', label: 'Pendientes' }, { key: 'av_ia', label: 'Asesora IA' }],   // DIFUSIONES (2 nov 2026) · Dirección manda a todos o a un grupo
+  g_conversaciones: [{ key: 'av_atencion', label: 'Bandeja' }, { key: 'asesorias', label: 'Asignadas' }, { key: 'av_mensajes', label: 'Correos al cliente' }, { key: 'difusiones', label: 'Difusiones' }, { key: 'seguimientos', label: 'Pendientes' }, { key: 'av_ia', label: 'Asesora IA' }, { key: 'conv_horario', label: 'Horario y reparto' }],   // DIFUSIONES (2 nov 2026) · Dirección manda a todos o a un grupo
   g_catalogo: [{ key: 'av_catalogo', label: 'Productos' }, { key: 'av_precios', label: 'Precios' }, { key: 'av_promociones', label: 'Promociones' }, { key: 'av_conocimiento', label: 'Conocimiento de producto' }, { key: 'av_manual_ventas', label: 'Manual de ventas' }],
   g_inventario: [{ key: 'av_existencias', label: 'Existencias' }, { key: 'av_entradas', label: 'Entradas' }, { key: 'av_traza', label: 'Trazabilidad' }, { key: 'av_mermas', label: 'Mermas' }, { key: 'av_control_inv', label: 'Control de inventario' }, { key: 'av_custodias', label: 'Custodias' }, { key: 'eventos', label: 'Eventos' }, { key: 'vev', label: 'Ventas desde custodia' }],
   // 27 nov 2026 (dueño: «cuando no está Alberto, Claudia da salida de producto de almacén»): Dirección tiene también
@@ -284,7 +284,7 @@ export const SUBPANTALLAS: Record<string, Array<{ key: string; label: string }>>
   g_finanzas: [{ key: 'av_finanzas', label: 'Finanzas' }, { key: 'av_cierre', label: 'Cierre de caja' }],
   g_cobros: [{ key: 'av_pagos', label: 'Pagos por validar' }, { key: 'av_links', label: 'Cobrar pedidos' }, { key: 'av_revision', label: 'Revisión económica' }],
   g_facturacion: [{ key: 'av_fin', label: 'Facturación' }, { key: 'av_fiscal', label: 'Revisión fiscal' }],
-  g_equipo: [{ key: 'av_equipo', label: 'Personas' }, { key: 'av_cartera', label: 'Cartera y horario' }, { key: 'av_comisiones', label: 'Metas y comisiones' }],
+  g_equipo: [{ key: 'av_equipo', label: 'Personas' }, { key: 'av_cartera', label: 'Carteras' }, { key: 'av_comisiones', label: 'Metas y comisiones' }],
   g_sistema: [{ key: 'av_config', label: 'Configuración' }, { key: 'av_audit', label: 'Bitácora' }, { key: 'sistema_errores', label: 'Errores' }],
   // MENÚ CORTO de Almacén (26 nov 2026)
   g_inv_alm: [{ key: 'stock', label: 'Existencias' }, { key: 'caduc', label: 'Por caducar' }, { key: 'devoluciones', label: 'Devoluciones' }, { key: 'consigna_alm', label: 'Custodia' }],
