@@ -36,8 +36,10 @@ describe('reglas de la forma de pago', () => {
     expect(faltaEnCobro({ forma: 'al_recibir', con: 'tarjeta' }, 100, 'pedido', 'local', hoy)).toBeNull()
   })
   it('al servidor solo viaja lo de esa forma', () => {
-    expect(cobroParaServidor({ forma: 'efectivo', recibido: 200, referencia: 'x' })).toEqual({ forma: 'efectivo', recibido: 200 })
-    expect(cobroParaServidor({ forma: 'transferencia', referencia: ' SPEI 9 ' })).toEqual({ forma: 'transferencia', referencia: 'SPEI 9' })
+    expect(cobroParaServidor({ forma: 'efectivo', recibido: 200, referencia: 'x' })).toEqual({ forma: 'efectivo', recibido: 200, canal: 'caja' })   // el efectivo cae en caja
+    expect(cobroParaServidor({ forma: 'transferencia', referencia: ' SPEI 9 ' })).toEqual({ forma: 'transferencia', referencia: 'SPEI 9', canal: 'transferencia' })
+    // ABONO y CUENTA (28 nov 2026): monto parcial y a dónde cayó
+    expect(cobroParaServidor({ forma: 'tarjeta', monto: 500, canal: 'clip', cuenta: 'c1' })).toEqual({ forma: 'tarjeta', monto: 500, cuenta: 'c1', canal: 'clip' })
     expect(cobroParaServidor({ forma: 'credito', vence: '2026-12-15', motivo: '' })).toEqual({ forma: 'credito', vence: '2026-12-15' })
     expect(cobroParaServidor({ forma: 'link' })).toEqual({ forma: 'link' })
     expect(cobroParaServidor({ forma: 'al_recibir', con: 'tarjeta' })).toEqual({ forma: 'al_recibir', con: 'tarjeta' })

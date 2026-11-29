@@ -42,6 +42,8 @@ export function LinksPago({ cliente = clientePorDefecto }: { cliente?: ClienteLi
   const idsPorConfirmar = new Set(pedidosPorConfirmar(porCobrar, dinero).map((o) => o.id))
   const porConfirmar = porCobrar.filter((o) => idsPorConfirmar.has(o.id))
   const yaSalieron = porCobrar.filter((o) => !idsPorConfirmar.has(o.id))
+  // ABONOS (28 nov 2026): cuánto ha pagado y cuánto falta, a la vista.
+  const abonoDe = (id: string) => { const d = dinero[id]; const c = Number(d?.cobrado_neto ?? 0); return c > 0.009 ? ` · abonado ${money(c)} · falta ${money(Number(d?.saldo ?? 0))}` : '' }
   const clienteDe = (o: { shipping_meta?: unknown }) => capitalizarNombre(((o.shipping_meta as { customer?: { name?: string } } | null)?.customer?.name) ?? '') || 'Cliente'
   const [pidiendo, setPidiendo] = useState<string | null>(null)
   const [cobrando, setCobrando] = useState<{ id: string; external_ref: string | null; total: number | null; shipping_meta?: unknown } | null>(null)
@@ -85,7 +87,7 @@ export function LinksPago({ cliente = clientePorDefecto }: { cliente?: ClienteLi
           <p className="sgs-sub" style={{ marginTop: 0 }}>No pasan a Almacén hasta que se confirme el pago. Cuando el cliente pague, toca <b>Confirmar pago</b>.</p>
           <ul>{porConfirmar.slice(0, 50).map((o) => (
             <li key={o.id} className="sgs-item" data-testid="pedido-por-confirmar">
-              <div className="sgs-tx"><b>{o.external_ref ?? 'Pedido'} · {clienteDe(o)}</b><span>{money(o.total ?? 0)} · {fmtDate(o.created_at)}{o.payment_status === 'parcial' ? ' · pago parcial' : ''}</span></div>
+              <div className="sgs-tx"><b>{o.external_ref ?? 'Pedido'} · {clienteDe(o)}</b><span>{money(o.total ?? 0)} · {fmtDate(o.created_at)}{abonoDe(o.id)}</span></div>
               {cobra && <button type="button" className="btn sm" onClick={() => setCobrando(o)} data-testid="pedido-cobrar"><Check size={14} aria-hidden /> Confirmar pago</button>}
               {botonLink(o)}
             </li>))}</ul>
@@ -95,7 +97,7 @@ export function LinksPago({ cliente = clientePorDefecto }: { cliente?: ClienteLi
         <section className="sgs-grupo" data-testid="links-pedir"><h3>Ya en Almacén o entregados · falta cobrar <small>({yaSalieron.length})</small></h3>
           <ul>{yaSalieron.slice(0, 30).map((o) => (
             <li key={o.id} className="sgs-item">
-              <div className="sgs-tx"><b>{o.external_ref ?? 'Pedido'} · {clienteDe(o)}</b><span>{money(o.total ?? 0)}{o.payment_status === 'parcial' ? ' · pago parcial' : ''}</span></div>
+              <div className="sgs-tx"><b>{o.external_ref ?? 'Pedido'} · {clienteDe(o)}</b><span>{money(o.total ?? 0)}{abonoDe(o.id)}</span></div>
               {cobra && <button type="button" className="btn sm" onClick={() => setCobrando(o)} data-testid="pedido-cobrar">Confirmar pago</button>}
               {botonLink(o)}
             </li>))}</ul>
@@ -151,7 +153,10 @@ export function CobrarPedido({ pedido, onClose, onHecho }: { pedido: { id: strin
   const [enviando, setEnviando] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const opId = useRef(globalThis.crypto?.randomUUID?.() ?? '00000000-0000-4000-8000-' + Date.now().toString(16).padStart(12, '0').slice(-12))
-  const total = Number(pedido.total ?? 0)
+  // ABONOS (28 nov 2026): se cobra contra lo que FALTA (saldo del libro), no contra el total del pedido.
+  const { byOrder: dineroCobro } = useOrderMoney()
+  const saldoLibro = dineroCobro[pedido.id]?.saldo
+  const total = Number(saldoLibro != null && saldoLibro > 0 ? saldoLibro : pedido.total ?? 0)
   const tipoEntrega = (pedido.shipping_meta as { entrega?: { tipo?: string } } | null)?.entrega?.tipo ?? null
   const falta = faltaEnCobro(cobro, total, 'pedido', tipoEntrega, hoyNegocio())
   const folio = pedido.external_ref ?? 'el pedido'
@@ -162,12 +167,12 @@ export function CobrarPedido({ pedido, onClose, onHecho }: { pedido: { id: strin
     setEnviando(false)
     if (!r.ok) { setError(r.error); return }
     reloadOrders()
-    onHecho(`${folio}: ${resultadoCobro(cobro, cobro.vence).texto}`)
+    onHecho(`${folio}: ${resultadoCobro(cobro, cobro.vence, total).texto}`)
   }
   return (
     <div className="overlay" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()} data-testid="cobrar-pedido">
-        <div className="mhead"><h3>Confirmar pago de {folio} · {money(total)}</h3></div>
+        <div className="mhead"><h3>Confirmar pago de {folio} · {Number(pedido.total ?? 0) > total + 0.009 ? `falta ${money(total)} de ${money(Number(pedido.total ?? 0))}` : money(total)}</h3></div>
         <div className="mbody">
           <FormaDePago total={total} modo="pedido" tipoEntrega={tipoEntrega} value={cobro}
             onChange={(c) => { setCobro(c); if (c?.forma !== cobro?.forma) opId.current = globalThis.crypto?.randomUUID?.() ?? opId.current }} testId="cobrar-forma" />

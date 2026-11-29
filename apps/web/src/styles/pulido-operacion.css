@@ -366,3 +366,13 @@
 }
 .eq-detalle .resp-lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:0 28px}
 .lp-mandar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;flex:1 1 320px}.lp-mandar .input{flex:1 1 220px;min-width:0}
+/* PAGOS DEL PEDIDO (28 nov 2026) */
+.pdp{border:1px solid var(--line);border-radius:var(--ds-r);padding:10px 14px;margin-bottom:14px;display:grid;gap:2px}
+.pdp-t{font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3);margin-bottom:4px}
+.pdp-fila{display:grid;grid-template-columns:90px 110px 110px minmax(0,1fr) auto;gap:10px;align-items:center;font-size:13px;padding:6px 0;border-top:1px dashed var(--line)}
+.pdp-fila:first-of-type{border-top:0}
+.pdp-f{color:var(--ink-3)}
+.pdp-m{font-variant-numeric:tabular-nums}
+.pdp-d.is-sin{color:var(--warn)}
+.pdp-q{font-size:12px;color:var(--ink-3)}
+@media (max-width:640px){.pdp-fila{grid-template-columns:auto auto minmax(0,1fr)}.pdp-d{grid-column:1 / -1}.pdp-q{grid-column:1 / -1}}

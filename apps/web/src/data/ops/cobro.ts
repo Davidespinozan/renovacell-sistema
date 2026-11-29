@@ -6,8 +6,14 @@ import { supabase } from '../../lib/supabase'
 import { hoyNegocio, sumarDias } from '../periodo'
 
 export type FormaPago = 'efectivo' | 'tarjeta' | 'transferencia' | 'por_cobrar' | 'link' | 'al_recibir' | 'credito'
+export type CanalCobro = 'caja' | 'clip' | 'terminal' | 'link' | 'transferencia'
 export interface CobroElegido {
   forma: FormaPago
+  /** ABONO (28 nov 2026): cuánto pagó ahora (efectivo, tarjeta o transferencia). Vacío = todo lo que falta. */
+  monto?: number | null
+  /** A DÓNDE CAYÓ (28 nov 2026): cuenta de la empresa (company_bank_accounts) y por qué medio. */
+  cuenta?: string | null
+  canal?: CanalCobro | null
   /** Efectivo: con cuánto paga el cliente (para el cambio). */
   recibido?: number | null
   /** Transferencia (obligatoria) o tarjeta (voucher, opcional). */
@@ -71,7 +77,11 @@ export function faltaEnCobro(c: CobroElegido | null, total: number, modo: ModoCo
   if (!c) return 'Elige cómo paga el cliente.'
   const no = formaNoDisponible(c.forma, modo, tipoEntrega)
   if (no) return no
-  if (c.forma === 'efectivo' && c.recibido != null && c.recibido < total) return 'El efectivo recibido no alcanza.'
+  const pagaAhora = c.forma === 'efectivo' || c.forma === 'tarjeta' || c.forma === 'transferencia'
+  if (pagaAhora && c.monto != null && !(c.monto > 0)) return 'Escribe cuánto pagó.'
+  if (pagaAhora && c.monto != null && c.monto > total + 0.009) return 'El monto es mayor a lo que debe.'
+  if (c.forma === 'efectivo' && c.recibido != null && c.recibido < (c.monto ?? total)) return 'El efectivo recibido no alcanza.'
+  if (c.forma === 'tarjeta' && !c.canal) return '¿Con qué se cobró la tarjeta? Clip, terminal BanBajío o link.'
   // REF-OPCIONAL (26 nov 2026, dueño: «solo nos retrasa»): la referencia de la transferencia ya no detiene la venta.
   if (c.forma === 'al_recibir' && !c.con) return '¿Cómo va a pagar al recibir? Efectivo, terminal o transferencia.'
   if (c.forma === 'credito') {
@@ -88,13 +98,21 @@ export function cobroParaServidor(c: CobroElegido): Record<string, unknown> {
   const o: Record<string, unknown> = { forma: c.forma }
   if (c.forma === 'efectivo' && c.recibido != null) o.recibido = c.recibido
   if ((c.forma === 'transferencia' || c.forma === 'tarjeta') && c.referencia?.trim()) o.referencia = c.referencia.trim()
+  if ((c.forma === 'efectivo' || c.forma === 'tarjeta' || c.forma === 'transferencia') && c.monto != null && c.monto > 0) o.monto = Math.round(c.monto * 100) / 100
+  if ((c.forma === 'tarjeta' || c.forma === 'transferencia') && c.cuenta) o.cuenta = c.cuenta
+  if (c.forma === 'efectivo') o.canal = 'caja'
+  else if (c.forma === 'transferencia') o.canal = 'transferencia'
+  else if (c.forma === 'tarjeta' && c.canal) o.canal = c.canal
   if (c.forma === 'credito') { o.vence = c.vence; if (c.motivo?.trim()) o.motivo = c.motivo.trim() }
   if (c.forma === 'al_recibir' && c.con) o.con = c.con
   return o
 }
 
 /** Frase para el aviso de "Pedido creado" según cómo quedó el cobro. */
-export function resultadoCobro(c: CobroElegido, vence?: string | null): { pagado: boolean; texto: string } {
+export function resultadoCobro(c: CobroElegido, vence?: string | null, total?: number | null): { pagado: boolean; texto: string } {
+  // ABONO: pagó una parte; el pedido espera el resto para pasar a Almacén (salvo crédito o cliente de confianza).
+  if ((c.forma === 'efectivo' || c.forma === 'tarjeta' || c.forma === 'transferencia') && c.monto != null && total != null && c.monto + 0.009 < total)
+    return { pagado: false, texto: `abonó ${'$' + c.monto.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}; faltan ${'$' + (total - c.monto).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}. Pasa a Almacén cuando quede pagado completo.` }
   switch (c.forma) {
     case 'efectivo': case 'tarjeta': case 'transferencia':
       return { pagado: true, texto: 'quedó pagado y pasa a Almacén para prepararse.' }

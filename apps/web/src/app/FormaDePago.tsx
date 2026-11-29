@@ -2,6 +2,7 @@
 // Levantar pedido / Enviar o recoger (ficha, directorio, chat, Doctores) y Cobrar pedidos. Mismas formas, mismos textos.
 import React from 'react'
 import { money } from '../lib/format'
+import { useBankAccounts } from '../data/hooks/useBankAccounts'
 import { hoyNegocio } from '../data/periodo'
 import { CON_AL_RECIBIR, FORMAS, MAX_DIAS_CREDITO, faltaEnCobro, formaNoDisponible, sumarDiasISO, type CobroElegido, type FormaPago, type ModoCobro } from '../data/ops/cobro'
 
@@ -20,6 +21,12 @@ export function FormaDePago({ total, modo, tipoEntrega = null, value, onChange, 
   preguntar?: boolean
 }) {
   const hoy = hoyNegocio()
+  // A DÓNDE CAYÓ EL DINERO (28 nov 2026): cuentas activas de la empresa; la principal va preseleccionada.
+  const { data: cuentasTodas } = useBankAccounts()
+  const cuentas = cuentasTodas.filter((c) => c.active)
+  const principal = cuentas.find((c) => c.is_default) ?? cuentas[0] ?? null
+  const banbajio = cuentas.find((c) => /baj[ií]o/i.test(c.bank_name)) ?? null
+  const fin = (c: { clabe: string | null; account_number: string | null }) => (c.clabe ?? c.account_number ?? '').slice(-4)
   // COBRO-ENTREGA (24 nov 2026) · en un pedido con chofer o para recoger, «Efectivo» de «Ya pagó» se confundía con «paga en
   // efectivo al recibir» y el pedido quedaba pagado sin que el chofer supiera que debía cobrar: se pregunta antes.
   const [preguntaEfectivo, setPreguntaEfectivo] = React.useState(false)
@@ -37,7 +44,7 @@ export function FormaDePago({ total, modo, tipoEntrega = null, value, onChange, 
     if (value?.forma === forma) return
     if (forma === 'efectivo' && cobraAlRecibir) { setPreguntaEfectivo(true); return }
     setPreguntaEfectivo(false)
-    onChange(forma === 'credito' ? { forma, vence: sumarDiasISO(hoy, 15) } : { forma })
+    onChange(forma === 'credito' ? { forma, vence: sumarDiasISO(hoy, 15) } : forma === 'transferencia' && principal ? { forma, cuenta: principal.id } : { forma })
   }
   const cambio = value?.forma === 'efectivo' && value.recibido != null ? value.recibido - total : null
   const falta = value ? faltaEnCobro(value, total, modo, tipoEntrega, hoy) : null
@@ -99,6 +106,41 @@ export function FormaDePago({ total, modo, tipoEntrega = null, value, onChange, 
           )}
         </div>
       )}
+      {/* ABONO (28 nov 2026): en un pedido se puede pagar una parte; el resto queda por cobrar. */}
+      {modo === 'pedido' && (value?.forma === 'efectivo' || value?.forma === 'tarjeta' || value?.forma === 'transferencia') && (
+        <div style={{ marginTop: 10 }} data-testid={`${testId}-monto-box`}>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <span style={{ fontSize: 12.5, color: 'var(--ink-3)', minWidth: 72 }}>¿Cuánto pagó?</span>
+            <input type="number" min={0} step="0.01" inputMode="decimal" value={value.monto ?? ''} placeholder={`${money(total)} (todo lo que debe)`} style={input} data-testid={`${testId}-monto`}
+              onChange={(e) => onChange({ ...value, monto: e.target.value === '' ? null : Math.max(0, Number(e.target.value) || 0) })} />
+          </div>
+          {value.monto != null && value.monto > 0 && value.monto + 0.009 < total && (
+            <div style={{ marginTop: 4, fontSize: 12, color: 'var(--warn)' }} data-testid={`${testId}-abono`}>Queda como <b>abono</b>: faltan <b>{money(total - value.monto)}</b>. El pedido pasa a Almacén cuando quede pagado completo.</div>
+          )}
+        </div>
+      )}
+      {value?.forma === 'tarjeta' && (
+        <div style={{ marginTop: 10 }} data-testid={`${testId}-canal`}>
+          <div style={{ fontSize: 12.5, marginBottom: 6 }}>¿Con qué se cobró?</div>
+          <div className="seg">
+            {([['clip', 'Clip'], ['terminal', 'Terminal BanBajío'], ['link', 'Link BanBajío']] as const).map(([k, t]) => (
+              <button key={k} type="button" className={value.canal === k ? 'active' : undefined} aria-pressed={value.canal === k}
+                onClick={() => onChange({ ...value, canal: k, cuenta: k === 'clip' ? principal?.id ?? null : banbajio?.id ?? null })} data-testid={`${testId}-canal-${k}`}>{t}</button>
+            ))}
+          </div>
+          {value.canal && <div style={{ marginTop: 4, fontSize: 12, color: 'var(--ink-3)' }}>Cae en {value.canal === 'clip' ? (principal ? `${principal.bank_name} ·${fin(principal)} (lo deposita Clip)` : 'la cuenta principal') : banbajio ? `${banbajio.bank_name} ·${fin(banbajio)}` : 'BanBajío'}.</div>}
+        </div>
+      )}
+      {value?.forma === 'transferencia' && cuentas.length > 0 && (
+        <div style={{ marginTop: 10, display: 'flex', gap: 8, alignItems: 'center' }} data-testid={`${testId}-cuenta-box`}>
+          <span style={{ fontSize: 12.5, color: 'var(--ink-3)', minWidth: 72 }}>Llegó a</span>
+          <select value={value.cuenta ?? ''} style={input} onChange={(e) => onChange({ ...value, cuenta: e.target.value || null })} data-testid={`${testId}-cuenta`}>
+            <option value="">Elige la cuenta…</option>
+            {cuentas.map((c) => <option key={c.id} value={c.id}>{c.bank_name} ·{fin(c)}{c.is_default ? ' (principal)' : ''}</option>)}
+          </select>
+        </div>
+      )}
+      {value?.forma === 'efectivo' && <div style={{ marginTop: 6, fontSize: 12, color: 'var(--ink-3)' }}>Queda en <b>caja</b> (efectivo en mano), con tu nombre.</div>}
       {(value?.forma === 'transferencia' || value?.forma === 'tarjeta') && (
         <div style={{ marginTop: 10, display: 'flex', gap: 8, alignItems: 'center' }}>
           <span style={{ fontSize: 12.5, color: 'var(--ink-3)', minWidth: 72 }}>{value.forma === 'transferencia' ? 'Referencia' : 'Voucher'}</span>

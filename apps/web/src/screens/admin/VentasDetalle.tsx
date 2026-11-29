@@ -2,6 +2,7 @@
 // Portal + ventas POS (mismo store), filtrable. NO es el Tablero ni Trazabilidad.
 // Agrega de useAllOrders + useProducts + useDoctors vía data/metrics. Migrable a
 // un select sobre Supabase sin tocar la pantalla.
+import { PagosDelPedido } from '../../app/PagosDelPedido'   // ABONOS · cada pago y a dónde cayó
 import { orderClientName } from '../../data/ops/orderClient'
 import { escucharFiltro, tomarFiltro, verFiltro } from '../../data/store/filtroInicial'
 import { capitalizarNombre } from '../../lib/nombres'
@@ -466,6 +467,7 @@ function SaleDetail({ order, productsById, clientName, channel, dinero = null, o
             </div>
           )}
 
+          <PagosDelPedido orderId={order.id} recargar={Number(dinero?.cobrado_neto ?? 0)} />
           {dinero && role === 'admin' && order.status !== 'cancelled' && dinero.saldo > 0.0001 && (
             <CreditoAcciones order={order} dinero={dinero} />
           )}

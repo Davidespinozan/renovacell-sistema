@@ -1,0 +1,53 @@
+// PAGOS DEL PEDIDO (28 nov 2026, dueño: «los abonos tienen que tener trazabilidad de a dónde cayó el dinero»). Cada pago
+// y devolución del pedido: fecha, monto, forma, a qué cuenta (o caja) cayó y quién lo registró. Lee el libro de dinero
+// (payment_entries; RLS: Dirección, Facturación y la vendedora de ese pedido).
+import React, { useEffect, useState } from 'react'
+import { hasSupabase, supabase } from '../lib/supabase'
+import { money2, fmtDate } from '../lib/format'
+import { useBankAccounts } from '../data/hooks/useBankAccounts'
+
+interface Pago { id: string; value_date: string; direction: 'in' | 'out'; method: string | null; amount: number; evidence_ref: string | null; bank_account_id: string | null; recorded_by: string | null }
+const FORMA: Record<string, string> = { efectivo: 'Efectivo', tarjeta: 'Tarjeta', transferencia: 'Transferencia', stripe: 'Tarjeta en línea', cash: 'Efectivo', card: 'Tarjeta', transfer: 'Transferencia' }
+const CANAL: Record<string, string> = { caja: 'Caja (efectivo)', clip: 'Clip', terminal: 'Terminal BanBajío', link: 'Link BanBajío', transferencia: 'Transferencia' }
+
+export function PagosDelPedido({ orderId, recargar = 0 }: { orderId: string; recargar?: number }) {
+  const [pagos, setPagos] = useState<Pago[] | null>(null)
+  const [nombres, setNombres] = useState<Record<string, string>>({})
+  const { data: cuentas } = useBankAccounts()
+  useEffect(() => {
+    if (!hasSupabase) { setPagos([]); return }
+    let vivo = true
+    void (async () => {
+      const { data } = await supabase.from('payment_entries').select('id, value_date, direction, method, amount, evidence_ref, bank_account_id, recorded_by').eq('order_id', orderId).order('created_at')
+      if (!vivo) return
+      const lista = (data ?? []) as unknown as Pago[]
+      setPagos(lista.map((p) => ({ ...p, amount: Number(p.amount) })))
+      const ids = [...new Set(lista.map((p) => p.recorded_by).filter(Boolean))] as string[]
+      if (ids.length) { const { data: ps } = await supabase.from('profiles').select('id, full_name').in('id', ids); if (vivo) setNombres(Object.fromEntries(((ps ?? []) as Array<{ id: string; full_name: string }>).map((p) => [p.id, p.full_name]))) }
+    })()
+    return () => { vivo = false }
+  }, [orderId, recargar])
+  if (!pagos || pagos.length === 0) return null
+  const destino = (p: Pago) => {
+    const canal = /canal=([a-z]+)/.exec(p.evidence_ref ?? '')?.[1]
+    const c = cuentas.find((x) => x.id === p.bank_account_id)
+    const cuenta = c ? `${c.bank_name} ·${(c.clabe ?? c.account_number ?? '').slice(-4)}` : null
+    if (canal === 'caja') return 'Caja (efectivo)'
+    if (canal && cuenta) return `${CANAL[canal] ?? canal} → ${cuenta}`
+    return cuenta ?? (canal ? CANAL[canal] ?? canal : 'Sin cuenta registrada')
+  }
+  return (
+    <div className="pdp" data-testid="pagos-del-pedido">
+      <div className="pdp-t">Pagos de este pedido</div>
+      {pagos.map((p) => (
+        <div key={p.id} className="pdp-fila" data-testid="pago-fila">
+          <span className="pdp-f">{fmtDate(p.value_date)}</span>
+          <b className="pdp-m" style={p.direction === 'out' ? { color: 'var(--danger)' } : undefined}>{p.direction === 'out' ? '−' : ''}{money2(p.amount)}</b>
+          <span>{p.direction === 'out' ? 'Devolución' : FORMA[p.method ?? ''] ?? p.method ?? '—'}</span>
+          <span className={'pdp-d' + (destino(p) === 'Sin cuenta registrada' ? ' is-sin' : '')}>{destino(p)}</span>
+          <span className="pdp-q">{p.recorded_by ? nombres[p.recorded_by] ?? '' : ''}</span>
+        </div>
+      ))}
+    </div>
+  )
+}
