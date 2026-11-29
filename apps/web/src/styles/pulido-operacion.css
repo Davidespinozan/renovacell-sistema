@@ -377,3 +377,13 @@
 .pdp-q{font-size:12px;color:var(--ink-3)}
 @media (max-width:640px){.pdp-fila{grid-template-columns:auto auto minmax(0,1fr)}.pdp-d{grid-column:1 / -1}.pdp-q{grid-column:1 / -1}}
 .lp-monto{flex:0 0 150px !important}
+/* PROVEEDORES (28 nov 2026) */
+.pv-sum{grid-template-columns:minmax(0,1.6fr) minmax(110px,auto) minmax(110px,auto) minmax(120px,auto) auto !important}
+.pv-num{display:grid;justify-items:end;line-height:1.25}
+.pv-num b{font-size:15px;font-variant-numeric:tabular-nums}
+.pv-num span{font-size:12px;color:var(--ink-3)}
+.pv-det{display:grid;grid-template-columns:1fr 1.4fr;gap:20px}
+.pv-form{display:grid;gap:10px}
+.pv-campo{display:grid;gap:4px;font-size:13px}
+.pv-2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media (max-width:700px){.pv-sum{grid-template-columns:minmax(0,1fr) auto !important}.pv-sum .pv-num:nth-of-type(3),.pv-sum .pv-num:nth-of-type(4){display:none}.pv-det,.pv-2{grid-template-columns:1fr}}

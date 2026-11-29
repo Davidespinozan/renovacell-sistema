@@ -1,6 +1,7 @@
 // Registro de pantallas: mapea pantalla -> componente.
 // La vista común ('comun') pertenece al add-on Comunicación interna; solo se
 // renderiza si el flag está activo. El resto son módulos por rol (hoy Placeholder).
+import { Proveedores } from './admin/Proveedores'
 import { Carteras } from './admin/Carteras'
 import { HorarioAtencionPantalla } from './admin/HorarioAtencion'
 import { CostosEnvio } from './logistics/CostosEnvio'
@@ -136,7 +137,8 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   av_audit: () => <Bitacora />,
   sistema_errores: () => <ErroresApp />,
   mapa_choferes: () => <MapaChoferes />,
-  av_inv: () => <Reabastecimiento />,
+  av_inv: () => <Pestanas grupo="g_compras_dir" pestanas={[{ key: 'av_inv_compras', label: 'Compras', render: () => <Reabastecimiento /> }, { key: 'proveedores', label: 'Proveedores', render: () => <Proveedores /> }]} />,   // PROVEEDORES (28 nov 2026)
+  proveedores: () => <Proveedores />,
   compras: () => <Reabastecimiento />,
   av_equipo: () => <Equipo />,
   av_catalogo: () => <CatalogoAdmin />,
@@ -190,7 +192,7 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   g_herr_ven: () => <Pestanas grupo="g_herr_ven" pestanas={[{ key: 'productos_clientes', label: 'Productos', render: () => <ProductosClientes /> }, { key: 'consigna', label: 'Mi inventario', render: () => <MiCustodia /> }, { key: 'difusiones', label: 'Difusiones', render: () => <Difusiones /> }, { key: 'av_promociones', label: 'Promociones', render: () => <Promociones /> }]} />,
   g_equipo_ven: () => <Pestanas grupo="g_equipo_ven" pestanas={[{ key: 'ventas_equipo', label: 'Ventas del equipo', render: () => <VentasEquipo /> }, { key: 'av_comisiones', label: 'Metas y comisiones', render: () => <Comisiones /> }]} />,
   g_inv_alm: () => <Pestanas grupo="g_inv_alm" pestanas={[{ key: 'stock', label: 'Existencias', render: () => <Existencias /> }, { key: 'caduc', label: 'Por caducar', render: () => <Caducidades /> }, { key: 'devoluciones', label: 'Devoluciones', render: () => <Devoluciones /> }, { key: 'consigna_alm', label: 'Custodia', render: () => <Custodia /> }]} />,
-  g_ent_alm: () => <Pestanas grupo="g_ent_alm" pestanas={[{ key: 'entradas', label: 'Recibir mercancía', render: () => <Entradas /> }, { key: 'compras', label: 'Compras a proveedores', render: () => <Reabastecimiento /> }, { key: 'carga_inventario', label: 'Cargar inventario (CSV)', render: () => <Importar solo="inventario" /> }]} />,
+  g_ent_alm: () => <Pestanas grupo="g_ent_alm" pestanas={[{ key: 'entradas', label: 'Recibir mercancía', render: () => <Entradas /> }, { key: 'compras', label: 'Compras a proveedores', render: () => <Reabastecimiento /> }, { key: 'carga_inventario', label: 'Cargar inventario (CSV)', render: () => <Importar solo="inventario" /> }, { key: 'proveedores', label: 'Proveedores', render: () => <Proveedores /> }]} />,
   g_promo_alm: () => <Pestanas grupo="g_promo_alm" pestanas={[{ key: 'av_promociones', label: 'Promociones', render: () => <Promociones /> }, { key: 'plantillas_wa', label: 'Plantillas de WhatsApp', render: () => <div className="card" style={{ padding: 16 }}><PlantillasMeta /></div> }]} />,
   g_catsitio: () => <Pestanas grupo="g_catsitio" pestanas={[{ key: 'av_catalogo', label: 'Catálogo', render: () => <CatalogoAdmin /> }, { key: 'av_sitio', label: 'Sitio web', render: () => <SitioWeb /> }]} />,
   g_eventos: () => <Pestanas grupo="g_eventos" pestanas={[{ key: 'eventos', label: 'Eventos', render: () => <Eventos /> }, { key: 'caja', label: 'Punto de venta', render: () => <Caja /> }, { key: 'vev', label: 'Ventas desde custodia', render: () => <VentasEvento /> }]} />,
