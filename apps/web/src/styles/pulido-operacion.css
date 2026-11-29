@@ -365,3 +365,4 @@
   .eq-detalle{padding:6px 14px 14px}
 }
 .eq-detalle .resp-lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:0 28px}
+.lp-mandar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;flex:1 1 320px}.lp-mandar .input{flex:1 1 220px;min-width:0}

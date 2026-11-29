@@ -45,20 +45,39 @@ export function LinksPago({ cliente = clientePorDefecto }: { cliente?: ClienteLi
   const clienteDe = (o: { shipping_meta?: unknown }) => capitalizarNombre(((o.shipping_meta as { customer?: { name?: string } } | null)?.customer?.name) ?? '') || 'Cliente'
   const [pidiendo, setPidiendo] = useState<string | null>(null)
   const [cobrando, setCobrando] = useState<{ id: string; external_ref: string | null; total: number | null; shipping_meta?: unknown } | null>(null)
-  const pedir = async (id: string, folio: string) => {
+  // MANDAR LINK EN UN PASO (28 nov 2026, dueño: «el link se lo mandan directamente los vendedores; tienen acceso al banco;
+  // no tienen que pedirlo a Dirección»). Antes era «Pedir link» y después pegarlo: ahora se pega y se manda de una vez.
+  const [mandandoA, setMandandoA] = useState<string | null>(null)
+  const [urlNueva, setUrlNueva] = useState('')
+  const mandar = async (id: string, folio: string) => {
+    const u = urlNueva.trim()
+    if (!dominioDe(u)) { setError('El link debe empezar con https://'); return }
     setPidiendo(id); setError(null)
     const r = await cliente.solicitar(id)
+    const linkId = r.ok ? (r.data as { id?: string } | null)?.id : null
+    const env = r.ok && linkId ? await cliente.enviar(linkId, u) : null
     setPidiendo(null)
-    if (r.ok) setAviso(`Link solicitado para ${folio}. Sácalo en la app de BanBajío por el monto exacto y pégalo abajo.`); else setError(r.error ?? 'No se pudo pedir el link.')
+    if (!r.ok) { setError(r.error ?? 'No se pudo registrar el link.'); return }
+    if (!env || !env.ok) { setError(env?.error ?? 'El link quedó registrado pero no se pudo mandar; mándalo desde la lista de abajo.'); void cargar(); return }
+    setMandandoA(null); setUrlNueva('')
+    setAviso(`Listo: el link de ${folio} se le mandó al cliente por WhatsApp y correo, y queda en su pedido.`)
     void cargar()
   }
+  const botonLink = (o: { id: string; external_ref: string | null }) => mandandoA === o.id ? (
+    <span className="lp-mandar" data-testid="link-mandar-form">
+      <input className="input" autoFocus placeholder="Pega el link de BanBajío (https://…)" value={urlNueva} onChange={(e) => setUrlNueva(e.target.value)} data-testid="link-mandar-url" />
+      <button type="button" className="btn sm" disabled={pidiendo === o.id || !dominioDe(urlNueva.trim())} onClick={() => void mandar(o.id, o.external_ref ?? 'el pedido')} data-testid="link-mandar-enviar"><Send size={14} /> {pidiendo === o.id ? 'Mandando…' : 'Mandar'}</button>
+      <button type="button" className="btn ghost sm" onClick={() => { setMandandoA(null); setUrlNueva('') }}>Cancelar</button>
+      {urlNueva && dominioDe(urlNueva.trim()) && !esBanBajio(dominioDe(urlNueva.trim())) && <small style={{ color: 'var(--warn)' }}>⚠️ No parece de BanBajío: revisa que sea el correcto.</small>}
+    </span>
+  ) : <button type="button" className="btn ghost sm" onClick={() => { setMandandoA(o.id); setUrlNueva(''); setAviso(null) }} data-testid="link-pedir"><CreditCard size={14} aria-hidden /> Mandar link</button>
   const hecho = async (p: Promise<{ ok: boolean; error?: string }>, ok: string) => { const r = await p; if (r.ok) setAviso(ok); else setError(r.error ?? 'No se pudo.'); void cargar() }
 
   return (
     <div className="card sgs" data-testid="links-pago">
       {cobrando && <CobrarPedido pedido={cobrando} onClose={() => setCobrando(null)} onHecho={(t) => { setCobrando(null); setAviso(t); void cargar() }} />}
       <div className="sgs-h"><h2>Cobrar y confirmar pedidos</h2><span>{activos.length ? `${activos.length} por atender` : ''}</span></div>
-      <p className="sgs-sub">Pedidos sin pagar: cóbralos con cualquier forma de pago (efectivo, tarjeta, transferencia, link, al recibir o crédito). Con link: saca el link en la app de BanBajío por el <b>monto exacto</b> y pégalo aquí. Se lo mandamos por su WhatsApp, por correo y queda en su pedido.{cobra ? ' Al ver el cobro en el banco, márcalo pagado.' : ' Dirección lo marca pagado al ver el cobro en el banco.'}</p>
+      <p className="sgs-sub">Pedidos sin pagar: cóbralos con cualquier forma de pago (efectivo, tarjeta, transferencia, link, al recibir o crédito). Con link: sácalo en la app de BanBajío por el <b>monto exacto</b>, toca <b>Mandar link</b> y pégalo. Se lo mandamos por su WhatsApp, por correo y queda en su pedido.{cobra ? ' Al ver el cobro en el banco, márcalo pagado.' : ' Dirección lo marca pagado al ver el cobro en el banco.'}</p>
       {error && <div className="pce-error" role="alert">{error}</div>}
       {aviso && <div className="sysnote" role="status" style={{ background: 'var(--ok-bg)', color: 'var(--green-deep)' }}>{aviso}</div>}
       {porConfirmar.length > 0 && (
@@ -68,7 +87,7 @@ export function LinksPago({ cliente = clientePorDefecto }: { cliente?: ClienteLi
             <li key={o.id} className="sgs-item" data-testid="pedido-por-confirmar">
               <div className="sgs-tx"><b>{o.external_ref ?? 'Pedido'} · {clienteDe(o)}</b><span>{money(o.total ?? 0)} · {fmtDate(o.created_at)}{o.payment_status === 'parcial' ? ' · pago parcial' : ''}</span></div>
               {cobra && <button type="button" className="btn sm" onClick={() => setCobrando(o)} data-testid="pedido-cobrar"><Check size={14} aria-hidden /> Confirmar pago</button>}
-              <button type="button" className="btn ghost sm" disabled={pidiendo === o.id} onClick={() => void pedir(o.id, o.external_ref ?? 'el pedido')} data-testid="link-pedir"><CreditCard size={14} aria-hidden /> {pidiendo === o.id ? 'Pidiendo…' : 'Pedir link'}</button>
+              {botonLink(o)}
             </li>))}</ul>
         </section>
       )}
@@ -78,11 +97,11 @@ export function LinksPago({ cliente = clientePorDefecto }: { cliente?: ClienteLi
             <li key={o.id} className="sgs-item">
               <div className="sgs-tx"><b>{o.external_ref ?? 'Pedido'} · {clienteDe(o)}</b><span>{money(o.total ?? 0)}{o.payment_status === 'parcial' ? ' · pago parcial' : ''}</span></div>
               {cobra && <button type="button" className="btn sm" onClick={() => setCobrando(o)} data-testid="pedido-cobrar">Confirmar pago</button>}
-              <button type="button" className="btn ghost sm" disabled={pidiendo === o.id} onClick={() => void pedir(o.id, o.external_ref ?? 'el pedido')} data-testid="link-pedir"><CreditCard size={14} aria-hidden /> {pidiendo === o.id ? 'Pidiendo…' : 'Pedir link'}</button>
+              {botonLink(o)}
             </li>))}</ul>
         </section>
       )}
-      {lista && activos.length === 0 && <Vacio plano icono="receipt" titulo="No hay links pendientes." pista="Cuando un cliente pida pagar con tarjeta, te llega un aviso y aparece aquí." />}
+      {lista && activos.length === 0 && <Vacio plano icono="receipt" titulo="No hay links pendientes." pista="Si un cliente pide link desde su portal, te llega un aviso y aparece aquí." />}
       {activos.length > 0 && <ul>{activos.map((l) => <Fila key={l.id} l={l} cobra={cobra} cliente={cliente} hecho={hecho} />)}</ul>}
       {cerrados.length > 0 && (
         <section className="sgs-grupo"><h3>Últimos 30 días <small>({cerrados.length})</small></h3>
