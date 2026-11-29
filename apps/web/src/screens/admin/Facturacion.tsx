@@ -52,7 +52,8 @@ type Filter = 'todos' | 'por_emitir' | 'emitidos' | 'por_cobrar' | 'transfer'
 
 // Reconoce CFDI emitido (simulado 'emitida' Y timbre real 'timbrada') vía la fuente única
 // tieneCfdi → un CFDI ya timbrado no puede volver a timbrarse (fix doble timbrado).
-const isEmitida = (o: OrderWithItems): boolean => tieneCfdi(o)
+// REFACTURAR (28 nov 2026): una factura CANCELADA ante el SAT ya no cuenta como emitida → el pedido vuelve a ofrecer facturar.
+const isEmitida = (o: OrderWithItems): boolean => tieneCfdi(o) && estadoCancelacion(o) !== 'cancelada'
 const cfdiUuid = (o: OrderWithItems): string | null =>
   ((o.invoice_meta as Record<string, unknown> | null)?.uuid as string) ?? null
 const notCancelled = (o: OrderWithItems) => o.status !== 'cancelled'
@@ -75,6 +76,7 @@ function cobroTag(o: OrderWithItems, m?: OrderMoney | null): Tag {
 }
 function cfdiTag(o: OrderWithItems): Tag {
   if (isEmitida(o)) return { label: 'Emitido', pill: 'p-ok' }
+  if (tieneCfdi(o) && estadoCancelacion(o) === 'cancelada') return { label: 'Cancelado · por refacturar', pill: 'p-warn' }
   if (o.invoice_requested) return { label: 'Solicitado', pill: 'p-warn' }
   return { label: 'Sin CFDI', pill: 'p-neu' }
 }
@@ -301,7 +303,7 @@ export function BillDetail({ order, productsById, clientName, clientEmail = '', 
   onClose: () => void
 }) {
   const cob = cobroTag(order, dinero); const cf = cfdiTag(order)
-  const emitida = isEmitida(order); const uuid = cfdiUuid(order)
+  const uuid = cfdiUuid(order)
   // Facturable solo si el dinero ENTRÓ. Un crédito autorizado libera el surtido, no el CFDI.
   const paid = dinero ? dinero.estado_pago === 'paid' : order.payment_status === 'paid'
   const transfer = claim
@@ -311,6 +313,7 @@ export function BillDetail({ order, productsById, clientName, clientEmail = '', 
   // un evento fiscal separado: NO cambia pedido/pago/inventario. Descarga histórica siempre; envío
   // se bloquea si está cancelada/pendiente; 'rechazada' (sigue vigente) permite enviar y reintentar.
   const [cancelState, setCancelState] = useState<string | null>(estadoCancelacion(order))
+  const emitida = tieneCfdi(order) && cancelState !== 'cancelada'
   const cancelMotivoGuardado = (order.invoice_meta as { cancel?: { motive?: string } } | null)?.cancel?.motive
   const cancelable = descargable && (cancelState === null || cancelState === 'rechazada')
   const enviable = descargable && (cancelState === null || cancelState === 'rechazada')
@@ -368,7 +371,8 @@ export function BillDetail({ order, productsById, clientName, clientEmail = '', 
   // segundo intento podría producir un CFDI duplicado ante el SAT.
   const [fis, setFis] = useState<EstadoFiscalPedido>(SIN_SOLICITUD)
   const [solicitando, setSolicitando] = useState(false)
-  useEffect(() => { let vivo = true; estadoFiscalPedido(order.id).then((e) => { if (vivo) setFis(e) }); return () => { vivo = false } }, [order.id])
+  // Al confirmarse la cancelación el servidor libera el documento → se vuelve a leer para ofrecer «Volver a facturar».
+  useEffect(() => { let vivo = true; estadoFiscalPedido(order.id).then((e) => { if (vivo) setFis(e) }); return () => { vivo = false } }, [order.id, cancelState])
   const solicitarFactura = async () => {
     if (solicitando) return
     setSolicitando(true)
@@ -527,7 +531,7 @@ export function BillDetail({ order, productsById, clientName, clientEmail = '', 
             <div style={{ marginTop: 14 }}>
               {cancelState === 'cancelada' && (
                 <div className="sysnote" style={{ background: 'var(--warn-bg)', borderColor: '#EEDDB6', color: 'var(--warn)' }}>
-                  <Ban size={16} /><span>CFDI cancelado{cancelMotivoGuardado ? ` · motivo ${cancelMotivoGuardado}` : ''}</span>
+                  <Ban size={16} /><span>CFDI cancelado{cancelMotivoGuardado ? ` · motivo ${cancelMotivoGuardado}` : ''}. Si hay que facturar de nuevo, corrige los datos fiscales y usa «Volver a facturar».</span>
                 </div>
               )}
               {cancelState === 'pendiente' && (
@@ -654,7 +658,7 @@ export function BillDetail({ order, productsById, clientName, clientEmail = '', 
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 }}>
                 {fis.status === 'pendiente' && fis.doc_id && <TimbrarCFDI docId={fis.doc_id} modo="timbrar" onCambio={() => { void estadoFiscalPedido(order.id).then(setFis) }} />}
                 <button className={fis.status === 'pendiente' ? 'btn ghost sm' : 'btn'} type="button" disabled={solicitando} onClick={solicitarFactura}>
-                  <FileText size={15} /> {solicitando ? 'Registrando…' : fis.status === 'pendiente' ? 'Actualizar solicitud' : 'Solicitar factura'}
+                  <FileText size={15} /> {solicitando ? 'Registrando…' : fis.status === 'pendiente' ? 'Actualizar solicitud' : fis.status === 'cancelado' ? 'Volver a facturar' : 'Solicitar factura'}
                 </button>
                 <span className="ms" style={{ color: 'var(--ink-3)', maxWidth: 360, textAlign: 'right' }}>
                   {mensajeEstadoFiscal(fis)}
