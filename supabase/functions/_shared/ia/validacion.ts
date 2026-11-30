@@ -49,7 +49,7 @@ export function validarRespuesta(texto: unknown, ctx: ContextoValidacion): Valid
   if (ctx.limiteClinico && RE_CLINICO.test(t)) return { ok: false, motivo: 'clinico' }
   // IA-CLÍNICA · fuera del límite, una cifra clínica (unidades, ml, dosis, protocolo) solo con una sección clínica aprobada del turno
   if (!ctx.limiteClinico && RE_CLINICO.test(t) && !ctx.evidencia.includes('CLINICAL_EVIDENCE')) return { ok: false, motivo: 'clinico_sin_evidencia' }
-  if (!ctx.evidencia.includes('PEDIDO_CREADO_EVIDENCE') && RE_PEDIDO_CREADO.test(t)) return { ok: false, motivo: 'pedido_sin_evidencia' }   // PEDIDO POR WHATSAPP: solo si el servidor lo creó en este turno
+  if (!ctx.evidencia.includes('PEDIDO_CREADO_EVIDENCE') && RE_PEDIDO_CREADO.test(t)) return { ok: false, motivo: 'pedido_sin_evidencia' }   // PEDIDO POR WHATSAPP: solo si el servidor lo creó en este turno   // PEDIDO POR WHATSAPP: solo si el servidor lo creó en este turno
   if (!(ctx.evidencia.includes('EN_HORARIO') && ctx.evidencia.includes('ASESOR_ASIGNADO')) && RE_PROMESA_HUMANO.test(t)) return { ok: false, motivo: 'promesa_humano_sin_evidencia' }
   if (!ctx.evidencia.includes('ASESOR_ASIGNADO') && RE_ASIGNADO.test(t)) return { ok: false, motivo: 'promesa_humano_sin_evidencia' }
   if (!ctx.evidencia.includes('CART_MUTATION_EVIDENCE') && RE_CART_MUT.test(t)) return { ok: false, motivo: 'carrito_mutacion_sin_evidencia' }
@@ -121,6 +121,8 @@ export function respuestaSeguraCanal(motivo: string, ctx: ContextoRespaldo): str
   if (motivo === 'clinico_sin_evidencia') return MENSAJE_CLINICO_SIN_FICHA
   const r = sinAcentosV(ctx.rafaga ?? '')
   const quien = ctx.asesor ?? 'nuestro equipo comercial'
+  // PEDIDOS RECIENTES (30 nov 2026, Toño) · si el equipo ya le capturó su pedido, nunca se le vuelve a preguntar qué, cuántas ni a dónde.
+  if (ctx.evidencia.includes('PEDIDO_RECIENTE_EVIDENCE')) return `Su pedido ya quedó registrado y ${quien} le da seguimiento por aquí. ¿Necesita algo adicional?`
   const pidePrecio = /precio|cuanto|cuesta|costo|cotiz|lista de|mayoreo/.test(r)
   const daDatos = /(^|\D)\d{7,8}(\D|$)|@/.test(r)
   if (motivo === 'precio_sin_evidencia') {

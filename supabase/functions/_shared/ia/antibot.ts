@@ -48,6 +48,11 @@ const AUTOMATICO = [
   /\bsi me enviaste una imagen o nota de voz\b/,
   /\b(gracias por (comunicarte|escribirnos|contactarnos|tu mensaje))\b.{0,80}\b(en breve|a la brevedad|lo antes posible|pronto)\b/,
   /\b(este es un|es un) (mensaje|aviso) automatico\b/,
+  // 30 nov 2026 (Toño) · bienvenidas automáticas de consultorios que contestan a nuestro aviso de pedido
+  /\bgracias por (comunicarte|escribir|escribirnos|contactarnos|contactar) con\b/,
+  /\bhaznos saber (como|en que) (podemos|te podemos) ayudar/,
+  /\b(indicanos|dinos|compartenos|proporcionanos) tu nombre completo\b/,
+  /\bte atiende el equipo de\b/,
 ]
 // Menú numerado («1️⃣ Ventas 2️⃣ Soporte», «responde 1 para…», «opción 2»): solo lo manda un sistema.
 const MENU_NUMERADO = /(?:^|\s)[1-9]\ufe0f?\u20e3|\b(responde|marca|escribe|elige|selecciona)\b[^.?!]{0,20}\b[1-9]\b[^.?!]{0,20}\b(para|si)\b/
