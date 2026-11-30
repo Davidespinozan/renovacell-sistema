@@ -22,6 +22,7 @@ import { esteMes, mesPasado, diaNegocio, hoyNegocio, mesDe, nombreMes, primerDia
 import { fmtDate } from '../../lib/format'
 import { capitalizarNombre } from '../../lib/nombres'
 import { metasDe, useComisionesEquipo, type leerComisionesEquipo } from '../../data/ops/comisionesEquipo'
+import { FacturasComisionDireccion } from '../../app/FacturasComision'   // FACTURAS DE COMISIÓN (30 nov 2026)
 
 // PERIODOS (28 nov 2026, dueño: «mensuales, trimestrales, semestrales, anuales»), en meses del negocio.
 export type CualPeriodo = 'mes' | 'pasado' | 'trimestre' | 'semestre' | 'anio'
@@ -83,6 +84,12 @@ export function Comisiones({ leer }: { leer?: typeof leerComisionesEquipo } = {}
   }), [est, metaDe])
   const sinVend = est.sinVendedor
   const tot = useMemo(() => rows.reduce((t, r) => ({ vendido: t.vendido + r.vendido, cobrado: t.cobrado + r.cobrado, comisionEstimada: t.comisionEstimada + r.comisionEstimada }), { vendido: 0, cobrado: 0, comisionEstimada: 0 }), [rows])
+
+  // FACTURAS DE COMISIÓN · solo meses completos (este mes o el pasado) y solo Dirección.
+  const idDe = (email: string) => (datos?.vendedores.find((v) => v.email === email)?.id ?? team.find((u) => u.email === email)?.id ?? null)
+  const filasFactura = useMemo(() => rows.filter((r) => r.comisionEstimada > 0 || r.tasa !== 0).flatMap((r) => { const id = idDe(r.email); return id ? [{ id, nombre: capitalizarNombre(r.nombre), comision: Math.round(r.comisionEstimada * 100) / 100 }] : [] }),
+    [rows, datos, team])   // eslint-disable-line react-hooks/exhaustive-deps
+  const mesFactura = (cual === 'mes' || cual === 'pasado') && periodo.desde ? periodo.desde.slice(0, 7) + '-01' : null
 
   const editarTasa = async (f: EstimacionVendedor) => {
     if (!puedeEditar) return
@@ -152,6 +159,8 @@ export function Comisiones({ leer }: { leer?: typeof leerComisionesEquipo } = {}
           </table>
         </div>
       </div>
+
+      {puedeEditar && mesFactura && <FacturasComisionDireccion mes={mesFactura} filas={filasFactura} />}
 
       <div className="grid pmov" data-testid="productos-movimiento">
         <div className="card">
