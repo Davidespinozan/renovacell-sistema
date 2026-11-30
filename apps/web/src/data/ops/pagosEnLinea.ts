@@ -1,7 +1,7 @@
 // PAGOS EN LÍNEA · interruptor de Dirección (pagos_config, mig 20270202). Apagado = el portal no ofrece "Tarjeta" y las
 // Edges de cobro con tarjeta se niegan; transferencia, efectivo y tarjeta en sucursal siguen igual.
 import { useEffect, useSyncExternalStore } from 'react'
-import { hasSupabase, supabase } from '../../lib/supabase'
+import { hasSupabase, supabase, currentUserId } from '../../lib/supabase'
 
 export interface PagosConfig { tarjeta_en_linea: boolean; updated_at: string | null }
 type Rpc = (fn: string, args?: Record<string, unknown>) => PromiseLike<{ data: unknown; error: { message?: string } | null }>
@@ -42,9 +42,19 @@ let actual: boolean = false
 let cargado = false
 const subs = new Set<() => void>()
 const emitir = () => subs.forEach((f) => f())
+// PRUEBAS DEL BANCO (30 nov 2026): una cuenta INTERNA ve la tarjeta aunque el interruptor esté apagado; el servidor solo
+// la deja cobrar con llaves de PRUEBA (CS_API_ENV=test). Ningún doctor real la ve.
+let probador = false
+export const esProbadorTarjeta = () => probador
+async function leerProbador(): Promise<boolean> {
+  if (!hasSupabase) return false
+  const uid = currentUserId(); if (!uid) return false
+  try { const { data } = await supabase.from('profiles').select('interna').eq('id', uid).maybeSingle(); return (data as { interna?: boolean } | null)?.interna === true } catch { return false }
+}
 export async function recargarPagosEnLinea(): Promise<void> {
-  const r = await verPagosConfig()
-  actual = r.ok ? r.data.tarjeta_en_linea : false
+  const [r, p] = await Promise.all([verPagosConfig(), leerProbador()])
+  probador = p
+  actual = (r.ok ? r.data.tarjeta_en_linea : false) || p
   cargado = true
   emitir()
 }

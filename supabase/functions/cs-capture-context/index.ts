@@ -32,7 +32,7 @@ Deno.serve(conCors(async (req) => {
   const admin = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } })
   const q = await resolverQuien(caller, admin)
   if (!q.ok) return json(q.status, q.body)
-  if (!(await tarjetaEnLineaActiva(admin))) return json(409, RESPUESTA_APAGADO)   // PAGOS EN LÍNEA · apagado por Dirección
+  if (!(await tarjetaEnLineaActiva(admin, q.quien.uid))) return json(409, RESPUESTA_APAGADO)   // PAGOS EN LÍNEA · apagado por Dirección
   // Solo el doctor VERIFICADO (la verdad la pone el servidor) o Dirección. El dueño del pedido lo valida cs_intento_abrir.
   if (!(tieneRol(q.quien, ['admin']) || (q.quien.role === 'doctor' && q.quien.verified))) {
     return json(403, { error: 'no_verificado', message: 'Tu cuenta aún no está verificada por Renovacell.' })

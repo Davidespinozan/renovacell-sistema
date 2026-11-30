@@ -18,7 +18,7 @@ import { Copy } from 'lucide-react'
 // tarjeta captura en campos seguros de CyberSource y entrega un token transitorio al siguiente paso (3DS); NO cobra todavía.
 import { CS_MICROFORM_HABILITADO } from '../../data/payments/flags'
 import { MicroformTarjeta, type TokenTarjeta } from './MicroformTarjeta'
-import { useTarjetaEnLinea } from '../../data/ops/pagosEnLinea'   // PAGOS EN LÍNEA · interruptor de Dirección
+import { esProbadorTarjeta, useTarjetaEnLinea } from '../../data/ops/pagosEnLinea'   // PAGOS EN LÍNEA · interruptor de Dirección
 import { Autenticacion3DS, type Fase } from './Autenticacion3DS'
 import { ConfirmacionPago, type FasePago } from './ConfirmacionPago'
 import { LinkPagoTarjeta } from './LinkPagoTarjeta'   // LINK DE PAGO (2 nov 2026) · tarjeta por link de BanBajío
@@ -68,7 +68,7 @@ export function PaymentModal({
   const selectedBank = banks.find((b) => b.id === bankId) ?? (banks.length === 1 ? banks[0] : null)
   // CS-1A.3 · Microform activo solo con bandera + backend + pedido real. El token transitorio se recibe aquí (en memoria) y
   // queda a la espera de CS-1A.4 (3DS); mientras tanto NO hay botón de pagar ni ninguna llamada de cobro.
-  const microformActivo = CS_MICROFORM_HABILITADO && hasSupabase && !!orderId
+  const microformActivo = (CS_MICROFORM_HABILITADO || (tarjetaEnLinea && esProbadorTarjeta())) && hasSupabase && !!orderId   // pruebas del banco: cuenta interna
   const [tokenTarjeta, setTokenTarjeta] = useState<TokenTarjeta | null>(null)
   const [recuperar, setRecuperar] = useState<string | null>(null)   // CS-1A.4: reto 3DS en curso tras una interrupción → solo validar
   const [fase3ds, setFase3ds] = useState<Fase | null>(null)

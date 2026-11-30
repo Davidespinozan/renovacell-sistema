@@ -9,6 +9,7 @@ import { _fijarPagosEnLinea } from '../../data/ops/pagosEnLinea'
 import edgeCs from '../../../../../supabase/functions/cs-capture-context/index.ts?raw'
 import edgePago from '../../../../../supabase/functions/cs-pago/index.ts?raw'
 import edgeStripe from '../../../../../supabase/functions/stripe-checkout/index.ts?raw'
+import compartido from '../../../../../supabase/functions/_shared/pagosEnLinea.ts?raw'
 
 beforeEach(cleanup)
 
@@ -60,6 +61,11 @@ describe('Pagos en línea · portal del doctor', () => {
   })
   it('el servidor también se niega a iniciar cobros con tarjeta apagado', () => {
     for (const s of [edgeCs, edgeStripe]) expect(s).toMatch(/if \(!\(await tarjetaEnLineaActiva\(/)
-    expect(edgePago).toMatch(/accion === 'pagar' && !\(await tarjetaEnLineaActiva\(admin\)\)/)
+    expect(edgePago).toMatch(/accion === 'pagar' && !\(await tarjetaEnLineaActiva\(admin, q\.quien\.uid\)\)/)
+  })
+  it('pruebas del banco: solo cuenta interna y solo con llaves de PRUEBA; stripe nunca', () => {
+    expect(compartido).toMatch(/if \(!uid \|\| !esAmbientePrueba\(env\)\) return false/)
+    expect(compartido).toMatch(/select\('interna'\)/)
+    expect(edgeStripe).not.toMatch(/tarjetaEnLineaActiva\([^)]*uid/)
   })
 })
