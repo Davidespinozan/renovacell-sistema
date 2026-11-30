@@ -16,7 +16,9 @@ export interface Live<T> {
   ready: () => boolean
 }
 
-export function makeLive<T>(load: () => Promise<T[]>, fallback: T[]): Live<T> {
+// `refrescarAlVolver` (ms): vuelve a leer cuando la pestaña regresa a primer plano y la última
+// lectura tiene más de ese tiempo (p. ej. el nombre o la foto que otro del equipo cambió en «Mi perfil»).
+export function makeLive<T>(load: () => Promise<T[]>, fallback: T[], opts: { refrescarAlVolver?: number } = {}): Live<T> {
   let cache: T[] = hasSupabase ? [] : [...fallback]
   let snap: T[] = cache
   // Sin backend el fallback ya está listo; con backend arranca "no listo".
@@ -25,8 +27,10 @@ export function makeLive<T>(load: () => Promise<T[]>, fallback: T[]): Live<T> {
   const listeners = new Set<() => void>()
   const emit = () => { snap = cache; listeners.forEach((l) => l()) }
 
+  let leidoEn = 0
   const reload = async () => {
     if (!hasSupabase) return
+    leidoEn = Date.now()
     const g = ++gen
     let next: T[] | null = null
     try { next = await load() } catch (e) { console.warn('[live] error al cargar', e) }
@@ -46,6 +50,12 @@ export function makeLive<T>(load: () => Promise<T[]>, fallback: T[]): Live<T> {
       if (e === 'cambio') loaded = false
       reload()
     })
+    const espera = opts.refrescarAlVolver
+    if (espera && typeof document !== 'undefined' && typeof window !== 'undefined') {
+      const alVolver = () => { if (document.visibilityState === 'visible' && loaded && Date.now() - leidoEn > espera) void reload() }
+      document.addEventListener('visibilitychange', alVolver)
+      window.addEventListener('focus', alVolver)
+    }
   }
 
   return {

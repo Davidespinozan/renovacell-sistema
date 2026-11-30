@@ -14,7 +14,12 @@ export interface DomicilioElegido { address: ShippingAddress | null; locationId?
 type Modo = 'guardado' | 'otro' | 'nuevo'
 
 const DATOS = ['name', 'line1', 'exterior_number', 'interior_number', 'neighborhood', 'postal_code', 'city', 'state', 'country', 'reference_notes', 'contact_name', 'contact_phone'] as const
-const datosDe = (f: LocationFields) => ({ ...Object.fromEntries(DATOS.map((k) => [k, (f as Record<string, unknown>)[k] ?? null])), tipo: 'OTRO' })
+const datosDe = (f: LocationFields, tipo = 'OTRO') => ({ ...Object.fromEntries(DATOS.map((k) => [k, (f as Record<string, unknown>)[k] ?? null])), tipo })
+const camposDe = (l: DoctorLocation): LocationFields => ({
+  name: l.name, line1: l.line1, exterior_number: l.exterior_number, interior_number: l.interior_number, neighborhood: l.neighborhood,
+  postal_code: l.postal_code, city: l.city, state: l.state, country: l.country, reference_notes: l.reference_notes,
+  contact_name: l.contact_name, contact_phone: l.contact_phone,
+})
 
 export function DomicilioClientePicker({ customerId, onChange, listar = listLocationsForCustomer, cliente = clientePorDefecto, telefonoRespaldo }: {
   customerId: string
@@ -31,6 +36,9 @@ export function DomicilioClientePicker({ customerId, onChange, listar = listLoca
   const [form, setForm] = useState<LocationFields>(EMPTY_LOCATION)
   const [guardando, setGuardando] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // Corregir un domicilio guardado (calle, C.P., teléfono…) sin salir del pedido: se guarda en el expediente del cliente.
+  const [editando, setEditando] = useState<DoctorLocation | null>(null)
+  const [formEd, setFormEd] = useState<LocationFields>(EMPTY_LOCATION)
   // PEDIDO-TELÉFONO (23 nov 2026, Toño · Body Fillers): el cliente tenía su WhatsApp principal pero el domicilio no traía
   // «teléfono de quien recibe» y el pedido quedaba bloqueado. Respaldo: el teléfono principal de su ficha.
   const [telFicha, setTelFicha] = useState<string | null>(telefonoRespaldo ?? null)
@@ -82,6 +90,16 @@ export function DomicilioClientePicker({ customerId, onChange, listar = listLoca
     setModo('guardado'); setSel(id); setForm(EMPTY_LOCATION)
   }
 
+  const guardarCorreccion = async () => {
+    if (!editando || !isLocationValid(formEd) || guardando) return
+    setGuardando(true); setError(null)
+    const r = await cliente.guardarDomicilio(customerId, editando.id, { ...datosDe(formEd, editando.tipo || 'OTRO'), municipio: editando.municipio ?? null })
+    setGuardando(false)
+    if (!r.ok) { setError(r.error); return }
+    await cargar()
+    setModo('guardado'); setSel(editando.id); setEditando(null)
+  }
+
   if (lista === null) return <div style={{ fontSize: 13, color: 'var(--ink-3)' }}>Cargando domicilios…</div>
   return (
     <div data-testid="domicilio-cliente">
@@ -97,8 +115,10 @@ export function DomicilioClientePicker({ customerId, onChange, listar = listLoca
               <span style={{ flex: 1 }}>
                 <b style={{ display: 'block', fontSize: 13 }}>{loc.name}{loc.is_default && <span className="pill" style={{ background: 'var(--ok-bg, #EAF4EC)', color: 'var(--green-deep)', marginLeft: 6 }}>Principal</span>}</b>
                 <span style={{ fontSize: 12, color: 'var(--ink-3)' }}>{summarizeLocation(loc)}</span>
-                {on && !isAddressDeliverable(a) && <span style={{ display: 'block', fontSize: 11.5, color: 'var(--warn, #b45309)', marginTop: 3 }} data-testid="domicilio-incompleto">Le falta: {faltantesDeEntrega(a).join(', ')}. Complétalo en la ficha del cliente o usa otra dirección.</span>}
+                {on && !isAddressDeliverable(a) && <span style={{ display: 'block', fontSize: 11.5, color: 'var(--warn, #b45309)', marginTop: 3 }} data-testid="domicilio-incompleto">Le falta: {faltantesDeEntrega(a).join(', ')}. Tócalo en «Corregir» o usa otra dirección.</span>}
               </span>
+              {on && <button type="button" className="btn ghost sm" data-testid={`domicilio-corregir-${loc.id}`}
+                onClick={(e) => { e.preventDefault(); e.stopPropagation(); setError(null); setFormEd(camposDe(loc)); setEditando(loc) }}>Corregir</button>}
               {on && <Icon name="check" style={{ width: 15, height: 15, color: 'var(--green-deep)' }} />}
             </label>
           )
@@ -112,6 +132,19 @@ export function DomicilioClientePicker({ customerId, onChange, listar = listLoca
           <b style={{ fontSize: 13 }}>Agregar un domicilio al cliente</b>
         </label>
       </div>
+      {editando && (
+        <div style={{ marginTop: 10, padding: 12, border: '1px solid var(--line)', borderRadius: 12 }} data-testid="domicilio-correccion">
+          <div style={{ fontSize: 13, fontWeight: 700 }}>Corregir «{editando.name}»</div>
+          <div style={{ fontSize: 12, color: 'var(--ink-3)', marginTop: 2 }}>Se guarda en la ficha del cliente y se usa en este pedido.</div>
+          <LocationForm value={formEd} onChange={setFormEd} />
+          <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
+            <button className="btn sm" type="button" onClick={guardarCorreccion} disabled={!isLocationValid(formEd) || guardando} style={(!isLocationValid(formEd) || guardando) ? { opacity: 0.5, cursor: 'not-allowed' } : undefined} data-testid="domicilio-correccion-guardar">
+              <Icon name="check" /> {guardando ? 'Guardando…' : 'Guardar corrección'}
+            </button>
+            <button className="btn ghost sm" type="button" onClick={() => setEditando(null)}>Cancelar</button>
+          </div>
+        </div>
+      )}
       {modo === 'otro' && <div style={{ marginTop: 10 }}><AddressPicker base={null} value={otro} onChange={setOtro} /></div>}
       {modo === 'nuevo' && (
         <div style={{ marginTop: 10 }}>

@@ -62,10 +62,11 @@ const live = makeLive<TeamUser>(async () => {
       avatarUrl: meta.avatar_url ?? undefined,
     }
   })
-}, FALLBACK)
+}, FALLBACK, { refrescarAlVolver: 60_000 })
 
 export const subscribe = live.subscribe
 export const getSnapshot = live.getSnapshot
+export const reload = live.reload
 
 // Escribe meta merge-ando con lo existente (preserva name y demás claves).
 function writeMeta(id: string, patch: Record<string, unknown>) {

@@ -129,6 +129,7 @@ export function RoleProvider({ children }: { children: React.ReactNode }) {
     // Refresca el directorio para que tu nueva foto/nombre se vea en chat/anuncios.
     const { reload } = await import('../data/store/directoryStore')
     reload()
+    if (patch.name != null) { const equipo = await import('../data/store/teamStore'); void equipo.reload() }
   }
 
   // Con backend conectado: rehidrata la sesión al recargar (mantiene al usuario

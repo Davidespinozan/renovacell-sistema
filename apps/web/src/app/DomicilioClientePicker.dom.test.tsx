@@ -60,4 +60,16 @@ describe('ENT-2 · DomicilioClientePicker', () => {
     await waitFor(() => expect(JSON.parse(screen.getByTestId('valor').textContent || 'null')?.address?.phone).toBe('3313280637'))
     expect(screen.queryByTestId('domicilio-incompleto')).toBeNull()
   })
+  it('corregir un domicilio guardado: lo actualiza en el cliente (mismo id y tipo) y sigue elegido', async () => {
+    const guardarDomicilio = vi.fn(async () => ({ ok: true, data: { id: 'A' } }))
+    const lista = [L('A', { is_default: true, tipo: 'CONSULTORIO', municipio: 'Mazatlán' })]
+    const listar = vi.fn(async () => (guardarDomicilio.mock.calls.length ? [L('A', { is_default: true, line1: 'Av. Nueva 5', postal_code: '80030' })] : lista) as never)
+    const Caso = () => { const [v, setV] = useState<DomicilioElegido | null>(null); return <div><DomicilioClientePicker customerId="C1" onChange={setV} listar={listar} cliente={{ guardarDomicilio } as never} /><pre data-testid="valor">{JSON.stringify(v)}</pre></div> }
+    render(<Caso />)
+    await waitFor(() => expect(screen.getByTestId('domicilio-corregir-A')).toBeInTheDocument())
+    fireEvent.click(screen.getByTestId('domicilio-corregir-A')); fireEvent.click(screen.getByText('llenar')); fireEvent.click(screen.getByTestId('domicilio-correccion-guardar'))
+    await waitFor(() => expect(screen.getByTestId('valor')).toHaveTextContent('"cp":"80030"'))
+    expect(guardarDomicilio).toHaveBeenCalledWith('C1', 'A', expect.objectContaining({ line1: 'Av. Nueva 5', tipo: 'CONSULTORIO', municipio: 'Mazatlán' }))
+    expect(screen.queryByTestId('domicilio-correccion')).toBeNull()
+  })
 })

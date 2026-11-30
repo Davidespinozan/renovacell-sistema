@@ -23,7 +23,7 @@ const live = makeLive<DirEntry>(async () => {
     role: ROLE_MAP[(d.role_id as string) ?? 'admin'] ?? 'admin',
     avatarUrl: (d.avatar_url as string | null) ?? undefined,
   }))
-}, [])
+}, [], { refrescarAlVolver: 60_000 })   // el nombre/foto que otro cambie en «Mi perfil» se ve sin recargar
 
 export const subscribe = live.subscribe
 export const getSnapshot = live.getSnapshot
