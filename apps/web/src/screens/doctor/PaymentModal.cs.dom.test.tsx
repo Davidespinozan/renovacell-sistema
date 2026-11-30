@@ -34,12 +34,16 @@ beforeEach(() => { cleanup(); _fijarPagosEnLinea(true); invoke.mockClear(); flag
 const props = { folio: 'S100002', amount: 6000, orderId: '11111111-1111-4111-8111-111111111111', onPaid: vi.fn(), onClose: vi.fn() }
 
 describe('CS-1A.3 · PaymentModal y la bandera', () => {
-  it('bandera apagada: rama de tarjeta clásica con botón Pagar; Microform ausente', () => {
+  it('30 nov 2026: sin la bandera de Netlify, con «Pagos en línea» encendido la tarjeta ES BanBajío (Microform); nunca la rama clásica', () => {
+    render(<PaymentModal {...props} />)
+    expect(screen.getByTestId('microform-falso')).toBeTruthy()
+    expect(screen.queryByPlaceholderText('4242 4242 4242 4242')).toBeNull()
+  })
+  it('«Pagos en línea» apagado: no hay tarjeta ni Microform', () => {
+    _fijarPagosEnLinea(false)
     render(<PaymentModal {...props} />)
     expect(screen.queryByTestId('microform-falso')).toBeNull()
-    expect(screen.getByPlaceholderText('4242 4242 4242 4242')).toBeTruthy()
-    expect(screen.getByText(/^Pagar \$?6,000/)).toBeTruthy()
-    expect(screen.queryByTestId('pm-cs-espera')).toBeNull()
+    expect(screen.queryByPlaceholderText('4242 4242 4242 4242')).toBeNull()
   })
   it('bandera encendida: Microform montado con el pedido, sin botón Pagar, sin llamadas de cobro; el token solo cambia el texto de espera', async () => {
     flags.CS_MICROFORM_HABILITADO = true
