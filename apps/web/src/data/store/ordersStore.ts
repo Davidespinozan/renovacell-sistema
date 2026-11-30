@@ -177,6 +177,8 @@ export async function createOrder(input: {
   /** COBRO-U · forma de pago elegida (misma en todos los puntos de venta); viaja con el pedido en una transacción. */
   cobro?: Record<string, unknown> | null
   entrega?: EleccionEntregaServidor | null   // ENT-2 · cómo se entrega (id de la opción; el personal puede ajustar el flete con motivo)
+  /** AVISO AL CLIENTE (30 nov 2026) · medios elegidos para la confirmación de este pedido ([] = no enviar). */
+  avisoCliente?: { canales: string[] } | null
 }): Promise<PedidoCreado> {
   const op = input.operacion ?? nuevaOperacionPedido()
   const id = op.id
@@ -195,8 +197,9 @@ export async function createOrder(input: {
     // El snapshot COMPLETO de la dirección (address) es autoritativo y viaja con el pedido; el
     // location_id es solo una referencia informativa. Editar/desactivar la ubicación/cliente después
     // NO altera este snapshot histórico. `customer` = snapshot mínimo de nombre/teléfono.
-    shipping_meta: (input.placedBy || input.shipping || input.location_id || input.customer)
+    shipping_meta: (input.placedBy || input.shipping || input.location_id || input.customer || input.avisoCliente)
       ? {
+          ...(input.avisoCliente ? { aviso_cliente: { canales: input.avisoCliente.canales } } : {}),
           ...(input.placedBy ? { placed_by: input.placedBy } : {}),
           ...(input.shipping ? { address: input.shipping } : {}),
           ...(input.location_id ? { location_id: input.location_id } : {}),

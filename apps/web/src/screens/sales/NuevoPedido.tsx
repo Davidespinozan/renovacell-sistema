@@ -1,6 +1,7 @@
 // Levantar pedido A NOMBRE de un doctor (Ventas sobre su cartera, o Dirección).
 // Crea un pedido contra pedido idéntico a uno del Portal → cae solo en Almacén →
 // Preparar pedidos. Respeta el stock (mismo tope que el catálogo del doctor).
+import { AvisoCliente, canalesDe, type MedioAviso } from '../../app/AvisoCliente'   // AVISO AL CLIENTE (30 nov 2026)
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { capitalizarNombre } from '../../lib/nombres'
 import { borrarBorrador, leerBorrador, useGuardarBorrador } from '../../data/store/borradores'
@@ -141,6 +142,7 @@ export function NuevoPedido({ doctor, customer, placedBy, onClose, initialCart, 
   const entregaLista = hasSupabase ? eleccionCompleta(entrega, opsEntrega) : true
   // COBRO-U · la MISMA «Forma de pago» que la Caja y todos los puntos de venta; el pedido no se crea sin elegirla.
   const [cobro, setCobro] = useState<CobroElegido | null>(null)
+  const [avisoMedio, setAvisoMedio] = useState<MedioAviso>('no')   // AVISO AL CLIENTE (30 nov 2026) · por omisión no se le manda (Toño)
   const [paso, setPaso] = useState<1 | 2 | 3>(1)   // PEDIDO POR PASOS · 1 productos · 2 entrega · 3 pago
   const [cobroHecho, setCobroHecho] = useState<CobroElegido | null>(null)
 
@@ -234,6 +236,7 @@ export function NuevoPedido({ doctor, customer, placedBy, onClose, initialCart, 
     receiver: invoice && !conExpediente ? normalizeFiscalProfile(fiscal) : null,   // sin factura no viaja receptor (D-F3); con expediente lo pone el servidor
     ...(hasSupabase && entrega ? { entrega: extras.length ? { ...entrega, extras: extrasParaServidor(extras) } as EleccionEntregaServidor : entrega } : {}),   // ENT-2 · la entrega viaja con el pedido (una transacción) · ENVÍOS EXTRA
     ...(hasSupabase && cobro ? { cobro: cobroParaServidor(cobro) } : {}),   // COBRO-U · y la forma de pago, en la misma transacción
+    avisoCliente: { canales: canalesDe(avisoMedio) },   // AVISO AL CLIENTE (30 nov 2026)
     ...(isCustomer
       ? { customer_id: customer!.id, customer: { name: customer!.name, phone: customer!.phone ?? null }, location_id: locationId }
       : { doctor_id: doctor!.id, location_id: locationId }),
@@ -447,6 +450,7 @@ export function NuevoPedido({ doctor, customer, placedBy, onClose, initialCart, 
                 </>
               )}
 
+              <AvisoCliente nombre={customer?.name ?? doctor?.name ?? ''} total={total + fleteCobro} pagado={!!cobro && ['efectivo', 'tarjeta', 'transferencia'].includes(cobro.forma)} value={avisoMedio} onChange={setAvisoMedio} />
               <label style={{ display: 'flex', alignItems: 'center', gap: 9, marginTop: 12, fontSize: 13.5, cursor: 'pointer' }}>
                 <input type="checkbox" checked={invoice} onChange={(e) => setInvoice(e.target.checked)} /> Solicitar factura (CFDI)
               </label>

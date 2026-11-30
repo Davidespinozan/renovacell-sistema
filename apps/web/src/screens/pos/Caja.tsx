@@ -1,6 +1,7 @@
 // Caja (Punto de Venta): venta en persona. Selecciona productos, arma la venta,
 // cobra (efectivo/tarjeta) y completa. Al cobrar: crea orden POS pagada/entregada
 // y descuenta inventario por lote (FEFO de Almacén, reutilizada).
+import { AvisoCliente, canalesDe, type MedioAviso } from '../../app/AvisoCliente'   // AVISO AL CLIENTE (30 nov 2026)
 import { Vacio } from '../../app/EmptyState'
 import { BarraVenta } from './BarraVenta'
 import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
@@ -127,6 +128,7 @@ export function Caja() {
   const vq = useMemo(() => cantidadesVolumen(Object.entries(cart).map(([product_id, qty]) => ({ product_id, qty })), volRules, infoMayoreo), [cart, volRules, infoMayoreo])
   // COBRO-U · la misma «Forma de pago» que en todos los puntos de venta (en mostrador: con pago o crédito).
   const [cobro, setCobro] = useState<CobroElegido | null>({ forma: 'efectivo' })
+  const [avisoMedio, setAvisoMedio] = useState<MedioAviso>('no')   // AVISO AL CLIENTE · por omisión no se le manda (Toño)
   const method = cobro?.forma ?? 'efectivo'
   // ENT-POS (dueño, 17 oct 2026): desde el Punto de venta también se levantan pedidos CON ENTREGA (domicilio del cliente,
   // local/foráneo/recoger, flete y fecha). 'ahora' = venta de mostrador (cobro inmediato, como siempre); 'entrega' = pedido.
@@ -265,6 +267,7 @@ export function Caja() {
         // asiento (recibido/cambio) para que el corte de caja pueda explicarse.
         efectivoRecibido: recibidoN,
         cobro: cobro ? cobroParaServidor(cobro) : null,
+        avisoCliente: client ? { canales: canalesDe(avisoMedio) } : null,   // AVISO AL CLIENTE (30 nov 2026)
       })
       if (!(res as { ambiguous?: boolean }).ambiguous) posOpRef.current = null
     }
@@ -475,6 +478,8 @@ export function Caja() {
                 )}
               </div>
             )}
+
+            {client && <AvisoCliente nombre={client.name} total={total} pagado={!!cobro && ['efectivo', 'tarjeta', 'transferencia'].includes(cobro.forma)} value={avisoMedio} onChange={setAvisoMedio} mostrador />}
 
             {(() => {
               const cfdiOk = !invoiceReq || conExpediente || isFiscalProfileComplete(fiscal)

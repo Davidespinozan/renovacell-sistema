@@ -70,7 +70,9 @@ export async function venderPOS(
     // se registra en su libro, por la MISMA ruta económica (no hay un segundo motor).
     custodyId?: string | null
     /** COBRO-U · forma de pago: referencia de la transferencia o fecha del crédito (viaja en shipping_meta.cobro). */
-    cobro?: Record<string, unknown> | null } = {},
+    cobro?: Record<string, unknown> | null
+    /** AVISO AL CLIENTE (30 nov 2026) · medios elegidos para la confirmación ([] = no enviar). */
+    avisoCliente?: { canales: string[] } | null } = {},
 ): Promise<PosResult & { ambiguous?: boolean }> {
   if (lines.length === 0) return { ok: false }
 
@@ -109,7 +111,7 @@ export async function venderPOS(
       p_payment_method: paymentMethod,
       p_doctor_id: (isUuid(opts.doctorId) ? opts.doctorId : null) as unknown as string, // NULL = mostrador (válido en SQL)
       p_customer_id: (isUuid(opts.customerId) ? opts.customerId : undefined),
-      p_shipping_meta: { ...(posShippingMeta(orderInput) as Record<string, unknown>), ...(opts.cobro ? { cobro: opts.cobro } : {}) } as Json,
+      p_shipping_meta: { ...(posShippingMeta(orderInput) as Record<string, unknown>), ...(opts.cobro ? { cobro: opts.cobro } : {}), ...(opts.avisoCliente ? { aviso_cliente: opts.avisoCliente } : {}) } as Json,
       p_lines: posLines.map((l) => ({ product_id: l.product_id, qty: l.qty, unit_price: l.unit_price })),
       p_allocations: allocations,
       p_invoice_requested: opts.invoiceRequested ?? false,
