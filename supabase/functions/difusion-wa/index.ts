@@ -8,6 +8,7 @@ import { configWA } from '../_shared/whatsapp.ts'
 import { clasificarEnvio, resultadoDeExcepcion, type ResultadoEnvio } from '../_shared/salidaClase.ts'
 import { asientoWhatsApp } from '../_shared/invitacionMasiva.ts'
 import { cuerpoDifusionWA } from '../_shared/difusionWA.ts'
+import { resolverMarcadoresFactura, URL_SISTEMA } from '../_shared/autofactura.ts'   // ENVÍO + FACTURA (30 nov 2026)
 
 const cors = { 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-cron-secret', 'Access-Control-Allow-Methods': 'POST, OPTIONS' }
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } })
@@ -55,6 +56,10 @@ Deno.serve(conCors(async (req) => {
     cuenta(a)
     await admin.rpc('_wa_avisos_resolver', { p_aviso: id, p_resultado: a.resultado, p_proveedor_id: a.resultado === 'enviado' ? a.id : null, p_error: a.resultado === 'enviado' ? null : a.error }).then(() => {}, () => {})
   }
+  // ENVÍO + FACTURA · el enlace para facturar se firma aquí (misma llave que el QR del recibo; el secreto nunca sale del servidor).
+  const secretoFactura = (Deno.env.get('AUTOFACTURA_SECRET') ?? '').trim() || Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
+  const baseFactura = Deno.env.get('AUTOFACTURA_URL_BASE') ?? URL_SISTEMA
+  for (const x of avisos) x.parametros = await resolverMarcadoresFactura(x.parametros ?? [], secretoFactura, baseFactura)
   for (let i = 0; i < avisos.length; i++) {
     const a = asientoWhatsApp(await mandar(avisos[i]))
     await asentarAviso(avisos[i].aviso_id, a)

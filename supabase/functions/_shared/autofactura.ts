@@ -138,3 +138,14 @@ export function correoEnmascarado(correo: string | null | undefined): string | n
   const m = /^([^@\s])[^@\s]*(@[^@\s]+)$/.exec((correo ?? '').trim())
   return m ? `${m[1]}•••${m[2]}` : null
 }
+
+/** ENVÍO + FACTURA (30 nov 2026): los avisos de WhatsApp llevan el marcador `autofactura:<pedido>`; al enviar se cambia por
+ *  el enlace firmado (misma llave que el QR del recibo). Lo demás pasa igual. */
+export async function resolverMarcadoresFactura(parametros: string[], secreto: string, base: string = URL_SISTEMA): Promise<string[]> {
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+  return Promise.all((parametros ?? []).map(async (p) => {
+    if (typeof p !== 'string' || !p.startsWith('autofactura:')) return p
+    const id = p.slice('autofactura:'.length)
+    try { return UUID.test(id) ? enlaceFactura(id, await llaveDePedido(id, secreto), base) : base } catch { return base }   // nunca detiene el lote de avisos
+  }))
+}
