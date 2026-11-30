@@ -78,7 +78,7 @@ describe('CS-1A.2 · HTTP Signature', () => {
       'Digest': digestEsperado,
       'Signature': `keyid="${OK.CS_KEY_ID}", algorithm="HmacSHA256", headers="host date request-target digest v-c-merchant-id", signature="${sig}"`,
       'Content-Type': 'application/json;charset=utf-8',
-      'Accept': 'application/json;charset=utf-8',
+      'Accept': 'application/hal+json;charset=utf-8',   // pts/risk/tss: con application/json CyberSource responde 404/406
     })
     // un byte distinto en el cuerpo cambia Digest y firma (el Digest es sobre lo que viaja, no sobre un objeto)
     const f2 = await firmarCS(cfg, 'POST', RUTAS_CS.pagos, cuerpoBytesCS({ ...cuerpo, extra: 1 }), FECHA)
@@ -174,5 +174,13 @@ describe('CS-1A.2 · guardas de fuente', () => {
     expect(sinComentarios).not.toMatch(/sinFirma|skipSignature|verificarFirma\s*=\s*false|insecure/i)
     expect(sinComentarios).toMatch(/PRODUCCION_CS_HABILITADA = false/)
     expect(sinComentarios).toMatch(/HOSTS_CS: Record<AmbienteCS, string> = \{ test: 'apitest\.cybersource\.com', production: 'api\.cybersource\.com' \}/)
+  })
+  it('Accept por ruta: hal+json para pagos/3DS/consultas; json para Flex y Microform (probado contra apitest)', async () => {
+    const { aceptarCS } = await import('../../../../../supabase/functions/_shared/cybersource')
+    expect(aceptarCS('/pts/v2/payments')).toBe('application/hal+json;charset=utf-8')
+    expect(aceptarCS('/risk/v1/authentication-setups')).toBe('application/hal+json;charset=utf-8')
+    expect(aceptarCS('/tss/v2/transactions/1')).toBe('application/hal+json;charset=utf-8')
+    expect(aceptarCS('/flex/v2/public-keys/abc')).toBe('application/json;charset=utf-8')
+    expect(aceptarCS('/microform/v2/sessions')).toBe('application/json;charset=utf-8')
   })
 })

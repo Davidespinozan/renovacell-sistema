@@ -130,6 +130,13 @@ export interface FirmaCS { headers: Record<string, string>; cadena: string; dige
  * Firma una solicitud. `cuerpo` son los bytes EXACTOS que se enviarán (el Digest se calcula sobre ellos).
  * Devuelve las cabeceras listas (incluida `Signature`); la cadena y el digest se exponen solo para pruebas y diagnóstico interno.
  */
+/** Accept por ruta (30 nov 2026, probado contra apitest): pagos/3DS/consultas (pts, risk, tss…) responden 404/406 a
+ *  `application/json` y exigen `application/hal+json` (lo que usan los SDK oficiales); Flex (llaves públicas) y Microform
+ *  responden 406 a hal+json y usan `application/json`. */
+export function aceptarCS(ruta: string): string {
+  return /^\/(flex|microform)\//.test(ruta) ? 'application/json;charset=utf-8' : 'application/hal+json;charset=utf-8'
+}
+
 export async function firmarCS(cfg: ConfigCS, metodo: MetodoCS, ruta: string, cuerpo: Uint8Array, fecha: Date = new Date()): Promise<FirmaCS> {
   if (!ruta.startsWith('/')) throw new Error('ruta inválida: debe empezar con /')
   const date = fechaHttpCS(fecha)
@@ -143,7 +150,7 @@ export async function firmarCS(cfg: ConfigCS, metodo: MetodoCS, ruta: string, cu
     'Host': cfg.host,
     'Signature': `keyid="${cfg.keyId}", algorithm="HmacSHA256", headers="${listaCabecerasFirmadasCS(metodo)}", signature="${sig}"`,
     'Content-Type': 'application/json;charset=utf-8',
-    'Accept': 'application/json;charset=utf-8',
+    'Accept': aceptarCS(ruta),
   }
   if (digest) headers['Digest'] = digest
   return { headers, cadena, digest }
