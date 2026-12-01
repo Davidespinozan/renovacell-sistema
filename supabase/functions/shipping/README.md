@@ -155,7 +155,11 @@ registrando la guía de Estafeta a mano, exactamente como antes. Código: `estaf
   `ESTAFETA_QUOTE_URL` (y `ESTAFETA_QUOTE_API_KEY` si Estafeta da otra llave). Los precios vienen SIN IVA: se muestra el total con
   IVA y se guarda como costo de la guía. Solo se muestran los servicios de `ESTAFETA_SERVICIOS`; si no cotiza (sin cobertura,
   sin medidas, sin respuesta) cae a «Tarifa de su contrato» con el aviso. Nunca se inventa un precio.
-- Recolección (PickUpRest) pendiente de su manual.
+- Recolección (EST-4, PickUpRest `NewPickup` + TrackingPickups `pickupOrders`): mismo token y apiKey. Una orden por guía,
+  tipo MP, AM/PM según «listo desde», domicilio de la empresa en mayúsculas sin acentos (debe cuadrar con el catálogo ACO).
+  QA `https://apimwspickupqa.estafeta.com/test/v2/MiEstafetaServices/rest/PickupAPI` y
+  `https://apimwspickupqa.estafeta.com/miestafetaservices/rest/pickuporders`; producción con `ESTAFETA_PICKUP_URL` y
+  `ESTAFETA_PICKUP_STATUS_URL`. Estafeta no publica cancelación por API: «Quitar» solo limpia el sistema y avisa que se llame.
 
 ```bash
 # Llaves y datos de cuenta: en la terminal, nunca en archivos ni en el chat del repo.

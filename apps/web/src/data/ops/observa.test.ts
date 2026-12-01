@@ -300,7 +300,7 @@ describe('observa.ts · aislamiento', () => {
 
 // ───────────────────────── instrumentación de las Edge Functions ─────────────────────────
 const INSTRUMENTADAS: Record<string, number> = {
-  shipping: 47, 'cfdi-send': 1,   // EST-3: +2 cotización Estafeta · EST-2 (1 dic): +2 rastreo Estafeta · EST-1 (1 dic 2026): +7 en el bloque Estafeta (config, autenticación, rechazo HTTP, código de error, 3 desconocidos) · GO-LIVE (28 oct): +1 (5xx de DHL al crear = desconocido) · T1 v2.0: +11 en el bloque T1 (config inválida, cotización, guía, excepción) · T1-LIVE-02: +1 (autenticación) · DHL D1: +4 (consulta por referencia, get-image, consulta previa: hallada tarde / sin respuesta)
+  shipping: 49, 'cfdi-send': 1,   // EST-4: +2 recolección Estafeta · EST-3: +2 cotización Estafeta · EST-2 (1 dic): +2 rastreo Estafeta · EST-1 (1 dic 2026): +7 en el bloque Estafeta (config, autenticación, rechazo HTTP, código de error, 3 desconocidos) · GO-LIVE (28 oct): +1 (5xx de DHL al crear = desconocido) · T1 v2.0: +11 en el bloque T1 (config inválida, cotización, guía, excepción) · T1-LIVE-02: +1 (autenticación) · DHL D1: +4 (consulta por referencia, get-image, consulta previa: hallada tarde / sin respuesta)
   'comm-dispatch': 3, 'staff-admin': 2, 'register-doctor': 1,
   'stripe-webhook': 3, 'meta-webhook': 3, 'report-transfer': 3,   // PAGO-DESDE-CONVERSACIÓN (29 oct): +2 (foto del chat no legible, copia a proofs fallida)
 }
@@ -360,7 +360,7 @@ describe('Edge Functions · qué reporta y qué no', () => {
     expect(markUnknown).toBe(10)   // EST-1: +3 Estafeta (timeout, 2xx sin guía, finalize) · DHL 4 (incl. 5xx al crear, 28 oct) + T1 v2.0 3 (timeout de guía, 2xx sin guía reconocible, finalize)
     expect(unknown).toBe(markUnknown + 3)   // PAQ-B: +3 en recolección (sin respuesta al agendar, sin confirmación, sin respuesta al cancelar)
     const provider = (src.match(/obs\('[a-z0-9_]+', 'provider_error'/g) ?? []).length
-    expect(provider).toBe(28)   // EST-3 +2 cotización Estafeta · EST-2 +2 rastreo Estafeta · EST-1 +2 Estafeta (rechazo HTTP, código de error) · DHL 12 (PAQ-A +2 rastreo, PAQ-B +2 recolección) + T1 v2.0 7 (cotización, guía rechazada/409, excepción) + DHL D1 3 (referencia, get-image, consulta previa sin respuesta)
+    expect(provider).toBe(30)   // EST-4 +2 recolección Estafeta · EST-3 +2 cotización Estafeta · EST-2 +2 rastreo Estafeta · EST-1 +2 Estafeta (rechazo HTTP, código de error) · DHL 12 (PAQ-A +2 rastreo, PAQ-B +2 recolección) + T1 v2.0 7 (cotización, guía rechazada/409, excepción) + DHL D1 3 (referencia, get-image, consulta previa sin respuesta)
   })
   it('L2 · fiscal: incierto → unknown; persistencia → internal_error; 502 Facturama → provider_error', () => {
     const cancel = soloCodigo(edge('cfdi-cancel'))

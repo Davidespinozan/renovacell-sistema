@@ -323,3 +323,86 @@ export function parseCotizacionEstafeta(data: any): { ok: true; tarifas: TarifaE
 }
 const ERR_COT: Record<number, string> = { 2: 'La cuenta no tiene servicios cotizados con Estafeta.', 3: 'Estafeta no reconoce el número de cliente.', 4: 'El código postal de origen no tiene cobertura de Estafeta.', 5: 'Estafeta no tiene cobertura en ese código postal de destino.', 6: 'Faltan las medidas del paquete.', 7: 'Falta la oficina (salesOrganization) de la cuenta.', 11: 'El peso o las medidas están fuera de los límites de Estafeta.' }
 export const mensajeCotizador = (code: number, desc: string) => ERR_COT[code] ?? `Estafeta no cotizó (código ${code}${desc ? `: ${limpia(desc).slice(0, 120)}` : ''}).`
+
+// ── EST-4 · RECOLECCIÓN (PickUpRest «NewPickup») y su ESTADO (TrackingPickups «pickupOrders») ─────────────────────────────
+// Mismo token OAuth y apiKey. Una orden por guía (igual que DHL); el domicilio es el de la empresa (Mi cuenta → envíos)
+// y debe coincidir con el catálogo ACO de Estafeta (CP ↔ estado ↔ ciudad ↔ colonia). Estafeta no publica cancelación por
+// API: se cancela por teléfono/portal y en el sistema solo se quita la marca.
+export const HOSTS_RECOLECCION_ESTAFETA: Record<AmbienteEstafeta, string | null> = { test: 'https://apimwspickupqa.estafeta.com/test/v2/MiEstafetaServices/rest/PickupAPI', production: null }
+export const HOSTS_ESTADO_RECOLECCION_ESTAFETA: Record<AmbienteEstafeta, string | null> = { test: 'https://apimwspickupqa.estafeta.com/miestafetaservices/rest/pickuporders', production: null }
+export const RUTA_RECOLECCION_ESTAFETA = '/NewPickup'
+export const RUTA_ESTADO_RECOLECCION_ESTAFETA = '/pickupOrders'
+export const TIMEOUT_RECOLECCION_ESTAFETA_MS = 20_000
+const urlEstafetaDe = (v: string | undefined, porDefecto: string | null) => {
+  const u = (limpia(v) || porDefecto || '').replace(/\/+$/, '')
+  return /^https:\/\/[a-z0-9.-]+\.estafeta\.com(\/[\w./-]*)?$/i.test(u) ? u : null
+}
+export const urlRecoleccionEstafeta = (env: (k: string) => string | undefined, a: AmbienteEstafeta) => urlEstafetaDe(env('ESTAFETA_PICKUP_URL'), HOSTS_RECOLECCION_ESTAFETA[a])
+export const urlEstadoRecoleccionEstafeta = (env: (k: string) => string | undefined, a: AmbienteEstafeta) => urlEstafetaDe(env('ESTAFETA_PICKUP_STATUS_URL'), HOSTS_ESTADO_RECOLECCION_ESTAFETA[a])
+
+export interface OrigenRecoleccion { empresa: string; calle: string; numero: string; interior?: string; colonia: string; ciudad: string; estado: string; cp: string; referencias?: string; telefono?: string; correo: string }
+export interface DatosRecoleccion { date: string; ready: string; close: string; location: string; instructions?: string }
+const MAY = (t?: string | null) => sinAcentos(sinProhibidos(t))
+export function faltantesRecoleccionEstafeta(o: OrigenRecoleccion): string[] {
+  const f: string[] = []
+  if (!/^\d{5}$/.test(o.cp)) f.push('código postal')
+  if (!limpia(o.calle)) f.push('calle')
+  if (!limpia(o.numero)) f.push('número exterior')
+  if (!limpia(o.colonia)) f.push('colonia')
+  if (!limpia(o.ciudad)) f.push('ciudad o municipio')
+  if (!limpia(o.estado)) f.push('estado')
+  if (!correoOk(o.correo)) f.push('correo')
+  return f
+}
+// AM si el paquete está listo antes del mediodía; si no, PM (únicos valores que acepta Estafeta).
+export const parteDelDia = (ready: string) => (/^(\d{2}):/.exec(ready)?.[1] ?? '12') < '12' ? 'AM' : 'PM'
+export function buildRecoleccionEstafeta(cfg: Pick<ConfigEstafeta, 'customerNumber'>, solicitante: string, o: OrigenRecoleccion, rec: DatosRecoleccion, pkg: PaqueteEstafeta, guia: string) {
+  const nombre = sinProhibidos(solicitante).slice(0, 255) || 'Renovacell'
+  const ref = [rec.location, rec.instructions, `listo de ${rec.ready} a ${rec.close}`, o.referencias].map((x) => sinProhibidos(x)).filter(Boolean).join(' · ').slice(0, 500)
+  return {
+    AccountNumber: cfg.customerNumber, RequesterName: nombre, RequesterEmail: correoOk(o.correo), PickupType: 'MP', PickupDayPart: parteDelDia(rec.ready), PickupDate: rec.date,
+    PickupAddress: { ShortName: sinProhibidos(o.empresa).slice(0, 250) || 'Renovacell', Country: 'Mexico', PostalCode: o.cp, State: MAY(o.estado), City: MAY(o.ciudad), Neighborhood: MAY(o.colonia), Address1: sinProhibidos(o.calle).slice(0, 250), ExternalNumber: sinProhibidos(o.numero).slice(0, 50), ...(limpia(o.interior) ? { InternalNumber: sinProhibidos(o.interior).slice(0, 50) } : {}), ...(ref ? { ReferenceData: ref } : {}) },
+    PickupPackageList: [{ PackageType: 'PKG', Length: Math.ceil(pkg.lengthCm), Width: Math.ceil(pkg.widthCm), Height: Math.ceil(pkg.heightCm), Weight: Math.round(pkg.weightKg * 100) / 100, Quantity: Math.max(1, Math.floor(pkg.pieces) || 1), Description: 'Paquete', Waybills: [{ WaybillNumber: guia }] }],
+    PickupAlert_Primary: { Name: nombre, EmailAddress: correoOk(o.correo), ...(tel10(o.telefono) ? { PhoneNumber: tel10(o.telefono) } : {}) },
+  }
+}
+const ERR_REC: Array<[RegExp, string]> = [
+  [/invalid account/i, 'Estafeta no reconoce el número de cliente.'],
+  [/coverage/i, 'Estafeta no recolecta en el código postal de la empresa.'],
+  [/city|state/i, 'El código postal, la ciudad y el estado de la empresa no coinciden con el catálogo de Estafeta (revisa Mi cuenta → datos de envío).'],
+  [/cut time/i, 'Estafeta ya cerró las recolecciones de hoy; elige el día siguiente.'],
+  [/next (date|day) (is )?available|next available/i, 'Estafeta no recolecta ese día; elige otra fecha.'],
+  [/not available on the selected day/i, 'Estafeta no recolecta ese día en esta zona; elige otra fecha.'],
+  [/email/i, 'El correo de la empresa no es válido para Estafeta.'],
+  [/mandatory|external ?number/i, 'Falta el número exterior en la dirección de la empresa.'],
+  [/internal error/i, 'Estafeta tuvo un error interno; intenta más tarde.'],
+]
+export function mensajeRecoleccionEstafeta(errores: unknown): string {
+  const lista = (Array.isArray(errores) ? errores : []).map((e) => limpia(String(e))).filter(Boolean)
+  const palabras = [...new Set(lista.map((e) => ERR_REC.find(([r]) => r.test(e))?.[1] ?? null).filter(Boolean))] as string[]
+  if (palabras.length) return palabras.join(' ')
+  return lista.length ? `Estafeta rechazó la recolección: ${lista.join('; ').slice(0, 200)}` : 'Estafeta rechazó la recolección sin decir por qué.'
+}
+// deno-lint-ignore no-explicit-any
+export function parseRecoleccionEstafeta(data: any): { ok: true; numero: string; fecha: string | null } | { ok: false; mensaje: string } {
+  const r = data?.NewPickupResponse ?? data
+  const numero = limpia(r?.PickupNumber)
+  if (verdadero(r?.Success) && numero) return { ok: true, numero, fecha: limpia(r?.ScheduleDate).slice(0, 10) || null }
+  return { ok: false, mensaje: mensajeRecoleccionEstafeta(r?.ErrorList) }
+}
+export const buildEstadoRecoleccionEstafeta = (cliente: string, orden: string) => JSON.stringify({ customerCode: cliente, orders: [{ code: orden }] })
+export type EstadoRecoleccion = 'enviada' | 'planificada' | 'enrutada' | 'recolectada' | 'excepcion' | 'cancelada' | 'desconocido'
+const ESTADOS_REC: Array<[RegExp, EstadoRecoleccion]> = [[/recolectad|collected/i, 'recolectada'], [/cancel/i, 'cancelada'], [/excepcion|exception/i, 'excepcion'], [/enrutad|pending to collect/i, 'enrutada'], [/planific/i, 'planificada'], [/enviad|received/i, 'enviada']]
+// deno-lint-ignore no-explicit-any
+export function parseEstadoRecoleccionEstafeta(data: any): { ok: true; estado: EstadoRecoleccion; texto: string; cuando: string | null; programada: string | null; recolectados: number | null } | { ok: false; mensaje: string } {
+  if (data?.code && !data?.orders) return { ok: false, mensaje: `Estafeta no dio el estado (${limpia(data.description) || data.code}).` }
+  const o = Array.isArray(data?.orders) ? data.orders[0] : null
+  if (!o) return { ok: false, mensaje: 'Estafeta no devolvió la recolección.' }
+  if (Number(o.resultCode) !== 0) return { ok: false, mensaje: limpia(o.resultDescription) || 'Estafeta no encontró la recolección.' }
+  const hist = (Array.isArray(o.history) ? o.history : []).slice().sort((a: any, b: any) => String(b?.dateTime ?? '').localeCompare(String(a?.dateTime ?? '')))   // deno-lint-ignore no-explicit-any
+  const u = hist[0] ?? {}
+  const base = `${limpia(u.status)} ${limpia(u.wsStatusSp)} ${limpia(u.wsStatusEn)}`
+  const estado = ESTADOS_REC.find(([r]) => r.test(base))?.[1] ?? 'desconocido'
+  const dt = limpia(u.dateTime)
+  return { ok: true, estado, texto: limpia(u.wsStatusSp) || limpia(u.status) || 'Sin movimientos', cuando: /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(dt) ? dt.replace(' ', 'T') + '-06:00' : null, programada: limpia(o.orderInfo?.scheduledDate) || null, recolectados: Number.isFinite(Number(u.pickupsItems)) && Number(u.pickupsItems) > 0 ? Number(u.pickupsItems) : null }
+}

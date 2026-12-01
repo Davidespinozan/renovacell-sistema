@@ -73,11 +73,25 @@ export async function agendarRecoleccion(orderId: string, pickup: RecoleccionSol
   } catch { return { ok: false, error: 'No hay conexión con el servidor. Antes de reintentar, confirma con la paquetería si la recolección quedó agendada.', desconocido: true } }
 }
 
-export async function cancelarRecoleccion(orderId: string, reason: string, invocar: Invocar = invocarPorDefecto): Promise<{ ok: boolean; error?: string }> {
+export async function cancelarRecoleccion(orderId: string, reason: string, invocar: Invocar = invocarPorDefecto): Promise<{ ok: boolean; error?: string; aviso?: string }> {
   if (!hasSupabase && invocar === invocarPorDefecto) return { ok: false, error: 'Requiere conexión con el servidor.' }
   try {
     const { data, error } = await invocar({ action: 'cancel_pickup', order_id: orderId, reason })
     if (error) return { ok: false, error: (await detalle(error)).message || 'No se pudo cancelar la recolección.' }
-    return (data as { cancelled?: boolean } | null)?.cancelled ? { ok: true } : { ok: false, error: 'El servidor no confirmó la cancelación.' }
+    const d = data as { cancelled?: boolean; aviso?: unknown } | null
+    return d?.cancelled ? { ok: true, ...(typeof d.aviso === 'string' && d.aviso ? { aviso: d.aviso } : {}) } : { ok: false, error: 'El servidor no confirmó la cancelación.' }
   } catch { return { ok: false, error: 'No hay conexión con el servidor. Confirma con la paquetería si quedó cancelada.' } }
+}
+
+// EST-4 · ¿Ya pasó la paquetería? (solo Estafeta, TrackingPickups). Solo lectura.
+export type EstadoRecoleccion = 'enviada' | 'planificada' | 'enrutada' | 'recolectada' | 'excepcion' | 'cancelada' | 'desconocido'
+export type ResultadoEstadoRecoleccion = { ok: true; estado: EstadoRecoleccion; texto: string; cuando: string | null; recolectados: number | null } | { ok: false; error: string }
+export async function estadoRecoleccion(orderId: string, invocar: Invocar = invocarPorDefecto): Promise<ResultadoEstadoRecoleccion> {
+  if (!hasSupabase && invocar === invocarPorDefecto) return { ok: false, error: 'Requiere conexión con el servidor.' }
+  try {
+    const { data, error } = await invocar({ action: 'pickup_status', order_id: orderId })
+    if (error) return { ok: false, error: (await detalle(error)).message || 'No se pudo consultar la recolección.' }
+    const d = (data ?? {}) as { estado?: EstadoRecoleccion; texto?: string; cuando?: string | null; recolectados?: number | null }
+    return { ok: true, estado: d.estado ?? 'desconocido', texto: d.texto ?? '', cuando: d.cuando ?? null, recolectados: d.recolectados ?? null }
+  } catch { return { ok: false, error: 'No hay conexión con el servidor.' } }
 }

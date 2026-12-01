@@ -92,11 +92,11 @@ describe('servidor: guardas de fuente de la recolección', () => {
   it('usa el paquete, servicio y origen guardados en el envío; la escritura va con la identidad de quien agenda', () => {
     expect(b).toMatch(/sh\.package as NeutralPackage/); expect(b).toMatch(/sh\.ship_from as NeutralShipper/)
     expect(b).not.toMatch(/p\.(pkg|shipper|receiver)\b/)
-    expect((b.match(/caller\.from\('shipments'\)\.update\(/g) ?? [])).toHaveLength(2)   // DHL agendar + DHL cancelar (T1 v2.0: recolección pendiente de contrato, sin red)
+    expect((b.match(/caller\.from\('shipments'\)\.update\(/g) ?? [])).toHaveLength(4)   // EST-4: + Estafeta agendar y quitar · DHL agendar + DHL cancelar (T1 v2.0: recolección pendiente de contrato, sin red)
     expect(b).not.toMatch(/admin\.from\('shipments'\)\.update/)
     expect(b).not.toMatch(/\.from\('orders'\)/)
   })
   it('sin respuesta de la paquetería ⇒ resultado desconocido (no se afirma éxito ni fracaso)', () => {
-    expect((b.match(/resultado_desconocido/g) ?? []).length).toBe(2)
+    expect((b.match(/resultado_desconocido/g) ?? []).length).toBe(3)   // EST-4 +1 Estafeta sin respuesta
   })
 })

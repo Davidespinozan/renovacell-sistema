@@ -31,7 +31,7 @@ import { SERVICIOS_DHL_EXCLUIDOS, servicioDhlPermitido, sinServiciosExcluidos } 
 import { conCors } from '../_shared/cors.ts'   // CC-0B.2 · lista blanca de orígenes (antes '*')
 import { resumenDhl, resumenEstafeta, recibioSegunPaqueteria, debeConsultar } from './rastreo.ts'   // PAQ-A · rastreo neutral
 import { errorRecoleccion, limpiarRecoleccion, ahoraLocalOrigen, type RecoleccionSolicitada } from './recoleccion.ts'   // PAQ-B · recolección
-import { estafetaConfig, cabecerasEstafeta, olvidarTokenEstafeta, buildGuiaEstafeta, parseGuiaEstafeta, errorHttpEstafeta, faltantesEstafeta, faltantesPaquete, estafetaRastreoConfig, buildRastreoEstafeta, urlCotizadorEstafeta, cabecerasCotizadorEstafeta, buildCotizacionEstafeta, parseCotizacionEstafeta, RUTA_COTIZAR_ESTAFETA, TIMEOUT_COTIZAR_ESTAFETA_MS, RUTA_RASTREO_ESTAFETA, TIMEOUT_RASTREO_ESTAFETA_MS, describirEstafeta, urlRastreoPublicoEstafeta, RUTA_GUIA_ESTAFETA, TIMEOUT_ESTAFETA_MS, CONTRATO_ESTAFETA, type DireccionEstafeta } from './estafeta.ts'   // EST-1 · Estafeta API EstafetaLabel v2.0
+import { estafetaConfig, cabecerasEstafeta, olvidarTokenEstafeta, buildGuiaEstafeta, parseGuiaEstafeta, errorHttpEstafeta, faltantesEstafeta, faltantesPaquete, estafetaRastreoConfig, buildRastreoEstafeta, urlCotizadorEstafeta, urlRecoleccionEstafeta, urlEstadoRecoleccionEstafeta, buildRecoleccionEstafeta, parseRecoleccionEstafeta, faltantesRecoleccionEstafeta, buildEstadoRecoleccionEstafeta, parseEstadoRecoleccionEstafeta, RUTA_RECOLECCION_ESTAFETA, RUTA_ESTADO_RECOLECCION_ESTAFETA, TIMEOUT_RECOLECCION_ESTAFETA_MS, cabecerasCotizadorEstafeta, buildCotizacionEstafeta, parseCotizacionEstafeta, RUTA_COTIZAR_ESTAFETA, TIMEOUT_COTIZAR_ESTAFETA_MS, RUTA_RASTREO_ESTAFETA, TIMEOUT_RASTREO_ESTAFETA_MS, describirEstafeta, urlRastreoPublicoEstafeta, RUTA_GUIA_ESTAFETA, TIMEOUT_ESTAFETA_MS, CONTRATO_ESTAFETA, type DireccionEstafeta } from './estafeta.ts'   // EST-1 · Estafeta API EstafetaLabel v2.0
 import { partirCalle, t1Config, cabecerasAutenticadasT1, olvidarTokenT1, rutaT1, urlT1, RUTAS_T1, CONTRATO_T1, buildQuoteT1, faltantesCotizacion, valorMercancia, parseQuoteT1, datosOrigenT1, datosDestinoT1, faltantesGuia, PISTA_ORIGEN_T1, buildGuideT1, parseGuideT1, errorT1, diagnosticoT1, reintentableCotizacion, esperaReintentoMs, TIMEOUT_MS, describirT1, cabecerasWalletT1, resumenWalletT1, type TarifaT1, type OrigenEnvios } from './t1.ts'   // T1 Envíos API v2.0 (X-Api-Key en sandbox · Keycloak Bearer en el host productivo, T1-LIVE-02)
 
 const cors = {
@@ -269,6 +269,56 @@ Deno.serve(conCors(async (req) => {
     if (!sh?.tracking_number) return json(404, { error: 'sin_guia', message: 'Ese pedido no tiene una guía de paquetería.' })
     if (sh.status === 'delivered' || sh.status === 'cancelado') return json(409, { error: 'envio_cerrado', message: 'Ese envío ya está cerrado.' })
     if ((s(sh.provider) || 'dhl') === 't1') return json(422, { error: 'proveedor_sin_recoleccion', message: CONTRATO_T1.recoleccion ? 'Recolección T1 no disponible.' : 'La recolección de T1 aún no está disponible desde el sistema (contrato v2.0 pendiente); agéndala en T1 Cuenta.' })
+    // EST-4 · Estafeta: PickUpRest (agendar) y TrackingPickups (estado). No hay cancelación por API: se avisa por teléfono.
+    if (s(sh.provider) === 'estafeta') {
+      // deno-lint-ignore no-explicit-any
+      const metaE = ((sh.provider_meta ?? {}) as Record<string, any>)
+      const vigenteE = s(sh.pickup_confirmation)
+      if (action === 'cancel_pickup') {
+        if (!vigenteE) return json(404, { error: 'sin_recoleccion', message: 'Esa guía no tiene una recolección agendada.' })
+        const anterior = { ...(metaE.pickup ?? {}), cancelled_by: who.user.id, cancelled_at: new Date().toISOString(), cancel_reason: s(p.reason).slice(0, 80) || 'Cancelada por el remitente', solo_en_sistema: true }
+        const { error: upErr } = await caller.from('shipments').update({ pickup_confirmation: null, provider_meta: { ...metaE, pickup: null, pickup_cancelada: anterior } }).eq('id', sh.id)
+        if (upErr) return json(500, { error: 'no_guardada', message: 'No se pudo actualizar el sistema. Vuelve a intentar.' })
+        return json(200, { cancelled: true, aviso: `Quitada en el sistema. Estafeta no permite cancelar por internet: llama a Estafeta y cancela la recolección ${vigenteE}.` })
+      }
+      if (vigenteE) return json(200, { idempotent: true, pickup: metaE.pickup ?? { confirmation: vigenteE } })
+      const lc = estafetaConfig(Deno.env.get)
+      if (!lc.ok) return json(501, { error: 'estafeta_not_configured', message: lc.motivo === 'invalida' ? `Estafeta mal configurada: ${lc.detalle}` : 'Estafeta aún no está conectada (faltan las llaves).' })
+      const cfgE = lc.cfg
+      const urlRec = urlRecoleccionEstafeta(Deno.env.get, cfgE.ambiente)
+      if (!urlRec) return json(501, { error: 'estafeta_not_configured', message: 'Falta la dirección del servicio de recolección de Estafeta en producción (ESTAFETA_PICKUP_URL).' })
+      const { hoy, ahoraMin } = ahoraLocalOrigen(Date.now())
+      const pedida = p.pickup as RecoleccionSolicitada
+      const motivo = errorRecoleccion(pedida, hoy, ahoraMin)
+      if (motivo) return json(422, { error: 'recoleccion_invalida', message: motivo })
+      const rec = limpiarRecoleccion(pedida)
+      const pkg = sh.package as NeutralPackage | null
+      if (!pkg || !(Number(pkg.weightKg) > 0)) return json(422, { error: 'sin_paquete', message: 'El envío no tiene guardadas las medidas del paquete; no se puede agendar la recolección desde aquí.' })
+      const { shipper: shE } = await companyShipper(admin)
+      const origenR = { empresa: s(shE.name), calle: s(shE.calle), numero: s(shE.numeroExt), interior: s(shE.numeroInt), colonia: s(shE.colonia), ciudad: s(shE.city), estado: s(shE.state), cp: s(shE.cp).replace(/\D/g, ''), referencias: s(shE.referencias), telefono: s(shE.phone), correo: s(shE.email) }
+      const faltan = faltantesRecoleccionEstafeta(origenR)
+      if (faltan.length) return json(422, { error: 'origen_incompleto', message: `Para pedir la recolección a Estafeta faltan datos de la empresa (Mi cuenta → datos de envío): ${faltan.join(', ')}.` })
+      const pkE = { weightKg: Number(pkg.weightKg), lengthCm: Number(pkg.lengthCm), widthCm: Number(pkg.widthCm), heightCm: Number(pkg.heightCm), pieces: Number(pkg.pieces) || 1 }
+      let data: unknown = {}
+      try {
+        const auth = await cabecerasEstafeta(cfgE, fetch)
+        if (!auth.ok) return json(502, { error: 'proveedor', message: auth.mensaje })
+        const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), TIMEOUT_RECOLECCION_ESTAFETA_MS)
+        let r: Response
+        try { r = await fetch(`${urlRec}${RUTA_RECOLECCION_ESTAFETA}`, { method: 'POST', headers: auth.headers, body: JSON.stringify(buildRecoleccionEstafeta(cfgE, s(q.quien.full_name) || 'Almacén Renovacell', origenR, rec, pkE, s(sh.tracking_number))), signal: ctl.signal }) } finally { clearTimeout(to) }
+        data = await r.json().catch(() => ({}))
+        if (!r.ok && !(data as { ErrorList?: unknown })?.ErrorList) { obs('schedule_pickup', 'provider_error', { code: r.status, mensaje: 'Estafeta respondió error al agendar la recolección' }); return json(502, { error: 'proveedor', message: `Estafeta no aceptó la solicitud (HTTP ${r.status}).` }) }
+      } catch (_e) {
+        obs('schedule_pickup', 'provider_error', { code: 'red', mensaje: 'sin respuesta de Estafeta al agendar la recolección' })
+        return json(504, { error: 'resultado_desconocido', message: 'Estafeta no respondió. Puede que la recolección SÍ haya quedado agendada: confírmalo con Estafeta antes de volver a intentar.' })
+      }
+      const l = parseRecoleccionEstafeta(data)
+      if (!l.ok) return json(422, { error: 'proveedor', message: l.mensaje })
+      const pickup = { confirmation: l.numero, ...rec, ...(l.fecha && l.fecha !== rec.date ? { date: l.fecha, fecha_pedida: rec.date } : {}), requested_by: who.user.id, requested_at: new Date().toISOString() }
+      const { error: upErr } = await caller.from('shipments').update({ pickup_confirmation: l.numero, provider_meta: { ...metaE, pickup } }).eq('id', sh.id)
+      if (upErr) return json(500, { error: 'no_guardada', message: `Estafeta agendó la recolección (orden ${l.numero}) pero no se pudo guardar en el sistema. Anota ese número.`, pickup })
+      return json(200, { pickup })
+    }
     if ((s(sh.provider) || 'dhl') !== 'dhl') return json(422, { error: 'proveedor_sin_recoleccion', message: 'La recolección desde el sistema aún no está disponible para esta paquetería.' })
     const user = Deno.env.get('DHL_API_USERNAME'), pass = Deno.env.get('DHL_API_PASSWORD'), account = Deno.env.get('DHL_ACCOUNT_NUMBER')
     if (!user || !pass || !account) return json(501, { error: 'not_configured', message: 'DHL no habilitado.' })
@@ -321,6 +371,34 @@ Deno.serve(conCors(async (req) => {
     const { error: upErr } = await caller.from('shipments').update({ pickup_confirmation: null, provider_meta: { ...meta, pickup: null, pickup_cancelada: pickupAnterior } }).eq('id', sh.id)
     if (upErr) return json(500, { error: 'no_guardada', message: 'DHL canceló la recolección pero no se pudo actualizar el sistema. Vuelve a intentar.' })
     return json(200, { cancelled: true })
+  }
+
+  // ===================== EST-4 · ESTADO DE LA RECOLECCIÓN (Estafeta TrackingPickups) =====================
+  // Solo lectura: ¿ya pasó Estafeta? Enviada → Enrutada (pendiente) → Recolectada / Excepción / Cancelada.
+  if (action === 'pickup_status') {
+    const orderId = s(p.order_id)
+    if (!orderId) return json(400, { error: 'Falta order_id.' })
+    const { data: sh } = await admin.from('shipments').select('provider, pickup_confirmation').eq('order_id', orderId).eq('paquete', paquete).not('tracking_number', 'is', null).limit(1).maybeSingle()
+    const orden = s(sh?.pickup_confirmation)
+    if (!orden) return json(404, { error: 'sin_recoleccion', message: 'Esa guía no tiene una recolección agendada.' })
+    if (s(sh?.provider) !== 'estafeta') return json(422, { error: 'proveedor_sin_estado', message: 'El estado de la recolección solo se consulta para Estafeta.' })
+    const lc = estafetaConfig(Deno.env.get)
+    if (!lc.ok) return json(501, { error: 'estafeta_not_configured', message: 'Estafeta aún no está conectada (faltan las llaves).' })
+    const urlEst = urlEstadoRecoleccionEstafeta(Deno.env.get, lc.cfg.ambiente)
+    if (!urlEst) return json(501, { error: 'estafeta_not_configured', message: 'Falta la dirección del rastreo de recolecciones de Estafeta en producción (ESTAFETA_PICKUP_STATUS_URL).' })
+    try {
+      const auth = await cabecerasEstafeta(lc.cfg, fetch)
+      if (!auth.ok) return json(502, { error: 'proveedor', message: auth.mensaje })
+      const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), TIMEOUT_RECOLECCION_ESTAFETA_MS)
+      let r: Response
+      try { r = await fetch(`${urlEst}${RUTA_ESTADO_RECOLECCION_ESTAFETA}?isSearchByOrder=true`, { method: 'GET', headers: { ...auth.headers, apiKey: lc.cfg.apiKey, RequestPickupOrder: buildEstadoRecoleccionEstafeta(lc.cfg.customerNumber, orden) }, signal: ctl.signal }) } finally { clearTimeout(to) }
+      const data = await r.json().catch(() => ({}))
+      const l = parseEstadoRecoleccionEstafeta(data)
+      if (!l.ok) return json(r.ok ? 422 : 502, { error: 'proveedor', message: l.mensaje })
+      return json(200, { orden, ...l })
+    } catch (_e) {
+      return json(504, { error: 'sin_respuesta', message: 'Estafeta no respondió; intenta en un momento.' })
+    }
   }
 
   // ===================== DIAGNÓSTICO TEMPORAL T1 (retirar tras la comprobación) =====================

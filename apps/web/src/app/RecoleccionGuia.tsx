@@ -4,13 +4,15 @@ import React, { useState } from 'react'
 import { confirmar } from './dialogos'   // CALIDAD VISUAL · diálogos del sistema
 import { Icon } from './icons'
 import { fmtDate } from '../lib/format'
-import { agendarRecoleccion, ahoraLocalOrigen, cancelarRecoleccion, errorRecoleccion, type RecoleccionAgendada, type RecoleccionSolicitada } from '../data/shipping/recoleccion'
+import { agendarRecoleccion, ahoraLocalOrigen, cancelarRecoleccion, errorRecoleccion, estadoRecoleccion, type RecoleccionAgendada, type RecoleccionSolicitada, type ResultadoEstadoRecoleccion } from '../data/shipping/recoleccion'
 
 const campo: React.CSSProperties = { width: '100%', padding: '8px 10px', border: '1px solid var(--line)', borderRadius: 11, fontFamily: 'inherit', fontSize: 13.5, outline: 'none', backgroundColor: 'var(--cp-surface)' }
 const etq: React.CSSProperties = { display: 'block', fontSize: 10.5, fontWeight: 600, color: 'var(--ink-3)', marginBottom: 3 }
 
-export function RecoleccionGuia({ orderId, agendada, onCambio, agendar = agendarRecoleccion, cancelar = cancelarRecoleccion, ahora = () => Date.now() }: {
+export function RecoleccionGuia({ orderId, agendada, onCambio, proveedor, agendar = agendarRecoleccion, cancelar = cancelarRecoleccion, consultar = estadoRecoleccion, ahora = () => Date.now() }: {
   orderId: string
+  proveedor?: string | null   // EST-4 · Estafeta: estado de la recolección y cancelación solo por teléfono
+  consultar?: typeof estadoRecoleccion
   agendada: RecoleccionAgendada | null
   onCambio: () => void
   agendar?: typeof agendarRecoleccion
@@ -23,6 +25,9 @@ export function RecoleccionGuia({ orderId, agendada, onCambio, agendar = agendar
   const [ocupado, setOcupado] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [hecha, setHecha] = useState<string | null>(null)
+  const [aviso, setAviso] = useState<string | null>(null)
+  const [estado, setEstado] = useState<ResultadoEstadoRecoleccion | null>(null)
+  const esEstafeta = proveedor === 'estafeta'
   const motivo = errorRecoleccion(f, hoy, ahoraMin)
 
   const pedir = async () => {
@@ -35,11 +40,18 @@ export function RecoleccionGuia({ orderId, agendada, onCambio, agendar = agendar
   }
   const quitar = async () => {
     if (ocupado) return
-    if (!(await confirmar('¿Cancelar la recolección agendada con la paquetería?'))) return
+    if (!(await confirmar(esEstafeta ? '¿Quitar la recolección? Estafeta no permite cancelarla por internet: después tendrás que llamarles para cancelarla.' : '¿Cancelar la recolección agendada con la paquetería?'))) return
     setOcupado(true); setError(null)
     const r = await cancelar(orderId, 'Cancelada por el remitente')
     setOcupado(false)
-    if (r.ok) { setHecha(null); onCambio() } else setError(r.error ?? 'No se pudo cancelar.')
+    if (r.ok) { setHecha(null); setAviso(r.aviso ?? null); onCambio() } else setError(r.error ?? 'No se pudo cancelar.')
+  }
+  const verEstado = async () => {
+    if (ocupado) return
+    setOcupado(true); setError(null)
+    const r = await consultar(orderId)
+    setOcupado(false)
+    if (r.ok) setEstado(r); else setError(r.error)
   }
 
   const conf = agendada?.confirmation ?? hecha
@@ -48,7 +60,9 @@ export function RecoleccionGuia({ orderId, agendada, onCambio, agendar = agendar
       <div style={{ marginTop: 8, fontSize: 12.5, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }} data-testid="recoleccion-agendada">
         <span className="pill p-ok"><Icon name="truck" style={{ width: 12, height: 12 }} /> Recolección agendada</span>
         <span>Confirmación <b className="mono">{conf}</b>{agendada?.date ? <> · {fmtDate(agendada.date + 'T12:00:00Z')} de {agendada.ready} a {agendada.close} · {agendada.location}</> : null}</span>
-        <button className="btn ghost sm" type="button" style={{ marginLeft: 'auto', color: 'var(--danger)' }} disabled={ocupado} onClick={quitar} data-testid="recoleccion-cancelar">{ocupado ? 'Cancelando…' : 'Cancelar recolección'}</button>
+        {esEstafeta && <button className="btn ghost sm" type="button" style={{ marginLeft: 'auto' }} disabled={ocupado} onClick={verEstado} data-testid="recoleccion-estado">{ocupado ? 'Consultando…' : '¿Ya pasó Estafeta?'}</button>}
+        <button className="btn ghost sm" type="button" style={{ marginLeft: esEstafeta ? undefined : 'auto', color: 'var(--danger)' }} disabled={ocupado} onClick={quitar} data-testid="recoleccion-cancelar">{ocupado ? 'Un momento…' : esEstafeta ? 'Quitar recolección' : 'Cancelar recolección'}</button>
+        {estado?.ok && <div style={{ flexBasis: '100%' }} data-testid="recoleccion-estado-texto"><span className={`pill ${estado.estado === 'recolectada' ? 'p-ok' : estado.estado === 'excepcion' || estado.estado === 'cancelada' ? 'p-warn' : ''}`}>{estado.estado === 'recolectada' ? 'Ya la recogieron' : estado.estado === 'enrutada' ? 'Pendiente de recoger' : estado.estado === 'excepcion' ? 'Con problema' : estado.estado === 'cancelada' ? 'Cancelada por Estafeta' : 'Recibida por Estafeta'}</span> {estado.texto}{estado.recolectados ? ` · ${estado.recolectados} paquete(s)` : ''}{estado.cuando ? ` · ${new Date(estado.cuando).toLocaleString('es-MX', { dateStyle: 'short', timeStyle: 'short' })}` : ''}</div>}
         {error && <div role="alert" style={{ flexBasis: '100%', color: 'var(--danger)' }}>{error}</div>}
       </div>
     )
@@ -56,6 +70,7 @@ export function RecoleccionGuia({ orderId, agendada, onCambio, agendar = agendar
   if (!abierto) {
     return (
       <div style={{ marginTop: 8 }}>
+        {aviso && <div role="status" style={{ fontSize: 12.5, color: 'var(--warn)', marginBottom: 6 }} data-testid="recoleccion-aviso">{aviso}</div>}
         <button className="btn ghost sm" type="button" onClick={() => { setAbierto(true); setError(null) }} data-testid="recoleccion-abrir"><Icon name="truck" style={{ width: 13, height: 13 }} /> Agendar recolección</button>
       </div>
     )

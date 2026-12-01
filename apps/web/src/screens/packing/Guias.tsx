@@ -191,7 +191,7 @@ export function Guias() {
                   </tr>
                   {s.tracking_number && !s.driver_id && s.status !== 'delivered' && s.status !== 'cancelado' && !esManual(s) && (
                     <tr><td colSpan={5} style={{ paddingTop: 0 }}>
-                      <RecoleccionGuia orderId={s.order_id} agendada={recoleccionDe(s)} onCambio={reloadShipments} />
+                      <RecoleccionGuia orderId={s.order_id} agendada={recoleccionDe(s)} onCambio={reloadShipments} proveedor={s.provider} />
                       {estadoVisible(s) === 'guia_generada' && !s.pickup_confirmation && <AnularGuia orderId={s.order_id} guia={s.tracking_number} folio={folioOf[s.order_id] ?? ''} />}
                       <RastreoDeGuia orderId={s.order_id} />
                     </td></tr>

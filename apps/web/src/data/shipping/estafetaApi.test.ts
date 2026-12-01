@@ -4,6 +4,7 @@ import { describe, it, expect, beforeEach } from 'vitest'
 import {
   estafetaConfig, leerServicios, buildTokenRequestEstafeta, leerTokenEstafeta, cabecerasEstafeta, olvidarTokenEstafeta, buildGuiaEstafeta,
   parseGuiaEstafeta, errorHttpEstafeta, faltantesEstafeta, faltantesPaquete, partirTipo, abreviaturaEstado, sinProhibidos, HOSTS_ESTAFETA, RUTA_GUIA_ESTAFETA,
+  urlRecoleccionEstafeta, urlEstadoRecoleccionEstafeta, buildRecoleccionEstafeta, parseRecoleccionEstafeta, faltantesRecoleccionEstafeta, parteDelDia, buildEstadoRecoleccionEstafeta, parseEstadoRecoleccionEstafeta,
   urlCotizadorEstafeta, cabecerasCotizadorEstafeta, buildCotizacionEstafeta, parseCotizacionEstafeta, HOSTS_COTIZADOR_ESTAFETA,
   type DireccionEstafeta, type ConfigEstafeta,
 } from '../../../../../supabase/functions/shipping/estafeta'
@@ -223,5 +224,49 @@ describe('EST-3 · cotizador de Estafeta', () => {
     expect(b).toContain('contratados.has(t.codigo)')
     expect(b).toContain('sinTarifa: true')
     expect(b).toContain('amount: t.total')
+  })
+})
+
+// EST-4 · recolección (PickUpRest NewPickup) y su estado (TrackingPickups pickupOrders)
+describe('EST-4 · recolección de Estafeta', () => {
+  const envDe = (o: Record<string, string>) => (k: string) => o[k]
+  const origen = { empresa: 'Renovacell', calle: 'Av. Obregón', numero: '123', colonia: 'Centro', ciudad: 'Culiacán', estado: 'Sinaloa', cp: '80000', telefono: '667 123 4567', correo: 'almacen@ejemplo.mx' }
+  const rec = { date: '2026-12-02', ready: '10:00', close: '14:00', location: 'Recepción', instructions: 'Tocar timbre' }
+  it('URLs: QA por defecto, producción sin host', () => {
+    expect(urlRecoleccionEstafeta(envDe({}), 'test')).toBe('https://apimwspickupqa.estafeta.com/test/v2/MiEstafetaServices/rest/PickupAPI')
+    expect(urlRecoleccionEstafeta(envDe({}), 'production')).toBeNull()
+    expect(urlEstadoRecoleccionEstafeta(envDe({}), 'test')).toBe('https://apimwspickupqa.estafeta.com/miestafetaservices/rest/pickuporders')
+  })
+  it('cuerpo según el manual: cuenta, MP, AM/PM, domicilio en mayúsculas sin acentos, guía incluida', () => {
+    const b = buildRecoleccionEstafeta({ customerNumber: '1234567' }, 'Alberto', origen, rec, { weightKg: 1.234, lengthCm: 30, widthCm: 20, heightCm: 10.2, pieces: 1 }, '7015161595651R00000030')
+    expect(b).toMatchObject({ AccountNumber: '1234567', RequesterName: 'Alberto', RequesterEmail: 'almacen@ejemplo.mx', PickupType: 'MP', PickupDayPart: 'AM', PickupDate: '2026-12-02' })
+    expect(b.PickupAddress).toMatchObject({ Country: 'Mexico', PostalCode: '80000', State: 'SINALOA', City: 'CULIACAN', Neighborhood: 'CENTRO', ExternalNumber: '123' })
+    expect(b.PickupPackageList[0]).toMatchObject({ PackageType: 'PKG', Length: 30, Height: 11, Weight: 1.23, Quantity: 1, Waybills: [{ WaybillNumber: '7015161595651R00000030' }] })
+    expect(b.PickupAlert_Primary).toEqual({ Name: 'Alberto', EmailAddress: 'almacen@ejemplo.mx', PhoneNumber: '6671234567' })
+    expect(parteDelDia('15:30')).toBe('PM')
+  })
+  it('faltan datos de la empresa ⇒ se dice cuáles', () => {
+    expect(faltantesRecoleccionEstafeta({ ...origen, numero: '', correo: 'x' })).toEqual(['número exterior', 'correo'])
+  })
+  it('respuesta: número de orden o errores en palabras', () => {
+    expect(parseRecoleccionEstafeta({ Success: true, PickupNumber: '31122014', ErrorList: [] })).toEqual({ ok: true, numero: '31122014', fecha: null })
+    const e = parseRecoleccionEstafeta({ Success: false, PickupNumber: '', ErrorList: ['Invalid Account', 'Cut time expired. This pickup cannot be scheduled for today.'] })
+    expect(e.ok).toBe(false)
+    if (!e.ok) { expect(e.mensaje).toContain('número de cliente'); expect(e.mensaje).toContain('día siguiente') }
+  })
+  it('estado: toma el último movimiento del historial', () => {
+    expect(JSON.parse(buildEstadoRecoleccionEstafeta('5031095', '1000051323'))).toEqual({ customerCode: '5031095', orders: [{ code: '1000051323' }] })
+    const r = parseEstadoRecoleccionEstafeta({ customer: { code: '5031095' }, orders: [{ resultCode: 0, orderInfo: { code: '1000051323', scheduledDate: '2023-01-25' }, history: [
+      { status: ' Enviada', wsStatusSp: 'Recibida por estafeta', dateTime: '2023-01-25 22:15:23' },
+      { status: ' Recolectada', wsStatusSp: 'Recolectada', dateTime: '2023-01-25 22:23:06', pickupsItems: 5 },
+      { status: ' Enrutada', wsStatusSp: 'Pendiente de recolectar', dateTime: '2023-01-25 22:16:04' },
+    ] }] })
+    expect(r).toMatchObject({ ok: true, estado: 'recolectada', texto: 'Recolectada', recolectados: 5, programada: '2023-01-25' })
+    expect(parseEstadoRecoleccionEstafeta({ orders: [{ resultCode: 1, resultDescription: 'no asociada' }] })).toEqual({ ok: false, mensaje: 'no asociada' })
+  })
+  it('edge: Estafeta agenda con su servicio, cancela solo en el sistema con aviso, y consulta el estado', () => {
+    expect(edge).toContain("if (s(sh.provider) === 'estafeta') {")
+    expect(edge).toContain('Estafeta no permite cancelar por internet')
+    expect(edge).toContain("if (action === 'pickup_status') {")
   })
 })
