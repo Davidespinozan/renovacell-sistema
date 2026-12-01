@@ -278,3 +278,48 @@ export function buildRastreoEstafeta(numero: string): { searchType: 0 | 1; input
   if (/^[A-Z0-9]{22}$/.test(g)) return { searchType: 0, inputType: 0, itemsSearch: [g] }
   return null
 }
+
+// ── EST-3 · COTIZADOR (WS Cotizador, método /batch: es el que devuelve ServiceCode, que la guía necesita) ─────────────────
+// Cabeceras: apiKey + Authorization + Customer (número de cliente) + Sales_organization. Precios SIN IVA (manual): se
+// muestra el total con IVA (TotalAmount × (1 + VATApplied/100)) y se guarda el desglose. Si no se puede cotizar, la guía
+// sigue con los servicios contratados y «Tarifa de su contrato» (nunca se inventa un precio).
+export const HOSTS_COTIZADOR_ESTAFETA: Record<AmbienteEstafeta, string | null> = { test: 'https://apimwscotizadorqa.estafeta.com/test/Cotizacion/rest/Cotizador', production: null }
+export const RUTA_COTIZAR_ESTAFETA = '/batch'
+export const TIMEOUT_COTIZAR_ESTAFETA_MS = 15_000
+export function urlCotizadorEstafeta(env: (k: string) => string | undefined, ambiente: AmbienteEstafeta): string | null {
+  const u = (limpia(env('ESTAFETA_QUOTE_URL')) || HOSTS_COTIZADOR_ESTAFETA[ambiente] || '').replace(/\/+$/, '')
+  return /^https:\/\/[a-z0-9.-]+\.estafeta\.com(\/[\w./-]*)?$/i.test(u) ? u : null
+}
+export function cabecerasCotizadorEstafeta(cfg: ConfigEstafeta, base: Record<string, string>, env: (k: string) => string | undefined): Record<string, string> {
+  const k = limpia(env('ESTAFETA_QUOTE_API_KEY')) || cfg.apiKey
+  return { ...base, apikey: k, apiKey: k, Customer: cfg.customerNumber, Sales_organization: cfg.salesOrganization }
+}
+export function buildCotizacionEstafeta(origenCp: string, destinoCp: string, pkg: PaqueteEstafeta) {
+  const d = { Length: Math.ceil(pkg.lengthCm), Width: Math.ceil(pkg.widthCm), Height: Math.ceil(pkg.heightCm), Weight: Math.round(pkg.weightKg * 100) / 100 }
+  return { OriginZipCode: origenCp, requestDestination: [{ ZipCode: destinoCp, itemInformations: Array.from({ length: Math.max(1, pkg.pieces) }, () => ({ PackagingType: 'Paquete', PackagingTypeName: 'Paquete', IsInsurance: false, Value: 0.1, Dimension: d })) }] }
+}
+export interface TarifaEstafeta { codigo: string; servicio: string; modalidad: string; sinIva: number; iva: number; total: number; garantiza: boolean; maxGarantia: string | null; zona: number | null }
+const num = (v: unknown) => { const x = Number(v); return Number.isFinite(x) ? x : NaN }
+const verdadero = (v: unknown) => v === true || String(v).toLowerCase() === 'true'
+// deno-lint-ignore no-explicit-any
+export function parseCotizacionEstafeta(data: any): { ok: true; tarifas: TarifaEstafeta[] } | { ok: false; mensaje: string } {
+  if (Number.isFinite(num(data?.Code)) && num(data?.Code) !== 0 && (data?.MessageError || data?.Message)) return { ok: false, mensaje: mensajeCotizador(num(data.Code), String(data.MessageError ?? data.Message)) }
+  const dq = Array.isArray(data?.DestinationQuotations) ? data.DestinationQuotations[0] : null
+  if (!dq) return { ok: false, mensaje: 'Estafeta no devolvió cotización.' }
+  if (dq.Result && Number(dq.Result) !== 0) return { ok: false, mensaje: mensajeCotizador(Number(dq.Result), String(dq.ResultDescription ?? '')) }
+  const porCodigo = new Map<string, TarifaEstafeta>()
+  for (const q of Array.isArray(dq.Quotation) ? dq.Quotation : []) {
+    const codigo = limpia(q?.ServiceCode).toUpperCase(), c = q?.ServiceCost ?? {}
+    const sinIva = num(c.TotalAmount)
+    if (!codigo || !(sinIva > 0)) continue
+    const iva = Number.isFinite(num(c.VATApplied)) ? num(c.VATApplied) : 16
+    const t: TarifaEstafeta = { codigo, servicio: limpia(q.ServiceName) || codigo, modalidad: limpia(q.Modality), sinIva: Math.round(sinIva * 100) / 100, iva, total: Math.round(sinIva * (1 + iva / 100) * 100) / 100, garantiza: verdadero(c.CoversWarranty), maxGarantia: limpia(c.MaxWarranty) || null, zona: Number.isFinite(num(q.DeliveryZone)) ? num(q.DeliveryZone) : null }
+    const prev = porCodigo.get(codigo)
+    if (!prev) porCodigo.set(codigo, t)
+    else { prev.sinIva += t.sinIva; prev.total = Math.round((prev.total + t.total) * 100) / 100 }   // varias piezas: suma
+  }
+  const tarifas = [...porCodigo.values()]
+  return tarifas.length ? { ok: true, tarifas } : { ok: false, mensaje: 'Estafeta no devolvió servicios con precio para este destino.' }
+}
+const ERR_COT: Record<number, string> = { 2: 'La cuenta no tiene servicios cotizados con Estafeta.', 3: 'Estafeta no reconoce el número de cliente.', 4: 'El código postal de origen no tiene cobertura de Estafeta.', 5: 'Estafeta no tiene cobertura en ese código postal de destino.', 6: 'Faltan las medidas del paquete.', 7: 'Falta la oficina (salesOrganization) de la cuenta.', 11: 'El peso o las medidas están fuera de los límites de Estafeta.' }
+export const mensajeCotizador = (code: number, desc: string) => ERR_COT[code] ?? `Estafeta no cotizó (código ${code}${desc ? `: ${limpia(desc).slice(0, 120)}` : ''}).`

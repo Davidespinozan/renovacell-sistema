@@ -38,7 +38,8 @@ export interface RateQuote {
   amount: number    // MXN
   currency: string
   etaDays: number
-  sinTarifa?: boolean // EST-1 · Estafeta no cotiza por API: el costo es el de su contrato
+  sinTarifa?: boolean // EST-1 · sin precio de Estafeta: el costo es el de su contrato
+  nota?: string       // EST-3 · aviso del servicio (p. ej. Estafeta no garantiza el tiempo a ese destino)
 }
 
 export interface LabelResult {

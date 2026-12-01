@@ -150,7 +150,12 @@ registrando la guía de Estafeta a mano, exactamente como antes. Código: `estaf
 - Rastreo (EST-2, WS Pull Tracking `tracking-item-status`): mismas llaves (o `ESTAFETA_TRACKING_API_KEY/CLIENT_ID/CLIENT_SECRET`), QA
   `https://apimwstrackingitemqa.estafeta.com/v1/ws_trackingitems`; producción con `ESTAFETA_TRACKING_URL`. Rastrea también las guías
   registradas a mano. El host de pruebas solo conoce guías de pruebas.
-- Recolección (PickUpRest) y cotización (QuoterRest) pendientes de sus manuales.
+- Cotización (EST-3, WS Cotizador método `/batch`, que devuelve el código de servicio): cabeceras apiKey + token + `Customer`
+  + `Sales_organization`. QA `https://apimwscotizadorqa.estafeta.com/test/Cotizacion/rest/Cotizador`; producción con
+  `ESTAFETA_QUOTE_URL` (y `ESTAFETA_QUOTE_API_KEY` si Estafeta da otra llave). Los precios vienen SIN IVA: se muestra el total con
+  IVA y se guarda como costo de la guía. Solo se muestran los servicios de `ESTAFETA_SERVICIOS`; si no cotiza (sin cobertura,
+  sin medidas, sin respuesta) cae a «Tarifa de su contrato» con el aviso. Nunca se inventa un precio.
+- Recolección (PickUpRest) pendiente de su manual.
 
 ```bash
 # Llaves y datos de cuenta: en la terminal, nunca en archivos ni en el chat del repo.

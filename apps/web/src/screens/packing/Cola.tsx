@@ -663,6 +663,7 @@ export function AsignarModal({ order, onClose, paquete = 0 }: { order: OrderWith
                             <span style={{ flex: 1 }}>
                               <b>{r.carrier}</b> · {r.service}
                               {r.etaDays > 0 && <span style={{ display: 'block', fontSize: 12, color: 'var(--ink-3)' }}>Entrega en {r.etaDays} {r.etaDays === 1 ? 'día' : 'días'}</span>}
+                              {r.nota && <span style={{ display: 'block', fontSize: 12, color: 'var(--warn)' }} data-testid="tarifa-nota">{r.nota}</span>}
                             </span>
                             {r.sinTarifa ? <span style={{ fontSize: 12, color: 'var(--ink-3)' }} data-testid="tarifa-contrato">Tarifa de su contrato</span> : <b className="mono">{money(r.amount)}</b>}
                           </label>

@@ -4,6 +4,7 @@ import { describe, it, expect, beforeEach } from 'vitest'
 import {
   estafetaConfig, leerServicios, buildTokenRequestEstafeta, leerTokenEstafeta, cabecerasEstafeta, olvidarTokenEstafeta, buildGuiaEstafeta,
   parseGuiaEstafeta, errorHttpEstafeta, faltantesEstafeta, faltantesPaquete, partirTipo, abreviaturaEstado, sinProhibidos, HOSTS_ESTAFETA, RUTA_GUIA_ESTAFETA,
+  urlCotizadorEstafeta, cabecerasCotizadorEstafeta, buildCotizacionEstafeta, parseCotizacionEstafeta, HOSTS_COTIZADOR_ESTAFETA,
   type DireccionEstafeta, type ConfigEstafeta,
 } from '../../../../../supabase/functions/shipping/estafeta'
 import edge from '../../../../../supabase/functions/shipping/index.ts?raw'
@@ -172,5 +173,55 @@ describe('rastreo de Estafeta', () => {
     expect(b).toContain("admin.rpc('registrar_rastreo'")
     expect(b).toContain("caller.rpc('confirmar_entrega'")
     expect(b).not.toMatch(/p\.(pkg|shipper|receiver)\b/)
+  })
+})
+
+// EST-3 · cotizador (WS Cotizador /batch): precio sin IVA → total con IVA; nunca se inventa un precio.
+describe('EST-3 · cotizador de Estafeta', () => {
+  const envDe = (o: Record<string, string>) => (k: string) => o[k]
+  it('URL: QA por defecto, producción sin host hasta que Estafeta lo dé, y solo dominios de Estafeta', () => {
+    expect(urlCotizadorEstafeta(envDe({}), 'test')).toBe(HOSTS_COTIZADOR_ESTAFETA.test)
+    expect(urlCotizadorEstafeta(envDe({}), 'production')).toBeNull()
+    expect(urlCotizadorEstafeta(envDe({ ESTAFETA_QUOTE_URL: 'https://evil.com/x' }), 'test')).toBeNull()
+    expect(urlCotizadorEstafeta(envDe({ ESTAFETA_QUOTE_URL: 'https://apimwscotizador.estafeta.com/Cotizacion/rest/Cotizador/' }), 'production')).toBe('https://apimwscotizador.estafeta.com/Cotizacion/rest/Cotizador')
+  })
+  it('cabeceras: apiKey, número de cliente y oficina', () => {
+    const cfg = { apiKey: 'k', customerNumber: '1234567', salesOrganization: '112' } as unknown as ConfigEstafeta
+    const h = cabecerasCotizadorEstafeta(cfg, { Authorization: 'Bearer t' }, envDe({}))
+    expect(h).toMatchObject({ Authorization: 'Bearer t', apiKey: 'k', Customer: '1234567', Sales_organization: '112' })
+  })
+  it('cuerpo: CP origen/destino y una pieza por bulto con medidas redondeadas', () => {
+    const b = buildCotizacionEstafeta('80000', '64000', { weightKg: 2.345, lengthCm: 30.2, widthCm: 20, heightCm: 10, pieces: 2 })
+    expect(b.OriginZipCode).toBe('80000')
+    expect(b.requestDestination[0].ZipCode).toBe('64000')
+    expect(b.requestDestination[0].itemInformations).toHaveLength(2)
+    expect(b.requestDestination[0].itemInformations[0].Dimension).toEqual({ Length: 31, Width: 20, Height: 10, Weight: 2.35 })
+  })
+  it('respuesta del manual: total con IVA por servicio y aviso cuando no garantiza', () => {
+    const r = parseCotizacionEstafeta({ DestinationQuotations: [{ Result: 0, Quotation: [
+      { ServiceCode: '60', ServiceName: 'Dia Sig.', ServiceCost: { TotalAmount: 173.73, VATApplied: 16, CoversWarranty: true } },
+      { ServiceCode: '70', ServiceName: 'Terrestre', ServiceCost: { TotalAmount: 218.91, VATApplied: 16, CoversWarranty: false, MaxWarranty: '5 días' } },
+      { ServiceCode: 'D0', ServiceName: 'Sin precio', ServiceCost: { TotalAmount: 0 } },
+    ] }] })
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    expect(r.tarifas.map((t) => t.codigo)).toEqual(['60', '70'])
+    expect(r.tarifas[0].total).toBe(201.53)
+    expect(r.tarifas[1]).toMatchObject({ sinIva: 218.91, total: 253.94, garantiza: false, maxGarantia: '5 días' })
+  })
+  it('errores en palabras (cobertura, cuenta) y respuesta vacía', () => {
+    const e = parseCotizacionEstafeta({ DestinationQuotations: [{ Result: 5, ResultDescription: 'x' }] })
+    expect(e).toEqual({ ok: false, mensaje: 'Estafeta no tiene cobertura en ese código postal de destino.' })
+    expect(parseCotizacionEstafeta({ Code: 3, MessageError: 'cliente' }).ok).toBe(false)
+    expect(parseCotizacionEstafeta({}).ok).toBe(false)
+  })
+  it('edge: cotiza, filtra a los contratados y si falla cae a «Tarifa de su contrato»', () => {
+    const i = edge.indexOf("if (action === 'rate') {\n      const sinPrecio")
+    expect(i).toBeGreaterThan(0)
+    const b = edge.slice(i, edge.indexOf("if (action === 'create_shipment'", i))
+    expect(b).toContain('parseCotizacionEstafeta(data)')
+    expect(b).toContain('contratados.has(t.codigo)')
+    expect(b).toContain('sinTarifa: true')
+    expect(b).toContain('amount: t.total')
   })
 })

@@ -31,7 +31,7 @@ import { SERVICIOS_DHL_EXCLUIDOS, servicioDhlPermitido, sinServiciosExcluidos } 
 import { conCors } from '../_shared/cors.ts'   // CC-0B.2 · lista blanca de orígenes (antes '*')
 import { resumenDhl, resumenEstafeta, recibioSegunPaqueteria, debeConsultar } from './rastreo.ts'   // PAQ-A · rastreo neutral
 import { errorRecoleccion, limpiarRecoleccion, ahoraLocalOrigen, type RecoleccionSolicitada } from './recoleccion.ts'   // PAQ-B · recolección
-import { estafetaConfig, cabecerasEstafeta, olvidarTokenEstafeta, buildGuiaEstafeta, parseGuiaEstafeta, errorHttpEstafeta, faltantesEstafeta, faltantesPaquete, estafetaRastreoConfig, buildRastreoEstafeta, RUTA_RASTREO_ESTAFETA, TIMEOUT_RASTREO_ESTAFETA_MS, describirEstafeta, urlRastreoPublicoEstafeta, RUTA_GUIA_ESTAFETA, TIMEOUT_ESTAFETA_MS, CONTRATO_ESTAFETA, type DireccionEstafeta } from './estafeta.ts'   // EST-1 · Estafeta API EstafetaLabel v2.0
+import { estafetaConfig, cabecerasEstafeta, olvidarTokenEstafeta, buildGuiaEstafeta, parseGuiaEstafeta, errorHttpEstafeta, faltantesEstafeta, faltantesPaquete, estafetaRastreoConfig, buildRastreoEstafeta, urlCotizadorEstafeta, cabecerasCotizadorEstafeta, buildCotizacionEstafeta, parseCotizacionEstafeta, RUTA_COTIZAR_ESTAFETA, TIMEOUT_COTIZAR_ESTAFETA_MS, RUTA_RASTREO_ESTAFETA, TIMEOUT_RASTREO_ESTAFETA_MS, describirEstafeta, urlRastreoPublicoEstafeta, RUTA_GUIA_ESTAFETA, TIMEOUT_ESTAFETA_MS, CONTRATO_ESTAFETA, type DireccionEstafeta } from './estafeta.ts'   // EST-1 · Estafeta API EstafetaLabel v2.0
 import { partirCalle, t1Config, cabecerasAutenticadasT1, olvidarTokenT1, rutaT1, urlT1, RUTAS_T1, CONTRATO_T1, buildQuoteT1, faltantesCotizacion, valorMercancia, parseQuoteT1, datosOrigenT1, datosDestinoT1, faltantesGuia, PISTA_ORIGEN_T1, buildGuideT1, parseGuideT1, errorT1, diagnosticoT1, reintentableCotizacion, esperaReintentoMs, TIMEOUT_MS, describirT1, cabecerasWalletT1, resumenWalletT1, type TarifaT1, type OrigenEnvios } from './t1.ts'   // T1 Envíos API v2.0 (X-Api-Key en sandbox · Keycloak Bearer en el host productivo, T1-LIVE-02)
 
 const cors = {
@@ -554,7 +554,31 @@ Deno.serve(conCors(async (req) => {
       return json(200, { ...emptyTrackingResult(tn), message: CONTRATO_ESTAFETA.rastreo ? '' : 'El rastreo automático de Estafeta aún no está conectado; consulta la guía en estafeta.com.' })
     }
     if (action === 'rate') {
-      return json(200, { ambiente, rates: cfg.servicios.map((sv) => ({ id: `estafeta-${sv.id}`, carrier: 'Estafeta', service: sv.nombre, serviceCode: sv.id, amount: 0, currency: 'MXN', etaDays: sv.dias ?? 0, provider: 'estafeta', ambiente, sinTarifa: true })) })
+      const sinPrecio = (aviso?: string) => json(200, { ambiente, ...(aviso ? { aviso } : {}), rates: cfg.servicios.map((sv) => ({ id: `estafeta-${sv.id}`, carrier: 'Estafeta', service: sv.nombre, serviceCode: sv.id, amount: 0, currency: 'MXN', etaDays: sv.dias ?? 0, provider: 'estafeta', ambiente, sinTarifa: true })) })
+      // EST-3 · precio con el cotizador de Estafeta; si no se puede, los servicios contratados sin precio (nunca inventado).
+      const urlCot = urlCotizadorEstafeta(Deno.env.get, ambiente)
+      const { shipper: shQ } = await companyShipper(admin)
+      const rq = p.receiver as NeutralReceiver, pq = p.pkg as NeutralPackage
+      const cpO = s(shQ.cp).replace(/\D/g, ''), cpD = s(rq?.address?.cp).replace(/\D/g, '')
+      const pkq = { weightKg: Number(pq?.weightKg), lengthCm: Number(pq?.lengthCm), widthCm: Number(pq?.widthCm), heightCm: Number(pq?.heightCm), pieces: Number(pq?.pieces) || 1 }
+      if (!urlCot || !/^\d{5}$/.test(cpO) || !/^\d{5}$/.test(cpD) || faltantesPaquete(pkq).length) return sinPrecio(!urlCot ? undefined : 'Sin código postal o medidas válidas, Estafeta no puede cotizar.')
+      try {
+        const auth = await cabecerasEstafeta(cfg, fetch)
+        if (!auth.ok) return sinPrecio(auth.mensaje)
+        const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), TIMEOUT_COTIZAR_ESTAFETA_MS)
+        let r: Response
+        try { r = await fetch(`${urlCot}${RUTA_COTIZAR_ESTAFETA}`, { method: 'POST', headers: cabecerasCotizadorEstafeta(cfg, auth.headers, Deno.env.get), body: JSON.stringify(buildCotizacionEstafeta(cpO, cpD, pkq)), signal: ctl.signal }) } finally { clearTimeout(to) }
+        const data = await r.json().catch(() => ({}))
+        const l = r.ok ? parseCotizacionEstafeta(data) : { ok: false as const, mensaje: `Estafeta no respondió la cotización (HTTP ${r.status}).` }
+        if (!l.ok) { obs('rate', 'provider_error', { code: r.status, mensaje: 'Estafeta cotización' }); return sinPrecio(l.mensaje) }
+        const contratados = new Map(cfg.servicios.map((x) => [x.id, x]))
+        const tarifas = l.tarifas.filter((t) => contratados.has(t.codigo))
+        if (!tarifas.length) return sinPrecio('Estafeta cotizó servicios que no están en la lista de contratados (ESTAFETA_SERVICIOS).')
+        return json(200, { ambiente, rates: tarifas.map((t) => ({ id: `estafeta-${t.codigo}`, carrier: 'Estafeta', service: contratados.get(t.codigo)?.nombre || t.servicio, serviceCode: t.codigo, amount: t.total, currency: 'MXN', etaDays: contratados.get(t.codigo)?.dias ?? 0, provider: 'estafeta', ambiente, sinIva: t.sinIva, ...(t.garantiza ? {} : { nota: `No garantiza el tiempo a este destino${t.maxGarantia ? ` (máximo: ${t.maxGarantia})` : ''}.` }) })) })
+      } catch (_e) {
+        obs('rate', 'provider_error', { code: 'red', mensaje: 'sin respuesta del cotizador de Estafeta' })
+        return sinPrecio('El cotizador de Estafeta no respondió; puedes generar la guía igual.')
+      }
     }
     // create_shipment
     const orderId = s(p.order_id)
@@ -634,13 +658,13 @@ Deno.serve(conCors(async (req) => {
       estimated_delivery_at: estimatedDeliveryAt, provider: 'estafeta', service_code: servicio.id,
       label_path: labelPath, package: pkg, ship_from: shipper, ship_to: receiver,
       provider_meta: { trackingNumber: g.waybill, codigo_rastreo: g.tracking, labelFormat: 'PDF', ambiente, servicio: servicio.nombre, tracking_url: urlRastreoPublicoEstafeta(g.waybill) },
-      provider_cost: null, currency: 'MXN', quote_ref: servicio.id,
+      provider_cost: Number(p.rate?.amount) > 0 ? Math.round(Number(p.rate.amount) * 100) / 100 : null, currency: 'MXN', quote_ref: servicio.id,   // EST-3 · el total cotizado (con IVA) que vio Almacén
     }
     const { error: finErr } = await admin.rpc('finalize_shipment', { p_attempt_id: attemptId, p_shipment: shipmentRow as unknown as never })
     if (finErr) { obs('create_shipment', 'unknown', { code: 'finalize_failed', error: finErr }); await markUnknown(admin, attemptId, `finalize: ${finErr.message}`); return json(409, { error: 'unknown_requires_reconciliation', message: `La guía ${g.waybill} de Estafeta existe pero no se pudo registrar; regístrala a mano con ese número.` }) }
     let labelUrl = ''
     if (labelPath) { const { data: sg } = await admin.storage.from(LABELS_BUCKET).createSignedUrl(labelPath, SIGNED_TTL); labelUrl = sg?.signedUrl ?? '' }
-    return json(200, { label: { provider: 'estafeta', ambiente, carrier: 'Estafeta', service: servicio.nombre, serviceCode: servicio.id, tracking: g.waybill, labelUrl, amount: 0, currency: 'MXN', etaDays: servicio.dias ?? 0, estimatedDeliveryAt: estimatedDeliveryAt ?? '' } })
+    return json(200, { label: { provider: 'estafeta', ambiente, carrier: 'Estafeta', service: servicio.nombre, serviceCode: servicio.id, tracking: g.waybill, labelUrl, amount: Number(p.rate?.amount) > 0 ? Number(p.rate.amount) : 0, currency: 'MXN', etaDays: servicio.dias ?? 0, estimatedDeliveryAt: estimatedDeliveryAt ?? '' } })
   }
 
   // ===================== DHL D1 · RECONCILIACIÓN DE UN INTENTO DESCONOCIDO (solo Dirección) =====================
