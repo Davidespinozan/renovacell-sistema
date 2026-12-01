@@ -26,6 +26,7 @@ import { useOrderMoney } from '../../data/hooks/useMoney'
 import { useCorteEntrega } from '../../data/hooks/useCorteEntrega'
 import { hoyNegocio } from '../../data/periodo'
 import { entregarRecoge } from '../../data/store/ordersStore'
+import { nombreSugerido } from '../../data/ops/rutaChofer'   // 1 dic · «Lo recogió <cliente>» en un toque
 import type { Shipment } from '../../data/types'
 import { cantidadVista } from '../../lib/cajas'
 import { capitalizarNombre } from '../../lib/nombres'
@@ -354,10 +355,11 @@ function ShipmentRow({ row, prodName }: { row: Row; prodName: Record<string, str
           {recogioYa && <span style={{ fontSize: 12, color: 'var(--ink-3)' }}>Recogió: {recogioYa}</span>}
           {puedeEntregarRecoge && (recogeAbierto ? (
             <>
-              <input value={recogio} onChange={(e) => setRecogio(e.target.value)} placeholder="¿Quién lo recogió?" aria-label="Quién lo recogió"
+              <input value={recogio} onChange={(e) => setRecogio(e.target.value)} placeholder="¿Quién lo recogió?" aria-label="Quién lo recogió" autoComplete="off" name={`recogio-${order.id}`} data-testid="recoge-quien"
                 style={{ flex: 1, minWidth: 200, padding: '8px 11px', border: '1px solid var(--line)', borderRadius: 14, fontFamily: 'inherit', fontSize: 13, outline: 'none', backgroundColor: 'var(--cp-surface)' }} />
               <button className="btn sm" type="button" disabled={!recogio.trim() || entregandoRecoge} style={!recogio.trim() ? { opacity: 0.5, cursor: 'not-allowed' } : undefined} onClick={() => void confirmarRecoge()} data-testid="recoge-confirmar"><Icon name="check" /> {entregandoRecoge ? 'Guardando…' : 'Confirmar entrega'}</button>
               <button className="btn ghost sm" type="button" onClick={() => setRecogeAbierto(false)}>Cancelar</button>
+              {!recogio.trim() && nombreSugerido(client.name) && <button className="btn ghost sm" type="button" onClick={() => setRecogio(nombreSugerido(client.name)!)} data-testid="recoge-sugerido">Lo recogió {nombreSugerido(client.name)}</button>}
             </>
           ) : (
             <button className="btn sm" type="button" style={{ marginLeft: 'auto' }} onClick={() => setRecogeAbierto(true)} data-testid="recoge-entregar"><Icon name="check" /> Entregado al cliente</button>
@@ -375,7 +377,7 @@ function ShipmentRow({ row, prodName }: { row: Row; prodName: Record<string, str
           )}
           {puedeCerrarPaqueteria && (marcando ? (
             <>
-              <input value={recibio} onChange={(e) => setRecibio(e.target.value)} placeholder="¿Quién recibió el paquete? (acuse de la paquetería)"
+              <input value={recibio} onChange={(e) => setRecibio(e.target.value)} autoComplete="off" placeholder="¿Quién recibió el paquete? (acuse de la paquetería)"
                 style={{ flex: 1, minWidth: 200, padding: '8px 11px', border: '1px solid var(--line)', borderRadius: 14, fontFamily: 'inherit', fontSize: 13, outline: 'none', backgroundColor: 'var(--cp-surface)' }} />
               <button className="btn sm" type="button" disabled={!recibio.trim()} style={!recibio.trim() ? { opacity: 0.5, cursor: 'not-allowed' } : undefined} onClick={cerrarPaqueteria}><Icon name="check" /> Confirmar entrega</button>
               <button className="btn ghost sm" type="button" onClick={() => setMarcando(false)}>Cancelar</button>

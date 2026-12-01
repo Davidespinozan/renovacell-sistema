@@ -64,7 +64,7 @@ export function FilaRecoger({ o, nombreProducto, producto }: { o: OrderWithItems
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 10 }}>
         {abierto ? (
           <>
-            <input value={recogio} onChange={(e) => setRecogio(e.target.value)} placeholder="¿Quién lo recogió?" aria-label="Quién lo recogió" autoFocus
+            <input value={recogio} onChange={(e) => setRecogio(e.target.value)} placeholder="¿Quién lo recogió?" aria-label="Quién lo recogió" autoFocus autoComplete="off" name={`recogio-${o.id}`}   /* sin autollenado: Chrome ponía el nombre de la entrega anterior (1 dic) */
               style={{ flex: 1, minWidth: 200, padding: '8px 11px', border: '1px solid var(--line)', borderRadius: 14, fontFamily: 'inherit', fontSize: 13, outline: 'none', backgroundColor: 'var(--cp-surface)' }} data-testid="recoger-quien" />
             <button className="btn sm" type="button" disabled={!recogio.trim() || guardando} onClick={() => void confirmar()} data-testid="recoger-confirmar"><Icon name="check" /> {guardando ? 'Guardando…' : 'Confirmar entrega'}</button>
             <button className="btn ghost sm" type="button" onClick={() => setAbierto(false)}>Cancelar</button>

@@ -442,7 +442,7 @@ export function MisEntregas() {
                   <span className="entrega-n" aria-hidden>{received[s.id]?.trim() ? <Icon name="check" /> : 1}</span>
                   <div className="entrega-quien-caja">
                     <input className="entrega-quien" value={received[s.id] ?? ''} aria-label="Quién recibió"
-                      onChange={(e) => setReceived((r) => ({ ...r, [s.id]: e.target.value }))} placeholder="¿Quién recibe? (nombre)" />
+                      onChange={(e) => setReceived((r) => ({ ...r, [s.id]: e.target.value }))} autoComplete="off" placeholder="¿Quién recibe? (nombre)" />
                     {/* CHOFER · MENOS PASOS: casi siempre recibe el mismo cliente; se toca su nombre en vez de escribirlo. */}
                     {!received[s.id]?.trim() && nombreSugerido(client.name) && (
                       <button type="button" className="btn ghost sm entrega-sug" onClick={() => setReceived((r) => ({ ...r, [s.id]: nombreSugerido(client.name) ?? '' }))} data-testid="recibe-sugerido">
