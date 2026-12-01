@@ -755,3 +755,9 @@ body.chat-open{overflow:hidden}
 .top-rol svg{width:15px;height:15px}
 @media (min-width:901px){.side .side-role{display:none}}
 @media (max-width:900px){.top-rol{display:none}}
+
+/* SIN PARPADEO (1 dic 2026): pantalla neutra al recargar con sesión guardada */
+.arrancando{min-height:100dvh;display:grid;place-items:center;background:var(--hueso)}
+.arrancando img{border-radius:16px;opacity:.9;animation:arrancando-pulso 1.2s ease-in-out infinite}
+@keyframes arrancando-pulso{50%{opacity:.55}}
+@media (prefers-reduced-motion: reduce){.arrancando img{animation:none}}

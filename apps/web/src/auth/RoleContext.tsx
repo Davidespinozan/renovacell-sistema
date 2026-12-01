@@ -26,6 +26,8 @@ interface RoleState {
   role: RoleKey
   screen: string
   mode: AppMode
+  /** Recargando con sesión guardada: aún no se sabe si entra (pantalla neutra, no el login). */
+  restaurando?: boolean
   verified: boolean
   user: SessionUser | null
   capabilities: string[]
@@ -51,6 +53,9 @@ export function RoleProvider({ children }: { children: React.ReactNode }) {
   const [role, setRoleState] = useState<RoleKey>('admin')
   const [screen, setScreen] = useState<string>(getEntryScreen(getRole('admin')))
   const [mode, setMode] = useState<AppMode>('login') // puerta de entrada: el login
+  // SIN PARPADEO (1 dic 2026, equipo: «el sistema parpadea al actualizar»): al recargar con sesión guardada, mientras se
+  // confirma la sesión (~200 ms) se muestra una pantalla neutra en vez del formulario de entrada.
+  const [restaurando, setRestaurando] = useState<boolean>(() => hasSupabase && haySesionGuardada())
   const [verified, setVerified] = useState(true)
   const [user, setUser] = useState<SessionUser | null>(null)
   const [capabilities, setCapabilities] = useState<string[]>([])
@@ -144,6 +149,7 @@ export function RoleProvider({ children }: { children: React.ReactNode }) {
     // dirección; si ya venció o se usó, el login lo explica (enlaceVencido lee #error_code).
     const th = typeof window !== 'undefined' ? tokenRecuperacion(window.location.hash) : null
     if (th) {
+      setRestaurando(false)
       setMode('reset')
       void supabase.auth.verifyOtp({ token_hash: th, type: 'recovery' }).then(({ error }) => {
         if (!active) return
@@ -151,16 +157,19 @@ export function RoleProvider({ children }: { children: React.ReactNode }) {
         if (error) setMode('login')
       }, () => { if (active) setMode('login') })
     } else if (recovery) {
+      setRestaurando(false)
       setMode('reset')
     } else {
       currentSession().then((s) => {
         if (active && s) login(s.role, s.verified, { name: s.name, email: s.email, avatarUrl: s.avatarUrl }, s.capabilities)
+        if (active) setRestaurando(false)
         if (active && s) void subirDiagnostico()
         // CC-1 · identidad de visitante (silenciosa): sin sesión se abre/reanuda; con sesión
         // la cuenta adopta lo que hizo antes de existir (token poseído o vínculo del registro).
         if (active) void (s ? adoptarVisitante() : abrirVisitante())
       })
     }
+    const tope = setTimeout(() => { if (active) setRestaurando(false) }, 4000)   // nunca se queda en la pantalla neutra
     // PERF: SIGNED_IN también llega al volver a la pestaña; adoptar solo cuando cambia la cuenta.
     let uidAdoptado = currentUserId()
     const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
@@ -177,7 +186,7 @@ export function RoleProvider({ children }: { children: React.ReactNode }) {
         void currentSession()
       }
     })
-    return () => { active = false; sub.subscription.unsubscribe() }
+    return () => { active = false; clearTimeout(tope); sub.subscription.unsubscribe() }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -189,10 +198,10 @@ export function RoleProvider({ children }: { children: React.ReactNode }) {
     setScreen(d.screen)
   }, [role, capabilities])
   const value = useMemo(
-    () => ({ role, screen, mode, verified, user, capabilities, setRole, setScreen: irA, setMode, login, logout, updateProfile, actualizarVerificacion: setVerified,
+    () => ({ role, screen, mode, restaurando, verified, user, capabilities, setRole, setScreen: irA, setMode, login, logout, updateProfile, actualizarVerificacion: setVerified,
       vistaPrevia, rolReal: (vistaPrevia ? 'admin' : role) as RoleKey, verComo,
       multirol: vistaPrevia !== null || (role === 'admin' && capabilities.includes('dueno')) }),
-    [role, screen, mode, verified, user, capabilities, irA, vistaPrevia, verComo],
+    [role, screen, mode, restaurando, verified, user, capabilities, irA, vistaPrevia, verComo],
   )
   return <RoleCtx.Provider value={value}>{children}</RoleCtx.Provider>
 }
@@ -206,4 +215,13 @@ export function useRole(): RoleState {
     necesitan saber en qué pantalla están, p. ej. PageHead). */
 export function useRoleOpcional(): RoleState | null {
   return useContext(RoleCtx)
+}
+
+/** ¿Hay una sesión de Supabase guardada en este navegador? (sin leer su contenido) */
+export function haySesionGuardada(): boolean {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return false
+    for (let i = 0; i < window.localStorage.length; i++) { const k = window.localStorage.key(i) ?? ''; if (/^sb-.*-auth-token$/.test(k)) return true }
+    return false
+  } catch { return false }
 }

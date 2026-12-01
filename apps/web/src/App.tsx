@@ -32,7 +32,7 @@ const esPreviewHome = import.meta.env.DEV && typeof window !== 'undefined' && ne
 const HomePreview = import.meta.env.DEV ? React.lazy(() => import('./dev/HomePreview').then((m) => ({ default: m.HomePreview }))) : null
 
 function Root() {
-  const { mode, role, setScreen } = useRole()
+  const { mode, role, setScreen, restaurando } = useRole()
   // CUENTA ≠ VERIFICACIÓN: el doctor con cuenta entra al portal aunque esté pendiente (sin precios ni compras).
   const conAcceso = mode === 'app'
   // Quien llega por un enlace viejo a /chat y sí tiene acceso cae directo en su conversación del portal.
@@ -50,6 +50,7 @@ function Root() {
   else if (esRutaFactura) view = <FacturaCliente />
   else if (mode === 'landing') view = <LandingPreview />
   else if (mode === 'reset') view = <ResetPassword />
+  else if (mode === 'login' && restaurando) view = <Arrancando />   // SIN PARPADEO al recargar con sesión
   else if (mode === 'login') view = <Login />
   else view = <AppShell />
 
@@ -65,5 +66,14 @@ export default function App() {
     <RoleProvider>
       <Root />
     </RoleProvider>
+  )
+}
+
+/** Pantalla neutra mientras se confirma la sesión guardada (en vez de enseñar el formulario de entrada un instante). */
+function Arrancando() {
+  return (
+    <div className="arrancando" data-testid="arrancando" aria-busy="true" aria-label="Cargando Renovacell">
+      <img src="/brand/app-192-v2.png" alt="" width={56} height={56} />
+    </div>
   )
 }
