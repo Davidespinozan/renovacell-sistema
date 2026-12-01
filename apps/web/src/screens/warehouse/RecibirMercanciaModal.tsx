@@ -73,7 +73,7 @@ export function RecibirMercanciaModal({ po, isAdmin, onClose, onDone }: {
   }
 
   return (
-    <div className="overlay" onClick={onClose}>
+    <div className="overlay" onClick={() => { if (!(lotCode.trim() || expiry || reason.trim() || evidence.trim())) onClose() }}>   {/* 1 dic: con captura, un clic fuera no la cierra */}
       <div className="modal" onClick={(e) => e.stopPropagation()} data-testid="recibir-modal">
         <div className="mhead">
           <div>

@@ -4,7 +4,7 @@
 // Reglas intactas: cada renglón entra con el comando de siempre (recibir_lote contra SU orden) y su propio op_id, así
 // que reintentar no duplica y un renglón que falla no arrastra a los demás. La ventana de un solo producto
 // (RecibirMercanciaModal) sigue igual para parciales, excedentes y cierres.
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { Check, PackageCheck, X } from 'lucide-react'
 import { useLots } from '../../data/hooks/useLots'
 import { useProducts } from '../../data/hooks/useProducts'
@@ -17,15 +17,40 @@ import { aInterno, aVista, cantidadVista, esMediaCaja } from '../../lib/cajas'
 
 interface Fila { lote: string; caducidad: string; cantidad: string; hecho: boolean; error: string | null }
 
+// BORRADOR (1 dic 2026, Alberto: «si se me va un clic afuera se pierde todo»). Lo capturado se guarda en este equipo por
+// compra y se recupera al volver a abrirla; se borra al terminar de recibirla. Además, con algo capturado un clic fuera NO
+// cierra la ventana (solo «Cancelar» o la X).
+type Borrador = Record<string, { lote: string; caducidad: string; cantidad: string }>
+const claveBorrador = (compraId: string) => `rc-borrador:${compraId}`
+export function leerBorradorRecepcion(compraId: string): Borrador | null {
+  try { const t = window.localStorage.getItem(claveBorrador(compraId)); return t ? JSON.parse(t) as Borrador : null } catch { return null }
+}
+function guardarBorrador(compraId: string, b: Borrador | null) {
+  try { if (b && Object.keys(b).length) window.localStorage.setItem(claveBorrador(compraId), JSON.stringify(b)); else window.localStorage.removeItem(claveBorrador(compraId)) } catch { /* sin almacenamiento: sigue igual */ }
+}
+const conDatos = (f: { lote: string; caducidad: string }) => !!(f.lote.trim() || f.caducidad)
+
 export function RecibirCompraModal({ compra, onClose, onDone }: { compra: CompraPorRecibir; onClose: () => void; onDone: (msg: string) => void }) {
   const { recibirLote } = useLots()
   const { data: products } = useProducts()
   const prodDe = (o: PurchaseOrder) => products.find((p) => p.id === o.product_id)
   const [ops] = useState<Record<string, string>>(() => Object.fromEntries(compra.lineas.map((l) => [l.id, newOpId()])))   // un op_id por renglón
-  const [filas, setFilas] = useState<Record<string, Fila>>(() => Object.fromEntries(compra.lineas.map((l) => [l.id, { lote: '', caducidad: '', cantidad: String(aVista(prodDe(l), pendingQty(l))), hecho: false, error: null }])))
+  const [recuperado] = useState(() => leerBorradorRecepcion(compra.compra_id))
+  const [filas, setFilas] = useState<Record<string, Fila>>(() => Object.fromEntries(compra.lineas.map((l) => {
+    const b = recuperado?.[l.id]
+    return [l.id, { lote: b?.lote ?? '', caducidad: b?.caducidad ?? '', cantidad: b?.cantidad ?? String(aVista(prodDe(l), pendingQty(l))), hecho: false, error: null }]
+  })))
   const [busy, setBusy] = useState(false)
   const [aviso, setAviso] = useState<string | null>(null)
   const set = (id: string, patch: Partial<Fila>) => setFilas((f) => ({ ...f, [id]: { ...f[id], ...patch } }))
+  // Guarda el borrador con cada cambio (solo renglones con algo escrito y aún no recibidos).
+  useEffect(() => {
+    const b: Borrador = {}
+    for (const [id, f] of Object.entries(filas)) if (!f.hecho && conDatos(f)) b[id] = { lote: f.lote, caducidad: f.caducidad, cantidad: f.cantidad }
+    guardarBorrador(compra.compra_id, b)
+  }, [filas, compra.compra_id])
+  const hayCaptura = Object.values(filas).some((f) => !f.hecho && conDatos(f))
+  const fueraCierra = () => { if (!hayCaptura) onClose() }   // con captura, un clic fuera no borra nada
   // CAJAS-MEDIOS: en media caja se escribe en cajas (acepta ½) y se manda en internas, igual que la ventana de un producto.
   const interno = (o: PurchaseOrder, c: string) => { const p = prodDe(o); return esMediaCaja(p) ? aInterno(p, Number(c) || 0) : Math.max(0, parseInt(c, 10) || 0) }
   const u = (o: PurchaseOrder, n: number) => { const p = prodDe(o); return esMediaCaja(p) ? cantidadVista(p, n) : `${n} u` }
@@ -61,7 +86,7 @@ export function RecibirCompraModal({ compra, onClose, onDone }: { compra: Compra
   }
 
   return (
-    <div className="overlay" onClick={onClose}>
+    <div className="overlay" onClick={fueraCierra}>
       <div className="modal rc-modal" onClick={(e) => e.stopPropagation()} data-testid="recibir-compra">
         <div className="mhead">
           <div>
@@ -72,6 +97,7 @@ export function RecibirCompraModal({ compra, onClose, onDone }: { compra: Compra
         </div>
         <div className="mbody">
           <div className="sysnote" style={{ marginBottom: 12 }}><span>Captura el <b>lote</b> y la <b>caducidad</b> que vienen en cada caja. Lo que no llegó déjalo en blanco: queda por recibir.</span></div>
+          {recuperado && <div className="sysnote" style={{ marginBottom: 12 }} data-testid="rc-recuperado"><Check size={15} /><span>Recuperamos lo que ya habías capturado de esta compra.</span></div>}
           <div className="rc-filas">
             {estados.map(({ o, f, e }) => (
               <div key={o.id} className={'rc-fila' + (f.hecho ? ' rc-fila--hecha' : '')} data-testid="rc-fila">

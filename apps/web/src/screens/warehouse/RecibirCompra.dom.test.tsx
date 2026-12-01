@@ -17,7 +17,7 @@ const llenar = (producto: string, lote: string, cad: string) => {
   fireEvent.change(screen.getByLabelText(`Caducidad de ${producto}`), { target: { value: cad } })
 }
 
-beforeEach(() => { cleanup(); h.recibir.mockReset() })
+beforeEach(() => { cleanup(); h.recibir.mockReset(); localStorage.clear() })
 
 describe('<RecibirCompraModal>', () => {
   it('la cantidad ya viene con lo pendiente y el botón dice qué falta', () => {
@@ -70,5 +70,30 @@ describe('<RecibirCompraModal>', () => {
     fireEvent.change(screen.getByLabelText('Cantidad que llegó de Beta'), { target: { value: '6' } })
     expect(screen.getByTestId('rc-pista')).toHaveTextContent('A Beta le falta una cantidad que no pase de lo pendiente.')
     expect((screen.getByTestId('rc-confirmar') as HTMLButtonElement).disabled).toBe(true)
+  })
+})
+
+// BORRADOR (1 dic 2026) · un clic fuera con captura no cierra, y lo capturado se recupera al volver a abrir.
+describe('Recibir compra · no se pierde lo capturado', () => {
+  it('clic fuera con captura no cierra; al volver a abrir recupera el lote', () => {
+    localStorage.clear()
+    const onClose = vi.fn()
+    const { container, unmount } = render(<RecibirCompraModal compra={COMPRA} onClose={onClose} onDone={() => {}} />)
+    const lote = screen.getAllByPlaceholderText(/LT-2026/)[0]
+    fireEvent.change(lote, { target: { value: 'L-ABC-1' } })
+    fireEvent.click(container.querySelector('.overlay')!)
+    expect(onClose).not.toHaveBeenCalled()
+    unmount(); cleanup()
+    render(<RecibirCompraModal compra={COMPRA} onClose={() => {}} onDone={() => {}} />)
+    expect(screen.getByTestId('rc-recuperado')).toBeInTheDocument()
+    expect((screen.getAllByPlaceholderText(/LT-2026/)[0] as HTMLInputElement).value).toBe('L-ABC-1')
+    localStorage.clear()
+  })
+  it('sin captura, un clic fuera sí cierra', () => {
+    localStorage.clear()
+    const onClose = vi.fn()
+    const { container } = render(<RecibirCompraModal compra={COMPRA} onClose={onClose} onDone={() => {}} />)
+    fireEvent.click(container.querySelector('.overlay')!)
+    expect(onClose).toHaveBeenCalled()
   })
 })
