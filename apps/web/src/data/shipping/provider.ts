@@ -38,10 +38,11 @@ export interface RateQuote {
   amount: number    // MXN
   currency: string
   etaDays: number
+  sinTarifa?: boolean // EST-1 · Estafeta no cotiza por API: el costo es el de su contrato
 }
 
 export interface LabelResult {
-  provider?: string // 'dhl' | 't1' | 'mock' | …
+  provider?: string // 'dhl' | 't1' | 'estafeta' | 'mock' | …
   ambiente?: 'test' | 'production' // DHL/T1 · una guía sandbox NO es un envío físico real (y no marca el pedido enviado)
   carrier: string
   service: string
@@ -113,15 +114,25 @@ export interface TrackResult { tracking: string; status: string; events: Array<{
 const NOT_CONFIGURED = Symbol('not_configured')
 
 // COTIZAR (neutral). Devuelve tarifas del provider; si no está configurado → mock.
-export type ProveedorPaqueteria = 'dhl' | 't1'   // T1 · segundo proveedor (agregador); DHL directo sigue siendo el default
-export const NOMBRE_PROVEEDOR: Record<ProveedorPaqueteria, string> = { dhl: 'DHL directo', t1: 'T1 Envíos' }
+export type ProveedorPaqueteria = 'dhl' | 't1' | 'estafeta'   // T1 · agregador; EST-1 (1 dic 2026) · Estafeta por API cuando tiene llaves
+export const NOMBRE_PROVEEDOR: Record<ProveedorPaqueteria, string> = { dhl: 'DHL directo', t1: 'T1 Envíos', estafeta: 'Estafeta' }
+const sinConfigurar = (p?: ProveedorPaqueteria) => (p === 't1' ? 't1_not_configured' : p === 'estafeta' ? 'estafeta_not_configured' : 'shipping_not_configured')
+
+/** EST-1 · ¿Estafeta está conectado por API? Sin backend, sin llaves o con error → no (Almacén registra la guía a mano). */
+export async function estadoEstafeta(): Promise<{ api: boolean; ambiente?: 'test' | 'production' }> {
+  if (!hasSupabase) return { api: false }
+  try {
+    const r = await callShipping<{ api?: boolean; ambiente?: 'test' | 'production' }>({ action: 'estafeta_estado' })
+    return r !== NOT_CONFIGURED && r?.api === true ? { api: true, ambiente: r.ambiente } : { api: false }
+  } catch { return { api: false } }
+}
 export async function quoteShipment(shipper: ShipperConfig, receiver: Receiver, pkg: LogisticsPackage, orderRef: string, provider: ProveedorPaqueteria = 'dhl', orderId?: string): Promise<RateQuote[]> {
   if (hasSupabase) {
     // order_id: T1 exige declarar el valor de la mercancía y el servidor lo toma del pedido (DHL lo ignora).
     const r = await callShipping<{ rates: RateQuote[] }>({ action: 'rate', provider, shipper, receiver, pkg, orderRef, ...(orderId ? { order_id: orderId } : {}) })
     // FAIL-CLOSED (#18): con backend conectado, "no configurado" NO cae a mock silencioso; es un
     // bloqueo operativo explícito. El mock solo aplica en demo sin backend.
-    if (r === NOT_CONFIGURED) throw new Error(provider === 't1' ? 't1_not_configured' : 'shipping_not_configured')
+    if (r === NOT_CONFIGURED) throw new Error(sinConfigurar(provider))
     if (Array.isArray(r?.rates) && r.rates.length) return r.rates
     return []
   }
@@ -133,7 +144,7 @@ export async function createShipmentReal(args: { order_id: string; orderRef: str
   if (hasSupabase) {
     const r = await callShipping<{ label: LabelResult; idempotent?: boolean }>({ action: 'create_shipment', provider: args.provider ?? 'dhl', ...args })
     // FAIL-CLOSED (#18): con backend, un proveedor no configurado NO genera guía mock silenciosa.
-    if (r === NOT_CONFIGURED) throw new Error(args.provider === 't1' ? 't1_not_configured' : 'shipping_not_configured')
+    if (r === NOT_CONFIGURED) throw new Error(sinConfigurar(args.provider))
     if (r?.label?.tracking) return { label: r.label, idempotent: r.idempotent }
     // Sin tracking y sin error lanzado (no debería pasar): trata como fallo, no como guía.
     throw new Error('shipping_no_label')

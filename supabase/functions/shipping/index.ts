@@ -11,6 +11,7 @@
 //
 // Secrets (solo aquí, nunca en el cliente / VITE / repo):
 //   DHL_API_USERNAME, DHL_API_PASSWORD, DHL_ACCOUNT_NUMBER, DHL_API_ENV(test|production)
+//   ESTAFETA_API_ENV, ESTAFETA_API_KEY, ESTAFETA_CLIENT_ID, ESTAFETA_CLIENT_SECRET, ESTAFETA_SUSCRIBER_ID, ESTAFETA_CUSTOMER_NUMBER, ESTAFETA_SALES_ORG, ESTAFETA_SERVICIOS (EST-1; ver estafeta.ts)
 //   T1_API_ENV (test|production), T1_API_KEY, T1_SHOP_ID (T1 Envíos API v2.0; `provider: 't1'`; el host sale del ambiente; el origen = Configuración → Origen de envíos)
 //   (legado) SHIPPING_API_KEY, SHIPPING_API_URL, SHIPPING_RATE_PATH, SHIPPING_LABEL_PATH
 import { createClient } from 'jsr:@supabase/supabase-js@2'
@@ -30,7 +31,8 @@ import { SERVICIOS_DHL_EXCLUIDOS, servicioDhlPermitido, sinServiciosExcluidos } 
 import { conCors } from '../_shared/cors.ts'   // CC-0B.2 · lista blanca de orígenes (antes '*')
 import { resumenDhl, recibioSegunPaqueteria, debeConsultar } from './rastreo.ts'   // PAQ-A · rastreo neutral
 import { errorRecoleccion, limpiarRecoleccion, ahoraLocalOrigen, type RecoleccionSolicitada } from './recoleccion.ts'   // PAQ-B · recolección
-import { t1Config, cabecerasAutenticadasT1, olvidarTokenT1, rutaT1, urlT1, RUTAS_T1, CONTRATO_T1, buildQuoteT1, faltantesCotizacion, valorMercancia, parseQuoteT1, datosOrigenT1, datosDestinoT1, faltantesGuia, PISTA_ORIGEN_T1, buildGuideT1, parseGuideT1, errorT1, diagnosticoT1, reintentableCotizacion, esperaReintentoMs, TIMEOUT_MS, describirT1, cabecerasWalletT1, resumenWalletT1, type TarifaT1, type OrigenEnvios } from './t1.ts'   // T1 Envíos API v2.0 (X-Api-Key en sandbox · Keycloak Bearer en el host productivo, T1-LIVE-02)
+import { estafetaConfig, cabecerasEstafeta, olvidarTokenEstafeta, buildGuiaEstafeta, parseGuiaEstafeta, errorHttpEstafeta, faltantesEstafeta, faltantesPaquete, describirEstafeta, urlRastreoPublicoEstafeta, RUTA_GUIA_ESTAFETA, TIMEOUT_ESTAFETA_MS, CONTRATO_ESTAFETA, type DireccionEstafeta } from './estafeta.ts'   // EST-1 · Estafeta API EstafetaLabel v2.0
+import { partirCalle, t1Config, cabecerasAutenticadasT1, olvidarTokenT1, rutaT1, urlT1, RUTAS_T1, CONTRATO_T1, buildQuoteT1, faltantesCotizacion, valorMercancia, parseQuoteT1, datosOrigenT1, datosDestinoT1, faltantesGuia, PISTA_ORIGEN_T1, buildGuideT1, parseGuideT1, errorT1, diagnosticoT1, reintentableCotizacion, esperaReintentoMs, TIMEOUT_MS, describirT1, cabecerasWalletT1, resumenWalletT1, type TarifaT1, type OrigenEnvios } from './t1.ts'   // T1 Envíos API v2.0 (X-Api-Key en sandbox · Keycloak Bearer en el host productivo, T1-LIVE-02)
 
 const cors = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -105,7 +107,7 @@ async function sha256Hex(str: string): Promise<string> {
 async function labelPayload(admin: any, sh: any) {
   let labelUrl = ''
   if (sh.label_path) { const { data: sg } = await admin.storage.from(LABELS_BUCKET).createSignedUrl(sh.label_path, SIGNED_TTL); labelUrl = sg?.signedUrl ?? '' }
-  return { provider: s(sh.provider) || 'dhl', ambiente: (sh.provider_meta as Record<string, unknown> | null)?.ambiente ?? undefined, carrier: sh.carrier ?? 'DHL', service: (s(sh.provider) || 'dhl') === 't1' ? `T1 · ${sh.carrier ?? ''}`.trim() : 'DHL Express', serviceCode: sh.service_code, tracking: sh.tracking_number, labelUrl, amount: Number(sh.provider_cost ?? 0), currency: sh.currency ?? 'MXN', estimatedDeliveryAt: sh.estimated_delivery_at ?? '' }
+  return { provider: s(sh.provider) || 'dhl', ambiente: (sh.provider_meta as Record<string, unknown> | null)?.ambiente ?? undefined, carrier: sh.carrier ?? 'DHL', service: (s(sh.provider) || 'dhl') === 't1' ? `T1 · ${sh.carrier ?? ''}`.trim() : s(sh.provider) === 'estafeta' ? `Estafeta · ${s((sh.provider_meta as Record<string, unknown> | null)?.servicio) || sh.service_code || ''}`.trim() : 'DHL Express', serviceCode: sh.service_code, tracking: sh.tracking_number, labelUrl, amount: Number(sh.provider_cost ?? 0), currency: sh.currency ?? 'MXN', estimatedDeliveryAt: sh.estimated_delivery_at ?? '' }
 }
 
 Deno.serve(conCors(async (req) => {
@@ -489,6 +491,118 @@ Deno.serve(conCors(async (req) => {
       obs('t1', 'provider_error', { code: 'exception', mensaje: describirT1(cfg) })
       return json(502, { error: `No se pudo hablar con T1 (${razon}). Intenta de nuevo en un momento.`, clase: 'edge' })
     }
+  }
+
+  // ===================== EST-1 · ESTAFETA (API EstafetaLabel v2.0, `provider: 'estafeta'`) =====================
+  // Sin llaves → 501 y Almacén sigue registrando la guía a mano (como hoy). Estafeta no cotiza por esta API: los servicios son
+  // los CONTRATADOS (ESTAFETA_SERVICIOS) y el costo es el del contrato. Guía: claim anti-doble-guía → POST /v1/wayBills →
+  // PDF al bucket privado → finalize_shipment atómico. Rastreo y recolección: pendientes de contrato (se informa, sin red).
+  if (action === 'estafeta_estado') {
+    if (!esLogistica) return json(403, { error: 'solo_logistica' })
+    const c = estafetaConfig(Deno.env.get)
+    return json(200, c.ok ? { api: true, ambiente: c.cfg.ambiente, servicios: c.cfg.servicios } : { api: false, motivo: c.motivo })
+  }
+  if (s(p.provider) === 'estafeta' && ['rate', 'create_shipment', 'track'].includes(action)) {
+    const conf = estafetaConfig(Deno.env.get)
+    if (!conf.ok) {
+      if (conf.motivo === 'sin_configurar') return json(501, { error: 'not_configured', message: 'Estafeta no está conectado por API; registra la guía a mano.' })
+      obs('estafeta', 'rejected', { code: conf.motivo, mensaje: conf.detalle })
+      return json(503, { error: 'estafeta_config_invalida', message: `Estafeta no puede operar: ${conf.detalle}` })
+    }
+    const cfg = conf.cfg, ambiente = cfg.ambiente
+    if (action === 'track') {
+      const tn = s(p.tracking)
+      if (!tn) return json(400, { error: 'Falta tracking.' })
+      return json(200, { ...emptyTrackingResult(tn), message: CONTRATO_ESTAFETA.rastreo ? '' : 'El rastreo automático de Estafeta aún no está conectado; consulta la guía en estafeta.com.' })
+    }
+    if (action === 'rate') {
+      return json(200, { ambiente, rates: cfg.servicios.map((sv) => ({ id: `estafeta-${sv.id}`, carrier: 'Estafeta', service: sv.nombre, serviceCode: sv.id, amount: 0, currency: 'MXN', etaDays: sv.dias ?? 0, provider: 'estafeta', ambiente, sinTarifa: true })) })
+    }
+    // create_shipment
+    const orderId = s(p.order_id)
+    const orderRef = s(p.orderRef) || orderId
+    const serviceCode = s(p.rate?.serviceCode) || s(p.serviceCode)
+    if (!orderId) return json(400, { error: 'Falta order_id.' })
+    const servicio = cfg.servicios.find((x) => x.id === serviceCode.toUpperCase())
+    if (!servicio) return json(422, { error: 'service_not_available', message: 'Ese servicio de Estafeta no está contratado. Elige uno de la lista.' })
+    const { shipper, missing: originMiss } = await companyShipper(admin)
+    if (originMiss.length) return json(422, { error: 'shipping_origin_not_configured', message: 'Configura el origen de envíos en Configuración antes de operar paquetería.', missing: originMiss })
+    const receiver = p.receiver as NeutralReceiver
+    const pkg = p.pkg as NeutralPackage
+    const miss = missingReceiverPkg(receiver, pkg)
+    if (miss.length) return json(422, { error: 'missing_data', missing: miss })
+    const pk = { weightKg: Number(pkg.weightKg), lengthCm: Number(pkg.lengthCm), widthCm: Number(pkg.widthCm), heightCm: Number(pkg.heightCm), pieces: Number(pkg.pieces) }
+    const faltaPk = faltantesPaquete(pk)
+    if (faltaPk.length) return json(422, { error: 'missing_data', message: 'El paquete no cumple los límites de Estafeta.', missing: faltaPk })
+    const cDestino = partirCalle(receiver.address.line1)
+    const origen: DireccionEstafeta = { contacto: { razonSocial: s(shipper.name), nombre: s(shipper.name), telefono: s(shipper.phone).replace(/\D/g, '').slice(-10), correo: s(shipper.email) }, calle: s(shipper.calle), numero: s(shipper.numeroExt), interior: s(shipper.numeroInt), colonia: s(shipper.colonia), municipio: s(shipper.city), estado: s(shipper.state), cp: s(shipper.cp).replace(/\D/g, ''), referencias: s(shipper.referencias) }
+    const destino: DireccionEstafeta = { contacto: { razonSocial: s(receiver.name), nombre: s(receiver.name), telefono: s(receiver.address.phone).replace(/\D/g, '').slice(-10), correo: s(receiver.email) }, calle: cDestino.calle, numero: cDestino.numero, interior: '', colonia: s(receiver.address.colonia), municipio: s(receiver.address.city), estado: s(receiver.address.state), cp: s(receiver.address.cp).replace(/\D/g, ''), referencias: s(receiver.address.refs) }
+    const faltaG = faltantesEstafeta(origen, destino)
+    if (faltaG.length) return json(422, { error: 'missing_data', message: 'Faltan datos obligatorios para la guía de Estafeta (no se inventan).', missing: faltaG })
+    // 0) Guía existente → idempotente (sin llamar a Estafeta).
+    const { data: existing } = await admin.from('shipments')
+      .select('tracking_number, label_path, carrier, service_code, estimated_delivery_at, provider_cost, currency, provider, provider_meta')
+      .eq('order_id', orderId).eq('paquete', paquete).not('tracking_number', 'is', null).neq('status', 'cancelado').limit(1).maybeSingle()
+    if (existing?.tracking_number) return json(200, { idempotent: true, label: await labelPayload(admin, existing) })
+    const { data: active } = await admin.from('shipping_attempts')
+      .select('status').eq('order_id', orderId).eq('paquete', paquete).in('status', ['pending', 'unknown_requires_reconciliation']).limit(1).maybeSingle()
+    if (active?.status === 'unknown_requires_reconciliation') return json(409, { error: 'unknown_requires_reconciliation', message: 'Un intento anterior quedó en estado desconocido; revisa en el portal de Estafeta si la guía existe y regístrala a mano.' })
+    if (active?.status === 'pending') return json(409, { error: 'in_progress', message: 'Ya hay una guía en proceso para este pedido.' })
+    const { data: cancelacion } = await admin.from('order_cancel_requests').select('id').eq('order_id', orderId).eq('status', 'pendiente').limit(1).maybeSingle()
+    if (cancelacion) return json(409, { error: 'cancelacion_solicitada', message: 'Este pedido tiene una cancelación por resolver. Dirección decide antes de generar la guía.' })
+    const idemKey = s(p.idempotencyKey) || (paquete ? `${orderId}:p${paquete}:est${servicio.id}` : `${orderId}:est${servicio.id}`)
+    const fingerprint = await sha256Hex(JSON.stringify({ origen, destino, pk, servicio: servicio.id, provider: 'estafeta', ambiente }))
+    const msgRef = s(orderRef).slice(0, 30)
+    const { data: claim, error: claimErr } = await admin.from('shipping_attempts')
+      .insert({ order_id: orderId, paquete, provider: 'estafeta', idempotency_key: idemKey, service_code: servicio.id, request_fingerprint: fingerprint, external_reference: msgRef, status: 'pending' })
+      .select('id').single()
+    if (claimErr || !claim) return json(409, { error: 'in_progress', message: 'Otra solicitud está creando la guía de este pedido.' })
+    const attemptId = claim.id as string
+    const auth = await cabecerasEstafeta(cfg, fetch)
+    if (!auth.ok) { await failAttempt(admin, attemptId, auth.mensaje); obs('estafeta', 'rejected', { code: 'auth', mensaje: describirEstafeta(cfg) }); return json(502, { error: 'estafeta_autenticacion', message: auth.mensaje }) }
+    const cuerpo = buildGuiaEstafeta(cfg, servicio.id, msgRef || orderId.slice(0, 30), origen, destino, pk)
+    let r: Response
+    try {
+      const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), TIMEOUT_ESTAFETA_MS.guia)
+      try { r = await fetch(`${cfg.base}${RUTA_GUIA_ESTAFETA}`, { method: 'POST', headers: auth.headers, body: JSON.stringify(cuerpo), signal: ctl.signal }) } finally { clearTimeout(to) }
+    } catch (e) {
+      obs('create_shipment', 'unknown', { code: 'estafeta_timeout', error: e })
+      await markUnknown(admin, attemptId, `estafeta timeout/red: ${(e as Error).message}`)
+      return json(409, { error: 'unknown_requires_reconciliation', message: 'No se pudo confirmar el resultado con Estafeta; la guía pudo crearse. Revisa en su portal antes de reintentar.' })
+    }
+    const data = await r.json().catch(() => ({}))
+    if (r.status === 401) olvidarTokenEstafeta(cfg)
+    if (!r.ok) { const msg = errorHttpEstafeta(r.status, data); obs('create_shipment', 'provider_error', { code: r.status, mensaje: 'Estafeta rechazó la guía' }); await failAttempt(admin, attemptId, msg); return json(502, { error: msg }) }
+    const lg = parseGuiaEstafeta(data)
+    if (!lg.ok) {
+      if (lg.motivo === 'rechazada') { obs('create_shipment', 'provider_error', { code: lg.codigo, mensaje: 'Estafeta código de error' }); await failAttempt(admin, attemptId, lg.mensaje); return json(502, { error: lg.mensaje, codigo: lg.codigo }) }
+      obs('create_shipment', 'unknown', { code: 'sin_guia', mensaje: lg.forma }); await markUnknown(admin, attemptId, 'Estafeta 2xx sin guía')
+      return json(409, { error: 'unknown_requires_reconciliation', message: 'Estafeta respondió sin número de guía; revisa en su portal antes de reintentar.' })
+    }
+    const g = lg.guia
+    await admin.from('shipping_attempts').update({ tracking_number: g.waybill, currency: 'MXN', quote_ref: servicio.id, updated_at: new Date().toISOString() }).eq('id', attemptId)
+    let labelPath: string | null = null
+    if (g.pdfBase64) {
+      try {
+        const bytes = Uint8Array.from(atob(g.pdfBase64), (c) => c.charCodeAt(0))
+        const path = `${orderId}/${g.waybill}.pdf`
+        const { error: upErr } = await admin.storage.from(LABELS_BUCKET).upload(path, bytes, { contentType: 'application/pdf', upsert: true })
+        if (!upErr) labelPath = path
+      } catch { /* la guía existe; la etiqueta se puede bajar del portal */ }
+    }
+    const estimatedDeliveryAt = servicio.dias ? new Date(Date.now() + servicio.dias * 86_400_000).toISOString() : null
+    const shipmentRow = {
+      order_id: orderId, paquete, carrier: 'Estafeta', tracking_number: g.waybill, status: 'in_transit',
+      estimated_delivery_at: estimatedDeliveryAt, provider: 'estafeta', service_code: servicio.id,
+      label_path: labelPath, package: pkg, ship_from: shipper, ship_to: receiver,
+      provider_meta: { trackingNumber: g.waybill, codigo_rastreo: g.tracking, labelFormat: 'PDF', ambiente, servicio: servicio.nombre, tracking_url: urlRastreoPublicoEstafeta(g.waybill) },
+      provider_cost: null, currency: 'MXN', quote_ref: servicio.id,
+    }
+    const { error: finErr } = await admin.rpc('finalize_shipment', { p_attempt_id: attemptId, p_shipment: shipmentRow as unknown as never })
+    if (finErr) { obs('create_shipment', 'unknown', { code: 'finalize_failed', error: finErr }); await markUnknown(admin, attemptId, `finalize: ${finErr.message}`); return json(409, { error: 'unknown_requires_reconciliation', message: `La guía ${g.waybill} de Estafeta existe pero no se pudo registrar; regístrala a mano con ese número.` }) }
+    let labelUrl = ''
+    if (labelPath) { const { data: sg } = await admin.storage.from(LABELS_BUCKET).createSignedUrl(labelPath, SIGNED_TTL); labelUrl = sg?.signedUrl ?? '' }
+    return json(200, { label: { provider: 'estafeta', ambiente, carrier: 'Estafeta', service: servicio.nombre, serviceCode: servicio.id, tracking: g.waybill, labelUrl, amount: 0, currency: 'MXN', etaDays: servicio.dias ?? 0, estimatedDeliveryAt: estimatedDeliveryAt ?? '' } })
   }
 
   // ===================== DHL D1 · RECONCILIACIÓN DE UN INTENTO DESCONOCIDO (solo Dirección) =====================

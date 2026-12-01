@@ -13,7 +13,7 @@ import { useShipments } from '../../data/hooks/useShipments'
 import { markShipped } from '../../data/store/ordersStore'
 import { getDrivers, driverName } from '../../data/mock/shipments'
 import { envioVigente } from '../../data/ops/seguimiento'
-import { quoteShipment, createShipmentReal, NOMBRE_PROVEEDOR, type RateQuote, type LabelResult, type ProveedorPaqueteria } from '../../data/shipping/provider'
+import { quoteShipment, createShipmentReal, estadoEstafeta, NOMBRE_PROVEEDOR, type RateQuote, type LabelResult, type ProveedorPaqueteria } from '../../data/shipping/provider'
 
 // PAQ-SIMPLE · con qué se hace la guía: DHL (API), Estafeta (manual por ahora) o T1 (agregador).
 // PAQ-AUTOBÚS (24 nov 2026) · ETN, Unidos de Sinaloa y Norte de Sinaloa: guía manual, igual que Estafeta.
@@ -230,6 +230,7 @@ type Method = 'paqueteria' | 'chofer' | 'recoge'
 /** Errores del seam (proveedor sin llaves) en palabras; lo demás pasa tal cual. */
 export function mensajeProveedor(m: string): string {
   if (m === 't1_not_configured') return 'T1 Envíos no está configurado en el servidor (faltan las llaves de la API). Cotiza con DHL o pide a Dirección activar T1.'
+  if (m === 'estafeta_not_configured') return 'Estafeta no está conectado por API todavía. Usa «Registrar a mano».'
   if (m === 'shipping_not_configured') return 'DHL no está configurado en el servidor (faltan las llaves). Pide a Dirección activarlo.'
   return m
 }
@@ -248,9 +249,13 @@ export function AsignarModal({ order, onClose, paquete = 0 }: { order: OrderWith
   // PAQ-SIMPLE (23 nov 2026) · con qué se genera la guía: la paquetería que se vendió (DHL o Estafeta) viene preseleccionada;
   // Almacén puede cambiarla. T1 cotiza varias paqueterías a la vez. Estafeta, por ahora, es guía MANUAL (sin API).
   const [proveedor, setProveedor] = useState<GuiaCon>(entregaPedido?.paqueteria === 't1' ? 't1' : esPaqManual(entregaPedido?.paqueteria) ? entregaPedido!.paqueteria as PaqManual : 'dhl')
-  const manual: PaqManual | null = esPaqManual(proveedor) ? proveedor : null   // PAQ-AUTOBÚS · paquetería sin API: guía a mano
   // GUÍA HECHA FUERA (28 nov 2026, Alberto) · DHL o T1 con la guía ya hecha en su portal: se registra a mano.
   const [aMano, setAMano] = useState(false)
+  // EST-1 (1 dic 2026) · Estafeta por API cuando el servidor tiene sus llaves; si no, sigue la guía manual de siempre.
+  const [estafetaApi, setEstafetaApi] = useState(false)
+  useEffect(() => { let vivo = true; void estadoEstafeta().then((r) => { if (vivo) setEstafetaApi(r.api) }); return () => { vivo = false } }, [])
+  const estafetaPorApi = proveedor === 'estafeta' && estafetaApi && !aMano
+  const manual: PaqManual | null = esPaqManual(proveedor) && !estafetaPorApi ? proveedor : null   // PAQ-AUTOBÚS · paquetería sin API: guía a mano
   // T1 (28 nov 2026, dueño): no está conectado por API; su guía SIEMPRE se captura a mano.
   const fuera: ProveedorConApi | null = manual ? null : proveedor === 't1' ? 't1' : aMano && proveedor === 'dhl' ? 'dhl' : null
   const nombreAMano = manual ? PAQ_MANUALES[manual] : fuera ? NOMBRE_CON_API[fuera] : ''
@@ -442,7 +447,7 @@ export function AsignarModal({ order, onClose, paquete = 0 }: { order: OrderWith
                 {/* GUÍA HECHA FUERA (28 nov 2026, dueño: «ese botón no me lleva a nada») · sin etiqueta del sistema no se ofrece imprimir */}
                 {(esPaqManual(result.provider) && result.provider !== 'estafeta') || (!result.labelUrl && result.provider !== 'estafeta')
                   ? <span className="pill p-green" data-testid="guia-manual-ok"><span className="d" /> Guía {result.carrier} registrada</span>
-                  : result.provider === 'estafeta'
+                  : result.provider === 'estafeta' && !result.labelUrl
                   ? <a className="btn" href={urlRastreoEstafeta(result.tracking)} target="_blank" rel="noreferrer" data-testid="estafeta-rastreo"><Icon name="truck" /> Ver rastreo en Estafeta</a>
                   : <a className="btn" href={result.labelUrl} target="_blank" rel="noreferrer"><Icon name="download" /> Imprimir etiqueta</a>}
                 <button className="btn ghost" type="button" onClick={onClose}>Listo</button>
@@ -531,12 +536,12 @@ export function AsignarModal({ order, onClose, paquete = 0 }: { order: OrderWith
                     <label style={labelStyle}>Generar la guía con</label>
                     <div className="seg">
                       {GUIAS_CON.map((pv) => (
-                        <button key={pv} type="button" className={proveedor === pv ? 'active' : undefined} onClick={() => { setProveedor(pv); setRates(null); setError(null); setAMano(false) }} data-testid={`proveedor-${pv}`}>{NOMBRE_GUIA[pv]}</button>
+                        <button key={pv} type="button" className={proveedor === pv ? 'active' : undefined} onClick={() => { setProveedor(pv); setRates(null); setError(null); setAMano(false) }} data-testid={`proveedor-${pv}`}>{pv === 'estafeta' && estafetaApi ? 'Estafeta' : NOMBRE_GUIA[pv]}</button>
                       ))}
                     </div>
                     {prometido && (
                       <div style={{ fontSize: 12.5, marginTop: 8, padding: '8px 10px', borderRadius: 10, background: 'var(--ok-bg)' }} data-testid="paqueteria-vendida">
-                        <b>Se vendió: {prometido}.</b> {proveedor === 'dhl' ? 'Elige el servicio de DHL que llegue a tiempo.' : proveedor === 'estafeta' ? 'Haz la guía en el portal de Estafeta y regístrala aquí.' : proveedor === 't1' ? 'Haz la guía en el portal de T1 y regístrala aquí.' : manual ? `Lleva el paquete a ${PAQ_MANUALES[manual]} y registra aquí el número de guía.` : ''}
+                        <b>Se vendió: {prometido}.</b> {proveedor === 'dhl' ? 'Elige el servicio de DHL que llegue a tiempo.' : proveedor === 'estafeta' ? (estafetaPorApi ? 'Elige el servicio de Estafeta que llegue a tiempo.' : 'Haz la guía en el portal de Estafeta y regístrala aquí.') : proveedor === 't1' ? 'Haz la guía en el portal de T1 y regístrala aquí.' : manual ? `Lleva el paquete a ${PAQ_MANUALES[manual]} y registra aquí el número de guía.` : ''}
                       </div>
                     )}
                     {entregaPedido?.paqueteria && entregaPedido.paqueteria !== 'chofer' && entregaPedido.paqueteria !== proveedor && (
@@ -552,10 +557,10 @@ export function AsignarModal({ order, onClose, paquete = 0 }: { order: OrderWith
                     </span>
                   </div>
 
-                  {proveedor === 'dhl' && (
+                  {(proveedor === 'dhl' || (proveedor === 'estafeta' && estafetaApi)) && (
                     <div style={{ marginBottom: 12 }}>
                       <button type="button" className="btn ghost sm" data-testid="guia-a-mano" onClick={() => { setAMano((v) => !v); setError(null); setRates(null) }}>
-                        {aMano ? 'Cotizar y generar con DHL desde aquí' : '¿Ya hiciste la guía en el portal de DHL? Regístrala a mano'}
+                        {proveedor === 'estafeta' ? (aMano ? 'Generar la guía con Estafeta desde aquí' : '¿Ya hiciste la guía en el portal de Estafeta? Regístrala a mano') : aMano ? 'Cotizar y generar con DHL desde aquí' : '¿Ya hiciste la guía en el portal de DHL? Regístrala a mano'}
                       </button>
                     </div>
                   )}
@@ -646,7 +651,7 @@ export function AsignarModal({ order, onClose, paquete = 0 }: { order: OrderWith
 
                   {!rates ? (
                     <button className="btn" type="button" style={{ width: '100%', marginTop: 16 }} onClick={cotizar} disabled={busy === 'quote' || missing.length > 0} title={missing.length ? 'Completa los datos faltantes' : undefined}>
-                      {busy === 'quote' ? 'Cotizando…' : <><Icon name="truck" /> Cotizar envío</>}
+                      {busy === 'quote' ? 'Cotizando…' : <><Icon name="truck" /> {estafetaPorApi ? 'Ver servicios de Estafeta' : 'Cotizar envío'}</>}
                     </button>
                   ) : (
                     <>
@@ -657,9 +662,9 @@ export function AsignarModal({ order, onClose, paquete = 0 }: { order: OrderWith
                             <input type="radio" name="rate" checked={rateId === r.id} onChange={() => setRateId(r.id)} />
                             <span style={{ flex: 1 }}>
                               <b>{r.carrier}</b> · {r.service}
-                              <span style={{ display: 'block', fontSize: 12, color: 'var(--ink-3)' }}>Entrega en {r.etaDays} {r.etaDays === 1 ? 'día' : 'días'}</span>
+                              {r.etaDays > 0 && <span style={{ display: 'block', fontSize: 12, color: 'var(--ink-3)' }}>Entrega en {r.etaDays} {r.etaDays === 1 ? 'día' : 'días'}</span>}
                             </span>
-                            <b className="mono">{money(r.amount)}</b>
+                            {r.sinTarifa ? <span style={{ fontSize: 12, color: 'var(--ink-3)' }} data-testid="tarifa-contrato">Tarifa de su contrato</span> : <b className="mono">{money(r.amount)}</b>}
                           </label>
                         ))}
                       </div>

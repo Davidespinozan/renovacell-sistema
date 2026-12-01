@@ -134,3 +134,28 @@ salida desde el sistema, siempre con hechos del proveedor obtenidos por el servi
 - **Timeouts**: cotización 30 s, guía 60 s, consultas 20 s. Timeout al crear sigue siendo "desconocido" (nunca se reintenta solo).
 Pantalla: rama "estado desconocido" de `GuiaManualVoid` (detalle de venta de un pedido empacado), sin pantalla nueva.
 Código: `dhl.ts` (sección DHL D1) e `index.ts` (acción `reconciliar_guia`, consulta previa, timeouts). Pruebas: `dhl_d1_00_reconciliar_guia.sql`, `dhl_d1_concurrency.sh`, `dhl_d1_rollback.sql`, `dhlD1.test.ts`, `reconciliarGuia.test.ts`.
+
+## Estafeta · API EstafetaLabel v2.0 (`provider: 'estafeta'`, EST-1, 1 dic 2026)
+
+Genera la guía directo con Estafeta (PDF carta + número de guía + código de rastreo). **Sin llaves = 501** y Almacén sigue
+registrando la guía de Estafeta a mano, exactamente como antes. Código: `estafeta.ts` (puro) + bloque EST-1 en `index.ts`.
+
+- Acceso: OAuth 2.0 *client_credentials* en `login.microsoftonline.com/2a3f6c70-…/oauth2/v2.0/token` (scope
+  `https://graph.microsoft.com/.default`) + cabecera `apikey`. Token en caché por instancia; nunca a logs.
+- Pruebas (QA): `https://apimlabelqa.estafeta.com/labelrest/v1/wayBills?outputType=FILE_PDF&outputGroup=REQUEST&responseMode=SYNC_INLINE`.
+  Producción **no opera** hasta cargar `ESTAFETA_LABEL_URL` con el host que dé Estafeta al aprobar las pruebas.
+- Domicilio sin catálogos (`bUsedCode=false`): tipo de vía/colonia por prefijo (catálogos RoadType/SettlementType), estado por
+  nombre → abreviatura; Estafeta completa municipio y estado desde el C.P.
+- No hay cotización por esta API: «servicios» = los contratados (`ESTAFETA_SERVICIOS`), «Tarifa de su contrato».
+- Rastreo (PullTracking), recolección (PickUpRest) y cotización (QuoterRest) pendientes de sus manuales.
+
+```bash
+# Llaves y datos de cuenta: en la terminal, nunca en archivos ni en el chat del repo.
+read -s -p "Estafeta API key: " K; echo; read -s -p "Client secret: " S; echo
+supabase secrets set ESTAFETA_API_ENV=test ESTAFETA_API_KEY="$K" ESTAFETA_CLIENT_ID="<client id>" ESTAFETA_CLIENT_SECRET="$S" \
+  ESTAFETA_SUSCRIBER_ID="<4>" ESTAFETA_CUSTOMER_NUMBER="<7>" ESTAFETA_SALES_ORG="<3>" ESTAFETA_SERVICIOS="70:Terrestre:4,60:Día siguiente:1"
+unset K S
+```
+
+Aprobación: correo a soporte.aplicacion@estafeta.com, asunto «Pruebas Web Services – <Razón social>», con request, response
+y el PDF de una guía de prueba (método `/waybills`, «Realiza uso de catálogos: NO»). Errores en QA: mismo correo, 24–48 h.

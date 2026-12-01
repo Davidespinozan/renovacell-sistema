@@ -77,7 +77,7 @@ describe('ENVÍOS EXTRA · almacén', () => {
 describe('ENVÍOS EXTRA · servidor', () => {
   it('Edge: guía, etiqueta, recolección, rastreo e intentos por paquete', () => {
     expect(edge).toMatch(/const paquete = Math\.max\(0, Math\.min\(10, Math\.floor\(Number\(p\.paquete\) \|\| 0\)\)\)/)
-    expect(edge.match(/\.eq\('order_id', orderId\)\.eq\('paquete', paquete\)\.not\('tracking_number', 'is', null\)/g)?.length).toBe(5)
+    expect(edge.match(/\.eq\('order_id', orderId\)\.eq\('paquete', paquete\)\.not\('tracking_number', 'is', null\)/g)?.length).toBe(6)   // EST-1 (1 dic): +1 guía de Estafeta
     expect(edge).toMatch(/order_id: orderId, paquete, provider: 'dhl'/)
     expect(edge).toMatch(/order_id: orderId, paquete, carrier: 'DHL'/)
   })
