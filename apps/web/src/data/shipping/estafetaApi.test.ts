@@ -124,3 +124,53 @@ describe('Edge shipping · bloque de Estafeta', () => {
     expect(edge.indexOf("['create_shipment', 'label', 'schedule_pickup', 'cancel_pickup', 'reconciliar_guia'].includes(action)")).toBeLessThan(edge.indexOf('EST-1 · ESTAFETA (API'))
   })
 })
+
+// EST-2 · rastreo (WS Pull Tracking, tracking-item-status) con los ejemplos del manual.
+import { estafetaRastreoConfig, buildRastreoEstafeta, HOSTS_RASTREO_ESTAFETA } from '../../../../../supabase/functions/shipping/estafeta'
+import { resumenEstafeta } from '../../../../../supabase/functions/shipping/rastreo'
+
+describe('rastreo de Estafeta', () => {
+  it('usa las llaves del portal (o las propias de rastreo) y el host de pruebas del manual', () => {
+    const c = estafetaRastreoConfig(env())
+    expect(c).toMatchObject({ ok: true, cfg: { base: HOSTS_RASTREO_ESTAFETA.test, apiKey: 'k-123' } })
+    expect(HOSTS_RASTREO_ESTAFETA.test).toBe('https://apimwstrackingitemqa.estafeta.com/v1/ws_trackingitems')
+    expect(estafetaRastreoConfig(env({ ESTAFETA_TRACKING_API_KEY: 'k-tr' }))).toMatchObject({ ok: true, cfg: { apiKey: 'k-tr' } })
+    expect(estafetaRastreoConfig(() => undefined)).toMatchObject({ ok: false, motivo: 'sin_configurar' })
+    expect(estafetaRastreoConfig(env({ ESTAFETA_API_ENV: 'production' }))).toMatchObject({ ok: false, motivo: 'invalida' })
+  })
+  it('busca por guía (22) o por código de rastreo (10)', () => {
+    expect(buildRastreoEstafeta('0010000000112300016901')).toEqual({ searchType: 0, inputType: 0, itemsSearch: ['0010000000112300016901'] })
+    expect(buildRastreoEstafeta('0550 655 621')).toEqual({ searchType: 1, inputType: 0, itemsSearch: ['0550655621'] })
+    expect(buildRastreoEstafeta('ABC')).toBeNull()
+  })
+  const respuesta = (status: Array<Record<string, unknown>>, current: Record<string, unknown>, recibio = 'SOE: ENTREGA A CLIENTE NUMERO UNO') => ({
+    result: { success: true, code: 0, description: 'Ok' },
+    items: [{ information: { waybillCode: '2015410173997631417025', trackingCode: '0550655621' }, statusCurrent: current, deliveryDetails: { receiverName: recibio }, status }],
+  })
+  it('entregado en sucursal: estado, fecha (hora de México) y quién recibió', () => {
+    const r = resumenEstafeta(respuesta([
+      { code: '2', spanishName: 'En Tránsito', eventDateTime: '2021-07-14 17:34:00', isReasonCode: false, warehouseName: 'Cuernavaca' },
+      { code: '5', spanishName: 'Disponible en Oficina', eventDateTime: '2021-07-12 17:00:00', isReasonCode: false, warehouseName: 'ESTAFETA PVTA( Cuautlixco )' },
+      { code: '7', spanishName: 'Entregado en sucursal Estafeta', eventDateTime: '2021-07-14 20:48:00', isReasonCode: false, warehouseName: 'Cuernavaca' },
+    ], { code: '7', spanishName: 'Entregado en sucursal Estafeta', localDateTime: '2021-07-14 20:48:00', warehouseName: 'Cuernavaca' }))
+    expect(r.estado).toBe('entregado')
+    expect(r.entregadoAt).toBe('2021-07-15T02:48:00.000Z')
+    expect(r.firmadoPor).toBe('ENTREGA A CLIENTE NUMERO UNO')
+    expect(r.eventos.map((e) => e.code)).toEqual(['5', '2', '7'])   // ordenados por fecha
+  })
+  it('en camino y con motivo: no se marca entregado; una devolución es incidencia', () => {
+    expect(resumenEstafeta(respuesta([{ code: '1', spanishName: 'Recibido por Estafeta', eventDateTime: '2023-06-16 09:48:00' }, { code: '2', spanishName: 'En Tránsito', eventDateTime: '2023-06-16 09:58:00' }], {})).estado).toBe('en_transito')
+    const d = resumenEstafeta(respuesta([{ code: '9', spanishName: 'Devuelto al remitente', eventDateTime: '2023-06-18 10:00:00', isReasonCode: true, reasonCodeDescription: 'Domicilio no localizado' }], {}))
+    expect(d).toMatchObject({ estado: 'incidencia', descripcion: 'Devuelto al remitente · Domicilio no localizado', entregadoAt: null })
+  })
+  it('guía sin información (error 1005) = sin eventos', () => {
+    expect(resumenEstafeta({ result: { success: true, code: 0 }, items: [{ error: { code: '1005', description: 'The waybill does not have information' } }] }).estado).toBe('sin_eventos')
+  })
+  it('la Edge rastrea Estafeta (también guías manuales) y cierra la entrega con el comando de siempre', () => {
+    const b = edge.slice(edge.indexOf("} else if (proveedor === 'estafeta') {"), edge.indexOf("} else if (proveedor !== 'dhl') {"))
+    expect(b).toContain('estafetaRastreoConfig(Deno.env.get)')
+    expect(b).toContain("admin.rpc('registrar_rastreo'")
+    expect(b).toContain("caller.rpc('confirmar_entrega'")
+    expect(b).not.toMatch(/p\.(pkg|shipper|receiver)\b/)
+  })
+})

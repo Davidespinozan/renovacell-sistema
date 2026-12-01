@@ -147,7 +147,10 @@ registrando la guía de Estafeta a mano, exactamente como antes. Código: `estaf
 - Domicilio sin catálogos (`bUsedCode=false`): tipo de vía/colonia por prefijo (catálogos RoadType/SettlementType), estado por
   nombre → abreviatura; Estafeta completa municipio y estado desde el C.P.
 - No hay cotización por esta API: «servicios» = los contratados (`ESTAFETA_SERVICIOS`), «Tarifa de su contrato».
-- Rastreo (PullTracking), recolección (PickUpRest) y cotización (QuoterRest) pendientes de sus manuales.
+- Rastreo (EST-2, WS Pull Tracking `tracking-item-status`): mismas llaves (o `ESTAFETA_TRACKING_API_KEY/CLIENT_ID/CLIENT_SECRET`), QA
+  `https://apimwstrackingitemqa.estafeta.com/v1/ws_trackingitems`; producción con `ESTAFETA_TRACKING_URL`. Rastrea también las guías
+  registradas a mano. El host de pruebas solo conoce guías de pruebas.
+- Recolección (PickUpRest) y cotización (QuoterRest) pendientes de sus manuales.
 
 ```bash
 # Llaves y datos de cuenta: en la terminal, nunca en archivos ni en el chat del repo.

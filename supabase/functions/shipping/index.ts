@@ -29,9 +29,9 @@ import {
 } from './dhl.ts'
 import { SERVICIOS_DHL_EXCLUIDOS, servicioDhlPermitido, sinServiciosExcluidos } from '../_shared/cotizarEnvio.ts'   // PAQ-SIMPLE · servicios de DHL prohibidos (ECONOMY SELECT)
 import { conCors } from '../_shared/cors.ts'   // CC-0B.2 · lista blanca de orígenes (antes '*')
-import { resumenDhl, recibioSegunPaqueteria, debeConsultar } from './rastreo.ts'   // PAQ-A · rastreo neutral
+import { resumenDhl, resumenEstafeta, recibioSegunPaqueteria, debeConsultar } from './rastreo.ts'   // PAQ-A · rastreo neutral
 import { errorRecoleccion, limpiarRecoleccion, ahoraLocalOrigen, type RecoleccionSolicitada } from './recoleccion.ts'   // PAQ-B · recolección
-import { estafetaConfig, cabecerasEstafeta, olvidarTokenEstafeta, buildGuiaEstafeta, parseGuiaEstafeta, errorHttpEstafeta, faltantesEstafeta, faltantesPaquete, describirEstafeta, urlRastreoPublicoEstafeta, RUTA_GUIA_ESTAFETA, TIMEOUT_ESTAFETA_MS, CONTRATO_ESTAFETA, type DireccionEstafeta } from './estafeta.ts'   // EST-1 · Estafeta API EstafetaLabel v2.0
+import { estafetaConfig, cabecerasEstafeta, olvidarTokenEstafeta, buildGuiaEstafeta, parseGuiaEstafeta, errorHttpEstafeta, faltantesEstafeta, faltantesPaquete, estafetaRastreoConfig, buildRastreoEstafeta, RUTA_RASTREO_ESTAFETA, TIMEOUT_RASTREO_ESTAFETA_MS, describirEstafeta, urlRastreoPublicoEstafeta, RUTA_GUIA_ESTAFETA, TIMEOUT_ESTAFETA_MS, CONTRATO_ESTAFETA, type DireccionEstafeta } from './estafeta.ts'   // EST-1 · Estafeta API EstafetaLabel v2.0
 import { partirCalle, t1Config, cabecerasAutenticadasT1, olvidarTokenT1, rutaT1, urlT1, RUTAS_T1, CONTRATO_T1, buildQuoteT1, faltantesCotizacion, valorMercancia, parseQuoteT1, datosOrigenT1, datosDestinoT1, faltantesGuia, PISTA_ORIGEN_T1, buildGuideT1, parseGuideT1, errorT1, diagnosticoT1, reintentableCotizacion, esperaReintentoMs, TIMEOUT_MS, describirT1, cabecerasWalletT1, resumenWalletT1, type TarifaT1, type OrigenEnvios } from './t1.ts'   // T1 Envíos API v2.0 (X-Api-Key en sandbox · Keycloak Bearer en el host productivo, T1-LIVE-02)
 
 const cors = {
@@ -156,6 +156,44 @@ Deno.serve(conCors(async (req) => {
       if (proveedor === 't1') {
         // T1 v2.0 · el endpoint de rastreo no está documentado todavía (CONTRATO_T1.rastreo): sin red, se informa.
         aviso = CONTRATO_T1.rastreo ? null : 'El rastreo automático de T1 aún no está disponible; consulta la guía en la paquetería.'
+      } else if (proveedor === 'estafeta') {
+        // EST-2 · Estafeta (WS Pull Tracking). Sirve también para las guías registradas a mano. Sin llaves: se informa, sin red.
+        const rc = estafetaRastreoConfig(Deno.env.get)
+        const cuerpo = buildRastreoEstafeta(s(sh.tracking_number))
+        if (!rc.ok || !cuerpo) aviso = !rc.ok ? 'El rastreo automático de Estafeta aún no está conectado; consulta la guía en estafeta.com.' : 'El número de guía no tiene el formato de Estafeta (22 caracteres o 10 dígitos).'
+        else {
+          try {
+            const auth = await cabecerasEstafeta({ ...rc.cfg, suscriberId: '', customerNumber: '', salesOrganization: '', servicios: [], contenido: '' }, fetch)
+            if (!auth.ok) throw new Error('auth')
+            const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), TIMEOUT_RASTREO_ESTAFETA_MS)
+            let r: Response
+            try { r = await fetch(`${rc.cfg.base}${RUTA_RASTREO_ESTAFETA}`, { method: 'POST', headers: auth.headers, body: JSON.stringify(cuerpo), signal: ctl.signal }) } finally { clearTimeout(to) }
+            const data = await r.json().catch(() => ({}))
+            if (!r.ok) {
+              obs('sync_tracking', 'provider_error', { code: r.status, mensaje: 'Estafeta respondió error en rastreo' })
+              await admin.rpc('registrar_rastreo', { p_shipment: sh.id, p_provider: proveedor, p_estado: null, p_error: `Estafeta ${r.status}` })
+              aviso = 'La paquetería no respondió; se muestra lo último conocido.'
+            } else {
+              const res = resumenEstafeta(data)
+              const { error: regErr } = await admin.rpc('registrar_rastreo', {
+                p_shipment: sh.id, p_provider: proveedor, p_estado: res.estado, p_descripcion: res.descripcion,
+                p_firmado_por: res.firmadoPor, p_entregado_at: res.entregadoAt, p_eventos: res.eventos,
+              })
+              if (regErr) return json(500, { error: 'No se pudo guardar el rastreo.' })
+              consultado = true
+              if (res.estado === 'entregado') {
+                if (esLogistica) {
+                  const { error: cErr } = await caller.rpc('confirmar_entrega', { p_shipment_id: sh.id, p_proof_path: null, p_received_by: recibioSegunPaqueteria(res, proveedor) })
+                  cierre = cErr ? 'pendiente' : 'cerrado'
+                } else cierre = 'pendiente'
+              }
+            }
+          } catch (_e) {
+            obs('sync_tracking', 'provider_error', { code: 'red', mensaje: 'sin respuesta de Estafeta en rastreo' })
+            await admin.rpc('registrar_rastreo', { p_shipment: sh.id, p_provider: proveedor, p_estado: null, p_error: 'sin respuesta de la paquetería' })
+            aviso = 'La paquetería no respondió; se muestra lo último conocido.'
+          }
+        }
       } else if (proveedor !== 'dhl') {
         aviso = 'El rastreo automático aún no está disponible para esta paquetería.'
       } else {

@@ -250,3 +250,31 @@ export function errorHttpEstafeta(status: number, data: any): string {
   return `Estafeta respondió con error (HTTP ${status}). Intenta de nuevo en un momento.`
 }
 export const urlRastreoPublicoEstafeta = (guia: string) => `https://www.estafeta.com/Herramientas/Rastreo?guias=${encodeURIComponent(guia)}`
+
+// ── EST-2 · RASTREO (WS Pull Tracking, método tracking-item-status) ───────────────────────────────────
+// Mismo acceso OAuth del portal; puede tener llaves propias (ESTAFETA_TRACKING_*), si no usa las de guías. Solo necesita
+// llaves (no datos de cuenta), así que también rastrea las guías de Estafeta registradas A MANO.
+// OJO: el host de pruebas solo conoce guías de pruebas; las guías reales se rastrean con el host productivo
+// (ESTAFETA_TRACKING_URL, que Estafeta entrega al aprobar las pruebas).
+export const HOSTS_RASTREO_ESTAFETA: Record<AmbienteEstafeta, string | null> = { test: 'https://apimwstrackingitemqa.estafeta.com/v1/ws_trackingitems', production: null }
+export const RUTA_RASTREO_ESTAFETA = '/tracking-item-status'
+export const TIMEOUT_RASTREO_ESTAFETA_MS = 15_000
+export interface ConfigRastreoEstafeta { ambiente: AmbienteEstafeta; base: string; apiKey: string; clientId: string; clientSecret: string }
+export function estafetaRastreoConfig(env: (k: string) => string | undefined, hosts: Record<AmbienteEstafeta, string | null> = HOSTS_RASTREO_ESTAFETA): { ok: true; cfg: ConfigRastreoEstafeta } | { ok: false; motivo: 'sin_configurar' | 'invalida'; detalle: string } {
+  const v = (k: string) => limpia(env(k))
+  const apiKey = v('ESTAFETA_TRACKING_API_KEY') || v('ESTAFETA_API_KEY'), clientId = v('ESTAFETA_TRACKING_CLIENT_ID') || v('ESTAFETA_CLIENT_ID'), clientSecret = v('ESTAFETA_TRACKING_CLIENT_SECRET') || v('ESTAFETA_CLIENT_SECRET')
+  if ([apiKey, clientId, clientSecret].some((x) => RELLENO.test(x))) return { ok: false, motivo: 'sin_configurar', detalle: 'Faltan las llaves de rastreo de Estafeta.' }
+  const amb = (v('ESTAFETA_TRACKING_ENV') || v('ESTAFETA_API_ENV')).toLowerCase()
+  if (amb !== 'test' && amb !== 'production') return { ok: false, motivo: 'invalida', detalle: 'ESTAFETA_API_ENV debe ser test o production.' }
+  const ambiente = amb as AmbienteEstafeta
+  const base = (v('ESTAFETA_TRACKING_URL') || hosts[ambiente] || '').replace(/\/+$/, '')
+  if (!/^https:\/\/[a-z0-9.-]+\.estafeta\.com(\/[\w./-]*)?$/i.test(base)) return { ok: false, motivo: 'invalida', detalle: ambiente === 'production' ? 'Falta ESTAFETA_TRACKING_URL de producción.' : 'ESTAFETA_TRACKING_URL no es un host de Estafeta.' }
+  return { ok: true, cfg: { ambiente, base, apiKey, clientId, clientSecret } }
+}
+/** Cuerpo de tracking-item-status: guía de 22 caracteres (searchType 0) o código de rastreo de 10 dígitos (searchType 1). */
+export function buildRastreoEstafeta(numero: string): { searchType: 0 | 1; inputType: 0; itemsSearch: string[] } | null {
+  const g = limpia(numero).toUpperCase().replace(/[\s-]/g, '')
+  if (/^\d{10}$/.test(g)) return { searchType: 1, inputType: 0, itemsSearch: [g] }
+  if (/^[A-Z0-9]{22}$/.test(g)) return { searchType: 0, inputType: 0, itemsSearch: [g] }
+  return null
+}

@@ -120,3 +120,48 @@ export function resumenT1(data: any): ResumenRastreo {
   if (estado === 'sin_eventos' && !eventos.length) return { estado: 'sin_eventos', descripcion: null, firmadoPor: null, entregadoAt: null, eventos: [] }
   return { estado, descripcion, firmadoPor: estado === 'entregado' ? (txt(d.recibe).slice(0, 120) || null) : null, entregadoAt: estado === 'entregado' ? (at || new Date().toISOString()) : null, eventos }
 }
+
+// ── Estafeta · WS Pull Tracking (tracking-item-status) — EST-2, 1 dic 2026 ─────────────────────────────
+// statusCurrent/status[] con código y nombre en español; fechas «AAAA-MM-DD HH:MM:SS» en hora del centro de México.
+// Códigos vistos en el manual: 1 Recibido por Estafeta · 2 En tránsito · 4 En proceso de entrega a oficina ·
+// 5 Disponible en oficina · 6 Entregado · 7 Entregado en sucursal Estafeta. Lo no reconocido = en tránsito.
+const EST_POR_CODIGO: Record<string, EstadoRastreo> = { '1': 'recolectado', '01': 'recolectado', '2': 'en_transito', '02': 'en_transito', '4': 'en_transito', '04': 'en_transito', '5': 'en_reparto', '05': 'en_reparto', '6': 'entregado', '06': 'entregado', '7': 'entregado', '07': 'entregado' }
+function estadoEstafeta(code: string, nombre: string): EstadoRastreo {
+  const n = nombre.toLowerCase()
+  if (/^entregad/.test(n)) return 'entregado'
+  if (/devuel|devoluci|excepci|incidenc|no entregad|rechaz|cancel|siniestr|extravi|direcci[oó]n incorrecta/.test(n)) return 'incidencia'
+  if (EST_POR_CODIGO[code]) return EST_POR_CODIGO[code]
+  if (/en ruta de entrega|en reparto|en proceso de entrega/.test(n)) return 'en_reparto'
+  if (/recibido por estafeta|recolect/.test(n)) return 'recolectado'
+  return 'en_transito'
+}
+function fechaEstafeta(t: string): string {
+  const f = txt(t).replace(' ', 'T')
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(f)) return ''
+  const iso = `${f.length === 16 ? f + ':00' : f}-06:00`
+  return Number.isNaN(Date.parse(iso)) ? '' : new Date(iso).toISOString()
+}
+// deno-lint-ignore no-explicit-any
+export function resumenEstafeta(data: any): ResumenRastreo {
+  const it = Array.isArray(data?.items) ? data.items[0] : null
+  if (!it || it.error?.code) return { estado: 'sin_eventos', descripcion: null, firmadoPor: null, entregadoAt: null, eventos: [] }
+  const crudos: Record<string, unknown>[] = Array.isArray(it.status) ? it.status : []
+  const eventos = crudos.map((e) => {
+    const code = txt(e.code).slice(0, 20), nombre = txt(e.spanishName)
+    const motivo = e.isReasonCode === true ? txt(e.reasonCodeDescription) : ''
+    return { at: fechaEstafeta(txt(e.eventDateTime)), code, description: [nombre, motivo].filter(Boolean).join(' · ').slice(0, 300), location: txt(e.warehouseName).slice(0, 160) || undefined, estado: estadoEstafeta(code, nombre) }
+  }).filter((e) => e.at).sort((a, b) => a.at.localeCompare(b.at))
+  const cur = it.statusCurrent ?? {}
+  const curNombre = txt(cur.spanishName), curAt = fechaEstafeta(txt(cur.localDateTime))
+  if (curNombre && curAt && !eventos.some((e) => e.at === curAt && e.code === txt(cur.code))) eventos.push({ at: curAt, code: txt(cur.code), description: curNombre, location: txt(cur.warehouseName) || undefined, estado: estadoEstafeta(txt(cur.code), curNombre) })
+  eventos.sort((a, b) => a.at.localeCompare(b.at))
+  if (!eventos.length) return { estado: 'sin_eventos', descripcion: null, firmadoPor: null, entregadoAt: null, eventos: [] }
+  const entrega = [...eventos].reverse().find((e) => e.estado === 'entregado')
+  const ref = entrega ?? eventos[eventos.length - 1]
+  const recibio = txt(it.deliveryDetails?.receiverName).replace(/^[A-Z]{2,4}:\s*/, '').slice(0, 120)
+  return {
+    estado: ref.estado, descripcion: ref.description || null,
+    firmadoPor: entrega ? (recibio || null) : null, entregadoAt: entrega ? entrega.at : null,
+    eventos: eventos.map(({ at, code, description, location }) => ({ at, code, description, ...(location ? { location } : {}) })),
+  }
+}
