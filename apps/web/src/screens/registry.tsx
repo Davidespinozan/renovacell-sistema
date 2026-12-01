@@ -1,6 +1,7 @@
 // Registro de pantallas: mapea pantalla -> componente.
 // La vista común ('comun') pertenece al add-on Comunicación interna; solo se
 // renderiza si el flag está activo. El resto son módulos por rol (hoy Placeholder).
+import { ETAPAS_PEDIDOS } from '../app/roles'   // ETAPAS de Pedidos (1 dic 2026)
 import { Proveedores } from './admin/Proveedores'
 import { Carteras } from './admin/Carteras'
 import { HorarioAtencionPantalla } from './admin/HorarioAtencion'
@@ -197,8 +198,28 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   g_catsitio: () => <Pestanas grupo="g_catsitio" pestanas={[{ key: 'av_catalogo', label: 'Catálogo', render: () => <CatalogoAdmin /> }, { key: 'av_sitio', label: 'Sitio web', render: () => <SitioWeb /> }]} />,
   g_eventos: () => <Pestanas grupo="g_eventos" pestanas={[{ key: 'eventos', label: 'Eventos', render: () => <Eventos /> }, { key: 'caja', label: 'Punto de venta', render: () => <Caja /> }, { key: 'vev', label: 'Ventas desde custodia', render: () => <VentasEvento /> }]} />,
   g_inv_aux: () => <Pestanas grupo="g_inv_aux" pestanas={[{ key: 'stock', label: 'Existencias', render: () => <Existencias /> }, { key: 'caduc', label: 'Por caducar', render: () => <Caducidades /> }]} />,
-  g_pedidos_aux: () => <Pestanas grupo="g_pedidos_aux" pestanas={[{ key: 'surtido', label: 'Preparar', render: () => <Surtido /> }, { key: 'cola', label: 'Por enviar', render: () => <Cola /> }, { key: 'despacho', label: 'Despacho', render: () => <Despacho /> }, { key: 'para_recoger', label: 'Para recoger', render: () => <ParaRecoger /> }, { key: 'agenda_entregas', label: 'Horarios', render: () => <AgendaEntregas sinTitulo /> }]} />,   // Auxiliar: misma vista que Alberto
-  g_pedidos: () => <Pestanas grupo="g_pedidos" pestanas={[{ key: 'surtido', label: 'Preparar', render: () => <Surtido /> }, { key: 'cola', label: 'Por enviar', render: () => <Cola /> }, { key: 'guia', label: 'Guías', render: () => <Guias /> }, { key: 'despacho', label: 'Despacho', render: () => <Despacho /> }, { key: 'para_recoger', label: 'Para recoger', render: () => <ParaRecoger /> }, { key: 'seguimiento', label: 'Seguimiento', render: () => <Seguimiento /> }, { key: 'mapa_choferes', label: 'Choferes en ruta', render: () => <MapaChoferes /> }, { key: 'agenda_entregas', label: 'Horarios', render: () => <AgendaEntregas sinTitulo /> }, { key: 'costos_envio', label: 'Costos de envío', render: () => <CostosEnvio /> }]} />,   // UX MODERNO · Fase 3
+  // ETAPAS (1 dic 2026, dueño aprobó del PDF «Una interfaz más directa por rol»): Pedidos por etapa del recorrido. Ninguna
+  // pantalla se quita: Guías, Despacho, Horarios y Costos viven dentro de «Por enviar»; Seguimiento y Choferes en ruta
+  // dentro de «En camino». Los avisos que apuntan a esas claves abren su etapa con la pantalla elegida.
+  g_pedidos_aux: () => <Pestanas grupo="g_pedidos_aux" pestanas={[
+    { key: 'surtido', label: 'Preparar', render: () => <Surtido /> },
+    { key: 'etapa_enviar', label: ETAPAS_PEDIDOS.etapa_enviar, hijos: [
+      { key: 'cola', label: 'Pedidos listos', render: () => <Cola /> },
+      { key: 'despacho', label: 'Despacho', render: () => <Despacho /> },
+      { key: 'agenda_entregas', label: 'Horarios', render: () => <AgendaEntregas sinTitulo /> }] },
+    { key: 'para_recoger', label: 'Para recoger', render: () => <ParaRecoger /> }]} />,   // Auxiliar: mismas etapas que Alberto
+  g_pedidos: () => <Pestanas grupo="g_pedidos" pestanas={[
+    { key: 'surtido', label: 'Preparar', render: () => <Surtido /> },
+    { key: 'etapa_enviar', label: ETAPAS_PEDIDOS.etapa_enviar, hijos: [
+      { key: 'cola', label: 'Pedidos listos', render: () => <Cola /> },
+      { key: 'guia', label: 'Guías', render: () => <Guias /> },
+      { key: 'despacho', label: 'Despacho', render: () => <Despacho /> },
+      { key: 'agenda_entregas', label: 'Horarios', render: () => <AgendaEntregas sinTitulo /> },
+      { key: 'costos_envio', label: 'Costos de envío', render: () => <CostosEnvio /> }] },
+    { key: 'etapa_camino', label: ETAPAS_PEDIDOS.etapa_camino, hijos: [
+      { key: 'seguimiento', label: 'Seguimiento', render: () => <Seguimiento /> },
+      { key: 'mapa_choferes', label: 'Choferes en ruta', render: () => <MapaChoferes /> }] },
+    { key: 'para_recoger', label: 'Para recoger', render: () => <ParaRecoger /> }]} />,
   g_envios: () => <Pestanas grupo="g_envios" pestanas={[{ key: 'seguimiento', label: 'Seguimiento', render: () => <Seguimiento /> }, { key: 'surtido', label: 'Preparar', render: () => <Surtido /> }, { key: 'cola', label: 'Por enviar', render: () => <Cola /> }, { key: 'guia', label: 'Guías', render: () => <Guias /> }, { key: 'despacho', label: 'Despacho', render: () => <Despacho /> }, { key: 'para_recoger', label: 'Para recoger', render: () => <ParaRecoger /> }, { key: 'mapa_choferes', label: 'Choferes en ruta', render: () => <MapaChoferes /> }, { key: 'agenda_entregas', label: 'Horarios de entrega', render: () => <AgendaEntregas sinTitulo /> }, { key: 'costos_envio', label: 'Costos de envío', render: () => <CostosEnvio /> }]} />,
   g_diseno: () => <Pestanas grupo="g_diseno" pestanas={[{ key: 'dis_solicitudes', label: 'Solicitudes de recurso', render: () => <Solicitudes /> }, { key: 'dis_calendario', label: 'Calendario', render: () => <Calendario /> }]} />,   // MENÚ SIN DUPLICADOS (26 nov 2026) · Diseño de Dirección en una entrada
   g_finanzas: () => <Pestanas grupo="g_finanzas" pestanas={[{ key: 'av_finanzas', label: 'Finanzas', render: () => <Finanzas /> }, { key: 'av_cierre', label: 'Cierre de caja', render: () => <CierreCaja /> }]} />,

@@ -522,3 +522,10 @@ input.interruptor:focus-visible{outline:2px solid var(--green-deep);outline-offs
 .np-lado-total{display:flex;justify-content:space-between;align-items:baseline;padding-top:12px;border-top:1px solid var(--line);font-size:var(--ds-fs-sm);color:var(--ink-3)}
 .np-lado-total b{font-size:var(--ds-fs-xl);color:var(--ink);letter-spacing:-.01em}
 @media (max-width:420px){.np-pie .btn{padding-inline:12px}}
+
+/* ETAPAS (1 dic 2026): segunda fila de pestañas dentro de una etapa de Pedidos, más discreta que la principal */
+.seg--sub{background:transparent;padding:0;gap:6px;box-shadow:none}
+.seg--sub button{font-size:12.5px;padding:6px 12px;border:1px solid var(--line);border-radius:999px;background:var(--cp-surface, #fff)}
+.seg--sub button.active,.seg.seg--sub button[aria-selected=true]{background:var(--ok-bg, #EAF4EC) !important;color:var(--green-deep, #0b5d1e) !important;border-color:var(--green-deep, #0b5d1e) !important;box-shadow:none !important}
+.seg--sub{margin-top:-6px}
+.seg--sub button.active .seg-conteo,.seg.seg--sub button[aria-selected=true] .seg-conteo{background:var(--green-deep, #0b5d1e);color:#fff}

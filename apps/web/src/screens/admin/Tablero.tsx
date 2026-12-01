@@ -32,7 +32,9 @@ function bucketOf(status: string | null, sinPago = false): Bucket | null {
   return null // cancelado
 }
 
-export function Tablero() {
+/** `embebido` (1 dic 2026, portada única de Dirección): dentro de Inicio, sin miga ni las 4 cifras que el panel de Inicio ya
+ *  muestra (ventas, cobrado, te deben, por preparar); quedan el estatus con Exportar, la gráfica, las alertas y lo demás. */
+export function Tablero({ embebido = false }: { embebido?: boolean } = {}) {
   const { data: orders, loading: cargandoPedidos } = useAllOrders()
   const { byOrder } = useOrderMoney()
   const { data: shipments } = useShipments()
@@ -104,14 +106,14 @@ export function Tablero() {
   return (
     <div className="grid pa-tablero" style={{ gap: 18 }}>
       {/* La miga queda oculta por CSS; «Exportar» se mudó junto a «Tu dinero» para no dejarlo solo en su renglón. */}
-      <div className="eyebrow crumb">Administración · Tablero</div>
+      {!embebido && <div className="eyebrow crumb">Administración · Tablero</div>}
       {cargandoPedidos && orders.length === 0 ? (<><CargandoKpis n={4} /><Cargando filas={4} /></>) : (<>
 
       <AvisoKpi estados={[kMes, kAnterior, kTodo, cxc]} />
 
       {/* UX MODERNO · Fase 4 (15 nov 2026, auditoría: "el Tablero no tiene jerarquía"): 4 cifras clave en una fila, la
           gráfica del mes, y el resto de indicadores plegado. Antes: tarjeta verde gigante + 12 tarjetas iguales. */}
-      <div className="tb-clave">
+      {!embebido && <div className="tb-clave">
         <div className="tb-cifra">
           <span>Ventas · {pMes.etiqueta}</span>
           <b>{cifra(kMes, (k) => money(k.ventas))}</b>
@@ -134,7 +136,7 @@ export function Tablero() {
           <b>{porSurtir.length}</b>
           <small>{atorados.length ? `${atorados.length} envíos atorados` : 'pedidos esperando almacén'}</small>
         </div>
-      </div>
+      </div>}
       <div className="tb-estatus" aria-label="Pedidos por estatus">
         {(['Por confirmar', 'En almacén', 'En camino', 'Entregado'] as Bucket[]).map((b) => (
           <span key={b}><b className="mono">{porEstatus[b]}</b> {b}</span>

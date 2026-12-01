@@ -12,7 +12,7 @@ describe('menú sin duplicados', () => {
     const n = nav('admin', ['diseno', 'eventos', 'anuncios', 'conversaciones', 'nuevos_clientes', 'contenido', 'dueno'])
     const etiquetas = n.map((x) => x.label)
     expect(new Set(etiquetas).size).toBe(etiquetas.length)
-    expect(n).toHaveLength(19)
+    expect(n).toHaveLength(18)   // 1 dic 2026: «Tablero» se unió a Inicio
     expect(new Set(n.map((x) => x.section ?? 'hub')).size).toBe(7)
     expect(n.filter((x) => x.section === 'Catálogo y web').map((x) => x.key)).toEqual(['g_catalogo', 'av_sitio', 'g_diseno'])
     for (const k of ['asesorias', 'av_catalogo', 'eventos', 'vev', 'dis_solicitudes', 'dis_calendario']) expect(n.some((x) => x.key === k)).toBe(false)
@@ -37,7 +37,7 @@ describe('menú sin duplicados', () => {
     for (const [grupo, declaradas] of Object.entries(SUBPANTALLAS)) {
       const m = new RegExp(`\\n  ${grupo}: \\(\\) => <Pestanas grupo="${grupo}" pestanas=\\{\\[(.*?)\\]\\} />`, 's').exec(registro)
       expect(m, `grupo ${grupo} en el registro`).toBeTruthy()
-      const reales = [...m![1].matchAll(/\{ key: '([a-z_0-9]+)', label: '([^']+)'/g)].map((x) => ({ key: x[1], label: x[2] }))
+      const reales = [...m![1].matchAll(/\{ key: '([a-z_0-9]+)', label: '([^']+)'/g)].map((x) => ({ key: x[1], label: x[2] })).filter((x) => !x.key.startsWith('etapa_'))   // ETAPAS (1 dic): las etapas agrupan; las pantallas son las hojas
       expect(reales, `pestañas de ${grupo}`).toEqual(declaradas)
     }
   })

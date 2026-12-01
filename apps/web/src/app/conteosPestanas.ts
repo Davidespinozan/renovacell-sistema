@@ -19,6 +19,9 @@ export function contarPedidos(orders: OrderWithItems[], liberado: (o: OrderWithI
     despacho: shipments.filter((s) => s.status === 'por_despachar').length,
     para_recoger: paraRecoger(orders, (id) => !!envioVigente(shipments, id)).length,
     seguimiento: shipments.filter((s) => s.incident && !s.incident.resolved && s.status !== 'delivered' && s.status !== 'cancelado').length,
+    // ETAPAS (1 dic 2026) · «Por enviar» = pedidos distintos empacados o con guía esperando salida; «En camino» = incidencias.
+    etapa_enviar: new Set([...orders.filter((o) => o.status === 'packed').map((o) => o.id), ...shipments.filter((s) => s.status === 'por_despachar').map((s) => s.order_id)]).size,
+    etapa_camino: shipments.filter((s) => s.incident && !s.incident.resolved && s.status !== 'delivered' && s.status !== 'cancelado').length,
   }
 }
 

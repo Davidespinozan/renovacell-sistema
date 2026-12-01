@@ -78,6 +78,7 @@ function BotonSinPago({ o }: { o: { id: string; external_ref: string | null } })
   return <button type="button" className="btn ghost sm" disabled={busy} onClick={() => void mandar()} data-testid="sin-pago-almacen">{busy ? 'Mandando…' : 'A Almacén sin pago'}</button>
 }   // PANEL DE DIRECCIÓN (28 nov 2026)
 import { entregaDelPedido, salidaDePedido } from '../../data/ops/entrega'
+const TableroEmbebido = React.lazy(() => import('../admin/Tablero').then((m) => ({ default: () => <m.Tablero embebido /> })))   // PORTADA ÚNICA (1 dic 2026)
 
 export function RoleHome() {
   const { role } = useRole()
@@ -511,6 +512,11 @@ export function HomeDireccion() {
           </>
         )
       })()}
+      {/* PORTADA ÚNICA (1 dic 2026, dueño aprobó del PDF): lo que vivía en «Tablero» —gráfica del mes, alertas (envíos
+          atorados, lotes por caducar, por preparar), actividad, doctores en riesgo y Exportar— ahora está aquí abajo. */}
+      <Seccion titulo="Indicadores del negocio" nivel="info" id="indicadores">
+        <React.Suspense fallback={<Cargando filas={3} />}><TableroEmbebido /></React.Suspense>
+      </Seccion>
       <AtajosMovil items={atajos} />
     </div>
   )

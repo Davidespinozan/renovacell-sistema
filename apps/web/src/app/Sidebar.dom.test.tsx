@@ -38,7 +38,8 @@ describe('<Sidebar> admin — navegación Clientes', () => {
 describe('<Sidebar> · secciones plegables (como en CuboPolar)', () => {
   it('Dirección arranca con Mi trabajo, Clientes y Conversaciones abiertas y Finanzas plegada; picar el encabezado la abre y se recuerda', () => {
     renderWithRole(<Sidebar />)
-    expect(screen.getByText('Tablero')).toBeTruthy(); expect(screen.getByText('Conversaciones', { selector: 'a *' })).toBeTruthy()
+    expect(screen.getByText('Ventas', { selector: 'a *' })).toBeTruthy(); expect(screen.queryByText('Tablero')).toBeNull();   // 1 dic: Tablero dentro de Inicio
+    expect(screen.getByText('Conversaciones', { selector: 'a *' })).toBeTruthy()
     expect(screen.queryByText('Cobros')).toBeNull()
     const fin = screen.getByTestId('seccion-Finanzas')
     expect(fin.getAttribute('aria-expanded')).toBe('false')

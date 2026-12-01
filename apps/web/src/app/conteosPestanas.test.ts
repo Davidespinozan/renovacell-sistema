@@ -9,7 +9,7 @@ describe('pestañas de Pedidos · cuántos hay en cada una', () => {
   it('cuenta con las reglas de cada pantalla', () => {
     const orders = [o('a', 'paid'), o('b', 'paid'), o('c', 'packed'), o('d', 'packed'), o('e', 'shipped', { method: 'recoge' }), o('f', 'delivered')]
     const envios = [s('1', 'd', 'por_despachar'), s('2', 'x', 'out_for_delivery', { incident: { type: 'Cliente ausente', resolved: false } }), s('3', 'y', 'delivered', { incident: { type: 'Otro', resolved: false } })]
-    expect(contarPedidos(orders, () => true, envios)).toEqual({ surtido: 2, cola: 2, despacho: 1, para_recoger: 1, seguimiento: 1 })
+    expect(contarPedidos(orders, () => true, envios)).toEqual({ surtido: 2, cola: 2, despacho: 1, para_recoger: 1, seguimiento: 1, etapa_enviar: 2, etapa_camino: 1 })   // «d» empacado y con guía cuenta una vez
   })
   it('lo que no está liberado no cuenta para preparar', () => {
     expect(contarPedidos([o('a', 'paid'), o('b', 'paid')], (x: { id: string }) => x.id === 'a', []).surtido).toBe(1)

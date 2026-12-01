@@ -59,7 +59,7 @@ export const ROLES: RoleDef[] = [
       // los leads reales viven en Conversaciones.
       // MENÚ AGRUPADO (dueño, 17 oct 2026): 31 entradas → 14. Inicio ES la bandeja; cada grupo abre una pantalla con pestañas
       // internas (registry g_*) que renderizan las pantallas de siempre. Clientes y Ventas NO van juntas (decisión del dueño).
-      { key: 'tablero', label: 'Tablero', icon: 'dashboard', section: 'Mi trabajo' },
+      // PORTADA ÚNICA (1 dic 2026): «Tablero» ya vive dentro de Inicio; la clave sigue en el registro para avisos y enlaces.
       { key: 'av_ventas', label: 'Ventas', icon: 'chart', section: 'Mi trabajo' },
       { key: 'caja', label: 'Punto de venta', icon: 'store', section: 'Mi trabajo' },   // DIRECCIÓN-POS (23 nov 2026, Toño): Dirección también vende en mostrador
       // MENÚ ORDENADO (dueño, 23 nov 2026: «un orden lógico», sin secciones de una sola opción): del día a día al
@@ -280,7 +280,7 @@ export const SUBPANTALLAS: Record<string, Array<{ key: string; label: string }>>
   // Preparar, Por enviar, Guías y Para recoger, con los mismos nombres que Almacén. El servidor ya se lo permitía.
   g_envios: [{ key: 'seguimiento', label: 'Seguimiento' }, { key: 'surtido', label: 'Preparar' }, { key: 'cola', label: 'Por enviar' }, { key: 'guia', label: 'Guías' }, { key: 'despacho', label: 'Despacho' }, { key: 'para_recoger', label: 'Para recoger' }, { key: 'mapa_choferes', label: 'Choferes en ruta' }, { key: 'agenda_entregas', label: 'Horarios de entrega' }, { key: 'costos_envio', label: 'Costos de envío' }],
   g_diseno: [{ key: 'dis_solicitudes', label: 'Solicitudes de recurso' }, { key: 'dis_calendario', label: 'Calendario' }],   // Dirección con la capacidad Diseño
-  g_pedidos: [{ key: 'surtido', label: 'Preparar' }, { key: 'cola', label: 'Por enviar' }, { key: 'guia', label: 'Guías' }, { key: 'despacho', label: 'Despacho' }, { key: 'para_recoger', label: 'Para recoger' }, { key: 'seguimiento', label: 'Seguimiento' }, { key: 'mapa_choferes', label: 'Choferes en ruta' }, { key: 'agenda_entregas', label: 'Horarios' }, { key: 'costos_envio', label: 'Costos de envío' }],   // Almacén (Alberto)
+  g_pedidos: [{ key: 'surtido', label: 'Preparar' }, { key: 'cola', label: 'Pedidos listos' }, { key: 'guia', label: 'Guías' }, { key: 'despacho', label: 'Despacho' }, { key: 'agenda_entregas', label: 'Horarios' }, { key: 'costos_envio', label: 'Costos de envío' }, { key: 'seguimiento', label: 'Seguimiento' }, { key: 'mapa_choferes', label: 'Choferes en ruta' }, { key: 'para_recoger', label: 'Para recoger' }],   // Almacén (Alberto) · ETAPAS 1 dic: Preparar · Por enviar (listos, guías, despacho, horarios, costos) · En camino (seguimiento, choferes) · Para recoger
   g_finanzas: [{ key: 'av_finanzas', label: 'Finanzas' }, { key: 'av_cierre', label: 'Cierre de caja' }],
   g_cobros: [{ key: 'av_pagos', label: 'Pagos por validar' }, { key: 'av_links', label: 'Cobrar pedidos' }, { key: 'av_revision', label: 'Revisión económica' }],
   g_facturacion: [{ key: 'av_fin', label: 'Facturación' }, { key: 'av_fiscal', label: 'Revisión fiscal' }],
@@ -297,9 +297,11 @@ export const SUBPANTALLAS: Record<string, Array<{ key: string; label: string }>>
   g_seg_ven: [{ key: 'llamar_hoy', label: 'A quién llamar hoy' }, { key: 'seguimientos', label: 'Pendientes' }, { key: 'cartera_plazos', label: 'Por vencer' }, { key: 'crm_embudo', label: 'Embudo de ventas' }],
   g_herr_ven: [{ key: 'productos_clientes', label: 'Productos' }, { key: 'consigna', label: 'Mi inventario' }, { key: 'difusiones', label: 'Difusiones' }, { key: 'av_promociones', label: 'Promociones' }],
   g_equipo_ven: [{ key: 'ventas_equipo', label: 'Ventas del equipo' }, { key: 'av_comisiones', label: 'Metas y comisiones' }],   // jefe de ventas
-  g_pedidos_aux: [{ key: 'surtido', label: 'Preparar' }, { key: 'cola', label: 'Por enviar' }, { key: 'despacho', label: 'Despacho' }, { key: 'para_recoger', label: 'Para recoger' }, { key: 'agenda_entregas', label: 'Horarios' }],   // Auxiliar (Blanca): mismas pestañas que Alberto
+  g_pedidos_aux: [{ key: 'surtido', label: 'Preparar' }, { key: 'cola', label: 'Pedidos listos' }, { key: 'despacho', label: 'Despacho' }, { key: 'agenda_entregas', label: 'Horarios' }, { key: 'para_recoger', label: 'Para recoger' }],   // Auxiliar (Blanca) · ETAPAS 1 dic: Preparar · Por enviar (listos, despacho, horarios) · Para recoger
   g_pedidosdr: [{ key: 'pedidosdr', label: 'En curso' }, { key: 'hist', label: 'Historial' }],   // portal del doctor
 }
+/** ETAPAS de «Pedidos» (1 dic 2026): pestañas que agrupan pantallas (ver registry g_pedidos / g_pedidos_aux). */
+export const ETAPAS_PEDIDOS = { etapa_enviar: 'Por enviar', etapa_camino: 'En camino' } as const
 export const GRUPOS: Record<string, string[]> = Object.fromEntries(Object.entries(SUBPANTALLAS).map(([g, xs]) => [g, xs.map((x) => x.key)]))
 export const GRUPO_DE: Record<string, string> = Object.fromEntries(Object.entries(GRUPOS).flatMap(([g, ks]) => ks.map((k) => [k, g])))
 const ALIAS_INICIO: ReadonlySet<string> = new Set(['bandeja', 'alm_hoy', 'seguimiento'])
