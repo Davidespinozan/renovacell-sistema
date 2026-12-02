@@ -64,7 +64,8 @@ export function cantidadesVolumen(lines: ReadonlyArray<{ product_id: string; qty
       junta: !t.some((r) => (r.nivel ?? 'medio') === 'medio' && r.junta === false) }
   })
   const enMayoreo = datos.some((d) => d.mayoreo != null && d.n >= d.mayoreo && juntaMayoreo(info, d.pid)) || cajasParaMayoreo(lines, info) >= MAYOREO_CAJAS
-  const junta10 = datos.filter((d) => d.medio === 10 && d.junta).reduce((s, d) => s + d.n, 0)
+  // REGLA 3b (2 dic 2026): los de medio menor a 10 que juntan (Stoplip) también suman para las 10 piezas.
+  const junta10 = datos.filter((d) => (d.medio === 10 && d.junta) || (d.medio != null && d.medio < 10 && d.junta && juntaMayoreo(info, d.pid))).reduce((s, d) => s + d.n, 0)
   const out: Record<string, number> = {}
   // REGLA 3 (2 dic 2026, dueño): si el pedido ya va a medio mayoreo (los de 10 juntaron 10), los de medio menor a 10
   // (p. ej. Stoplip en 5) bajan a su medio aunque lleven 1 pieza. Espejo de _qty_volumen.

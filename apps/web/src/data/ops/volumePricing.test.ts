@@ -86,10 +86,13 @@ describe('reglas del pedido (espejo de _qty_volumen)', () => {
   it('5 + 5 de medio en 10: los dos a medio mayoreo; 5 + 4 no', () => {
     expect(precio([{ product_id: 'A', qty: 5 }, { product_id: 'B', qty: 5 }], 'B', 800)).toBe(720)
     expect(precio([{ product_id: 'A', qty: 5 }, { product_id: 'B', qty: 4 }], 'B', 800)).toBe(800)
-    expect(precio([{ product_id: 'A', qty: 5 }, { product_id: 'C', qty: 5 }], 'A', 1300)).toBe(1300)   // el de 5 no se junta
+    expect(precio([{ product_id: 'A', qty: 5 }, { product_id: 'C', qty: 5 }], 'A', 1300)).toBe(1170)   // REGLA 3b: el de 5 también suma (5 + 5 = 10)
+    expect(precio([{ product_id: 'A', qty: 4 }, { product_id: 'C', qty: 5 }], 'A', 1300)).toBe(1300)   // 9 no alcanza
     // REGLA 3 (2 dic 2026): si los de 10 ya juntaron 10, el de 5 (Stoplip) baja a su medio aunque lleve 1; los de 5 no suman para llegar
     expect(precio([{ product_id: 'A', qty: 8 }, { product_id: 'B', qty: 10 }, { product_id: 'C', qty: 2 }], 'C', 4600)).toBe(4370)
-    expect(precio([{ product_id: 'A', qty: 9 }, { product_id: 'C', qty: 1 }], 'C', 4600)).toBe(4600)
+    expect(precio([{ product_id: 'A', qty: 3 }, { product_id: 'B', qty: 5 }, { product_id: 'C', qty: 2 }], 'C', 4600)).toBe(4370)   // 3 + 5 + 2 = 10: todos a medio
+    expect(precio([{ product_id: 'A', qty: 3 }, { product_id: 'B', qty: 5 }, { product_id: 'C', qty: 2 }], 'A', 1300)).toBe(1170)
+    expect(precio([{ product_id: 'A', qty: 3 }, { product_id: 'B', qty: 5 }, { product_id: 'C', qty: 1 }], 'C', 4600)).toBe(4600)   // 9 no alcanza
     expect(precio([{ product_id: 'A', qty: 25 }, { product_id: 'B', qty: 24 }], 'A', 1300)).toBe(1170)  // 49 cajas: juntar solo da medio
     expect(precio([{ product_id: 'A', qty: 25 }, { product_id: 'B', qty: 25 }], 'A', 1300)).toBe(800)   // MAYOREO-50 · 50 cajas: todo a mayoreo
   })
