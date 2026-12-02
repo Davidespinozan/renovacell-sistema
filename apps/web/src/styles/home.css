@@ -344,3 +344,9 @@ div.pd-kpi{cursor:default}div.pd-kpi:hover{transform:none;border-color:var(--lin
 .rh-ruta b{color:#fff}
 .rh-ruta-barra{display:block;height:8px;border-radius:99px;background:rgba(255,255,255,.22);overflow:hidden}
 .rh-ruta-barra i{display:block;height:100%;background:#4CC27A;border-radius:99px}
+/* INICIO DE ALMACÉN (2 dic 2026) · las mismas tarjetas de Dirección, cinco y filtrando la fila. */
+.pd-kpis--5{grid-template-columns:repeat(5,minmax(0,1fr))}
+.pd-kpi--on{border-color:var(--green-deep);box-shadow:0 0 0 1px var(--green-deep),var(--sh-card)}
+@media (max-width:1100px){.pd-kpis--5{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:640px){.pd-kpis--5{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.hoy-lotes-nota{font-weight:400;text-transform:none;letter-spacing:0;color:var(--ink-3)}
