@@ -66,6 +66,9 @@ describe('mensajes y clasificación', () => {
     expect(w1Message('GUIA_ACTIVA: el pedido tiene una guía en estado succeeded; Dirección…')).toMatch(/guía de paquetería activa/)
     expect(w1Message('Inventario insuficiente en el lote 123')).toBe('Inventario insuficiente en el lote 123')
     expect(w1Code('LOTE_CADUCIDAD_DISTINTA: el lote A ya existe')).toBe('LOTE_CADUCIDAD_DISTINTA')
+    const m = w1Message('LOTE_CADUCIDAD_DISTINTA: el lote A00251720 ya existe con caducidad 2027-09-17 (recibida 2028-09-17). No se fusiona ni se sustituye.')
+    expect(m).toContain('ya está registrado con caducidad 17/09/2027 y aquí capturaste 17/09/2028')
+    expect(m).not.toContain('recibida')
   })
   it('isAmbiguous: red sí; error de negocio/PG no', () => {
     expect(isAmbiguous({ message: 'TypeError: Failed to fetch', code: '' })).toBe(true)

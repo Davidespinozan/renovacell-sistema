@@ -319,9 +319,22 @@ export function codigoConocido(message: string): string | undefined {
   return code && MENSAJES[code] ? code : undefined
 }
 
+// 2 dic 2026 (Claudia): el detalle crudo decía «ya existe con caducidad 2027-09-17 (recibida 2028-09-17)» y
+// «recibida» se leía como fecha de llegada. Se explica con las dos fechas y qué hacer.
+const LOTE_CAD = /el lote (.+?) ya existe con caducidad (\d{4})-(\d{2})-(\d{2}) \(recibida (\d{4})-(\d{2})-(\d{2})\)/
+export function mensajeLoteCaducidad(message: string): string | null {
+  const m = LOTE_CAD.exec(message)
+  if (!m) return null
+  return `El lote ${m[1]} ya está registrado con caducidad ${m[4]}/${m[3]}/${m[2]} y aquí capturaste ${m[7]}/${m[6]}/${m[5]}. `
+    + 'Un mismo lote tiene una sola caducidad: revisa la caja. Si aquí te equivocaste, corrige la fecha y vuelve a intentar; '
+    + 'si la que está mal es la ya registrada, corrígela en Existencias (abre el producto y dale «Corregir» en ese lote) y luego recibe esto.'
+}
+
 export function w1Message(message: string): string {
   const ck = constraintCode(message)
   if (ck) return MENSAJES[ck]
+  const loteCad = mensajeLoteCaducidad(message)
+  if (loteCad) return loteCad
   const code = w1Code(message)
   if (code && MENSAJES[code]) {
     // Conserva el detalle del servidor cuando aporta: una cantidad concreta
