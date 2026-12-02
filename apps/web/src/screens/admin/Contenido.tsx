@@ -206,6 +206,9 @@ function ProductModal({ product, unidadesUsadas, onClose, onSave }: {
             <div>
               <label style={label}>Precio (MXN)</label>
               <input style={input} type="number" min="0" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="0" />
+              <div data-testid="producto-nota-precio" style={{ fontSize: 11.5, color: 'var(--ink-3)', marginTop: 4, lineHeight: 1.4 }}>
+                Es el precio normal. El medio mayoreo y el mayoreo se ponen en <b>Catálogo → Precios</b>.
+              </div>
             </div>
           </div>
 

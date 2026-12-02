@@ -63,6 +63,9 @@ function GeneralTab({ skus }: { skus: ProductSafe[] }) {
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar SKU o producto"
           style={{ marginLeft: 'var(--filters-end, auto)', padding: '8px 11px', border: '1px solid var(--line)', borderRadius: 14, fontFamily: 'inherit', fontSize: 13, outline: 'none' }} />
       </div>
+      <div data-testid="precios-nota-mismo" style={{ padding: '0 16px 12px', fontSize: 12.5, color: 'var(--ink-3)', lineHeight: 1.45 }}>
+        Es el mismo precio que ves al abrir el producto en <b>Productos</b>: cambiarlo aquí o allá es lo mismo. Aquí sirve para cambiar varios de una vez.
+      </div>
       <div className="tbl-scroll">
         <table className="tbl-cards">
           <thead><tr><th>SKU</th><th>Producto</th><th>Precio general</th><th>Estado</th></tr></thead>
