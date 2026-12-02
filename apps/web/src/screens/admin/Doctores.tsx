@@ -42,7 +42,7 @@ const cedulaOf = (d: Profile): string => ((d.meta?.cedula as string) ?? '').trim
 export function Doctores() {
   const { data: doctors, approve, reject, revoke, setCedula, inviteDoctor, updateDoctor, deleteDoctor } = useDoctors()
   const push = usePushEstado()   // PUSH SIEMPRE · qué doctores reciben notificaciones
-  const { data: customers } = useCustomers()
+  const { data: customers, loading: cargandoClientes, error: errorClientes } = useCustomers()
   const [editDoc, setEditDoc] = useState<{ id: string; name: string; org: string } | null>(null)
   // BLOQUE1 · dar de baja (ya no «eliminar»: el historial se conserva). Pide el motivo y confirmación tecleada.
   const [motivoBaja, setMotivoBaja] = useState('')
@@ -85,7 +85,12 @@ export function Doctores() {
     [doctors],
   )
   // ORPHANS tipo A (caso Magaly): verificados SIN customer vinculado → no aparecen en Doctores.
-  const orphans = useMemo(() => findVerifiedOrphans(doctors, customers), [doctors, customers])
+  // 1 dic 2026: mientras el directorio carga (o si falló) NO hay huérfanos que mostrar: antes salían TODOS los
+  // verificados un instante como «SIN cliente vinculado» y luego desaparecían.
+  const orphans = useMemo(
+    () => (cargandoClientes || errorClientes ? [] : findVerifiedOrphans(doctors, customers)),
+    [doctors, customers, cargandoClientes, errorClientes],
+  )
 
   return (
     <div className="grid" style={{ gap: 16 }}>

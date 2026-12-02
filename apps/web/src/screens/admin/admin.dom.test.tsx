@@ -10,10 +10,11 @@ import { Trazabilidad } from './Trazabilidad'
 beforeEach(cleanup)
 
 describe('<Doctores>', () => {
-  it('lista a los doctores (verificación de acceso)', () => {
+  it('lista a los doctores (verificación de acceso)', async () => {
     renderWithRole(<Doctores />)
     expect(screen.getByText('Administración · Por verificar')).toBeInTheDocument()
-    expect(screen.getByText(/Laura Méndez/)).toBeInTheDocument()
+    // Los «sin cliente vinculado» aparecen hasta que carga el directorio (antes parpadeaban todos).
+    expect(await screen.findByText(/Laura Méndez/)).toBeInTheDocument()
   })
 })
 
