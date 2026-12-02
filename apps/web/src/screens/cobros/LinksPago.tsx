@@ -131,7 +131,7 @@ function Fila({ l, cobra, cliente, hecho }: { l: LinkPago; cobra: boolean; clien
       <div className="sgs-tx">
         <b><CreditCard size={14} /> {capitalizarNombre(l.cliente ?? 'Cliente')} · pedido {l.folio} · {money(l.monto)}</b>
         <span><span className={`pill ${l.estado === 'solicitado' ? 'p-warn' : 'p-neu'}`}>{ETIQUETA[l.estado]}</span> {VIA[l.via]}{!l.es_mio && l.vendedor ? ` · cartera de ${l.vendedor}` : ''}</span>
-        {l.estado === 'enviado' && l.url_guardada && <small>Enviado: {dominioDe(l.url_guardada)}{l.banbajio === false ? ' · ⚠️ no parece de BanBajío' : ''}</small>}
+        {l.estado === 'enviado' && l.url_guardada && <small>Enviado: {dominioDe(l.url_guardada)}{l.banbajio === false && !/clip\.mx/i.test(l.url_guardada) ? ' · ⚠️ no parece de BanBajío ni de Clip' : ''}</small>}
       </div>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         <input className="input" style={{ flex: '1 1 260px' }} placeholder={l.estado === 'enviado' ? 'Pegar otro link (lo reemplaza)' : 'Pega aquí el link de BanBajío (https://…)'} value={url} onChange={(e) => setUrl(e.target.value)} data-testid="link-url" />
@@ -157,6 +157,9 @@ export function CobrarPedido({ pedido, onClose, onHecho }: { pedido: { id: strin
   const [cobro, setCobro] = useState<CobroElegido | null>(null)
   const [enviando, setEnviando] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // VARIOS PAGOS (2 dic 2026, Claudia): tras un abono la ventana sigue abierta para registrar el siguiente pago
+  // (otra cuenta, otra fecha) contra lo que falta.
+  const [registrados, setRegistrados] = useState<string[]>([])
   const opId = useRef(globalThis.crypto?.randomUUID?.() ?? '00000000-0000-4000-8000-' + Date.now().toString(16).padStart(12, '0').slice(-12))
   // ABONOS (28 nov 2026): se cobra contra lo que FALTA (saldo del libro), no contra el total del pedido.
   const { byOrder: dineroCobro } = useOrderMoney()
@@ -172,13 +175,26 @@ export function CobrarPedido({ pedido, onClose, onHecho }: { pedido: { id: strin
     setEnviando(false)
     if (!r.ok) { setError(r.error); return }
     reloadOrders()
-    onHecho(`${folio}: ${resultadoCobro(cobro, cobro.vence, total).texto}`)
+    const res = resultadoCobro(cobro, cobro.vence, total)
+    const esAbono = (cobro.forma === 'efectivo' || cobro.forma === 'tarjeta' || cobro.forma === 'transferencia') && cobro.monto != null && cobro.monto + 0.009 < total
+    if (esAbono) {
+      setRegistrados((x) => [...x, `${money(cobro.monto ?? 0)}${cobro.fecha ? ` del ${cobro.fecha.split('-').reverse().join('/')}` : ''}`])
+      setCobro(null)
+      opId.current = globalThis.crypto?.randomUUID?.() ?? opId.current + '1'
+      return
+    }
+    onHecho(`${folio}: ${registrados.length ? `pagos registrados (${[...registrados, money(cobro.monto ?? total)].join(' + ')}); ` : ''}${res.texto}`)
   }
   return (
     <div className="overlay" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()} data-testid="cobrar-pedido">
         <div className="mhead"><h3>Confirmar pago de {folio} · {Number(pedido.total ?? 0) > total + 0.009 ? `falta ${money(total)} de ${money(Number(pedido.total ?? 0))}` : money(total)}</h3></div>
         <div className="mbody">
+          {registrados.length > 0 && (
+            <div className="sysnote" style={{ marginBottom: 10, fontSize: 12.5 }} data-testid="cobrar-registrados">
+              Ya registraste {registrados.length === 1 ? 'un pago' : `${registrados.length} pagos`}: {registrados.join(' + ')}. Si hubo otro depósito, regístralo abajo; si no, cierra la ventana.
+            </div>
+          )}
           <FormaDePago total={total} modo="pedido" tipoEntrega={tipoEntrega} value={cobro}
             onChange={(c) => { setCobro(c); if (c?.forma !== cobro?.forma) opId.current = globalThis.crypto?.randomUUID?.() ?? opId.current }} testId="cobrar-forma" />
           {error && <div className="pce-error" role="alert" style={{ marginTop: 10 }}>{error}</div>}
@@ -186,7 +202,7 @@ export function CobrarPedido({ pedido, onClose, onHecho }: { pedido: { id: strin
         <div className="mfoot" style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', padding: 14 }}>
           {/* Un botón apagado dice qué falta. */}
           {!cobro && <span style={{ marginRight: 'auto', alignSelf: 'center', fontSize: 12.5, color: 'var(--ink-3)' }} data-testid="cobrar-falta">Elige cómo pagó el cliente.</span>}
-          <button type="button" className="btn ghost" onClick={onClose}>Cancelar</button>
+          <button type="button" className="btn ghost" onClick={registrados.length ? () => onHecho(`${folio}: pagos registrados (${registrados.join(' + ')}); falta ${money(total)}.`) : onClose}>{registrados.length ? 'Listo' : 'Cancelar'}</button>
           <button type="button" className="btn" disabled={!cobro || !!falta || enviando} onClick={() => void cobrar()} data-testid="cobrar-confirmar">{enviando ? 'Registrando…' : 'Confirmar pago'}</button>
         </div>
       </div>

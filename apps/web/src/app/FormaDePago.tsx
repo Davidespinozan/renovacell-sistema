@@ -6,6 +6,11 @@ import { useBankAccounts } from '../data/hooks/useBankAccounts'
 import { hoyNegocio } from '../data/periodo'
 import { CON_AL_RECIBIR, FORMAS, MAX_DIAS_CREDITO, faltaEnCobro, formaNoDisponible, sumarDiasISO, type CobroElegido, type FormaPago, type ModoCobro } from '../data/ops/cobro'
 
+const TARJETAS: Array<{ canal: 'terminal' | 'clip' | 'link'; texto: string; ayuda: string }> = [
+  { canal: 'terminal', texto: 'Terminal', ayuda: 'Ya la pasaste en la terminal BanBajío' },
+  { canal: 'clip', texto: 'Clip', ayuda: 'Ya la pasaste en Clip' },
+  { canal: 'link', texto: 'Link de pago', ayuda: 'Ya pagó un link (BanBajío o Clip)' },
+]
 const input: React.CSSProperties = { flex: 1, minWidth: 0, padding: '9px 11px', border: '1px solid var(--line)', borderRadius: 12, fontFamily: 'inherit', fontSize: 14, outline: 'none', backgroundColor: 'var(--cp-surface, #fff)' }
 
 export function FormaDePago({ total, modo, tipoEntrega = null, value, onChange, testId = 'forma-pago', preguntar = false }: {
@@ -46,6 +51,11 @@ export function FormaDePago({ total, modo, tipoEntrega = null, value, onChange, 
     setPreguntaEfectivo(false)
     onChange(forma === 'credito' ? { forma, vence: sumarDiasISO(hoy, 15) } : forma === 'transferencia' && principal ? { forma, cuenta: principal.id } : { forma })
   }
+  const elegirTarjeta = (canal: 'terminal' | 'clip' | 'link') => {
+    setPreguntaEfectivo(false)
+    const base = value && (value.forma === 'tarjeta') ? value : { forma: 'tarjeta' as const }
+    onChange({ ...base, forma: 'tarjeta', canal, cuenta: canal === 'clip' ? principal?.id ?? null : banbajio?.id ?? null })
+  }
   const cambio = value?.forma === 'efectivo' && value.recibido != null ? value.recibido - total : null
   const falta = value ? faltaEnCobro(value, total, modo, tipoEntrega, hoy) : null
 
@@ -67,7 +77,18 @@ export function FormaDePago({ total, modo, tipoEntrega = null, value, onChange, 
             {preguntar ? (g === 'ya' ? '¿Cómo pagó?' : '¿Cómo va a pagar?') : g === 'ya' ? (modo === 'mostrador' ? 'Cobra ahora' : 'Ya pagó') : 'Paga después'}
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 8 }}>
-        {FORMAS.filter((f) => f.grupo === g).map((f) => {
+        {FORMAS.filter((f) => f.grupo === g).flatMap((f) => f.id === 'tarjeta' ? TARJETAS.map((t) => {
+          // CLIP / TERMINAL / LINK A LA VISTA (2 dic 2026, Claudia): antes vivían escondidos dentro de «Tarjeta».
+          const on = value?.forma === 'tarjeta' && (t.canal === 'link' ? value.canal === 'link' || value.canal === 'link_clip' : value.canal === t.canal)
+          return (
+            <button key={t.canal} type="button" onClick={() => elegirTarjeta(t.canal)} aria-pressed={on}
+              data-testid={`${testId}-tarjeta-${t.canal}`}
+              style={{ textAlign: 'left', padding: '9px 11px', borderRadius: 11, border: '1px solid ' + (on ? 'var(--green-deep)' : 'var(--line)'), background: on ? 'var(--ok-bg, #EAF4EC)' : 'var(--cp-surface, #fff)', cursor: 'pointer', fontFamily: 'inherit' }}>
+              <b style={{ display: 'block', fontSize: 13 }}>{t.texto}</b>
+              <span style={{ fontSize: 11.5, color: 'var(--ink-3)' }}>{t.ayuda}</span>
+            </button>
+          )
+        }) : [f].map((f) => {
           const no = formaNoDisponible(f.id, modo, tipoEntrega)
           const on = value?.forma === f.id
           return (
@@ -78,7 +99,7 @@ export function FormaDePago({ total, modo, tipoEntrega = null, value, onChange, 
               <span style={{ fontSize: 11.5, color: 'var(--ink-3)' }}>{no ? 'Solo en pedidos para enviar o recoger' : f.ayuda}</span>
             </button>
           )
-        })}
+        }))}
           </div>
         </div>
       ))}
@@ -121,14 +142,23 @@ export function FormaDePago({ total, modo, tipoEntrega = null, value, onChange, 
       )}
       {value?.forma === 'tarjeta' && (
         <div style={{ marginTop: 10 }} data-testid={`${testId}-canal`}>
-          <div style={{ fontSize: 12.5, marginBottom: 6 }}>¿Con qué se cobró?</div>
-          <div className="seg">
-            {([['clip', 'Clip'], ['terminal', 'Terminal BanBajío'], ['link', 'Link BanBajío']] as const).map(([k, t]) => (
-              <button key={k} type="button" className={value.canal === k ? 'active' : undefined} aria-pressed={value.canal === k}
-                onClick={() => onChange({ ...value, canal: k, cuenta: k === 'clip' ? principal?.id ?? null : banbajio?.id ?? null })} data-testid={`${testId}-canal-${k}`}>{t}</button>
-            ))}
-          </div>
-          {value.canal && <div style={{ marginTop: 4, fontSize: 12, color: 'var(--ink-3)' }}>Cae en {value.canal === 'clip' ? (principal ? `${principal.bank_name} ·${fin(principal)} (lo deposita Clip)` : 'la cuenta principal') : banbajio ? `${banbajio.bank_name} ·${fin(banbajio)}` : 'BanBajío'}.</div>}
+          {(value.canal === 'link' || value.canal === 'link_clip') && (<>
+            <div style={{ fontSize: 12.5, marginBottom: 6 }}>¿De quién fue el link?</div>
+            <div className="seg">
+              {([['link', 'BanBajío'], ['link_clip', 'Clip']] as const).map(([k, t]) => (
+                <button key={k} type="button" className={value.canal === k ? 'active' : undefined} aria-pressed={value.canal === k}
+                  onClick={() => onChange({ ...value, canal: k, cuenta: k === 'link_clip' ? principal?.id ?? null : banbajio?.id ?? null })} data-testid={`${testId}-canal-${k}`}>{t}</button>
+              ))}
+            </div>
+          </>)}
+          {value.canal && <div style={{ marginTop: 4, fontSize: 12, color: 'var(--ink-3)' }}>Cae en {value.canal === 'clip' || value.canal === 'link_clip' ? (principal ? `${principal.bank_name} ·${fin(principal)} (lo deposita Clip)` : 'la cuenta principal') : banbajio ? `${banbajio.bank_name} ·${fin(banbajio)}` : 'BanBajío'}.</div>}
+        </div>
+      )}
+      {modo === 'pedido' && (value?.forma === 'efectivo' || value?.forma === 'tarjeta' || value?.forma === 'transferencia') && (
+        <div style={{ marginTop: 10, display: 'flex', gap: 8, alignItems: 'center' }} data-testid={`${testId}-fecha-box`}>
+          <span style={{ fontSize: 12.5, color: 'var(--ink-3)', minWidth: 72 }}>¿Cuándo pagó?</span>
+          <input type="date" value={value.fecha ?? hoy} max={hoy} min={sumarDiasISO(hoy, -120)} style={input} data-testid={`${testId}-fecha`}
+            onChange={(e) => onChange({ ...value, fecha: e.target.value && e.target.value !== hoy ? e.target.value : null })} />
         </div>
       )}
       {value?.forma === 'transferencia' && cuentas.length > 0 && (
@@ -181,7 +211,16 @@ export function FormaDePago({ total, modo, tipoEntrega = null, value, onChange, 
         </label>
       )}
       {value?.forma === 'link' && (
-        <div style={{ marginTop: 8, fontSize: 12, color: 'var(--ink-3)' }}>Después de crear el pedido, saca el link en la app de BanBajío por {money(total)} y pégalo en «Cobrar pedidos»: el sistema se lo manda al cliente.</div>
+        <div style={{ marginTop: 10 }} data-testid={`${testId}-link-de`}>
+          <div style={{ fontSize: 12.5, marginBottom: 6 }}>¿Link de quién?</div>
+          <div className="seg">
+            {([['banbajio', 'BanBajío'], ['clip', 'Clip']] as const).map(([k, t]) => (
+              <button key={k} type="button" className={(value.linkDe ?? 'banbajio') === k ? 'active' : undefined} aria-pressed={(value.linkDe ?? 'banbajio') === k}
+                onClick={() => onChange({ ...value, linkDe: k })} data-testid={`${testId}-link-de-${k}`}>{t}</button>
+            ))}
+          </div>
+          <div style={{ marginTop: 6, fontSize: 12, color: 'var(--ink-3)' }}>Después de crear el pedido, saca el link en la app de {value.linkDe === 'clip' ? 'Clip' : 'BanBajío'} por {money(total)} y pégalo en «Cobrar pedidos»: el sistema se lo manda al cliente.</div>
+        </div>
       )}
       {value?.forma === 'al_recibir' && (
         <div style={{ marginTop: 10 }} data-testid={`${testId}-con`}>

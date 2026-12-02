@@ -8,7 +8,7 @@ import { useBankAccounts } from '../data/hooks/useBankAccounts'
 
 interface Pago { id: string; value_date: string; direction: 'in' | 'out'; method: string | null; amount: number; evidence_ref: string | null; bank_account_id: string | null; recorded_by: string | null }
 const FORMA: Record<string, string> = { efectivo: 'Efectivo', tarjeta: 'Tarjeta', transferencia: 'Transferencia', stripe: 'Tarjeta en línea', cash: 'Efectivo', card: 'Tarjeta', transfer: 'Transferencia' }
-const CANAL: Record<string, string> = { caja: 'Caja (efectivo)', clip: 'Clip', terminal: 'Terminal BanBajío', link: 'Link BanBajío', transferencia: 'Transferencia' }
+const CANAL: Record<string, string> = { caja: 'Caja (efectivo)', clip: 'Clip', terminal: 'Terminal BanBajío', link: 'Link BanBajío', link_clip: 'Link Clip', transferencia: 'Transferencia' }
 
 export function PagosDelPedido({ orderId, recargar = 0 }: { orderId: string; recargar?: number }) {
   const [pagos, setPagos] = useState<Pago[] | null>(null)

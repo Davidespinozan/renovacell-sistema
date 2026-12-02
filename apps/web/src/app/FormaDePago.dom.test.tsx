@@ -40,6 +40,11 @@ describe('reglas de la forma de pago', () => {
     expect(cobroParaServidor({ forma: 'transferencia', referencia: ' SPEI 9 ' })).toEqual({ forma: 'transferencia', referencia: 'SPEI 9', canal: 'transferencia' })
     // ABONO y CUENTA (28 nov 2026): monto parcial y a dónde cayó
     expect(cobroParaServidor({ forma: 'tarjeta', monto: 500, canal: 'clip', cuenta: 'c1' })).toEqual({ forma: 'tarjeta', monto: 500, cuenta: 'c1', canal: 'clip' })
+    // 2 dic 2026 (Claudia): fecha del pago, link de Clip ya pagado y link de Clip para después
+    expect(cobroParaServidor({ forma: 'transferencia', fecha: '2026-11-28' })).toEqual({ forma: 'transferencia', canal: 'transferencia', fecha: '2026-11-28' })
+    expect(cobroParaServidor({ forma: 'tarjeta', canal: 'link_clip', cuenta: 'c1' })).toEqual({ forma: 'tarjeta', cuenta: 'c1', canal: 'link_clip' })
+    expect(cobroParaServidor({ forma: 'link', linkDe: 'clip' })).toEqual({ forma: 'link', link_de: 'clip' })
+    expect(faltaEnCobro({ forma: 'efectivo', fecha: '2999-01-01' }, 100, 'pedido', null, '2026-12-02')).toMatch(/futura/)
     expect(cobroParaServidor({ forma: 'credito', vence: '2026-12-15', motivo: '' })).toEqual({ forma: 'credito', vence: '2026-12-15' })
     expect(cobroParaServidor({ forma: 'link' })).toEqual({ forma: 'link' })
     expect(cobroParaServidor({ forma: 'al_recibir', con: 'tarjeta' })).toEqual({ forma: 'al_recibir', con: 'tarjeta' })
@@ -64,11 +69,11 @@ const valor = () => JSON.parse(screen.getByTestId('valor').textContent || 'null'
 describe('pantalla «Forma de pago»', () => {
   it('muestra las 6 formas; en mostrador link y «al recibir» no se eligen', () => {
     render(<Prueba modo="mostrador" />)
-    for (const f of ['efectivo', 'tarjeta', 'transferencia', 'link', 'al_recibir', 'credito']) expect(screen.getByTestId(`forma-pago-${f}`)).toBeTruthy()
+    for (const f of ['efectivo', 'tarjeta-terminal', 'tarjeta-clip', 'tarjeta-link', 'transferencia', 'link', 'al_recibir', 'credito']) expect(screen.getByTestId(`forma-pago-${f}`)).toBeTruthy()
     fireEvent.click(screen.getByTestId('forma-pago-link'))
     expect(valor()).toBeNull()
-    fireEvent.click(screen.getByTestId('forma-pago-tarjeta'))
-    expect(valor()).toEqual({ forma: 'tarjeta' })
+    fireEvent.click(screen.getByTestId('forma-pago-tarjeta-terminal'))
+    expect(valor()).toEqual({ forma: 'tarjeta', canal: 'terminal', cuenta: null })
   })
   it('efectivo calcula el cambio; transferencia con referencia opcional; crédito trae fecha a 15 días', () => {
     render(<Prueba modo="pedido" tipoEntrega="local" />)
@@ -88,7 +93,7 @@ describe('pantalla «Forma de pago»', () => {
     fireEvent.click(screen.getByTestId('forma-pago-con-tarjeta'))
     expect(valor()).toEqual({ forma: 'al_recibir', con: 'tarjeta' })
     // los grupos no se confunden: tarjeta está en «Ya pagó», paga al recibir en «Paga después»
-    expect(screen.getByTestId('forma-pago-grupo-ya').textContent).toMatch(/Ya pagó.*Tarjeta/)
+    expect(screen.getByTestId('forma-pago-grupo-ya').textContent).toMatch(/Ya pagó.*Terminal.*Clip.*Link de pago/)
     expect(screen.getByTestId('forma-pago-grupo-despues').textContent).toMatch(/Paga después.*Paga al recibir/)
   })
   it('COBRO-ENTREGA · pedido con chofer: «Efectivo» pregunta si ya lo tiene; «No» lo deja por cobrar al chofer con el monto', () => {
@@ -126,7 +131,7 @@ describe('«¿Ya pagó?» al levantar un pedido', () => {
     render(<Pregunta />)
     expect(screen.getByTestId('forma-pago-ya-pago')).toHaveTextContent('¿Ya pagó?')
     expect(screen.getByTestId('forma-pago-ya-pago-pista')).toBeTruthy()
-    for (const f of ['efectivo', 'tarjeta', 'transferencia', 'por_cobrar', 'link', 'al_recibir', 'credito']) expect(screen.queryByTestId(`forma-pago-${f}`)).toBeNull()
+    for (const f of ['efectivo', 'tarjeta-terminal', 'tarjeta-clip', 'tarjeta-link', 'transferencia', 'por_cobrar', 'link', 'al_recibir', 'credito']) expect(screen.queryByTestId(`forma-pago-${f}`)).toBeNull()
     expect(valor()).toBeNull()
   })
   it('«Sí, ya pagó» muestra solo efectivo, tarjeta y transferencia; se guarda igual que antes', () => {
@@ -134,7 +139,7 @@ describe('«¿Ya pagó?» al levantar un pedido', () => {
     fireEvent.click(screen.getByTestId('forma-pago-ya-pago-si'))
     expect(screen.getByTestId('forma-pago-ya-pago-si').getAttribute('aria-pressed')).toBe('true')
     expect(screen.getByTestId('forma-pago-grupo-ya')).toHaveTextContent('¿Cómo pagó?')
-    for (const f of ['efectivo', 'tarjeta', 'transferencia']) expect(screen.getByTestId(`forma-pago-${f}`)).toBeTruthy()
+    for (const f of ['efectivo', 'tarjeta-terminal', 'tarjeta-clip', 'tarjeta-link', 'transferencia']) expect(screen.getByTestId(`forma-pago-${f}`)).toBeTruthy()
     for (const f of ['por_cobrar', 'link', 'al_recibir', 'credito']) expect(screen.queryByTestId(`forma-pago-${f}`)).toBeNull()
     fireEvent.click(screen.getByTestId('forma-pago-transferencia'))
     expect(valor()).toEqual({ forma: 'transferencia' })
@@ -144,18 +149,18 @@ describe('«¿Ya pagó?» al levantar un pedido', () => {
     fireEvent.click(screen.getByTestId('forma-pago-ya-pago-no'))
     expect(screen.getByTestId('forma-pago-grupo-despues')).toHaveTextContent('¿Cómo va a pagar?')
     for (const f of ['por_cobrar', 'link', 'al_recibir', 'credito']) expect(screen.getByTestId(`forma-pago-${f}`)).toBeTruthy()
-    for (const f of ['efectivo', 'tarjeta', 'transferencia']) expect(screen.queryByTestId(`forma-pago-${f}`)).toBeNull()
+    for (const f of ['efectivo', 'tarjeta-terminal', 'tarjeta-clip', 'tarjeta-link', 'transferencia']) expect(screen.queryByTestId(`forma-pago-${f}`)).toBeNull()
     fireEvent.click(screen.getByTestId('forma-pago-por_cobrar'))
     expect(valor()).toEqual({ forma: 'por_cobrar' })
   })
   it('cambiar la respuesta borra la forma que ya no aplica (no queda una elegida y escondida)', () => {
     render(<Pregunta tipoEntrega="foraneo" />)
     fireEvent.click(screen.getByTestId('forma-pago-ya-pago-si'))
-    fireEvent.click(screen.getByTestId('forma-pago-tarjeta'))
-    expect(valor()).toEqual({ forma: 'tarjeta' })
+    fireEvent.click(screen.getByTestId('forma-pago-tarjeta-terminal'))
+    expect(valor()).toEqual({ forma: 'tarjeta', canal: 'terminal', cuenta: null })
     fireEvent.click(screen.getByTestId('forma-pago-ya-pago-no'))
     expect(valor()).toBeNull()
-    expect(screen.queryByTestId('forma-pago-tarjeta')).toBeNull()
+    expect(screen.queryByTestId('forma-pago-tarjeta-terminal')).toBeNull()
     expect(screen.getByTestId('forma-pago-credito')).toBeTruthy()
   })
   it('con chofer, «Efectivo» sigue preguntando si ya lo tiene; «No» lo pasa a «Todavía no» por cobrar al chofer', () => {
@@ -171,6 +176,6 @@ describe('«¿Ya pagó?» al levantar un pedido', () => {
   it('sin `preguntar` (Caja y Cobrar pedidos) todo sigue a la vista, sin pregunta', () => {
     render(<Prueba modo="pedido" tipoEntrega="local" />)
     expect(screen.queryByTestId('forma-pago-ya-pago')).toBeNull()
-    for (const f of ['efectivo', 'tarjeta', 'transferencia', 'por_cobrar', 'link', 'al_recibir', 'credito']) expect(screen.getByTestId(`forma-pago-${f}`)).toBeTruthy()
+    for (const f of ['efectivo', 'tarjeta-terminal', 'tarjeta-clip', 'tarjeta-link', 'transferencia', 'por_cobrar', 'link', 'al_recibir', 'credito']) expect(screen.getByTestId(`forma-pago-${f}`)).toBeTruthy()
   })
 })
