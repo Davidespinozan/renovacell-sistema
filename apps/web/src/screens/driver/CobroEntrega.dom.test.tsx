@@ -16,7 +16,7 @@ describe('Cobro al entregar', () => {
     render(<CobroEntrega shipmentId="s1" cliente={api(reg)} />)
     expect(await screen.findByTestId('cobro-entrega')).toHaveTextContent(/Cobrar .*1,500/)
     fireEvent.click(screen.getByTestId('cobro-efectivo'))
-    await waitFor(() => expect(reg).toHaveBeenCalledWith('s1', 'efectivo', 1500, null, expect.any(String)))
+    await waitFor(() => expect(reg).toHaveBeenCalledWith('s1', 'efectivo', 1500, null, expect.any(String), null))
     expect(await screen.findByTestId('cobro-pagado')).toHaveTextContent('Quedó pagado')
   })
   it('pagado o cancelado: no cobra', async () => {

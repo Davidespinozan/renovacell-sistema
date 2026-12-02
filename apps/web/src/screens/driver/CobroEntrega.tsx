@@ -23,15 +23,15 @@ export function CobroEntrega({ shipmentId, cliente: inyectado, con }: { shipment
   if (!e) return error ? <div className="cobro-ent cobro-ent--err" data-testid="cobro-error">{error}</div> : null
   if (e.cancelado) return <div className="cobro-ent cobro-ent--err" data-testid="cobro-cancelado">Pedido cancelado: no cobres ni entregues. Avisa a Almacén.</div>
   if (e.saldo <= 0) return <div className="cobro-ent cobro-ent--ok" data-testid="cobro-pagado">{hecho ?? 'Pagado: no cobres nada.'}</div>
-  const cobrar = async (metodo: 'efectivo' | 'transferencia' | 'tarjeta') => {
+  const cobrar = async (metodo: 'efectivo' | 'transferencia' | 'tarjeta', canal: 'terminal' | 'clip' | null = null) => {
     const n = Number(monto.replace(/[$,\s]/g, ''))
     if (!Number.isFinite(n) || n <= 0) { setError('Escribe cuánto cobraste.'); return }
     setOcupado(true); setError(null)
-    const r = await api.registrar(shipmentId, metodo, n, ref.trim() || null, op.current)
+    const r = await api.registrar(shipmentId, metodo, n, ref.trim() || null, op.current, canal)
     setOcupado(false)
     if (!r.ok) { setError(r.error); return }
     op.current = newOpId()
-    setHecho(`Cobraste ${money(n)} ${metodo === 'tarjeta' ? 'con terminal' : metodo === 'efectivo' ? 'en efectivo' : 'por transferencia'}.${r.data.saldo > 0 ? ` Aún debe ${money(r.data.saldo)}.` : ' Quedó pagado.'}`)
+    setHecho(`Cobraste ${money(n)} ${metodo === 'tarjeta' ? (canal === 'clip' ? 'con Clip' : 'con terminal BanBajío') : metodo === 'efectivo' ? 'en efectivo' : 'por transferencia'}.${r.data.saldo > 0 ? ` Aún debe ${money(r.data.saldo)}.` : ' Quedó pagado.'}`)
     setE({ ...e, saldo: Math.max(0, r.data.saldo), cobrado: (e.cobrado ?? 0) + n })
     setMonto(r.data.saldo > 0 ? String(r.data.saldo) : ''); setRef('')
   }
@@ -45,7 +45,8 @@ export function CobroEntrega({ shipmentId, cliente: inyectado, con }: { shipment
       <input className="cobro-ent-ref" value={ref} onChange={(ev) => setRef(ev.target.value)} placeholder="Referencia o número de voucher (opcional)" aria-label="Referencia" maxLength={80} />
       <div className="cobro-ent-botones">
         <button type="button" className="btn" disabled={ocupado} onClick={() => void cobrar('efectivo')} data-testid="cobro-efectivo">{ocupado ? 'Guardando…' : 'Cobré en efectivo'}</button>
-        <button type="button" className={con === 'tarjeta' ? 'btn' : 'btn ghost'} disabled={ocupado} onClick={() => void cobrar('tarjeta')} data-testid="cobro-tarjeta">Cobré con terminal</button>
+        <button type="button" className={con === 'tarjeta' ? 'btn' : 'btn ghost'} disabled={ocupado} onClick={() => void cobrar('tarjeta', 'terminal')} data-testid="cobro-tarjeta">Cobré con terminal BanBajío</button>
+        <button type="button" className={con === 'tarjeta' ? 'btn' : 'btn ghost'} disabled={ocupado} onClick={() => void cobrar('tarjeta', 'clip')} data-testid="cobro-clip">Cobré con Clip</button>
         <button type="button" className="btn ghost" disabled={ocupado} onClick={() => void cobrar('transferencia')} data-testid="cobro-transferencia">Cobré por transferencia</button>
       </div>
       {error && <div className="cobro-ent--err" role="alert" data-testid="cobro-error">{error}</div>}
