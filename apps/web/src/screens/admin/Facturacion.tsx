@@ -341,7 +341,10 @@ export function BillDetail({ order, productsById, clientName, clientEmail = '', 
   }
   // Envío del CFDI por email (Facturama). Prefill con el correo del doctor; editable solo para
   // este envío (no se persiste). La trazabilidad queda en audit_logs, no en invoice_meta.
-  const [email, setEmail] = useState(clientEmail)
+  // 1 dic 2026: primero el correo de los DATOS FISCALES del pedido (el mismo al que Facturama la mandó sola al
+  // timbrar); antes se precargaba solo el del doctor y en mostrador quedaba vacío aunque ya estuviera capturado.
+  const correoFiscal = String(((order.invoice_meta as { receiver?: { email_facturacion?: string } } | null)?.receiver?.email_facturacion) ?? '').trim()
+  const [email, setEmail] = useState(correoFiscal || clientEmail)
   const [sending, setSending] = useState(false)
   const [sent, setSent] = useState(false) // solo estado de sesión para el texto del botón
   const emailOk = emailValido(email)
@@ -522,9 +525,14 @@ export function BillDetail({ order, productsById, clientName, clientEmail = '', 
                   style={{ flex: 1, minWidth: 220, padding: '10px 12px', border: '1px solid var(--line)', borderRadius: 14, backgroundColor: 'var(--cp-surface)' }}
                 />
                 <button className="btn" type="button" disabled={sending || !emailOk} onClick={enviarFactura}>
-                  <Mail size={15} /> {sending ? 'Enviando…' : sent ? 'Reenviar factura' : 'Enviar factura'}
+                  <Mail size={15} /> {sending ? 'Enviando…' : sent || correoFiscal ? 'Reenviar factura' : 'Enviar factura'}
                 </button>
               </div>
+              {correoFiscal && (
+                <div className="ms" style={{ color: 'var(--ink-3)', marginTop: 4 }} data-testid="fact-correo-auto">
+                  Al timbrar, la factura se manda sola a <b>{correoFiscal}</b>. Usa este botón solo si el cliente no la recibió o la quiere en otro correo.
+                </div>
+              )}
               {email.length > 0 && !emailOk && <div className="ms" style={{ color: 'var(--warn)', marginTop: 4 }}>Correo no válido.</div>}
               <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', marginTop: 10 }}>
                 <button className="btn ghost" type="button" disabled={!enlaceWa} onClick={enviarWhatsApp} data-testid="fact-whatsapp">

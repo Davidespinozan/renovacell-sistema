@@ -271,6 +271,12 @@ function ProductModal({ product, unidadesUsadas, onClose, onSave }: {
             </div>
           </div>
 
+          {!product && (
+            <div data-testid="producto-nota-fiscal" style={{ marginTop: 14, padding: '10px 12px', borderRadius: 10, background: 'var(--ds-surface-2)', border: '1px solid var(--ds-border)', fontSize: 12.5, lineHeight: 1.5, color: 'var(--ink-2)' }}>
+              <b>¿Y la clave del SAT?</b> Aquí no va. Después de crear el producto, ve a <b>Facturación → Revisión fiscal</b>,
+              búscalo y dale «Revisar» para ponerle la clave del SAT, la unidad y el IVA. Sin eso no se puede facturar.
+            </div>
+          )}
           {errorGuardar && (
             <div role="alert" style={{ marginTop: 14, padding: '10px 12px', borderRadius: 10, background: 'var(--danger-bg)', color: 'var(--danger)', fontSize: 13 }}>
               <b>No se guardó.</b> {errorGuardar}
