@@ -87,6 +87,9 @@ describe('reglas del pedido (espejo de _qty_volumen)', () => {
     expect(precio([{ product_id: 'A', qty: 5 }, { product_id: 'B', qty: 5 }], 'B', 800)).toBe(720)
     expect(precio([{ product_id: 'A', qty: 5 }, { product_id: 'B', qty: 4 }], 'B', 800)).toBe(800)
     expect(precio([{ product_id: 'A', qty: 5 }, { product_id: 'C', qty: 5 }], 'A', 1300)).toBe(1300)   // el de 5 no se junta
+    // REGLA 3 (2 dic 2026): si los de 10 ya juntaron 10, el de 5 (Stoplip) baja a su medio aunque lleve 1; los de 5 no suman para llegar
+    expect(precio([{ product_id: 'A', qty: 8 }, { product_id: 'B', qty: 10 }, { product_id: 'C', qty: 2 }], 'C', 4600)).toBe(4370)
+    expect(precio([{ product_id: 'A', qty: 9 }, { product_id: 'C', qty: 1 }], 'C', 4600)).toBe(4600)
     expect(precio([{ product_id: 'A', qty: 25 }, { product_id: 'B', qty: 24 }], 'A', 1300)).toBe(1170)  // 49 cajas: juntar solo da medio
     expect(precio([{ product_id: 'A', qty: 25 }, { product_id: 'B', qty: 25 }], 'A', 1300)).toBe(800)   // MAYOREO-50 · 50 cajas: todo a mayoreo
   })
@@ -114,6 +117,9 @@ describe('MAYOREO-50 · 50 cajas del pedido', () => {
   const info = { h24: { junta_mayoreo: false }, mou: { junta_mayoreo: false }, ult: { unit: 'Media caja/10 viales' } }
   it('40 NABOTA + 10 Xelaju = 50 cajas → los dos a mayoreo (el caso de Ventas)', () => {
     expect(cv50([{ product_id: 'nab', qty: 40 }, { product_id: 'xel', qty: 10 }], rules, info)).toEqual({ nab: 50, xel: 20 })
+  })
+  it('regla 3 · el medio del pedido arrastra a los de 5, pero no a los metabólicos (Mounjaro)', () => {
+    expect(cv50([{ product_id: 'nab', qty: 10 }, { product_id: 'mou', qty: 1 }], rules, info)).toEqual({ nab: 10, mou: 1 })
   })
   it('49 cajas no alcanza', () => {
     expect(cv50([{ product_id: 'nab', qty: 30 }, { product_id: 'xel', qty: 19 }], rules, info)).toEqual({ nab: 30, xel: 19 })
