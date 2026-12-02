@@ -48,32 +48,52 @@ function Field({ label, value, note }: { label: string; value: string | null | u
 const grid2: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '0 18px' }
 const ESTADO_PAGO: Record<string, string> = { pagado: 'Pagado', pendiente: 'Pendiente', parcial: 'Parcial', credito: 'A crédito', liberado: 'Liberado' }
 
+// FICHA DEL CLIENTE V2 (2 dic 2026, dueño: «toda la ficha de clientes es un UX muy inferior»). Antes: 10 pestañas, datos
+// sueltos y texto técnico. Ahora: encabezado con lo clave y UNA acción principal; las tarjetas de números de Dirección;
+// a la izquierda la ficha rápida (solo lectura, con «Editar» que lleva a «Datos del cliente»); a la derecha 5 pestañas:
+// Historial (todo en una línea de tiempo), Pedidos, Pagos y facturas, Conversación y Datos del cliente (los editores
+// de siempre, a todo lo ancho). Los comandos y permisos son los mismos; solo cambia cómo se ve.
+type VistaC360 = 'historial' | 'pedidos' | 'dinero' | 'conversacion' | 'datos'
+const ETIQUETA_VISTA: Record<VistaC360, string> = { historial: 'Historial', pedidos: 'Pedidos', dinero: 'Pagos y facturas', conversacion: 'Conversación', datos: 'Datos del cliente' }
 export function Customer360Page({ customerId, onBack, canOrder = false, onOrder, onAsesorias, cliente = clientePorDefecto, atencion = atencionPorDefecto, inicial, lectorChat = chatPorDefecto }: {
   customerId: string; inicial?: { nombre: string; email?: string | null; portal?: boolean }; onBack: () => void; canOrder?: boolean; onOrder?: () => void; onAsesorias?: () => void; cliente?: ClienteC360; atencion?: ClienteAtencion; lectorChat?: LectorSesiones
 }) {
   const { data, loading, error, recargar } = useCustomer360(customerId, cliente)
-  const [tab, setTab] = useState<Pestana>('resumen')
-  const tabs = useMemo(() => (data ? pestanasDe(data) : []), [data])
-
+  const [vista, setVista] = useState<VistaC360>('historial')
+  const [ir, setIr] = useState<string | null>(null)   // sección de «Datos del cliente» a la que llevar
+  const vistas = useMemo<VistaC360[]>(() => (data ? ['historial', 'pedidos', ...(data.pagos || data.facturas.length ? ['dinero' as const] : []), ...(data.comercial ? ['conversacion' as const] : []), 'datos'] : []), [data])
+  const editar = (seccion: string) => { setVista('datos'); setIr(seccion) }
+  useEffect(() => {
+    if (vista !== 'datos' || !ir) return
+    const t = setTimeout(() => { document.getElementById(`c360-${ir}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); setIr(null) }, 30)
+    return () => clearTimeout(t)
+  }, [vista, ir])
+  const tel = data ? telefonoPrincipal(data) : null
+  const saldo = data ? data.pedidos.reduce((s, p) => s + Math.max(0, Number(p.saldo ?? 0)), 0) : 0
   return (
-    <div className="grid" style={{ gap: 14, maxWidth: 1040 }} data-testid="cliente-360">
+    <div className="grid c360" style={{ gap: 16 }} data-testid="cliente-360">
       <button type="button" className="c360-volver" onClick={onBack} data-testid="c360-volver"><ChevronLeft size={16} /> Directorio</button>
       <div className="c360-cab">
         {data && (
           <>
             <div className="avatar" style={{ background: avatarColor(data.resumen.nombre || '?') }}>{initials(data.resumen.nombre || '?')}</div>
-            <div style={{ minWidth: 0 }}>
+            <div className="c360-id">
               <h2 className="c360-nombre">{data.resumen.nombre}</h2>
-              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 2 }}>
+              <div className="c360-chips">
                 <span className={'pill ' + (data.resumen.portal.tiene ? 'p-ok' : 'p-neu')} style={{ display: 'inline-flex', gap: 5 }}>{data.resumen.portal.tiene ? <UserCheck size={12} /> : <UserX size={12} />} {data.resumen.portal.tiene ? 'Con portal' : 'Sin portal'}</span>
                 {data.resumen.portal.tiene && <span className={'pill ' + (data.resumen.portal.verificado ? 'p-ok' : 'p-warn')}>{estadoVerificacion(data).label}</span>}
-                {!data.resumen.activo && <span className="pill p-dang">Inactivo</span>}
+                {!data.resumen.activo && <span className="pill p-dang">Dado de baja</span>}
+              </div>
+              <div className="c360-linea">
+                {tel && <span><Phone size={13} /> {tel.numero}</span>}
+                <span><Mail size={13} /> {data.contacto.email || <button type="button" className="c360-falta" onClick={() => editar('contacto')}>Agregar correo</button>}</span>
+                <span><Building2 size={13} /> {data.resumen.vendedor?.nombre ?? 'Sin vendedor'}</span>
               </div>
             </div>
             <div className="c360-acciones">
-              {!data.resumen.portal.tiene && data.resumen.activo && (data.rol === 'direccion' || data.rol === 'vendedor') && <InvitarCliente customerId={data.customer_id} />}
-              {data.permisos.estado && <EstadoCliente customerId={data.customer_id} activo={data.resumen.activo} cliente={cliente} onCambio={recargar} />}
               {canOrder && onOrder && data.resumen.activo && <button type="button" className="btn" onClick={onOrder}>Levantar pedido</button>}
+              {!data.resumen.portal.tiene && data.resumen.activo && (data.rol === 'direccion' || data.rol === 'vendedor') && <span className="c360-secundario"><InvitarCliente customerId={data.customer_id} /></span>}
+              {data.permisos.estado && <EstadoCliente customerId={data.customer_id} activo={data.resumen.activo} cliente={cliente} onCambio={recargar} />}
             </div>
           </>
         )}
@@ -93,35 +113,121 @@ export function Customer360Page({ customerId, onBack, canOrder = false, onOrder,
       {error && <div role="alert" className="card" style={{ background: 'var(--danger-bg)', color: 'var(--danger)' }}>{error}</div>}
       {data && (
         <>
-          <div className="seg c360-tabs" role="tablist" aria-label="Secciones de la ficha">
-            {tabs.map((t) => <button key={t} type="button" role="tab" aria-selected={tab === t} className={tab === t ? 'active' : undefined} onClick={() => setTab(t)} data-testid={`tab-${t}`}>{ETIQUETA_PESTANA[t]}</button>)}
-          </div>
-          <div className="card" style={{ display: 'grid', gap: 12 }}>
-            {tab === 'resumen' && <Resumen d={data} irA={setTab} />}
-            {tab === 'contacto' && <Contacto d={data} cliente={cliente} recargar={recargar} />}
-            {tab === 'domicilios' && (
-              <Section icon={<MapPin size={15} />} title="Domicilios">
-                <DomiciliosEditor customerId={data.customer_id} lista={data.domicilios.lista} archivados={data.domicilios.archivados} alta={data.domicilios.alta} editable={data.permisos.domicilios} puedeAdoptar={data.permisos.adoptar_alta} cliente={cliente} onCambio={recargar} />
-              </Section>
-            )}
-            {tab === 'facturacion' && (
-              <Section icon={<FileText size={15} />} title="Perfiles fiscales" aside={data.rol === 'vendedor' ? <span style={{ fontSize: 11.5, color: 'var(--ink-3)' }}>Vista resumida (Ventas)</span> : null}>
-                <PerfilesFiscalesEditor customerId={data.customer_id} perfiles={data.facturacion} editable={data.permisos.fiscal} cliente={cliente} onCambio={recargar} />
-                <div style={{ fontSize: 11.5, color: 'var(--ink-3)', marginTop: 8 }}>Cambiar un perfil no modifica los pedidos ni las facturas ya emitidas: cada pedido conserva el receptor con el que se pidió.</div>
-              </Section>
-            )}
-            {tab === 'comercial' && <Comercial d={data} atencion={atencion} cliente={cliente} recargar={recargar} />}
-            {tab === 'pedidos' && <Pedidos d={data} />}
-            {tab === 'pagos' && <Pagos d={data} />}
-            {tab === 'facturas' && <Facturas d={data} />}
-            {tab === 'conversacion' && <Conversacion d={data} onAsesorias={onAsesorias} lector={lectorChat} />}
-            {tab === 'actividad' && <Actividad d={data} />}
+          <section className="pd-kpis" aria-label="El cliente en números" data-testid="c360-kpis">
+            <button type="button" className="pd-kpi" onClick={() => setVista('pedidos')}><span className="pd-kpi-t">Pedidos</span><b className="pd-kpi-v">{data.resumen_pedidos.n}</b><span className="pd-kpi-p">{data.resumen_pedidos.ultimo ? `el último el ${fmtDate(data.resumen_pedidos.ultimo)}` : 'todavía no compra'}</span></button>
+            <button type="button" className="pd-kpi" onClick={() => setVista('pedidos')}><span className="pd-kpi-t">Ha comprado</span><b className="pd-kpi-v">{money(data.resumen_pedidos.total)}</b><span className="pd-kpi-p">{data.resumen_pedidos.n ? `promedio ${money(data.resumen_pedidos.total / data.resumen_pedidos.n)} por pedido` : '—'}</span></button>
+            <button type="button" className={'pd-kpi' + (saldo > 0 ? ' pd-kpi--warn' : '')} onClick={() => setVista(vistas.includes('dinero') ? 'dinero' : 'pedidos')}><span className="pd-kpi-t">Por cobrar</span><b className="pd-kpi-v">{money(saldo)}</b><span className="pd-kpi-p">{saldo > 0 ? `${data.pedidos.filter((p) => Number(p.saldo ?? 0) > 0).length} pedido(s) con saldo` : 'al corriente'}</span></button>
+            <button type="button" className="pd-kpi" onClick={() => setVista(vistas.includes('dinero') ? 'dinero' : 'pedidos')}><span className="pd-kpi-t">Facturas</span><b className="pd-kpi-v">{data.facturas.length}</b><span className="pd-kpi-p">{perfilFiscalPredeterminado(data) ? `factura a ${perfilFiscalPredeterminado(data)!.rfc}` : 'sin datos fiscales'}</span></button>
+          </section>
+          <div className="c360-cuerpo">
+            <aside className="c360-ficha" aria-label="Ficha rápida">
+              <FichaRapida d={data} editar={editar} />
+            </aside>
+            <div className="c360-main">
+              <div className="seg c360-tabs" role="tablist" aria-label="Secciones de la ficha">
+                {vistas.map((t) => <button key={t} type="button" role="tab" aria-selected={vista === t} className={vista === t ? 'active' : undefined} onClick={() => setVista(t)} data-testid={`tab-${t}`}>{ETIQUETA_VISTA[t]}</button>)}
+              </div>
+              <div className="card c360-panel">
+                {vista === 'historial' && <Historial d={data} />}
+                {vista === 'pedidos' && <Pedidos d={data} />}
+                {vista === 'dinero' && <><Pagos d={data} /><Facturas d={data} /></>}
+                {vista === 'conversacion' && <Conversacion d={data} onAsesorias={onAsesorias} lector={lectorChat} />}
+                {vista === 'datos' && <DatosCliente d={data} cliente={cliente} atencion={atencion} recargar={recargar} />}
+              </div>
+            </div>
           </div>
         </>
       )}
     </div>
   )
 }
+
+// Ficha rápida (columna izquierda): lo que se consulta a diario, de un vistazo. Cada bloque lleva a editarlo.
+function FichaRapida({ d, editar }: { d: Cliente360; editar: (s: string) => void }) {
+  const dom = domicilioPredeterminado(d); const fis = perfilFiscalPredeterminado(d)
+  const bloque = (id: string, titulo: string, cuerpo: React.ReactNode, extra?: string) => (
+    <div className="c360-bloque" key={id}>
+      <div className="c360-bloque-h"><span>{titulo}</span>{extra && <small>{extra}</small>}<button type="button" className="rh-link" onClick={() => editar(id)} data-testid={`c360-editar-${id}`}>Editar</button></div>
+      {cuerpo}
+    </div>
+  )
+  const vacio = (t: string) => <div className="c360-vacio">{t}</div>
+  return (
+    <div className="card c360-ficha-card">
+      {bloque('contacto', 'Contacto', <>
+        {d.contacto.telefonos.length ? d.contacto.telefonos.slice(0, 3).map((t) => <div key={t.id} className="c360-dato"><Phone size={13} /> {t.numero}{t.es_principal && d.contacto.telefonos.length > 1 ? <small> · principal</small> : null}</div>) : vacio('Sin teléfono')}
+        <div className="c360-dato"><Mail size={13} /> {d.contacto.email ?? <span className="c360-vacio">Sin correo</span>}</div>
+        {(d.contacto.ciudad || d.contacto.pais) && <div className="c360-dato"><MapPin size={13} /> {[d.contacto.ciudad, d.contacto.pais].filter(Boolean).join(', ')}</div>}
+      </>)}
+      {bloque('domicilios', 'Entrega', dom ? <div className="c360-dato">{lineaDomicilio(dom)}</div> : vacio('Sin domicilio de entrega'), d.domicilios.lista.length > 1 ? `${d.domicilios.lista.length} domicilios` : undefined)}
+      {bloque('facturacion', 'Facturación', fis ? <div className="c360-dato"><b>{fis.rfc}</b>{fis.razon_social ? ` · ${fis.razon_social}` : ` · ${fis.alias}`}</div> : vacio('Sin datos fiscales'), d.facturacion.length > 1 ? `${d.facturacion.length} perfiles` : undefined)}
+      {d.comercial && bloque('vendedor', 'Vendedor', <div className="c360-dato">{d.resumen.vendedor?.nombre ?? <span className="c360-vacio">Sin vendedor</span>}{d.resumen.vendedor?.desde ? <small> · desde {fmtDate(d.resumen.vendedor.desde)}</small> : null}</div>)}
+      {bloque('profesional', 'Profesional', <>
+        <div className="c360-dato">{d.resumen.cedula || d.profesional?.cedula ? <>Cédula <b>{d.resumen.cedula ?? d.profesional?.cedula}</b></> : <span className="c360-vacio">Sin cédula</span>}</div>
+        {d.profesional?.especialidad && <div className="c360-dato">{d.profesional.especialidad}</div>}
+      </>)}
+      {d.contacto.notas && bloque('notas', 'Notas internas', d.contacto.notas.length ? <div className="c360-dato c360-nota">“{d.contacto.notas[d.contacto.notas.length - 1].texto}”</div> : vacio('Sin notas'), d.contacto.notas.length > 1 ? `${d.contacto.notas.length} notas` : undefined)}
+    </div>
+  )
+}
+
+// Datos del cliente: los editores de siempre, a todo lo ancho y en orden.
+function DatosCliente({ d, cliente, atencion, recargar }: { d: Cliente360; cliente: ClienteC360; atencion: ClienteAtencion; recargar: () => Promise<void> }) {
+  return (
+    <div className="grid" style={{ gap: 14 }}>
+      <div id="c360-contacto" className="grid" style={{ gap: 14 }}><Contacto d={d} cliente={cliente} recargar={recargar} /></div>
+      <div id="c360-domicilios">
+        <Section icon={<MapPin size={15} />} title="Domicilios">
+          <DomiciliosEditor customerId={d.customer_id} lista={d.domicilios.lista} archivados={d.domicilios.archivados} alta={d.domicilios.alta} editable={d.permisos.domicilios} puedeAdoptar={d.permisos.adoptar_alta} cliente={cliente} onCambio={recargar} />
+        </Section>
+      </div>
+      <div id="c360-facturacion">
+        <Section icon={<FileText size={15} />} title="Datos de facturación" aside={d.rol === 'vendedor' ? <span style={{ fontSize: 11.5, color: 'var(--ink-3)' }}>Vista resumida (Ventas)</span> : null}>
+          <PerfilesFiscalesEditor customerId={d.customer_id} perfiles={d.facturacion} editable={d.permisos.fiscal} cliente={cliente} onCambio={recargar} />
+          <div style={{ fontSize: 11.5, color: 'var(--ink-3)', marginTop: 8 }}>Cambiar estos datos no cambia los pedidos ni las facturas que ya se hicieron.</div>
+        </Section>
+      </div>
+      <div id="c360-profesional">
+        <Section icon={<IdCard size={15} />} title="Profesional">
+          <PerfilComercialEditor customerId={d.customer_id} />
+          {d.profesional && <div style={grid2}>
+            <Field label="Cédula" value={d.profesional.cedula ?? d.resumen.cedula} />
+            <Field label="Especialidad" value={d.profesional.especialidad} />
+            <Field label="Organización" value={d.profesional.organizacion} />
+            <Field label="Verificación" value={estadoVerificacion(d).label} />
+            <Field label="Último acceso" value={d.profesional.ultimo_acceso ? new Date(d.profesional.ultimo_acceso).toLocaleString('es-MX') : null} />
+          </div>}
+        </Section>
+      </div>
+      {d.comercial && <div id="c360-vendedor" className="grid" style={{ gap: 14 }}><Comercial d={d} atencion={atencion} cliente={cliente} recargar={recargar} /></div>}
+    </div>
+  )
+}
+
+// Historial: pedidos, pagos, facturas y cambios del cliente en UNA línea de tiempo, de lo más nuevo a lo más viejo.
+function Historial({ d }: { d: Cliente360 }) {
+  type Item = { at: string; icono: React.ReactNode; titulo: React.ReactNode; detalle?: string | null; tono?: string }
+  const items: Item[] = [
+    ...d.pedidos.map((p) => ({ at: p.fecha, icono: <ShoppingBag size={14} />, titulo: <>Pedido <span className="mono">{p.folio ?? ''}</span> · {money(p.total ?? 0)}</>, detalle: [statusView(p.estado as OrderStatus | null).label, Number(p.saldo ?? 0) > 0 ? `falta cobrar ${money(Number(p.saldo))}` : null].filter((x) => x && x !== '—').join(' · '), tono: 'pedido' })),
+    ...(d.pagos ?? []).filter((p) => p.fecha).map((p) => ({ at: p.fecha as string, icono: <Receipt size={14} />, titulo: <>{p.direccion === 'out' ? 'Reembolso' : 'Pago'} de {money(p.monto)}{p.pedido ? <> · <span className="mono">{p.pedido}</span></> : null}</>, detalle: p.metodo ? METODO_PAGO[p.metodo] ?? p.metodo : null, tono: p.direccion === 'out' ? 'reembolso' : 'pago' })),
+    ...d.facturas.map((f) => ({ at: f.fecha, icono: <FileText size={14} />, titulo: <>Factura {[f.serie, f.folio].filter(Boolean).join('-') || ''} · {f.total != null ? money(f.total) : ''}</>, detalle: [f.estado === 'timbrado' ? 'timbrada' : f.estado, f.pedido ? `pedido ${f.pedido}` : null].filter(Boolean).join(' · '), tono: 'factura' })),
+    ...(d.actividad ?? []).filter((e) => e.tipo !== 'pedido_creado').map((e) => ({ at: e.at, icono: <Clock size={14} />, titulo: ETIQUETA_EVENTO[e.tipo] ?? e.tipo.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()), detalle: e.actor ?? null, tono: 'evento' })),
+  ].filter((x) => x.at).sort((a, b) => (a.at < b.at ? 1 : -1))
+  if (!items.length) return <Empty>Todavía no hay movimientos con este cliente.</Empty>
+  return (
+    <ol className="c360-tl" data-testid="c360-historial-lista">
+      {items.map((x, i) => (
+        <li key={i} className={'c360-tl-item c360-tl--' + x.tono}>
+          <span className="c360-tl-ic" aria-hidden>{x.icono}</span>
+          <div className="c360-tl-tx"><div className="c360-tl-t">{x.titulo}</div>{x.detalle && <div className="c360-tl-d">{x.detalle}</div>}</div>
+          <time className="c360-tl-f">{fmtDate(x.at)}</time>
+        </li>
+      ))}
+    </ol>
+  )
+}
+const ESTADO_FACTURA: Record<string, string> = { timbrado: 'Timbrada', cancelado: 'Cancelada', pendiente: 'Por timbrar', fallido: 'No se emitió', en_proceso: 'En proceso' }
+const METODO_PAGO: Record<string, string> = { efectivo: 'Efectivo', tarjeta: 'Tarjeta', transferencia: 'Transferencia', deposito: 'Depósito', cybersource: 'Tarjeta en línea', stripe: 'Tarjeta en línea' }
 
 function Resumen({ d, irA }: { d: Cliente360; irA: (t: Pestana) => void }) {
   const tel = telefonoPrincipal(d); const dom = domicilioPredeterminado(d); const fis = perfilFiscalPredeterminado(d); const conv = d.comercial?.conversacion
@@ -289,8 +395,8 @@ function Pedidos({ d }: { d: Cliente360 }) {
 }
 const Pagos = ({ d }: { d: Cliente360 }) => (
   <>
-    <Section icon={<Receipt size={15} />} title="Movimientos de pago (libro W2)">
-      <Tabla cols={['Pedido', 'Fecha', 'Tipo', 'Método', 'Monto']} valor={4} vacio="Sin movimientos de pago." filas={(d.pagos ?? []).map((p) => [p.pedido ?? '—', p.fecha ? fmtDate(p.fecha) : '—', p.direccion === 'in' ? 'Cobro' : p.direccion === 'out' ? 'Reembolso' : p.direccion, p.metodo ?? '—', money(p.monto)])} />
+    <Section icon={<Receipt size={15} />} title="Pagos">
+      <Tabla cols={['Pedido', 'Fecha', 'Tipo', 'Forma de pago', 'Monto']} valor={4} vacio="Sin pagos registrados." filas={(d.pagos ?? []).map((p) => [p.pedido ?? '—', p.fecha ? fmtDate(p.fecha) : '—', p.direccion === 'in' ? 'Pago' : p.direccion === 'out' ? 'Reembolso' : p.direccion, p.metodo ? METODO_PAGO[p.metodo] ?? p.metodo : '—', money(p.monto)])} />
     </Section>
     {(d.pagos_reportados ?? []).length > 0 && (
       <Section icon={<Clock size={15} />} title="Pagos reportados por el cliente">
@@ -300,8 +406,8 @@ const Pagos = ({ d }: { d: Cliente360 }) => (
   </>
 )
 const Facturas = ({ d }: { d: Cliente360 }) => (
-  <Section icon={<FileText size={15} />} title="Facturas (CFDI)">
-    <Tabla cols={['Pedido', 'Tipo', 'Estado', 'Serie-folio', 'UUID', 'Total', 'Fecha']} valor={5} estado={2} vacio="Sin facturas." filas={d.facturas.map((f) => [f.pedido ?? '—', f.tipo, f.estado, [f.serie, f.folio].filter(Boolean).join('-') || '—', <span key="u" className="mono" style={{ fontSize: 11 }}>{f.uuid ?? '—'}</span>, f.total != null ? money(f.total) : '—', fmtDate(f.fecha)])} />
+  <Section icon={<FileText size={15} />} title="Facturas">
+    <Tabla cols={['Factura', 'Pedido', 'Estado', 'Total', 'Fecha']} valor={3} estado={2} vacio="Sin facturas." filas={d.facturas.map((f) => [<span key="f" className="mono">{[f.serie, f.folio].filter(Boolean).join('-') || '—'}</span>, f.pedido ?? '—', <span key="e" className={'pill ' + (f.estado === 'timbrado' ? 'p-ok' : f.estado === 'cancelado' ? 'p-dang' : 'p-neu')}>{ESTADO_FACTURA[f.estado] ?? f.estado}</span>, f.total != null ? money(f.total) : '—', fmtDate(f.fecha)])} />
   </Section>
 )
 function Conversacion({ d, onAsesorias, lector }: { d: Cliente360; onAsesorias?: () => void; lector: LectorSesiones }) {
@@ -310,7 +416,7 @@ function Conversacion({ d, onAsesorias, lector }: { d: Cliente360; onAsesorias?:
   const [verHist, setVerHist] = useState(false)
   const [cache] = useState(() => new Map<string, CacheSesion>())
   return (
-    <Section icon={<MessageCircle size={15} />} title="Conversación (CC)">
+    <Section icon={<MessageCircle size={15} />} title="Conversación">
       {!c ? <Empty>Este cliente aún no ha conversado con Renovacell.</Empty> : (
         <div style={grid2}>
           <Field label="Estado" value={`${ETIQUETA_MODO[c.modo as ModoConversacion] ?? c.modo}${c.estado === 'cerrada' ? ' · cerrada' : ''}`} />
@@ -331,7 +437,6 @@ function Conversacion({ d, onAsesorias, lector }: { d: Cliente360; onAsesorias?:
             onActual={() => setVerHist(false)} etiquetaVolver="Cerrar historial" etiquetaFin="Cerrar historial" />
         </div>
       )}
-      <div style={{ fontSize: 11.5, color: 'var(--ink-3)', marginTop: 6 }}>El historial vive en la conversación canónica (solo lectura aquí); no se duplica.</div>
     </Section>
   )
 }

@@ -33,7 +33,7 @@ describe('Vendedor y estado desde la ficha (Dirección)', () => {
   it('cliente SIN cuenta: se le asigna vendedor; aparecen todos los vendedores y los que no tienen permisos, en gris con el porqué', async () => {
     const llamadas = montar(ficha())
     await screen.findByText('Clínica Sin Cuenta')
-    fireEvent.click(screen.getByTestId('tab-comercial'))
+    fireEvent.click(screen.getByTestId('tab-datos'))
     const select = await screen.findByLabelText('Vendedor') as HTMLSelectElement
     expect(Array.from(select.options).map((o) => o.textContent)).toEqual(['Asignar a…', 'Lucía', 'Alejandra · en Equipo actívale "Atender conversaciones" y "Recibir clientes nuevos"'])
     expect(Array.from(select.options).map((o) => o.disabled)).toEqual([false, false, true])   // aparece, pero no se puede elegir hasta tener permisos
@@ -46,7 +46,7 @@ describe('Vendedor y estado desde la ficha (Dirección)', () => {
   })
   it('con vendedor: cambiar o quitar exige motivo', async () => {
     const llamadas = montar(ficha({}, { vendedor: { id: 'V9', nombre: 'Antes', desde: '2026-10-01', elegible: true } }))
-    await screen.findByText('Clínica Sin Cuenta'); fireEvent.click(screen.getByTestId('tab-comercial'))
+    await screen.findByText('Clínica Sin Cuenta'); fireEvent.click(screen.getByTestId('tab-datos'))
     fireEvent.change(await screen.findByLabelText('Vendedor'), { target: { value: 'V1' } })
     expect((screen.getByTestId('btn-asignar-vendedor') as HTMLButtonElement).disabled).toBe(true)
     expect((screen.getByTestId('btn-quitar-vendedor') as HTMLButtonElement).disabled).toBe(true)
@@ -56,7 +56,7 @@ describe('Vendedor y estado desde la ficha (Dirección)', () => {
   })
   it('sin vendedores que puedan recibir clientes: explica qué activar en Equipo', async () => {
     montar(ficha(), [VEND[1]])
-    await screen.findByText('Clínica Sin Cuenta'); fireEvent.click(screen.getByTestId('tab-comercial'))
+    await screen.findByText('Clínica Sin Cuenta'); fireEvent.click(screen.getByTestId('tab-datos'))
     expect((await screen.findByTestId('sin-vendedores')).textContent).toMatch(/Equipo/)
   })
   it('dar de baja exige motivo; un cliente dado de baja se reactiva y no ofrece levantar pedido', async () => {
@@ -78,7 +78,7 @@ describe('Vendedor y estado desde la ficha (Dirección)', () => {
     montar(ficha({ rol: 'vendedor', permisos: { contacto: ['email'], telefonos: true, domicilios: true, fiscal: false, notas: true, cartera: false, adoptar_alta: false, estado: false } }))
     await screen.findByText('Clínica Sin Cuenta')
     expect(screen.queryByTestId('btn-dar-baja')).toBeNull()
-    fireEvent.click(screen.getByTestId('tab-comercial'))
+    fireEvent.click(screen.getByTestId('tab-datos'))
     expect(screen.queryByTestId('cartera-asignar')).toBeNull()
   })
 })

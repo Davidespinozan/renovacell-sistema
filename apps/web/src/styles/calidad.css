@@ -529,3 +529,41 @@ input.interruptor:focus-visible{outline:2px solid var(--green-deep);outline-offs
 .seg--sub button.active,.seg.seg--sub button[aria-selected=true]{background:var(--ok-bg, #EAF4EC) !important;color:var(--green-deep, #0b5d1e) !important;border-color:var(--green-deep, #0b5d1e) !important;box-shadow:none !important}
 .seg--sub{margin-top:-6px}
 .seg--sub button.active .seg-conteo,.seg.seg--sub button[aria-selected=true] .seg-conteo{background:var(--green-deep, #0b5d1e);color:#fff}
+
+/* FICHA DEL CLIENTE V2 (2 dic 2026) · encabezado con lo clave, tarjetas de Dirección, ficha rápida + 5 pestañas. */
+.c360{max-width:1280px}
+.c360 .c360-id{min-width:0;flex:1 1 280px;display:grid;gap:4px}
+.c360-chips{display:flex;gap:6px;flex-wrap:wrap}
+.c360-linea{display:flex;gap:6px 16px;flex-wrap:wrap;font-size:13px;color:var(--ink-2)}
+.c360-linea > span{display:inline-flex;align-items:center;gap:5px;min-width:0}
+.c360-linea svg{color:var(--ink-3);flex:none}
+.c360-falta{all:unset;cursor:pointer;color:var(--green-deep);font-weight:600;text-decoration:underline;text-underline-offset:3px}
+.c360-secundario .btn{background:transparent;color:var(--green-deep);border:1px solid var(--line)}
+.c360-secundario .btn:hover{border-color:var(--green-soft)}
+.c360-cuerpo{display:grid;grid-template-columns:minmax(260px,320px) minmax(0,1fr);gap:16px;align-items:start}
+.c360-ficha{position:sticky;top:88px}
+.c360-ficha-card{padding:4px 18px}
+.c360-bloque{padding:14px 0;border-top:1px solid var(--line);display:grid;gap:5px}
+.c360-bloque:first-child{border-top:0}
+.c360-bloque-h{display:flex;align-items:baseline;gap:8px;font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;font-weight:600;color:var(--ink-3)}
+.c360-bloque-h small{letter-spacing:0;text-transform:none;font-weight:400}
+.c360-bloque-h .rh-link{margin-left:auto;font-size:12.5px;letter-spacing:0;text-transform:none}
+.c360-dato{display:flex;align-items:baseline;gap:6px;font-size:13.5px;color:var(--ink);min-width:0;overflow-wrap:anywhere}
+.c360-dato svg{color:var(--ink-3);flex:none;align-self:center}
+.c360-dato small{color:var(--ink-3)}
+.c360-vacio{font-size:13px;color:var(--ink-3)}
+.c360-nota{font-style:italic;color:var(--ink-2)}
+.c360-main{min-width:0;display:grid;gap:12px}
+.c360-panel{display:grid;gap:12px}
+.c360-tl{list-style:none;margin:0;padding:0}
+.c360-tl-item{display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:12px;align-items:start;padding:11px 0;border-top:1px solid var(--line)}
+.c360-tl-item:first-child{border-top:0}
+.c360-tl-ic{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--ds-subtle,#F2F4F7);color:var(--ink-2)}
+.c360-tl--pago .c360-tl-ic{background:var(--ok-bg,#EAF4EC);color:var(--green-deep)}
+.c360-tl--reembolso .c360-tl-ic{background:var(--danger-bg);color:var(--danger)}
+.c360-tl--factura .c360-tl-ic{background:var(--blue-bg,#EAF1FF);color:var(--blue,#2563eb)}
+.c360-tl-t{font-size:14px;font-weight:600;color:var(--ink)}
+.c360-tl-d{font-size:12.5px;color:var(--ink-3);margin-top:2px}
+.c360-tl-f{font-size:12.5px;color:var(--ink-3);white-space:nowrap;padding-top:2px}
+@media (max-width:1100px){.c360 .pd-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:900px){.c360-cuerpo{grid-template-columns:minmax(0,1fr)}.c360-ficha{position:static}}
