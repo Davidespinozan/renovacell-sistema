@@ -9,6 +9,7 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { ShoppingCart, PackageCheck, AlertTriangle, X, Factory, Check, DollarSign } from 'lucide-react'
 import { fmtDate, money2 } from '../../lib/format'
 import { PageHead } from '../../app/PageHead'
+import { FacturasProveedor } from './FacturasProveedor'
 import { ExportButton } from '../../app/ExportButton'
 import { useLots } from '../../data/hooks/useLots'
 import { useProducts } from '../../data/hooks/useProducts'
@@ -219,6 +220,9 @@ export function Reabastecimiento() {
           </table>
         </div>
       </div>
+
+      {/* HISTORIAL DE FACTURAS DE PROVEEDORES (2 dic 2026, Alberto) */}
+      <FacturasProveedor />
 
       {/* 2+3) Compras → pendientes de recibir → Almacén recibe */}
       <div className="card" style={{ padding: 0 }}>

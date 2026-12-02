@@ -1,0 +1,119 @@
+// HISTORIAL DE FACTURAS DE PROVEEDORES (2 dic 2026, Alberto: «que el sistema me muestre el historial de las facturas
+// entrantes»). Una fila por factura: proveedor, folio, fecha, total, cuánto llegó y cuánto se ha pagado, con el archivo.
+import React, { useEffect, useMemo, useState } from 'react'
+import { FileText } from 'lucide-react'
+import { hasSupabase, supabase } from '../../lib/supabase'
+import { fmtDate, money } from '../../lib/format'
+
+export interface FacturaProveedor {
+  id: string; proveedor: string | null; rfc: string | null; folio: string | null; uuid: string | null; fecha: string | null
+  subtotal: number | null; total: number | null; origen: string | null; archivo: string | null; notas: string | null
+  creada: string; registro: string | null
+  productos: Array<{ producto: string; pedido: number; llego: number; estado: string }>
+  recepcion: 'recibida' | 'parcial' | 'por_recibir' | 'sin_renglones'; pagado: number
+}
+type Cargar = () => Promise<{ data: FacturaProveedor[] | null; error: string | null }>
+const cargarPorDefecto: Cargar = async () => {
+  if (!hasSupabase) return { data: [], error: null }
+  const { data, error } = await supabase.rpc('compras_historial' as never)
+  return { data: (data ?? []) as unknown as FacturaProveedor[], error: error ? 'No se pudieron cargar las facturas.' : null }
+}
+const abrirPorDefecto = async (path: string): Promise<string | null> => {
+  const { data } = await supabase.storage.from('compras').createSignedUrl(path, 600)
+  return data?.signedUrl ?? null
+}
+const RECEPCION: Record<FacturaProveedor['recepcion'], { t: string; c: string }> = {
+  recibida: { t: 'Llegó completa', c: 'p-ok' }, parcial: { t: 'Llegó una parte', c: 'p-warn' },
+  por_recibir: { t: 'Por recibir', c: 'p-neu' }, sin_renglones: { t: 'Sin productos', c: 'p-neu' },
+}
+const sinAcentos = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+
+export function pagoDe(f: Pick<FacturaProveedor, 'total' | 'pagado'>): { t: string; c: string } {
+  const total = Number(f.total ?? 0), pagado = Number(f.pagado ?? 0)
+  if (total > 0 && pagado + 0.009 >= total) return { t: 'Pagada', c: 'p-ok' }
+  if (pagado > 0) return { t: `Pagado ${money(pagado)}`, c: 'p-warn' }
+  return { t: 'Por pagar', c: 'p-dang' }
+}
+
+export function FacturasProveedor({ cargar = cargarPorDefecto, abrir = abrirPorDefecto }: { cargar?: Cargar; abrir?: (path: string) => Promise<string | null> }) {
+  const [lista, setLista] = useState<FacturaProveedor[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [busca, setBusca] = useState('')
+  const [abierta, setAbierta] = useState<string | null>(null)
+  useEffect(() => {
+    let vivo = true
+    void cargar().then((r) => { if (!vivo) return; setLista(r.data ?? []); setError(r.error) })
+    return () => { vivo = false }
+  }, [cargar])
+  const visibles = useMemo(() => {
+    const q = sinAcentos(busca.trim())
+    const l = lista ?? []
+    return q ? l.filter((f) => sinAcentos(`${f.proveedor ?? ''} ${f.rfc ?? ''} ${f.folio ?? ''} ${f.productos.map((p) => p.producto).join(' ')}`).includes(q)) : l
+  }, [lista, busca])
+  const ver = async (path: string) => {
+    const url = await abrir(path)
+    if (url) window.open(url, '_blank', 'noopener')
+    else setError('No se pudo abrir el archivo de la factura.')
+  }
+  return (
+    <div className="card" style={{ padding: 0 }} data-testid="facturas-proveedor">
+      <div style={{ padding: '16px 16px 8px', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+        <div className="eyebrow" style={{ margin: 0 }}><FileText size={13} /> Facturas de proveedores · {lista?.length ?? 0}</div>
+        <input type="search" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar proveedor, folio o producto…" aria-label="Buscar factura"
+          data-testid="facturas-proveedor-buscar"
+          style={{ marginLeft: 'auto', minWidth: 0, flex: '0 1 280px', padding: '8px 11px', border: '1px solid var(--line)', borderRadius: 14, fontFamily: 'inherit', fontSize: 13 }} />
+      </div>
+      <div style={{ padding: '0 16px 10px', fontSize: 12.5, color: 'var(--ink-3)' }}>
+        Cada factura que entró de un proveedor, de la más nueva a la más vieja: qué llegó a Almacén y cuánto se le ha pagado. Toca una para ver sus productos.
+      </div>
+      {error && <div className="pce-error" role="alert" style={{ margin: '0 16px 10px' }}>{error}</div>}
+      {lista === null && !error && <div style={{ padding: '0 16px 16px', color: 'var(--ink-3)' }}>Cargando…</div>}
+      {lista !== null && visibles.length === 0 && <div style={{ padding: '0 16px 16px', color: 'var(--ink-3)' }} data-testid="facturas-proveedor-vacio">{busca ? 'Ninguna factura coincide con la búsqueda.' : 'Todavía no hay facturas de proveedores.'}</div>}
+      <div className="tbl-scroll">
+        <table className="tbl-cards">
+          {visibles.length > 0 && <thead><tr><th>Fecha</th><th>Proveedor</th><th>Folio</th><th>Total</th><th>Llegada</th><th>Pago</th><th></th></tr></thead>}
+          <tbody>
+            {visibles.map((f) => {
+              const rec = RECEPCION[f.recepcion] ?? RECEPCION.sin_renglones
+              const pago = pagoDe(f)
+              const abierto = abierta === f.id
+              return (
+                <React.Fragment key={f.id}>
+                  <tr onClick={() => setAbierta(abierto ? null : f.id)} style={{ cursor: 'pointer' }} data-testid="factura-proveedor-fila">
+                    <td data-label="Fecha">{f.fecha ? fmtDate(f.fecha) : fmtDate(f.creada)}</td>
+                    <td data-label="Proveedor" data-rol="titulo"><b>{f.proveedor ?? 'Proveedor'}</b>{f.rfc && <small style={{ display: 'block', color: 'var(--ink-3)' }}>{f.rfc}</small>}</td>
+                    <td data-label="Folio" className="mono" style={{ fontSize: 12, wordBreak: 'break-all' }}>{f.folio ?? '—'}</td>
+                    <td data-label="Total" data-rol="valor" className="mono">{f.total != null ? money(Number(f.total)) : '—'}</td>
+                    <td data-label="Llegada"><span className={`pill ${rec.c}`} style={{ fontSize: 10.5 }}>{rec.t}</span></td>
+                    <td data-label="Pago"><span className={`pill ${pago.c}`} style={{ fontSize: 10.5 }}>{pago.t}</span></td>
+                    <td data-label="">
+                      {f.archivo && <button type="button" className="btn ghost sm" onClick={(e) => { e.stopPropagation(); void ver(f.archivo as string) }} data-testid="factura-proveedor-ver"><FileText size={13} /> Ver factura</button>}
+                    </td>
+                  </tr>
+                  {abierto && (
+                    <tr data-testid="factura-proveedor-detalle">
+                      <td colSpan={7} style={{ background: 'var(--cp-surface-2, transparent)' }}>
+                        <div style={{ display: 'grid', gap: 4, fontSize: 13 }}>
+                          {f.productos.map((p, i) => (
+                            <div key={i} style={{ display: 'flex', gap: 10, justifyContent: 'space-between', flexWrap: 'wrap' }}>
+                              <span>{p.producto}</span>
+                              <span className="mono" style={{ color: p.llego >= p.pedido ? 'var(--green-deep)' : 'var(--ink-3)' }}>llegaron {p.llego} de {p.pedido}</span>
+                            </div>
+                          ))}
+                          <div style={{ fontSize: 12, color: 'var(--ink-3)', marginTop: 4 }}>
+                            {f.subtotal != null && <>Subtotal {money(Number(f.subtotal))} · </>}Total {money(Number(f.total ?? 0))}{f.registro ? ` · registró ${f.registro}` : ''}{f.uuid ? ` · folio fiscal ${f.uuid}` : ''}
+                          </div>
+                          {f.notas && <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>{f.notas}</div>}
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                </React.Fragment>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )
+}
