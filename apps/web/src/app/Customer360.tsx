@@ -165,16 +165,18 @@ function Resumen({ d, irA }: { d: Cliente360; irA: (t: Pestana) => void }) {
 }
 
 function Contacto({ d, cliente, recargar }: { d: Cliente360; cliente: ClienteC360; recargar: () => Promise<void> }) {
+  const [editando, setEditando] = React.useState(false)
+  const props = { customerId: d.customer_id, permitidos: d.permisos.contacto, valores: { full_name: d.resumen.nombre, email: d.contacto.email, city: d.contacto.ciudad, country: d.contacto.pais }, cliente, onCambio: recargar }
   return (
     <>
-      <Section icon={<Mail size={15} />} title="Datos de contacto" aside={<ContactoEditor customerId={d.customer_id} permitidos={d.permisos.contacto} valores={{ full_name: d.resumen.nombre, email: d.contacto.email, city: d.contacto.ciudad, country: d.contacto.pais }} cliente={cliente} onCambio={recargar} />}>
-        <div style={grid2}>
+      <Section icon={<Mail size={15} />} title="Datos de contacto" aside={<ContactoEditor {...props} soloBoton abierto={editando} onAbrir={() => setEditando(true)} />}>
+        {editando ? <ContactoEditor {...props} abierto onCerrar={() => setEditando(false)} /> : <div style={grid2}>
           <Field label="Correo" value={d.contacto.email} />
           {d.contacto.email_portal && d.contacto.email_portal !== d.contacto.email && <Field label="Correo del portal" value={d.contacto.email_portal} note="acceso; se cambia en la cuenta" />}
           <Field label="Ciudad" value={d.contacto.ciudad} />
           <Field label="País" value={d.contacto.pais} />
           {d.contacto.alta?.telefono && !d.contacto.telefonos.some((t) => t.numero.replace(/\D/g, '').endsWith((d.contacto.alta?.telefono ?? '').replace(/\D/g, '').slice(-10))) && <Field label="Tel. del registro" value={d.contacto.alta.telefono} note="no registrado como teléfono" />}
-        </div>
+        </div>}
       </Section>
       <Section icon={<Phone size={15} />} title="Teléfonos">
         <TelefonosEditor customerId={d.customer_id} telefonos={d.contacto.telefonos} editable={d.permisos.telefonos} cliente={cliente} onCambio={recargar} />

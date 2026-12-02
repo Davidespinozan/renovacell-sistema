@@ -216,14 +216,23 @@ export function PerfilesFiscalesEditor({ customerId, perfiles, editable, cliente
 
 // ── Contacto (solo los campos que el servidor permite a este rol) ────────────
 const ETIQUETA_CAMPO: Record<string, string> = { full_name: 'Nombre', email: 'Correo', city: 'Ciudad', country: 'País' }
-export function ContactoEditor({ customerId, valores, permitidos, cliente, onCambio }: { customerId: string | null; valores: Record<string, string | null>; permitidos: string[]; cliente: ClienteC360; onCambio: () => void | Promise<void> }) {
-  const [form, setForm] = useState<Record<string, string> | null>(null)
+// 2 dic 2026: el formulario se abría DENTRO del encabezado de la sección (en el lugar del botón) y los campos quedaban
+// aplastados: no se podía escribir el correo. Ahora el botón vive en el encabezado y el formulario en el cuerpo
+// (`abierto` / `onAbrir` / `onCerrar` los maneja la sección); sin esas props se comporta como antes.
+export function ContactoEditor({ customerId, valores, permitidos, cliente, onCambio, abierto, onAbrir, onCerrar, soloBoton }: { customerId: string | null; valores: Record<string, string | null>; permitidos: string[]; cliente: ClienteC360; onCambio: () => void | Promise<void>; abierto?: boolean; onAbrir?: () => void; onCerrar?: () => void; soloBoton?: boolean }) {
+  const [formLocal, setFormLocal] = useState<Record<string, string> | null>(null)
+  const inicial = () => Object.fromEntries(permitidos.map((k) => [k, valores[k] ?? '']))
+  const [formExt, setFormExt] = useState<Record<string, string> | null>(null)
+  const controlado = abierto !== undefined
+  const form = controlado ? (abierto ? formExt ?? inicial() : null) : formLocal
+  const setForm = (f: Record<string, string> | null) => { if (controlado) { setFormExt(f); if (!f) onCerrar?.() } else setFormLocal(f) }
   const [error, setError] = useState<string | null>(null)
   if (permitidos.length === 0) return null
-  if (!form) return <button type="button" className="btn sm" onClick={() => setForm(Object.fromEntries(permitidos.map((k) => [k, valores[k] ?? ''])))} data-testid="contacto-editar"><Pencil size={13} /> Editar contacto</button>
+  if (soloBoton) return abierto ? null : <button type="button" className="btn sm" onClick={() => onAbrir?.()} data-testid="contacto-editar"><Pencil size={13} /> Editar contacto</button>
+  if (!form) return controlado ? null : <button type="button" className="btn sm" onClick={() => setForm(inicial())} data-testid="contacto-editar"><Pencil size={13} /> Editar contacto</button>
   return (
     <div style={{ display: 'grid', gap: 8, gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))' }} data-testid="contacto-form">
-      {permitidos.map((k) => <label key={k} style={{ fontSize: 12 }}>{ETIQUETA_CAMPO[k] ?? k}<input style={campo} value={form[k] ?? ''} onChange={(e) => setForm({ ...form, [k]: e.target.value })} aria-label={ETIQUETA_CAMPO[k] ?? k} /></label>)}
+      {permitidos.map((k) => <label key={k} style={{ fontSize: 12 }}>{ETIQUETA_CAMPO[k] ?? k}<input style={campo} type={k === 'email' ? 'email' : 'text'} value={form[k] ?? ''} onChange={(e) => setForm({ ...form, [k]: e.target.value })} aria-label={ETIQUETA_CAMPO[k] ?? k} placeholder={k === 'email' ? 'correo@ejemplo.com' : undefined} /></label>)}
       <div style={{ gridColumn: '1 / -1', display: 'flex', gap: 6 }}>
         <button type="button" className="btn btn-primary sm" onClick={async () => { if (await correr(() => cliente.guardarContacto(customerId, form), setError, onCambio)) setForm(null) }} data-testid="contacto-guardar">Guardar</button>
         <button type="button" className="btn ghost sm" onClick={() => setForm(null)}>Cancelar</button>

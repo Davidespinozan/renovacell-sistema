@@ -57,6 +57,18 @@ describe('Customer360Page', () => {
     expect(g.args).toMatchObject({ p_customer: 'C1', p_numero: '669 333 4444' })
     expect(llamadas.some((l) => /^(rpc_)?update|insert/.test(l.fn))).toBe(false)
   })
+  it('editar contacto abre el formulario en el cuerpo y se puede escribir el correo (2 dic 2026)', async () => {
+    const { c, llamadas } = falso(ficha({ contacto: { email: null, ciudad: 'Culiacán', pais: 'México', telefonos: [], alta: null, notas: [] } as never }))
+    render(<Customer360Page customerId="C1" onBack={() => {}} cliente={c} atencion={atencionMuda} />)
+    await screen.findByText('Dra. Ruiz')
+    fireEvent.click(screen.getByTestId('tab-contacto'))
+    fireEvent.click(screen.getByTestId('contacto-editar'))
+    expect(screen.queryByTestId('contacto-editar')).toBeNull()          // el botón se va; el formulario queda abajo
+    fireEvent.change(screen.getByLabelText('Correo'), { target: { value: 'aaron@correo.mx' } })
+    fireEvent.click(screen.getByTestId('contacto-guardar'))
+    await waitFor(() => expect(llamadas.find((l) => l.fn === 'cliente_contacto_guardar')?.args).toMatchObject({ p_customer: 'C1', p_patch: { email: 'aaron@correo.mx' } }))
+    await waitFor(() => expect(screen.queryByTestId('contacto-form')).toBeNull())
+  })
   it('domicilio sin calle ni CP (traído de Odoo): se marca incompleto; uno completo no', async () => {
     const base = { doctor_id: null, customer_id: 'C1', exterior_number: null, interior_number: null, neighborhood: null, municipio: null, country: 'México', reference_notes: null, contact_name: null, contact_phone: null, is_default: false, active: true, created_at: '', updated_at: '' }
     const { c } = falso(ficha({ domicilios: { lista: [
