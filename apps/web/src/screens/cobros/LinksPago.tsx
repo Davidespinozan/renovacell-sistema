@@ -125,6 +125,7 @@ export function LinksPago({ cliente = clientePorDefecto }: { cliente?: ClienteLi
 function Fila({ l, cobra, cliente, hecho }: { l: LinkPago; cobra: boolean; cliente: ClienteLinksPago; hecho: (p: Promise<{ ok: boolean; error?: string }>, ok: string) => Promise<void> }) {
   const [url, setUrl] = useState('')
   const [ref, setRef] = useState('')
+  const [fechaPago, setFechaPago] = useState(hoyNegocio())   // 2 dic 2026: el día en que pagó el cliente
   const dom = dominioDe(url)
   return (
     <li className="sgs-item" data-testid="link-pago" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8 }}>
@@ -134,16 +135,19 @@ function Fila({ l, cobra, cliente, hecho }: { l: LinkPago; cobra: boolean; clien
         {l.estado === 'enviado' && l.url_guardada && <small>Enviado: {dominioDe(l.url_guardada)}{l.banbajio === false && !/clip\.mx/i.test(l.url_guardada) ? ' · ⚠️ no parece de BanBajío ni de Clip' : ''}</small>}
       </div>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        <input className="input" style={{ flex: '1 1 260px' }} placeholder={l.estado === 'enviado' ? 'Pegar otro link (lo reemplaza)' : 'Pega aquí el link de BanBajío (https://…)'} value={url} onChange={(e) => setUrl(e.target.value)} data-testid="link-url" />
+        <input className="input" style={{ flex: '1 1 260px' }} placeholder={l.estado === 'enviado' ? 'Pegar otro link (lo reemplaza)' : 'Pega aquí el link de BanBajío o Clip (https://…)'} value={url} onChange={(e) => setUrl(e.target.value)} data-testid="link-url" />
         <button type="button" className="btn sm" disabled={!dom} onClick={() => void hecho(cliente.enviar(l.id, url.trim()), 'Listo: le mandamos el link al cliente.')} data-testid="link-enviar"><Send size={14} /> Enviar al cliente</button>
         <button type="button" className="btn ghost sm" onClick={() => void hecho(cliente.cancelar(l.id, null), 'Solicitud cancelada.')} data-testid="link-cancelar"><X size={14} /> Cancelar</button>
       </div>
-      {url && (dom ? <small data-testid="link-dominio">Se enviará un link de <b>{dom}</b>{esBanBajio(dom) ? ' (BanBajío)' : ' · ⚠️ no parece de BanBajío: revisa que sea el correcto'}</small>
+      {url && (dom ? <small data-testid="link-dominio">Se enviará un link de <b>{dom}</b>{esBanBajio(dom) ? ' (BanBajío)' : /clip\.mx$/i.test(dom) ? ' (Clip)' : ' · ⚠️ no parece de BanBajío ni de Clip: revisa que sea el correcto'}</small>
                    : <small style={{ color: 'var(--danger)' }}>El link debe empezar con https://</small>)}
       {cobra && l.estado === 'enviado' && (
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           <input className="input" style={{ flex: '1 1 200px' }} placeholder="Autorización o referencia del banco (opcional)" value={ref} onChange={(e) => setRef(e.target.value)} />
-          <button type="button" className="btn sm" onClick={() => void hecho(cliente.pagado(l.id, ref.trim() || null), 'Pago registrado.')} data-testid="link-pagado"><Check size={14} /> Ya pagó (lo vi en BanBajío)</button>
+          <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 12.5, color: 'var(--ink-3)' }}>Pagó el
+            <input className="input" type="date" value={fechaPago} max={hoyNegocio()} onChange={(e) => setFechaPago(e.target.value || hoyNegocio())} data-testid="link-fecha" style={{ width: 150 }} />
+          </label>
+          <button type="button" className="btn sm" onClick={() => void hecho(cliente.pagado(l.id, ref.trim() || null, fechaPago !== hoyNegocio() ? fechaPago : null), 'Pago registrado.')} data-testid="link-pagado"><Check size={14} /> Ya pagó (lo vi en el banco)</button>
         </div>
       )}
     </li>

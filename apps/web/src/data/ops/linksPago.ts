@@ -31,7 +31,7 @@ export const linksPago = {
   dePedido: (order: string) => rpc<LinkPago | null>('link_pago_de_pedido', { p_order: order }),
   enviar: (id: string, url: string) => rpc<LinkPago & { whatsapp: boolean }>('link_pago_enviar', { p_link: id, p_url: url }),
   cancelar: (id: string, motivo: string | null) => rpc<LinkPago>('link_pago_cancelar', { p_link: id, p_motivo: motivo }),
-  pagado: (id: string, referencia: string | null) => rpc<LinkPago>('link_pago_pagado', { p_link: id, p_referencia: referencia }),
+  pagado: (id: string, referencia: string | null, fecha: string | null = null) => rpc<LinkPago>('link_pago_pagado', { p_link: id, p_referencia: referencia, ...(fecha ? { p_fecha: fecha } : {}) }),
 }
 export type ClienteLinksPago = typeof linksPago
 
