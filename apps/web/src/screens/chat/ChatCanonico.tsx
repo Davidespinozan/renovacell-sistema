@@ -19,6 +19,7 @@ import { BrandLogo } from '../../app/BrandLogo'
 import { chat as clientePorDefecto, textoCita, archivoPendienteWA, pieArchivoWA, ETIQUETA_MODO, IA_PUEDE, nuevoClientId, type ClienteChat, type Conversacion, type Mensaje, type ModoConversacion, type SesionListada, canalDe, NOMBRE_CANAL } from '../../data/ops/chat'
 import { retomarConversacion } from '../../data/ops/misConversaciones'   // CONV-WHATSAPP · escribir = retomar
 import { telefonoLegible } from '../../lib/telefono'
+import { avisosConversacion as avisosPorDefecto, textoAviso, type AvisoConversacion } from '../../data/ops/avisosConversacion'
 import { hiloPersona as hiloPersonaPorDefecto, NOMBRE_CANAL_PERSONA, type CanalPersona, type HiloPersona } from '../../data/ops/hiloPersona'
 import { CarritoPanel } from './CarritoPanel'   // CC-5 · carrito canónico (dueño muta; asesor/Dirección solo lee)
 import type { ClienteCarrito } from '../../data/ops/carrito'
@@ -69,6 +70,7 @@ interface Props {
   telefono?: string | null           // CONV-WHATSAPP · número de quien escribe (vista del personal), si quien monta ya lo tiene
   retomar?: (id: string) => Promise<{ ok: true } | { ok: false; mensaje: string }>   // CONV-WHATSAPP · el responsable escribe = retoma
   hiloDePersona?: typeof hiloPersonaPorDefecto | null   // HILO-PERSONA · sus otras conversaciones (otros canales); null lo apaga
+  avisosDe?: typeof avisosPorDefecto | null   // AVISOS · avisos automáticos de WhatsApp a esa persona, en el hilo (solo personal)
 }
 
 /** Una acción del menú «+» del redactor (solo personal). */
@@ -172,7 +174,7 @@ export const unirHilo = (...listas: Mensaje[][]): Mensaje[] => {
 /** Chat V2-C3 · mensajes que ve ACTUAL: si el servidor devuelve la última sesión CERRADA, ACTUAL va vacío. */
 export const mensajesActuales = (conv: Conversacion | null): Mensaje[] => (!conv || conv.sesion?.estado === 'cerrada' ? [] : conv.mensajes)
 
-export function ChatCanonico({ embebido = false, conversationId, asesor = false, cliente = clientePorDefecto, intervaloMs = 15_000, esperaArchivoMs = 3_000, onSalir, conCarrito = true, clienteCarrito, panel = false, onLeido, etiquetaSalir = 'Cerrar', autoFoco = false, nombreCliente = null, onFin, barra, accionesAdjunto, reducir = reducirFoto, tarjetaFinal, suscribir = suscribirMensajes, respuestas = respuestasPorDefecto, puedeEmpresa = false, estilo = 'mensajeria', onIrCatalogo, bloqueoEscritura = null, tira, acciones, hoja, inicioHilo, notaRedactor, telefono = null, retomar = retomarConversacion, hiloDePersona = hiloPersonaPorDefecto }: Props) {
+export function ChatCanonico({ embebido = false, conversationId, asesor = false, cliente = clientePorDefecto, intervaloMs = 15_000, esperaArchivoMs = 3_000, onSalir, conCarrito = true, clienteCarrito, panel = false, onLeido, etiquetaSalir = 'Cerrar', autoFoco = false, nombreCliente = null, onFin, barra, accionesAdjunto, reducir = reducirFoto, tarjetaFinal, suscribir = suscribirMensajes, respuestas = respuestasPorDefecto, puedeEmpresa = false, estilo = 'mensajeria', onIrCatalogo, bloqueoEscritura = null, tira, acciones, hoja, inicioHilo, notaRedactor, telefono = null, retomar = retomarConversacion, hiloDePersona = hiloPersonaPorDefecto, avisosDe = avisosPorDefecto }: Props) {
   const [conv, setConv] = useState<Conversacion | null>(null)
   const [convId, setConvId] = useState<string | null>(conversationId ?? null)
   const [texto, setTexto] = useState('')
@@ -632,12 +634,29 @@ export function ChatCanonico({ embebido = false, conversationId, asesor = false,
 
   const mensajes = useMemo(() => unirHilo(anteriores, conv?.mensajes ?? []), [anteriores, conv])
   type Mostrable = Mensaje & { canalMsg?: CanalPersona | null; otro?: boolean }
+  // AVISOS EN EL HILO (2 dic 2026): lo que el sistema le mandó solo (pedido recibido, pago confirmado…) aparece en su
+  // lugar por fecha; antes el hilo parecía empezar con un «Gracias» sin contexto.
+  const [avisos, setAvisos] = useState<AvisoConversacion[]>([])
+  useEffect(() => { setAvisos([]) }, [convId])   // otra conversación: se limpian; al recargar la misma no parpadean
+  useEffect(() => {
+    if (!asesor || !avisosDe || !convId) return
+    let vivo = true
+    void avisosDe(convId).then((a) => { if (vivo) setAvisos(a) })
+    return () => { vivo = false }
+  }, [asesor, avisosDe, convId, conv?.ultimo_seq])
   const mostrar: Mostrable[] = useMemo(() => {
-    if (!persona) return mensajes
+    if (!persona && !avisos.length) return mensajes
+    const ms = (t: string) => { const n = new Date(t).getTime(); return Number.isNaN(n) ? null : n }
+    // Solo los avisos desde un día antes del primer mensaje cargado (las sesiones viejas se cargan aparte).
+    const primero = mensajes.length ? ms(mensajes[0].created_at) : null
+    const deAvisos: Mostrable[] = avisos.filter((a) => ms(a.created_at) != null && (primero == null || (ms(a.created_at) as number) >= primero - 86_400_000))
+      .map((a, i) => ({ id: 'aviso-' + a.id, seq: -(i + 1), actor: 'system', content: textoAviso(a), created_at: new Date(a.created_at).toISOString() }) as unknown as Mostrable)
+    if (!persona && !deAvisos.length) return mensajes
     const propios: Mostrable[] = mensajes.map((m) => ({ ...m, canalMsg: canalPropio }))
-    const otros: Mostrable[] = persona.mensajes.map((m) => ({ ...m, canalMsg: m.canal, otro: true }))
-    return [...propios, ...otros].sort((a, b) => a.created_at.localeCompare(b.created_at) || a.seq - b.seq)
-  }, [persona, mensajes, canalPropio])
+    const otros: Mostrable[] = persona ? persona.mensajes.map((m) => ({ ...m, canalMsg: m.canal, otro: true })) : []
+    const iso = (t: string) => { const d = new Date(t); return Number.isNaN(d.getTime()) ? t : d.toISOString() }
+    return [...propios, ...otros, ...deAvisos].sort((a, b) => iso(a.created_at).localeCompare(iso(b.created_at)) || a.seq - b.seq)
+  }, [persona, mensajes, canalPropio, avisos])
   // Por defecto se responde por donde el cliente escribió la última vez.
   const destinoSugerido = useMemo(() => {
     if (!persona) return null
@@ -720,6 +739,7 @@ export function ChatCanonico({ embebido = false, conversationId, asesor = false,
       if (handoffVivo && m.seq === seqTarjeta) hilo.push(<React.Fragment key={m.id}>{tarjetaHandoff}</React.Fragment>)
       else if (MARCA_PROMO.test(m.content)) hilo.push(<TarjetaPromoChat key={m.id} content={m.content} onCatalogo={!asesor ? onIrCatalogo : undefined} />)   // PROMO-6
       else if (MARCA_DIFUSION.test(m.content)) hilo.push(<TarjetaDifusion key={m.id} content={m.content} />)   // DIFUSIONES del vendedor
+      else if (m.id.startsWith('aviso-')) hilo.push(<div key={m.id} className="rc-sys rc-sys--aviso" data-testid="msg-aviso">📣 {m.content}</div>)
       else hilo.push(<div key={m.id} className="rc-sys" data-testid="msg-system">{m.content}</div>)
       actorPrevio = null
       continue
