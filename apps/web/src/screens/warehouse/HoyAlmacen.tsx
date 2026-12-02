@@ -26,13 +26,10 @@ import { EntregarLote } from './EntregarLote'
 import { useAgendaEntregas } from '../logistics/AgendaEntregas'
 import { useRole } from '../../auth/RoleContext'
 import type { ProductSafe, Shipment } from '../../data/types'
-import { cantidadVista, numeroVista } from '../../lib/cajas'
+import { cantidadVista } from '../../lib/cajas'
 import { capitalizarNombre } from '../../lib/nombres'
 import { Hoja } from '../../app/Hoja'
 import { useAnchoMinimo } from '../../app/useAnchoMinimo'
-import { useLots } from '../../data/hooks/useLots'
-import { planSurtido, mapaEnCustodia } from '../../data/ops/surtir'
-import { daysUntil } from './expiry'
 
 const hoyLocal = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mazatlan', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
 const diaLocal = (iso: string | null | undefined) => (iso ? new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mazatlan', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso)) : '')
@@ -70,7 +67,7 @@ export function HoyAlmacen() {
   const corte = useCorteEntrega()
   // FILA DEL DÍA (27 nov 2026) · el Inicio muestra TODO lo que le toca a Almacén, agrupado por cuándo sale: también lo
   // que ya tiene chofer y espera salida (antes desaparecía de aquí) y lo que espera a que el cliente lo recoja.
-  const [filtro, setFiltro] = useState<'todos' | 'atrasados' | 'preparar' | 'salir' | 'recoger' | 'camino'>('todos')
+  const [filtro, setFiltro] = useState<'todos' | 'atrasados' | 'preparar' | 'salir' | 'recoger'>('todos')
   const [despachando, setDespachando] = useState<string | null>(null)
   const [errDespacho, setErrDespacho] = useState<Record<string, string>>({})
   const despachar = async (o: OrderWithItems, envio: Shipment) => {
@@ -105,16 +102,6 @@ export function HoyAlmacen() {
   const guiasHoy = shipments.filter((s) => s.carrier && s.tracking_number && diaLocal(s.created_at) === hoy)
   const recolecciones = shipments.map((s) => recoleccionDe(s)).filter((r): r is NonNullable<typeof r> => !!r && r.date === hoy)
   const rec = recolecciones[0]
-  // INICIO ESTILO TABLERO (2 dic 2026, Alberto): cinco tarjetas arriba que también filtran la lista.
-  const { data: lots } = useLots()
-  const esperanCobro = useMemo(() => orders.filter((o) => !(byOrder[o.id]?.liberado ?? o.payment_status === 'paid') && isSurtible(o, { liberado: true }) && o.status !== 'cancelled'), [orders, byOrder])
-  const recogerIds = useMemo(() => new Set(recoger.map((o) => o.id)), [recoger])
-  const enCamino = useMemo(() => orders.filter((o) => o.status === 'shipped' && !recogerIds.has(o.id)), [orders, recogerIds])
-  const conChofer = enCamino.map((o) => envioDe[o.id]?.driver_id).filter((d): d is string => !!d)
-  const choferes = [...new Set(conChofer)]
-  const sinGuia = casos.filter((c) => c.__accion.tipo === 'enviar' && metodoSugerido(entregaDe(c)) === 'paqueteria').length
-  const porCaducar = useMemo(() => lots.filter((l) => l.quantity > 0 && l.expiry_date).map((l) => daysUntil(l.expiry_date)).filter((d): d is number => d != null && d <= 60).sort((a, b) => a - b), [lots])
-  const verCamino = filtro === 'camino'
 
   const chip = (clave: typeof filtro, texto: string, n: number) => (
     <button type="button" className={'fchip' + (clave === 'atrasados' ? ' fchip--aviso' : '') + (filtro === clave ? ' on' : '')} aria-pressed={filtro === clave} onClick={() => setFiltro(clave)} data-testid={`hoy-filtro-${clave}`}>{texto} <b>{n}</b></button>
@@ -126,29 +113,11 @@ export function HoyAlmacen() {
   type Caso = (typeof casos)[number]
   const ancho = useAnchoMinimo(1000)
   const [sel, setSel] = useState<string | null>(null)
-  const claves = [...visibles.map((o) => o.id), ...(verRecoger ? recoger.map((o) => 'r:' + o.id) : []), ...(verCamino ? enCamino.map((o) => 'c:' + o.id) : [])]
+  const claves = [...visibles.map((o) => o.id), ...(verRecoger ? recoger.map((o) => 'r:' + o.id) : [])]
   const elegido = sel && claves.includes(sel) ? sel : ancho ? claves[0] ?? null : null   // en computadora siempre hay uno abierto
-  const pedido = elegido && !elegido.startsWith('r:') && !elegido.startsWith('c:') ? visibles.find((o) => o.id === elegido) ?? null : null
+  const pedido = elegido && !elegido.startsWith('r:') ? visibles.find((o) => o.id === elegido) ?? null : null
   const porRecoger = elegido && elegido.startsWith('r:') ? recoger.find((o) => 'r:' + o.id === elegido) ?? null : null
-  const camino = elegido && elegido.startsWith('c:') ? enCamino.find((o) => 'c:' + o.id === elegido) ?? null : null
   const nombreDe = (o: OrderWithItems) => capitalizarNombre(((o.shipping_meta ?? {}) as { customer?: { name?: string } | null }).customer?.name) || 'Cliente'
-  // Columnas cortas del renglón (2 dic 2026): cómo sale, cómo va el pago y cuántas cajas lleva.
-  const entregaCorta = (o: OrderWithItems) => {
-    const ent = entregaDe(o)
-    if (!ent) return 'Sin elegir'
-    if (ent.tipo === 'recoge' || ent.tipo === 'mostrador') return 'Recoge'
-    if (ent.tipo === 'local' || ent.paqueteria === 'chofer') return ent.horario?.inicio ? `Local ${ent.horario.inicio}` : 'Local'
-    return `Foráneo ${ent.paqueteria ? String(ent.paqueteria).toUpperCase() : ''}`.trim()
-  }
-  const pagoCorto = (o: OrderWithItems): { t: string; c: string } => {
-    const m = byOrder[o.id]
-    if (!m) return o.payment_status === 'paid' ? { t: 'Pagado', c: 'hoy-pago--ok' } : { t: 'Por cobrar', c: 'hoy-pago--warn' }
-    if (m.saldo <= 0.009) return { t: 'Pagado', c: 'hoy-pago--ok' }
-    if (m.credito_autorizado) return { t: (o as { payment_method?: string | null }).payment_method === 'contra_entrega' ? 'Cobra al entregar' : 'Crédito autorizado', c: 'hoy-pago--ok' }
-    return { t: 'Por cobrar', c: 'hoy-pago--warn' }
-  }
-  const cajasDe = (o: OrderWithItems) => o.items.reduce((n, it) => n + (Number(numeroVista(byId[it.product_id ?? ''], it.qty)) || 0), 0)
-  const lotesDe = (o: OrderWithItems) => planSurtido(o, lots, mapaEnCustodia())
   const lugarDe = (o: OrderWithItems) => {
     const ent = entregaDe(o)
     if (ent?.tipo === 'recoge' || ent?.tipo === 'mostrador') return 'Recoge en sucursal'
@@ -175,25 +144,11 @@ export function HoyAlmacen() {
     const recoge = ent?.tipo === 'recoge' || ent?.tipo === 'mostrador'
     return (
       <div className="hoy-detalle-cuerpo" data-testid={`hoy-detalle-${o.id}`}>
-        <div className="hoy-detalle-banda">
-          <div className="hoy-detalle-folio"><span className="mono">{o.external_ref}</span><span className={'hoy-pago ' + pagoCorto(o).c}>{pagoCorto(o).t}</span></div>
+        <div className="hoy-detalle-cab">
           <div className="hoy-detalle-nombre">{nombreDe(o)}</div>
-          <div className="hoy-detalle-sub"><span className={'pill ' + paso.pill}>{o.__accion.tipo === 'despacho' ? `Con ${driverName(envio?.driver_id ?? null)} · falta darle salida` : paso.texto}</span></div>
+          <div className="hoy-detalle-sub"><span className="mono">{o.external_ref}</span><span className={'pill ' + paso.pill}>{o.__accion.tipo === 'despacho' ? `Con ${driverName(envio?.driver_id ?? null)} · falta darle salida` : paso.texto}</span></div>
         </div>
         <EntregaPill e={ent} />
-        {o.__accion.tipo === 'preparar' && (() => {
-          const planes = lotesDe(o)
-          const filas = planes.flatMap((pl) => pl.allocations.map((a) => ({ k: pl.item.id + a.lot.id, prod: byId[pl.item.product_id ?? '']?.name ?? 'Producto', lote: a.lot.lot_code, qty: numeroVista(byId[pl.item.product_id ?? ''], a.qty) })))
-          const faltan = planes.filter((pl) => pl.shortfall > 0)
-          return (
-            <div data-testid={`hoy-lotes-${o.id}`}>
-              <h4>Lotes que se descuentan</h4>
-              <div className="hoy-lotes-nota">El que caduca primero sale primero.</div>
-              {filas.map((f) => <div key={f.k} className="hoy-lote-fila"><span>{f.prod}</span><span className="mono">{f.lote}</span><b>{f.qty}</b></div>)}
-              {faltan.map((pl) => <div key={'f' + pl.item.id} className="hoy-lote-falta" role="alert">Falta existencia de {byId[pl.item.product_id ?? '']?.name ?? 'un producto'}: {numeroVista(byId[pl.item.product_id ?? ''], pl.shortfall)}</div>)}
-            </div>
-          )
-        })()}
         <div>
           <h4>Productos a empacar</h4>
           {o.items.map((it) => <div key={it.id} className="hoy-detalle-prod"><b>{cantidadVista(byId[it.product_id ?? ''], it.qty)}</b> × {byId[it.product_id ?? '']?.name ?? 'Producto'}{/* CAJAS-MEDIOS */}</div>)}
@@ -207,132 +162,82 @@ export function HoyAlmacen() {
     )
   }
   const filaRecoger = (o: OrderWithItems) => <FilaRecoger o={o} nombreProducto={(id) => byId[id]?.name ?? 'Producto'} producto={(id) => byId[id]} />
-  const renglon = (clave: string, o: OrderWithItems, paso: { texto: string; pill: string }, deshabilitado = false) => (
-    <button key={clave} type="button" className={'hoy-fila' + (elegido === clave ? ' hoy-fila--sel' : '') + (deshabilitado ? ' hoy-fila--espera' : '')} aria-pressed={elegido === clave} onClick={() => setSel(clave)} data-testid={`hoy-caso-${o.id}`}>
-      <span className="hoy-fila-ped">
-        <b>{nombreDe(o)}</b>
-        <span className="mono">{o.external_ref}{!ancho ? ` · ${lugarDe(o)}` : ''}</span>
-        {debioSalir(o) && <span className="hoy-renglon-atraso">{debioSalir(o)}</span>}
+  const renglon = (clave: string, o: OrderWithItems, paso: { texto: string; pill: string }) => (
+    <button key={clave} type="button" className={'taskrow hoy-renglon' + (elegido === clave ? ' hoy-renglon--sel' : '')} aria-pressed={elegido === clave} onClick={() => setSel(clave)} data-testid={`hoy-caso-${o.id}`}>
+      <span className="taskrow-tx">
+        <span className="taskrow-t">{nombreDe(o)}</span>
+        <span className="taskrow-d"><span className="mono">{o.external_ref}</span> · {o.items.length} producto{o.items.length === 1 ? '' : 's'} · {lugarDe(o)}</span>
+        {debioSalir(o) && <span className="taskrow-d hoy-renglon-atraso">{debioSalir(o)}</span>}
       </span>
-      <span className="hoy-fila-ent" data-label="Entrega">{entregaCorta(o)}</span>
-      <span className={'hoy-fila-pago hoy-pago ' + pagoCorto(o).c} data-label="Pago">{pagoCorto(o).t}</span>
-      <span className="hoy-fila-cajas mono" data-label="Cajas">{cajasDe(o)}</span>
       <span className={'pill ' + paso.pill} data-testid="hoy-paso">{paso.texto}</span>
     </button>
   )
-  // INICIO ESTILO TABLERO (2 dic 2026, Alberto: «algo así, a nuestro estilo»): cinco tarjetas arriba que filtran la
-  // lista; la lista con columnas (pedido, entrega, pago, cajas) y el pedido elegido al lado con los lotes que se
-  // descuentan; abajo las entregas locales de hoy. Cada botón hace lo de siempre.
-  const tab = (clave: 'preparar' | 'salir' | 'camino' | 'recoger', titulo: string, n: number, pie: string) => (
-    <button type="button" className={'hoy-tab' + (filtro === clave ? ' on' : '')} aria-pressed={filtro === clave} onClick={() => setFiltro(filtro === clave ? 'todos' : clave)} data-testid={`hoy-filtro-${clave}`}>
-      <span className="hoy-tab-t">{titulo}</span><b className="hoy-tab-n">{n}</b><span className="hoy-tab-p">{pie}</span>
-    </button>
-  )
-  const tituloLista = filtro === 'preparar' ? 'Preparar' : filtro === 'salir' ? 'Por enviar' : filtro === 'camino' ? 'En camino' : filtro === 'recoger' ? 'Para recoger' : filtro === 'atrasados' ? 'Atrasados' : 'La fila de hoy'
-  const verEspera = (filtro === 'todos' || filtro === 'preparar') && esperanCobro.length > 0
-  const hayFilas = claves.length > 0 || verEspera
-  const ESTADO_LOCAL: Record<string, { t: string; c: string }> = { delivered: { t: 'Entregado', c: 'hoy-pago--ok' }, fulfilled: { t: 'Entregado', c: 'hoy-pago--ok' }, shipped: { t: 'En ruta', c: 'hoy-pago--azul' }, packed: { t: 'Empacado', c: 'hoy-pago--azul' } }
   return (
     <div className="grid" style={{ gap: 16 }}>
-      <div className="hoy-tabs" role="group" aria-label="Lo de hoy">
-        {tab('preparar', 'Preparar', nPreparar, esperanCobro.length ? `${esperanCobro.length} espera${esperanCobro.length === 1 ? '' : 'n'} cobro` : 'listos para empacar')}
-        {tab('salir', 'Por enviar', nSalir, rec ? `recolección ${rec.ready}–${rec.close}` : sinGuia ? `${sinGuia} sin guía` : 'listos para salir')}
-        {tab('camino', 'En camino', enCamino.length, conChofer.length ? (choferes.length === 1 ? `${conChofer.length} con ${driverName(choferes[0])}` : `${conChofer.length} con chofer`) : 'sin confirmar entrega')}
-        {tab('recoger', 'Para recoger', recoger.length, 'se recoge en sucursal')}
-        <button type="button" className={'hoy-tab hoy-tab--caduca' + (porCaducar.length ? ' alerta' : '')} onClick={() => setScreen('caduc')} data-testid="hoy-filtro-caducar">
-          <span className="hoy-tab-t">Por caducar</span><b className="hoy-tab-n">{porCaducar.length}</b><span className="hoy-tab-p">{porCaducar.length ? (porCaducar[0] < 0 ? 'ya hay caducados' : porCaducar[0] === 0 ? 'el primero caduca hoy' : `el primero en ${porCaducar[0]} días`) : 'nada en 60 días'}</span>
-        </button>
+      <div className="hoy-fila-cab">
+        <div className="eyebrow" style={{ margin: 0 }}>La fila de hoy <span style={{ fontWeight: 400, color: 'var(--ink-3)' }}>({total} {total === 1 ? 'pedido' : 'pedidos'}, por hora de salida)</span></div>
+        <div className="hoy-filtros" role="group" aria-label="Ver solo una parte de la fila">
+          {chip('todos', 'Todos', total)}
+          {nAtrasados > 0 && chip('atrasados', 'Atrasados', nAtrasados)}
+          {chip('preparar', 'Por preparar', nPreparar)}
+          {chip('salir', 'Por salir', nSalir)}
+          {chip('recoger', 'Para recoger', recoger.length)}
+        </div>
       </div>
-      {/* UN solo aviso de atraso, en vez de pintar de rojo cada grupo. */}
-      {nAtrasados > 0 && filtro !== 'atrasados' && (
+      {/* UN solo aviso de atraso, en vez de pintar de rojo cada grupo. En el celular basta el filtro «Atrasados N». */}
+      {ancho && nAtrasados > 0 && filtro !== 'atrasados' && (
         <div className="hoy-atraso" role="status" data-testid="hoy-atraso">
           <Icon name="clock" />
           <span><b>{nAtrasados} {nAtrasados === 1 ? 'pedido ya pasó' : 'pedidos ya pasaron'} su fecha de salida.</b> Si ya {nAtrasados === 1 ? 'salió' : 'salieron'}, falta registrarlo.</span>
           <button type="button" className="btn ghost sm" onClick={() => setFiltro('atrasados')} data-testid="hoy-atraso-ver">Ver solo esos</button>
         </div>
       )}
-      <div className="card hoy-panel">
-        <div className="hoy-panel-cab">
-          <b>{tituloLista}</b>
-          {filtro !== 'todos' && <button type="button" className="fchip" onClick={() => setFiltro('todos')} data-testid="hoy-filtro-todos">Ver todo <b>{total}</b></button>}
-          {filtro === 'todos' && <span className="fchip on" data-testid="hoy-filtro-todos">Todos <b>{total}</b></span>}
-          {nAtrasados > 0 && <span className="fchip fchip--aviso" data-testid="hoy-filtro-atrasados" onClick={() => setFiltro('atrasados')} role="button" tabIndex={0}>Atrasados <b>{nAtrasados}</b></span>}
-          <span className="hoy-panel-orden">Orden: hora de salida</span>
-        </div>
-        {!hayFilas ? (
-          <Vacio icono="check" titulo={filtro === 'todos' ? 'Nada pendiente por ahora.' : 'Nada en esta parte.'} pista={filtro === 'todos' ? 'Los pedidos pagados aparecen aquí para prepararlos y enviarlos.' : 'Toca «Ver todo» para ver la fila completa.'} />
-        ) : (
-          <div className={'hoy-md' + (ancho ? '' : ' hoy-md--solo')}>
-            <div className="hoy-lista" data-testid="hoy-lista">
-              {ancho && <div className="hoy-fila hoy-fila--cab" aria-hidden="true"><span>Pedido</span><span>Entrega</span><span>Pago</span><span>Cajas</span><span /></div>}
-              {grupos.map((g) => (
-                <React.Fragment key={g.titulo + g.items[0].id}>
-                  <div className="hoy-grupo" data-testid="hoy-grupo"><Icon name="clock" /> {g.titulo} <span>({g.items.length})</span>{(() => {
-                    // Los que ya están preparados y se vendieron con chofer, todavía sin asignar. Con dos o más, un solo botón.
-                    const listos = g.items.filter((o) => o.__accion.tipo === 'enviar' && metodoSugerido(entregaDe(o)) === 'chofer')
-                    return listos.length >= 2 ? <button type="button" className="btn sm hoy-lote" onClick={() => setLote({ pedidos: listos, salida: g.titulo })} data-testid="hoy-lote">Entregar los {listos.length} al chofer</button> : null
-                  })()}</div>
-                  {g.items.map((o) => renglon(o.id, o, pasoDe(o)))}
-                </React.Fragment>
-              ))}
-              {verEspera && (
-                <>
-                  <div className="hoy-grupo" data-testid="hoy-grupo-espera"><Icon name="clock" /> Esperan el cobro para prepararse <span>({esperanCobro.length})</span></div>
-                  {esperanCobro.map((o) => <div key={'e' + o.id} className="hoy-fila hoy-fila--espera" data-testid={`hoy-espera-${o.id}`}>
-                    <span className="hoy-fila-ped"><b>{nombreDe(o)}</b><span className="mono">{o.external_ref}</span></span>
-                    <span className="hoy-fila-ent">{entregaCorta(o)}</span>
-                    <span className={'hoy-fila-pago hoy-pago ' + pagoCorto(o).c}>{pagoCorto(o).t}</span>
-                    <span className="hoy-fila-cajas mono">{cajasDe(o)}</span>
-                    <span className="pill p-neu">Espera cobro</span>
-                  </div>)}
-                </>
-              )}
-              {verRecoger && (
-                <>
-                  <div className="hoy-grupo" data-testid="hoy-grupo-recoger"><Icon name="box" /> Esperan a que el cliente los recoja <span>({recoger.length})</span></div>
-                  {recoger.map((o) => renglon('r:' + o.id, o, { texto: 'Listo para recoger', pill: 'p-ok' }))}
-                </>
-              )}
-              {verCamino && (
-                <>
-                  <div className="hoy-grupo" data-testid="hoy-grupo-camino"><Icon name="truck" /> En camino, sin confirmar entrega <span>({enCamino.length})</span></div>
-                  {enCamino.map((o) => renglon('c:' + o.id, o, { texto: envioDe[o.id]?.driver_id ? `Con ${driverName(envioDe[o.id]?.driver_id ?? null)}` : envioDe[o.id]?.tracking_number ? 'Con guía' : 'En camino', pill: 'p-blue' }))}
-                </>
-              )}
-            </div>
-            {ancho && (
-              <aside className="hoy-detalle" data-testid="hoy-detalle" aria-label="Pedido elegido">
-                {pedido ? <>{cuerpo(pedido)}<div className="hoy-detalle-accion">{boton(pedido)}</div></> : porRecoger ? filaRecoger(porRecoger) : camino ? <div className="hoy-detalle-cuerpo"><div className="hoy-detalle-banda"><div className="hoy-detalle-folio"><span className="mono">{camino.external_ref}</span></div><div className="hoy-detalle-nombre">{nombreDe(camino)}</div></div><EntregaPill e={entregaDe(camino)} /><button type="button" className="btn ghost" onClick={() => setScreen('seguimiento')}>Ver seguimiento</button></div> : null}
-              </aside>
+      {claves.length === 0 ? (
+        <Vacio icono="check" titulo={filtro === 'todos' ? 'Nada pendiente por ahora.' : 'Nada en esta parte de la fila.'} pista={filtro === 'todos' ? 'Los pedidos pagados aparecen aquí para prepararlos y enviarlos.' : 'Toca «Todos» para ver la fila completa.'} />
+      ) : (
+        <div className={'hoy-md' + (ancho ? '' : ' hoy-md--solo')}>
+          <div className="tasklist hoy-lista" data-testid="hoy-lista">
+            {grupos.map((g) => (
+              <React.Fragment key={g.titulo + g.items[0].id}>
+                <div className="hoy-grupo" data-testid="hoy-grupo"><Icon name="clock" /> {g.titulo} <span>({g.items.length})</span>{(() => {
+                  // Los que ya están preparados y se vendieron con chofer, todavía sin asignar. Con dos o más, un solo botón.
+                  const listos = g.items.filter((o) => o.__accion.tipo === 'enviar' && metodoSugerido(entregaDe(o)) === 'chofer')
+                  return listos.length >= 2 ? <button type="button" className="btn sm hoy-lote" onClick={() => setLote({ pedidos: listos, salida: g.titulo })} data-testid="hoy-lote">Entregar los {listos.length} al chofer</button> : null
+                })()}</div>
+                {g.items.map((o) => renglon(o.id, o, pasoDe(o)))}
+              </React.Fragment>
+            ))}
+            {verRecoger && (
+              <>
+                <div className="hoy-grupo" data-testid="hoy-grupo-recoger"><Icon name="box" /> Esperan a que el cliente los recoja <span>({recoger.length})</span></div>
+                {recoger.map((o) => renglon('r:' + o.id, o, { texto: 'Listo para recoger', pill: 'p-ok' }))}
+              </>
             )}
           </div>
-        )}
-      </div>
+          {ancho && (
+            <aside className="card hoy-detalle" data-testid="hoy-detalle" aria-label="Pedido elegido">
+              {pedido ? <>{cuerpo(pedido)}<div className="hoy-detalle-accion">{boton(pedido)}</div></> : porRecoger ? filaRecoger(porRecoger) : null}
+            </aside>
+          )}
+        </div>
+      )}
       {!ancho && (
         <Hoja abierta={!!(pedido || porRecoger)} onCerrar={() => setSel(null)} titulo={pedido ? `Pedido ${pedido.external_ref ?? ''}` : 'Para recoger'} pie={pedido ? boton(pedido) : undefined} testid="hoy-hoja">
           {pedido ? cuerpo(pedido) : porRecoger ? filaRecoger(porRecoger) : null}
         </Hoja>
       )}
 
-      <div className="card hoy-panel" data-testid="hoy-entregas-locales">
-        <div className="hoy-panel-cab">
-          <b>Entregas locales de hoy</b>
-          <button type="button" className="hoy-link" onClick={() => setScreen('agenda_entregas')} data-testid="hoy-ver-horarios">Ver horarios de la semana</button>
+      <div className="eyebrow" style={{ margin: '6px 0 0' }}>El día en números</div>
+      {/* Rejilla de indicadores: auto-fit en escritorio; ≤640 px, 2 columnas para que el trabajo del día
+          (la lista de abajo) no quede a cinco tarjetas de distancia. */}
+      <div className="hoy-kpis">
+        <Tarjeta titulo="Esperan tu decisión" valor={casos.length} pie={`${nPreparar} por preparar · ${nSalir} por salir`} icono="layers" alerta={casos.length > 0} testid="hoy-decision" />
+        <Tarjeta titulo="Guías DHL hoy" valor={guiasHoy.length} pie={guiasHoy.length ? 'generadas y con número de rastreo' : 'ninguna todavía'} icono="truck" testid="hoy-guias" />
+        <Tarjeta titulo="Recolección DHL hoy" valor={rec ? `${rec.ready}–${rec.close}` : <span className="hoy-kpi-tenue">Sin agendar</span>} pie={rec ? <>Confirmada <span className="mono">{rec.confirmation}</span>{recolecciones.length > 1 ? ` · +${recolecciones.length - 1} más` : ''}</> : 'sin recolección agendada para hoy'} icono="clock" testid="hoy-recoleccion" />
+        <Tarjeta titulo="En camino" valor={orders.filter((o) => o.status === 'shipped').length} pie="pedidos enviados sin confirmar entrega" icono="pkg" testid="hoy-camino" />
+        <div role="button" tabIndex={0} onClick={() => setScreen('agenda_entregas')} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setScreen('agenda_entregas') }} style={{ cursor: 'pointer', display: 'contents' }} aria-label="Ver horarios de entrega">
+          <Tarjeta titulo="Entregas locales hoy" valor={agenda.data ? entregasHoy.length : '—'} pie={agenda.error ? 'No se pudo leer la agenda' : proxima ? <>Siguiente <b>{proxima.inicio}</b> · {proxima.cliente}</> : entregasHoy.length ? 'todas entregadas' : 'ninguna agendada · ver horarios'} icono="clock" alerta={!!proxima} testid="hoy-entregas-locales" />
         </div>
-        {agenda.error ? <div className="hoy-locales-vacio">No se pudo leer la agenda.</div>
-          : !agenda.data ? <div className="hoy-locales-vacio">Cargando…</div>
-          : entregasHoy.length === 0 ? <div className="hoy-locales-vacio">No hay entregas locales agendadas para hoy.</div>
-          : entregasHoy.map((e) => {
-            const est = ESTADO_LOCAL[e.envio_estado === 'delivered' ? 'delivered' : e.estado_pedido ?? ''] ?? { t: e.pagado ? 'Por preparar' : 'Espera cobro', c: 'hoy-pago--warn' }
-            return (
-              <div key={e.order_id} className="hoy-local" data-testid={`hoy-local-${e.order_id}`}>
-                <b className="hoy-local-h">{e.inicio}</b>
-                <span className="hoy-local-c">{capitalizarNombre(e.cliente) || e.cliente}</span>
-                <span className="hoy-local-d">{[e.direccion?.cp ? `CP ${e.direccion.cp}` : null, e.chofer ? `chofer ${e.chofer}` : null].filter(Boolean).join(', ') || '—'}</span>
-                <span className={'hoy-pago ' + est.c}>{est.t}</span>
-              </div>
-            )
-          })}
       </div>
       {preparar && <SurtirModal order={preparar} productsById={byId} onClose={() => setPreparar(null)} />}
       {enviar && <AsignarModal order={enviar} onClose={() => setEnviar(null)} />}

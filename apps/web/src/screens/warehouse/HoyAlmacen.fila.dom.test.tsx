@@ -41,9 +41,7 @@ describe('<HoyAlmacen> · lista y detalle (computadora)', () => {
     expect(screen.getAllByTestId('hoy-grupo').map((g) => g.textContent)).toEqual([' Sale hoy antes de las 3:30 p.m. · DHL (1)', ' Sale hoy antes de las 4:00 p.m. · chofer (2)'])
     const fila = screen.getByTestId('hoy-caso-o1')
     expect(fila).toHaveTextContent('Rocio Ugalde Pedroza')          // el nombre ya no sale en MAYÚSCULAS
-    expect(fila).toHaveTextContent('S1')
-    expect(fila).toHaveTextContent('Foráneo DHL')              // columnas: entrega, pago y cajas
-    expect(fila).toHaveTextContent('Pagado')
+    expect(fila).toHaveTextContent('S1 · 1 producto · Culiacán')
     expect(within(fila).getByTestId('hoy-paso')).toHaveTextContent('Por preparar')
     expect(within(screen.getByTestId('hoy-caso-o3')).getByTestId('hoy-paso')).toHaveTextContent('Falta darle salida')
   })
@@ -79,9 +77,9 @@ describe('<HoyAlmacen> · lista y detalle (computadora)', () => {
   it('los filtros dicen cuántos hay y dejan ver solo esa parte', () => {
     render(<HoyAlmacen />)
     expect(screen.getByTestId('hoy-filtro-todos')).toHaveTextContent('Todos 4')
-    expect(screen.getByTestId('hoy-filtro-preparar')).toHaveTextContent(/Preparar\s*1/)
-    expect(screen.getByTestId('hoy-filtro-salir')).toHaveTextContent(/Por enviar\s*2/)
-    expect(screen.getByTestId('hoy-filtro-recoger')).toHaveTextContent(/Para recoger\s*1/)
+    expect(screen.getByTestId('hoy-filtro-preparar')).toHaveTextContent('Por preparar 1')
+    expect(screen.getByTestId('hoy-filtro-salir')).toHaveTextContent('Por salir 2')
+    expect(screen.getByTestId('hoy-filtro-recoger')).toHaveTextContent('Para recoger 1')
     fireEvent.click(screen.getByTestId('hoy-filtro-salir'))
     expect(screen.queryByTestId('hoy-caso-o1')).toBeNull()
     expect(screen.getByTestId('hoy-caso-o2')).toBeTruthy()
@@ -131,14 +129,9 @@ describe('<HoyAlmacen> · lista y detalle (computadora)', () => {
     expect(screen.queryByTestId('hoy-filtro-atrasados')).toBeNull()
   })
 
-  it('arriba, cinco tarjetas que filtran; abajo, las entregas locales de hoy (2 dic 2026, Alberto)', () => {
+  it('los números del día siguen ahí, debajo de la fila', () => {
     render(<HoyAlmacen />)
-    for (const t of ['hoy-filtro-preparar', 'hoy-filtro-salir', 'hoy-filtro-camino', 'hoy-filtro-recoger', 'hoy-filtro-caducar', 'hoy-entregas-locales']) expect(screen.getByTestId(t)).toBeTruthy()
-    fireEvent.click(screen.getByTestId('hoy-filtro-preparar'))
-    expect(screen.getByTestId('hoy-caso-o1')).toBeTruthy()
-    expect(screen.getByTestId('hoy-lotes-o1')).toHaveTextContent('Lotes que se descuentan')
-    fireEvent.click(screen.getByTestId('hoy-filtro-preparar'))      // tocar otra vez la misma tarjeta regresa a todo
-    expect(screen.getByTestId('hoy-caso-o2')).toBeTruthy()
+    for (const t of ['hoy-decision', 'hoy-guias', 'hoy-camino']) expect(screen.getByTestId(t)).toBeTruthy()
   })
 })
 

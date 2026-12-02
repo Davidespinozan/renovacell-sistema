@@ -529,7 +529,7 @@ export function HomeDireccion() {
 export function HomeAlmacen({ etiqueta = 'Almacén y empaque' }: { etiqueta?: string } = {}) {
   const { user, setScreen } = useRole()
   const { tareas, fuentes } = useBandeja()
-  const resto = tareas.filter((t) => !['surtir', 'empacar', 'caduc'].includes(t.id))   // esos ya están arriba (casos con botón y tarjeta «Por caducar»)
+  const resto = tareas.filter((t) => !['surtir', 'empacar'].includes(t.id))   // esos dos ya están como casos con botón
   const atajos = useAccesos([
     { key: 'entradas', label: 'Recibir mercancía', icon: 'download' },
     { key: 'surtido', label: 'Preparar pedidos', icon: 'layers' },
