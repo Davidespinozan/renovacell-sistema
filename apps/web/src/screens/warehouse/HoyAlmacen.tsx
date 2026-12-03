@@ -34,6 +34,9 @@ import { useLots } from '../../data/hooks/useLots'
 import { planSurtido, mapaEnCustodia } from '../../data/ops/surtir'
 import { daysUntil } from './expiry'
 import { Seccion } from '../home/primitives'
+import { entregar } from '../../data/ops/entregar'
+import { nombreSugerido } from '../../data/ops/rutaChofer'
+import { fmtDate } from '../../lib/format'
 
 const hoyLocal = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mazatlan', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
 const diaLocal = (iso: string | null | undefined) => (iso ? new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mazatlan', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso)) : '')
@@ -100,7 +103,8 @@ export function HoyAlmacen() {
   const visibles = filtro === 'todos' ? casos : filtro === 'atrasados' ? casos.filter(atrasado) : filtro === 'preparar' ? casos.filter((c) => c.__accion.tipo === 'preparar') : filtro === 'salir' ? casos.filter((c) => c.__accion.tipo !== 'preparar') : []
   // Los atrasados van en UN solo grupo (antes: un grupito por cada día y paquetería); cada renglón dice cuándo debió salir.
   const grupos = agruparPorSalida(visibles, (o) => { const g = grupoDeSalida(entregaDe(o), hoy, corte); return g.cuando === 'atrasado' ? { titulo: 'Ya pasó su fecha de salida', cuando: g.cuando } : g })
-  const debioSalir = (o: OrderWithItems) => { const g = grupoDeSalida(entregaDe(o), hoy, corte); return g.cuando === 'atrasado' ? g.titulo.replace(/ antes de las [^·]+/, ' ').replace(/\s+/g, ' ').trim() : null }
+  // Ya salió (En camino): el «Debió salir el …» en rojo ya no aplica (Alberto, 2 dic).
+  const debioSalir = (o: OrderWithItems) => { if (o.status === 'shipped') return null; const g = grupoDeSalida(entregaDe(o), hoy, corte); return g.cuando === 'atrasado' ? g.titulo.replace(/ antes de las [^·]+/, ' ').replace(/\s+/g, ' ').trim() : null }
   const verRecoger = (filtro === 'todos' || filtro === 'recoger') && recoger.length > 0
   const total = casos.length + recoger.length
   const guiasHoy = shipments.filter((s) => s.carrier && s.tracking_number && diaLocal(s.created_at) === hoy)
@@ -217,9 +221,15 @@ export function HoyAlmacen() {
           <div className="hoy-detalle-nombre">{nombreDe(o)}</div>
           <div className="hoy-detalle-sub"><span className="mono">{o.external_ref}</span><span className={'pill ' + (espera ? 'p-neu' : 'p-blue')}>{espera ? 'Espera cobro' : envio?.driver_id ? `En camino con ${driverName(envio.driver_id)}` : 'En camino'}</span></div>
         </div>
-        <EntregaPill e={entregaDe(o)} />
+        {espera ? <EntregaPill e={entregaDe(o)} /> : envio && <div className="hoy-detalle-prod" data-testid="hoy-salio">Salió el {fmtDate(envio.created_at)}{envio.driver_id ? ` con ${driverName(envio.driver_id)}` : envio.carrier ? ` por ${envio.carrier.replace(/\s*\(T1\)/i, '')}` : ''}{envio.tracking_number ? <> · guía <span className="mono">{envio.tracking_number}</span>{rastreoUrl(envio) && <> · <a href={rastreoUrl(envio)!} target="_blank" rel="noopener noreferrer" data-testid="hoy-rastrear">rastrear</a></>}</> : null}</div>}
         <div><h4>Productos</h4>{o.items.map((it) => <div key={it.id} className="hoy-detalle-prod"><b>{cantidadVista(byId[it.product_id ?? ''], it.qty)}</b> × {byId[it.product_id ?? '']?.name ?? 'Producto'}</div>)}</div>
-        <div className="hoy-le-toca">{espera ? 'Todavía no se registra el pago. Pasa a «Preparar» en cuanto Ventas lo confirme.' : 'Ya salió. Se cierra cuando se confirme la entrega.'}</div>
+        {espera
+          ? <div className="hoy-le-toca">Todavía no se registra el pago. Pasa a «Preparar» en cuanto Ventas lo confirme.</div>
+          : envio?.driver_id
+            ? <div className="hoy-le-toca">Va con el chofer. Se cierra cuando él marque la entrega.</div>
+            : envio
+              ? <CerrarEntrega o={o} envio={envio} />
+              : <div className="hoy-le-toca">Ya salió.</div>}
       </div>
     )
   }
@@ -321,6 +331,52 @@ export function HoyAlmacen() {
       {preparar && <SurtirModal order={preparar} productsById={byId} onClose={() => setPreparar(null)} />}
       {enviar && <AsignarModal order={enviar} onClose={() => setEnviar(null)} />}
       {lote && <EntregarLote pedidos={lote.pedidos} salida={lote.salida} quien={user?.name ?? 'Almacén'} onCerrar={() => setLote(null)} />}
+    </div>
+  )
+}
+
+// Enlace a la página de rastreo de la paquetería (no hay rastreo automático: DHL va por T1 y Estafeta sin llaves).
+export function rastreoUrl(e: Pick<Shipment, 'carrier' | 'tracking_number'>): string | null {
+  const g = (e.tracking_number ?? '').trim(); const c = (e.carrier ?? '').toLowerCase()
+  if (!g) return null
+  if (c.includes('dhl')) return `https://www.dhl.com/mx-es/home/rastreo.html?tracking-id=${encodeURIComponent(g)}&submit=1`
+  if (c.includes('estafeta')) return `https://cs.estafeta.com/es/Tracking/searchByGet?wayBill=${encodeURIComponent(g)}&wayBillType=1&isShipmentDetail=False`
+  return null
+}
+
+// CERRAR ENTREGA DESDE EL INICIO (2 dic 2026, Alberto: «¿cómo se cierra si no hay API?»). Con la paquetería sin
+// rastreo automático, Almacén confirma aquí cuando el cliente ya lo recibió (mismo RPC que Seguimiento).
+function CerrarEntrega({ o, envio }: { o: OrderWithItems; envio: Shipment }) {
+  const [abierto, setAbierto] = useState(false)
+  const [quien, setQuien] = useState('')
+  const [guardando, setGuardando] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const cliente = (o.shipping_meta as { customer?: { name?: string } } | null)?.customer?.name ?? ''
+  const sugerido = nombreSugerido(cliente)
+  const confirmar = async () => {
+    if (!quien.trim()) return
+    setGuardando(true); setError(null)
+    const r = await entregar(envio.id, o.id, null, quien.trim())
+    setGuardando(false)
+    if (!r.ok) setError('No se pudo guardar. Intenta de nuevo.')
+  }
+  if (!abierto) return (
+    <div className="hoy-le-toca" style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+      <span style={{ flex: '1 1 200px' }}>Ya salió. Cuando la paquetería lo entregue, márcalo aquí y sale de «En camino».</span>
+      <button type="button" className="btn sm" onClick={() => setAbierto(true)} data-testid="hoy-entregado"><Icon name="check" /> Ya lo recibió el cliente</button>
+    </div>
+  )
+  return (
+    <div className="hoy-le-toca" style={{ display: 'grid', gap: 8 }} data-testid="hoy-entregado-form">
+      <span>¿Quién lo recibió? (lo dice el rastreo de la paquetería)</span>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <input value={quien} onChange={(e) => setQuien(e.target.value)} placeholder="Nombre de quien recibió" aria-label="Quién lo recibió" autoComplete="off" data-testid="hoy-entregado-quien"
+          style={{ flex: '1 1 180px', minWidth: 0, padding: '8px 11px', border: '1px solid var(--line)', borderRadius: 14, fontFamily: 'inherit', fontSize: 13, backgroundColor: 'var(--cp-surface)' }} />
+        <button type="button" className="btn sm" disabled={!quien.trim() || guardando} onClick={() => void confirmar()} data-testid="hoy-entregado-confirmar"><Icon name="check" /> {guardando ? 'Guardando…' : 'Confirmar entrega'}</button>
+        <button type="button" className="btn ghost sm" onClick={() => setAbierto(false)}>Cancelar</button>
+      </div>
+      {!quien.trim() && sugerido && <button type="button" className="btn ghost sm" style={{ justifySelf: 'start' }} onClick={() => setQuien(sugerido)} data-testid="hoy-entregado-sugerido">Lo recibió {sugerido}</button>}
+      {error && <span role="alert" style={{ color: 'var(--danger)', fontSize: 12.5 }}>{error}</span>}
     </div>
   )
 }
