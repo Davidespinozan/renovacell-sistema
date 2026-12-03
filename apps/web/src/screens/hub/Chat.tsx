@@ -4,7 +4,8 @@
 // Solo staff (grupos por área + directos). EQUIPO-ADJUNTOS (3 nov 2026): imágenes, videos y documentos con el clip.
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { confirmar } from '../../app/dialogos'   // CALIDAD VISUAL · diálogos del sistema
-import { Users, Send, MessageCircle, Plus, Search, X, ArrowLeft, Trash2, CheckCheck, Paperclip, FileText, Download, Loader2, Reply } from 'lucide-react'
+import { Users, Send, MessageCircle, Plus, Search, X, ArrowLeft, Trash2, CheckCheck, Paperclip, FileText, Download, Loader2, Reply, Check, LogOut, Settings } from 'lucide-react'
+import { esGrupoElegido } from '../../data/store/chatStore'
 import { useDeslizarResponder } from '../chat/deslizarResponder'
 import { textoCita } from '../../data/ops/chat'
 import { UserAvatar } from '../../app/UserAvatar'
@@ -30,9 +31,9 @@ const leerLeido = (uid: string): Record<string, string> => { try { return JSON.p
 const guardarLeido = (uid: string, m: Record<string, string>) => { try { localStorage.setItem(claveLeido(uid), JSON.stringify(m)) } catch { /* sin almacenamiento: no pasa nada */ } }
 
 export function Chat({ lecturas }: { lecturas?: ClienteLecturas } = {}) {
-  const { conversations, messagesByConv, send, sendAttachment, ensureDirect, deleteMessage, deleteConversation, me } = useChat()
+  const { conversations, messagesByConv, send, sendAttachment, ensureDirect, deleteMessage, deleteConversation, crearGrupo, editarGrupo, salirGrupo, me } = useChat()
   const { data: directory } = useUsers({ staffOnly: true })
-  const { user } = useRole()
+  const { user, role } = useRole()
   const porId = useMemo(() => {
     const m: Record<string, DirectoryUser> = {}
     directory.forEach((u) => { m[u.id] = u })
@@ -52,6 +53,8 @@ export function Chat({ lecturas }: { lecturas?: ClienteLecturas } = {}) {
   const [text, setText] = useState('')
   const [buscar, setBuscar] = useState('')
   const [newOpen, setNewOpen] = useState(false)
+  // GRUPOS · crear (desde «Nuevo») o ver/editar el abierto (desde su encabezado).
+  const [grupoModal, setGrupoModal] = useState<'crear' | 'editar' | null>(null)
   // RESPONDER A UN MENSAJE · deslizar (celular) o «Responder» (computadora): queda citado arriba del cuadro.
   const [respondiendo, setRespondiendo] = useState<Message | null>(null)
   const responderA = (m: Message) => { setRespondiendo(m); window.setTimeout(() => inputRef.current?.focus(), 0) }
@@ -143,7 +146,12 @@ export function Chat({ lecturas }: { lecturas?: ClienteLecturas } = {}) {
 
   const otro = conv ? otroDe(conv) : undefined
   const escribiendoAhora = conv ? textoEscribiendo(lectores, conv.kind === 'group') : null
-  const subtitulo = !conv ? '' : escribiendoAhora ? escribiendoAhora : conv.kind === 'group'
+  // Grupo con personas elegidas: quiénes están, como en WhatsApp («Alberto, Blanca, Tú»).
+  const nombresGrupo = (c: Conversation): string => {
+    const otros = c.member_ids.filter((id) => id !== me.id).map((id) => (porId[id]?.name ?? 'Alguien').split(' ')[0])
+    return [...otros, ...(c.member_ids.includes(me.id) ? ['Tú'] : [])].join(', ')
+  }
+  const subtitulo = !conv ? '' : escribiendoAhora ? escribiendoAhora : esGrupoElegido(conv) ? nombresGrupo(conv) : conv.kind === 'group'
     ? (conv.member_ids.length ? `${conv.member_ids.length} integrantes` : 'Grupo del equipo')
     : (otro && porId[otro]?.role) || 'Mensaje directo'
 
@@ -197,10 +205,22 @@ export function Chat({ lecturas }: { lecturas?: ClienteLecturas } = {}) {
             <header className="rc-head">
               <button className="rc-ico tc-volver" type="button" aria-label="Volver a conversaciones" onClick={() => setSelectedId(null)}><ArrowLeft size={18} /></button>
               <ConvAvatar conv={conv} name={tituloDe(conv)} url={otro ? avatarDe(otro) : undefined} size={40} />
+              {esGrupoElegido(conv) ? (
+                <button type="button" className="rc-title tc-grupo-abrir" onClick={() => setGrupoModal('editar')} title="Ver integrantes y opciones del grupo" data-testid="tc-grupo-info">
+                  <span className="rc-name">{tituloDe(conv)}</span>
+                  <span className={'rc-state' + (escribiendoAhora ? ' rc-state--escribiendo' : '')} data-testid="tc-estado">{subtitulo}</span>
+                </button>
+              ) : (
               <div className="rc-title">
                 <div className="rc-name">{tituloDe(conv)}</div>
                 <div className={'rc-state' + (escribiendoAhora ? ' rc-state--escribiendo' : '')} data-testid="tc-estado">{subtitulo}</div>
               </div>
+              )}
+              {esGrupoElegido(conv) && (
+                <div className="rc-actions">
+                  <button type="button" className="rc-ico" title="Integrantes y opciones del grupo" aria-label="Integrantes y opciones del grupo" onClick={() => setGrupoModal('editar')}><Settings size={17} /></button>
+                </div>
+              )}
               {conv.kind === 'dm' && (
                 <div className="rc-actions">
                   <button type="button" className="rc-ico" title="Eliminar conversación" aria-label="Eliminar conversación"
@@ -250,6 +270,25 @@ export function Chat({ lecturas }: { lecturas?: ClienteLecturas } = {}) {
         <NewChatModal
           onClose={() => setNewOpen(false)}
           onPick={(u) => { const id = ensureDirect(u); if (id) setSelectedId(id); setNewOpen(false) }}
+          onGrupo={() => { setNewOpen(false); setGrupoModal('crear') }}
+        />
+      )}
+      {grupoModal && (
+        <GrupoModal
+          conv={grupoModal === 'editar' ? conv : null}
+          meId={me.id}
+          puedeEliminar={role === 'admin'}
+          onClose={() => setGrupoModal(null)}
+          onCrear={async (nombre, ids) => { const r = await crearGrupo(nombre, ids); if (r.ok) { setSelectedId(r.id); setGrupoModal(null) } return r.ok ? null : r.error }}
+          onGuardar={async (cambios) => { if (!conv) return null; const r = await editarGrupo(conv.id, cambios); if (r.ok) setGrupoModal(null); return r.ok ? null : r.error }}
+          onSalir={async () => {
+            if (!conv || !(await confirmar(`¿Salir del grupo «${tituloDe(conv)}»? Ya no verás sus mensajes.`))) return null
+            const r = await salirGrupo(conv.id); if (r.ok) { setSelectedId(null); setGrupoModal(null) } return r.ok ? null : r.error
+          }}
+          onEliminar={async () => {
+            if (!conv || !(await confirmar(`¿Eliminar el grupo «${tituloDe(conv)}» y todos sus mensajes para todos?`))) return
+            deleteConversation(conv.id); setSelectedId(null); setGrupoModal(null)
+          }}
         />
       )}
     </div>
@@ -313,7 +352,7 @@ function AdjuntoVista({ a, subiendo }: { a: Adjunto; subiendo: boolean }) {
   )
 }
 
-function NewChatModal({ onClose, onPick }: { onClose: () => void; onPick: (u: DirectoryUser) => void }) {
+function NewChatModal({ onClose, onPick, onGrupo }: { onClose: () => void; onPick: (u: DirectoryUser) => void; onGrupo: () => void }) {
   const { data: users } = useUsers({ staffOnly: true }) // chat interno: solo staff (sin doctores)
   const [q, setQ] = useState('')
   const filtered = users.filter((u) => u.name.toLowerCase().includes(q.trim().toLowerCase()))
@@ -322,7 +361,7 @@ function NewChatModal({ onClose, onPick }: { onClose: () => void; onPick: (u: Di
     <div className="overlay" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <div className="mhead">
-          <div><h3>Nuevo mensaje</h3><div className="ms">Elige a alguien del equipo para escribirle.</div></div>
+          <div><h3>Nuevo mensaje</h3><div className="ms">Elige a alguien del equipo para escribirle, o crea un grupo.</div></div>
           <button className="mclose" type="button" onClick={onClose} aria-label="Cerrar"><X size={16} /></button>
         </div>
         <div className="mbody">
@@ -331,6 +370,10 @@ function NewChatModal({ onClose, onPick }: { onClose: () => void; onPick: (u: Di
             <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar persona…" />
           </div>
           <div className="tc-directorio">
+            <button type="button" className="tc-pick tc-pick-grupo" onClick={onGrupo} data-testid="tc-nuevo-grupo">
+              <span className="avatar tc-av-grupo" style={{ width: 40, height: 40 }} aria-hidden><Users size={17} /></span>
+              <span className="tc-pick-meta"><span className="tc-pick-nombre">Nuevo grupo</span><span className="tc-pick-rol">Con nombre y las personas que elijas, como en WhatsApp</span></span>
+            </button>
             {filtered.map((u) => (
               <button key={u.id} type="button" className="tc-pick" onClick={() => onPick(u)}>
                 <UserAvatar name={u.name} url={u.avatarUrl} size={40} className="avatar" />
@@ -339,6 +382,77 @@ function NewChatModal({ onClose, onPick }: { onClose: () => void; onPick: (u: Di
             ))}
             {filtered.length === 0 && <div style={{ color: 'var(--ink-3)', fontSize: 13.5, padding: '14px 0', textAlign: 'center' }}>Sin resultados.</div>}
           </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// GRUPOS (3 dic 2026) · crear un grupo o, si ya existe, ver quién está, renombrarlo, agregar o sacar personas, salirse
+// y (Dirección) eliminarlo. Cualquier integrante puede cambiarlo, como un grupo de WhatsApp sin administradores.
+function GrupoModal({ conv, meId, puedeEliminar, onClose, onCrear, onGuardar, onSalir, onEliminar }: {
+  conv: Conversation | null; meId: string; puedeEliminar: boolean; onClose: () => void
+  onCrear: (nombre: string, ids: string[]) => Promise<string | null>
+  onGuardar: (c: { titulo?: string; agregar?: string[]; quitar?: string[] }) => Promise<string | null>
+  onSalir: () => Promise<string | null>; onEliminar: () => Promise<void>
+}) {
+  const { data: users } = useUsers({ staffOnly: true })
+  const actuales = useMemo(() => (conv?.member_ids ?? []).filter((id) => id !== meId), [conv, meId])
+  const [nombre, setNombre] = useState(conv?.title ?? '')
+  const [elegidos, setElegidos] = useState<Set<string>>(() => new Set(actuales))
+  const [q, setQ] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [ocupado, setOcupado] = useState(false)
+  const otros = users.filter((u) => u.id !== meId)
+  const visibles = otros.filter((u) => u.name.toLowerCase().includes(q.trim().toLowerCase()))
+    .sort((a, b) => Number(elegidos.has(b.id)) - Number(elegidos.has(a.id)) || a.name.localeCompare(b.name))
+  const alternar = (id: string) => setElegidos((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n })
+  const correr = async (f: () => Promise<string | null>) => { setOcupado(true); setError(null); const e = await f(); setOcupado(false); if (e) setError(e) }
+  const guardar = () => correr(async () => {
+    if (!conv) return onCrear(nombre, [...elegidos])
+    const agregar = [...elegidos].filter((id) => !actuales.includes(id))
+    const quitar = actuales.filter((id) => !elegidos.has(id))
+    const titulo = nombre.trim() !== (conv.title ?? '') ? nombre : undefined
+    if (!agregar.length && !quitar.length && titulo === undefined) { onClose(); return null }
+    return onGuardar({ titulo, agregar, quitar })
+  })
+  return (
+    <div className="overlay" onClick={ocupado ? undefined : onClose}>
+      <div className="modal" onClick={(e) => e.stopPropagation()} data-testid="tc-grupo-modal">
+        <div className="mhead">
+          <div><h3>{conv ? 'Grupo' : 'Nuevo grupo'}</h3><div className="ms">{conv ? 'Solo las personas del grupo ven sus mensajes. Cualquiera de ellas puede cambiar el nombre y quién está.' : 'Ponle nombre y elige a las personas. Solo ellas verán los mensajes.'}</div></div>
+          <button className="mclose" type="button" onClick={onClose} disabled={ocupado} aria-label="Cerrar"><X size={16} /></button>
+        </div>
+        <div className="mbody">
+          <label className="tc-grupo-label">Nombre del grupo
+            <input className="input" value={nombre} maxLength={60} onChange={(e) => setNombre(e.target.value)} placeholder="Ej. Envíos foráneos" autoFocus={!conv} data-testid="tc-grupo-nombre" />
+          </label>
+          <div className="tc-grupo-label" style={{ marginTop: 12 }}>Personas <span className="tc-pick-rol">· {elegidos.size + 1} contigo</span></div>
+          <div className="searchbox" style={{ width: '100%', margin: '6px 0 8px' }}>
+            <Search size={15} />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar persona…" aria-label="Buscar persona" />
+          </div>
+          <div className="tc-directorio">
+            {visibles.map((u) => {
+              const on = elegidos.has(u.id)
+              return (
+                <button key={u.id} type="button" className={'tc-pick' + (on ? ' tc-pick--on' : '')} aria-pressed={on} onClick={() => alternar(u.id)} data-testid={`tc-grupo-persona-${u.id}`}>
+                  <UserAvatar name={u.name} url={u.avatarUrl} size={40} className="avatar" />
+                  <span className="tc-pick-meta"><span className="tc-pick-nombre">{u.name}</span><span className="tc-pick-rol">{u.role}</span></span>
+                  <span className="tc-pick-check" aria-hidden>{on && <Check size={15} />}</span>
+                </button>
+              )
+            })}
+            {visibles.length === 0 && <div style={{ color: 'var(--ink-3)', fontSize: 13.5, padding: '14px 0', textAlign: 'center' }}>Sin resultados.</div>}
+          </div>
+          {error && <div className="tc-adj-error" role="alert" style={{ marginTop: 10 }}>{error}</div>}
+        </div>
+        <div className="mfoot" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end', padding: '12px 18px' }}>
+          {conv && <button className="btn ghost" type="button" disabled={ocupado} onClick={() => correr(onSalir)} data-testid="tc-grupo-salir"><LogOut size={15} /> Salir del grupo</button>}
+          {conv && puedeEliminar && <button className="btn ghost" type="button" disabled={ocupado} style={{ color: '#b42318' }} onClick={() => void onEliminar()}><Trash2 size={15} /> Eliminar grupo</button>}
+          <button className="btn" type="button" disabled={ocupado || !nombre.trim() || elegidos.size === 0} onClick={() => void guardar()} data-testid="tc-grupo-guardar">
+            {ocupado ? 'Guardando…' : conv ? 'Guardar cambios' : 'Crear grupo'}
+          </button>
         </div>
       </div>
     </div>

@@ -139,6 +139,8 @@ async function ensureRealtime() {
     .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'messages' }, (payload) => { const id = (payload.old as { id?: string })?.id; if (id) removeMessageLocal(id) })
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'conversations' }, () => hydrate())
     .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'conversations' }, () => hydrate())
+    // GRUPOS · al renombrar o cambiar integrantes (quien entra lo ve aparecer sin recargar).
+    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'conversations' }, () => hydrate())
     .subscribe()
 }
 
@@ -287,4 +289,64 @@ export function deleteConversation(conversationId: string) {
   emit()
   if (hasSupabase && isUuid(conversationId)) supabase.from('conversations').delete().eq('id', conversationId)
     .then(({ error }) => { if (error) { reportarFallo('borrar la conversación', mensajeDeError(error)); conversations = prevConvs; messages = prevMsgs; emit() } })
+}
+
+// ── GRUPOS DEL EQUIPO «como WhatsApp» (3 dic 2026, Alberto) ─────────────────────────────────────────────────────────
+// Grupo con nombre y personas elegidas (area = 'miembros'): solo sus integrantes lo ven. Las altas y cambios los hace el
+// servidor (chat_grupo_crear / chat_grupo_editar / chat_grupo_salir), que valida que seas integrante y del equipo.
+export const esGrupoElegido = (c: Conversation | null | undefined): boolean => !!c && c.kind === 'group' && c.area === 'miembros'
+export type ResultadoGrupo = { ok: true; id: string } | { ok: false; error: string }
+const sinCodigo = (m: string): string => m.replace(/^[A-Z_]+:\s*/, '')
+const tituloLimpio = (t: string): string => t.replace(/\s+/g, ' ').trim().slice(0, 60)
+
+export async function crearGrupo(titulo: string, miembros: string[]): Promise<ResultadoGrupo> {
+  const t = tituloLimpio(titulo)
+  if (!t) return { ok: false, error: 'Ponle nombre al grupo.' }
+  const otros = [...new Set(miembros)].filter((id) => id !== CURRENT_USER.id)
+  if (otros.length === 0) return { ok: false, error: 'Elige al menos a una persona del equipo.' }
+  if (hasSupabase) {
+    const { data, error } = await supabase.rpc('chat_grupo_crear' as never, { p_titulo: t, p_miembros: otros } as never)
+    if (error) return { ok: false, error: sinCodigo(mensajeDeError(error, 'comando')) }
+    await hydrate()
+    return { ok: true, id: data as unknown as string }
+  }
+  seq += 1
+  const id = `g-${seq}`; const now = new Date().toISOString()
+  conversations = [{ id, kind: 'group', title: t, area: 'miembros', member_ids: [CURRENT_USER.id, ...otros], created_at: now, last_message_at: now }, ...conversations]
+  messages = { ...messages, [id]: [] }
+  emit()
+  return { ok: true, id }
+}
+
+export async function editarGrupo(id: string, cambios: { titulo?: string; agregar?: string[]; quitar?: string[] }): Promise<ResultadoGrupo> {
+  const conv = conversations.find((c) => c.id === id)
+  if (!conv || !esGrupoElegido(conv)) return { ok: false, error: 'Ese grupo ya no existe.' }
+  const titulo = cambios.titulo === undefined ? undefined : tituloLimpio(cambios.titulo)
+  if (titulo === '') return { ok: false, error: 'Ponle nombre al grupo.' }
+  const quitar = cambios.quitar ?? []; const agregar = cambios.agregar ?? []
+  const quedan = [...new Set([...conv.member_ids, ...agregar])].filter((m) => !quitar.includes(m))
+  if (quedan.length < 2) return { ok: false, error: 'El grupo necesita al menos a otra persona.' }
+  if (hasSupabase) {
+    const { error } = await supabase.rpc('chat_grupo_editar' as never, { p_conv: id, p_titulo: titulo ?? null, p_agregar: agregar, p_quitar: quitar } as never)
+    if (error) return { ok: false, error: sinCodigo(mensajeDeError(error, 'comando')) }
+    await hydrate()
+    return { ok: true, id }
+  }
+  conversations = conversations.map((c) => (c.id === id ? { ...c, member_ids: quedan, title: titulo ?? c.title } : c))
+  emit()
+  return { ok: true, id }
+}
+
+export async function salirGrupo(id: string): Promise<ResultadoGrupo> {
+  const conv = conversations.find((c) => c.id === id)
+  if (!conv || !esGrupoElegido(conv)) return { ok: false, error: 'Ese grupo ya no existe.' }
+  if (hasSupabase) {
+    const { error } = await supabase.rpc('chat_grupo_salir' as never, { p_conv: id } as never)
+    if (error) return { ok: false, error: sinCodigo(mensajeDeError(error, 'comando')) }
+  }
+  conversations = conversations.filter((c) => c.id !== id)
+  const { [id]: _fuera, ...resto } = messages
+  messages = resto
+  emit()
+  return { ok: true, id }
 }

@@ -195,7 +195,7 @@ export interface Conversation {
   id: string
   kind: 'group' | 'dm'
   title: string | null      // título del grupo, o nombre del contacto en DM
-  area: RoleId | null       // grupo por área (opcional)
+  area: RoleId | 'miembros' | null   // grupo por área (opcional); 'miembros' = grupo con personas elegidas (3 dic 2026)
   member_ids: string[]
   created_at: ISODateTime
   last_message_at: ISODateTime | null

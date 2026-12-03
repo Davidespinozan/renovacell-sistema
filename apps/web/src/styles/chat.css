@@ -839,3 +839,11 @@ button.pc-tira:hover{background:var(--hueso)}
 /* Arrastrar archivos a la conversación (2 dic 2026): aviso encima mientras se sostiene el archivo. */
 .rc-chat{position:relative}
 .rc-soltar{position:absolute;inset:8px;z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;border:2px dashed var(--green-deep);border-radius:16px;background:rgba(234,244,236,.92);color:var(--green-deep);font-weight:600;font-size:15px;pointer-events:none}
+/* GRUPOS DEL EQUIPO (3 dic 2026) */
+.tc-grupo-abrir{all:unset;box-sizing:border-box;flex:1;min-width:0;display:flex;flex-direction:column;cursor:pointer}
+.tc-grupo-abrir .rc-state{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tc-grupo-label{display:grid;gap:6px;font-size:13px;font-weight:600;color:var(--ink-2)}
+.tc-pick-check{margin-left:auto;flex:none;width:22px;height:22px;border-radius:50%;border:1.5px solid var(--line);display:grid;place-items:center;color:#fff}
+.tc-pick--on .tc-pick-check{background:var(--green-deep);border-color:var(--green-deep)}
+.tc-pick-grupo .tc-pick-nombre{color:var(--green-deep)}
+.tc-grupo-abrir .rc-name,.tc-grupo-abrir .rc-state{display:block}
