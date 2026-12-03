@@ -2,6 +2,7 @@
 // La vista común ('comun') pertenece al add-on Comunicación interna; solo se
 // renderiza si el flag está activo. El resto son módulos por rol (hoy Placeholder).
 import { ETAPAS_PEDIDOS } from '../app/roles'   // ETAPAS de Pedidos (1 dic 2026)
+import type { EtapaEnvio } from '../data/ops/seguimientoVista'
 import { Proveedores } from './admin/Proveedores'
 import { Carteras } from './admin/Carteras'
 import { HorarioAtencionPantalla } from './admin/HorarioAtencion'
@@ -53,6 +54,8 @@ const Devoluciones = lazyPantalla(() => import('./warehouse/Devoluciones').then(
 const Cola = lazyPantalla(() => import('./packing/Cola').then((m) => m.Cola))
 const Guias = lazyPantalla(() => import('./packing/Guias').then((m) => m.Guias))
 const Seguimiento = lazyPantalla(() => import('./logistics/Seguimiento').then((m) => m.Seguimiento))
+// Pedidos → En camino: solo lo que ya salió (Alberto, 2 dic 2026).
+const SOLO_YA_SALIO: EtapaEnvio[] = ['en_camino', 'entregado']
 const Despacho = lazyPantalla(() => import('./logistics/Despacho').then((m) => m.Despacho))
 const MisEntregas = lazyPantalla(() => import('./driver/MisEntregas').then((m) => m.MisEntregas))
 const AgendaEntregas = lazyPantalla(() => import('./logistics/AgendaEntregas').then((m) => m.AgendaEntregas))
@@ -217,7 +220,7 @@ const SCREENS: Record<string, () => React.ReactNode> = {
       { key: 'agenda_entregas', label: 'Horarios', render: () => <AgendaEntregas sinTitulo /> },
       { key: 'costos_envio', label: 'Costos de envío', render: () => <CostosEnvio /> }] },
     { key: 'etapa_camino', label: ETAPAS_PEDIDOS.etapa_camino, hijos: [
-      { key: 'seguimiento', label: 'Seguimiento', render: () => <Seguimiento /> },
+      { key: 'seguimiento', label: 'Seguimiento', render: () => <Seguimiento soloEtapas={SOLO_YA_SALIO} /> },
       { key: 'mapa_choferes', label: 'Choferes en ruta', render: () => <MapaChoferes /> }] },
     { key: 'para_recoger', label: 'Para recoger', render: () => <ParaRecoger /> }]} />,
   g_envios: () => <Pestanas grupo="g_envios" pestanas={[{ key: 'seguimiento', label: 'Seguimiento', render: () => <Seguimiento /> }, { key: 'surtido', label: 'Preparar', render: () => <Surtido /> }, { key: 'cola', label: 'Por enviar', render: () => <Cola /> }, { key: 'guia', label: 'Guías', render: () => <Guias /> }, { key: 'despacho', label: 'Despacho', render: () => <Despacho /> }, { key: 'para_recoger', label: 'Para recoger', render: () => <ParaRecoger /> }, { key: 'mapa_choferes', label: 'Choferes en ruta', render: () => <MapaChoferes /> }, { key: 'agenda_entregas', label: 'Horarios de entrega', render: () => <AgendaEntregas sinTitulo /> }, { key: 'costos_envio', label: 'Costos de envío', render: () => <CostosEnvio /> }]} />,

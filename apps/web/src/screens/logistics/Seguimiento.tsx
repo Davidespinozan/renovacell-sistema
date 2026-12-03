@@ -49,7 +49,10 @@ interface Row {
  * anfitriona ya trae su título: se ocultan el eyebrow propio y el Exportar (deshabilitado sin filas, solo ruido), y
  * sin pedidos se muestra un vacío compacto en lugar de nada. Por omisión, la pantalla completa de siempre.
  */
-export function Seguimiento({ embebido = false }: { embebido?: boolean } = {}) {
+// SOLO LO QUE YA SALIÓ (2 dic 2026, Alberto: «hay una pestaña En camino adentro de otra que se llama En camino»).
+// Dentro de Pedidos → En camino, Seguimiento solo muestra lo que ya salió y abre en «Sin confirmar entrega».
+const ETIQUETA_DENTRO_CAMINO: Partial<Record<EtapaEnvio, string>> = { en_camino: 'Sin confirmar entrega', entregado: 'Entregados' }
+export function Seguimiento({ embebido = false, soloEtapas }: { embebido?: boolean; soloEtapas?: EtapaEnvio[] } = {}) {
   const { data: orders } = useAllOrders()
   const { data: shipments, resolveIncident, regresarAlAlmacen, cambiarChofer } = useShipments()
   const { data: products } = useProducts()
@@ -65,7 +68,10 @@ export function Seguimiento({ embebido = false }: { embebido?: boolean } = {}) {
   const corte = useCorteEntrega()
   const hoy = hoyNegocio()
   const [medio, setMedio] = useState<MedioEnvio | 'todos'>('todos')
-  const [etapa, setEtapa] = useState<EtapaEnvio | 'todas'>('todas')
+  const [etapa, setEtapa] = useState<EtapaEnvio | 'todas'>(soloEtapas?.[0] ?? 'todas')
+  const etapasChips = soloEtapas ?? ETAPAS
+  const soloEtapasClave = soloEtapas?.join(',') ?? ''
+  const etiquetaEtapa = (e: EtapaEnvio) => (soloEtapas ? ETIQUETA_DENTRO_CAMINO[e] : undefined) ?? ETIQUETA_ETAPA[e]
   // BLOQUE1 · el pedido regresó (rechazado, no estaba…): vuelve a Surtido para asignar otro chofer.
   const regresar = async (shipmentId: string, folio: string) => {
     const motivo = await pedirTexto(`¿Por qué regresó ${folio} al almacén? (vuelve a Surtido para asignarle chofer de nuevo)`)
@@ -121,8 +127,9 @@ export function Seguimiento({ embebido = false }: { embebido?: boolean } = {}) {
       .filter((o) => noEsPos(o) && inCartera(o) && esperaEnAlmacen(o, byOrder[o.id]))
       .map((o): Row => ({ order: o, shipment: undefined, medio: medioDe(o, undefined), etapa: 'por_preparar', ...diagnosticoEnAlmacen(o, hoy, corte) }))
     return [...enAlmacen, ...enCurso]
+      .filter((r) => !soloEtapas || soloEtapas.includes(r.etapa))
       .sort((a, b) => Number(b.stuck) - Number(a.stuck) || (a.order.created_at < b.order.created_at ? 1 : -1))
-  }, [orders, shipments, role, user, ownerByDoctor, byOrder, hoy, corte, embebido])
+  }, [orders, shipments, role, user, ownerByDoctor, byOrder, hoy, corte, embebido, soloEtapasClave])
   const cuenta = useMemo(() => contar(rows, medio), [rows, medio])
   const visibles = embebido ? rows : rows.filter((r) => (medio === 'todos' || r.medio === medio) && (etapa === 'todas' || r.etapa === etapa))
   // Lo que sigue en Almacén se avisa aparte de los «atorados»: así el número de atorados es el MISMO que ven en Inicio y en
@@ -176,8 +183,8 @@ export function Seguimiento({ embebido = false }: { embebido?: boolean } = {}) {
             ))}
           </div>
           <div className="hoy-filtros" role="group" aria-label="En qué va">
-            {ETAPAS.map((e) => (
-              <button key={e} type="button" className={'fchip' + (etapa === e ? ' on' : '')} aria-pressed={etapa === e} onClick={() => setEtapa(etapa === e ? 'todas' : e)} data-testid={`seg-etapa-${e}`}>{ETIQUETA_ETAPA[e]} <b>{cuenta.porEtapa[e]}</b></button>
+            {etapasChips.map((e) => (
+              <button key={e} type="button" className={'fchip' + (etapa === e ? ' on' : '')} aria-pressed={etapa === e} onClick={() => setEtapa(etapa === e ? 'todas' : e)} data-testid={`seg-etapa-${e}`}>{etiquetaEtapa(e)} <b>{cuenta.porEtapa[e]}</b></button>
             ))}
           </div>
         </div>
