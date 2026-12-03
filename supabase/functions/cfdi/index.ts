@@ -36,18 +36,26 @@ Deno.serve(conCors(async (req) => {
   const admin = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } })
   const q = await resolverQuien(caller, admin)
   if (!q.ok) return json(q.status, q.body)
-  if (!tieneRol(q.quien, ['admin', 'billing'])) return json(403, { error: 'no_autorizado', message: 'Solo Dirección o Facturación timbran.' })
+  // VENDEDORES FACTURAN (2 dic 2026): Ventas timbra los pedidos que vendió (cfdi_puedo abajo); la global no.
+  if (!tieneRol(q.quien, ['admin', 'billing', 'pos'])) return json(403, { error: 'no_autorizado', message: 'No tienes permiso para facturar.' })
 
   const b = await req.json().catch(() => ({})) as { accion?: string; doc_id?: string; order_id?: string; forma_pago?: string | null; anio?: number; mes?: number; global_id?: string }
   const accion = b.accion ?? 'preparar'
   if (!['preparar', 'timbrar', 'conciliar', 'global_preparar', 'global_timbrar', 'global_conciliar'].includes(accion)) return json(400, { error: 'accion_invalida' })
-  if (accion.startsWith('global_')) return await facturaGlobal(accion, b, caller)
+  if (accion.startsWith('global_')) {
+    if (!tieneRol(q.quien, ['admin', 'billing'])) return json(403, { error: 'no_autorizado', message: 'La factura global la hacen Dirección o Facturación.' })
+    return await facturaGlobal(accion, b, caller)
+  }
   let doc = UUID.test(b.doc_id ?? '') ? b.doc_id! : null
   if (!doc && UUID.test(b.order_id ?? '')) {
     const { data } = await admin.from('fiscal_documents').select('id').eq('order_id', b.order_id).in('status', ['pendiente', 'en_proceso', 'incierto']).order('created_at', { ascending: false }).limit(1).maybeSingle()
     doc = data?.id ?? null
   }
   if (!doc) return json(404, { error: 'sin_solicitud', message: 'Ese pedido no tiene una solicitud de factura abierta. Primero "Solicitar factura".' })
+  if (!tieneRol(q.quien, ['admin', 'billing'])) {
+    const { data: puede } = await caller.rpc('cfdi_puedo', { p_doc: doc })
+    if (puede !== true) return json(403, { error: 'no_autorizado', message: 'Solo puedes facturar los pedidos que tú vendiste.' })
+  }
 
   // Entorno y credenciales: sin ellos se puede ver la vista previa, pero nunca se sale al PAC.
   const ent = resolverFacturama(Deno.env.get('FACTURAMA_ENV'))

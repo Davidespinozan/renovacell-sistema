@@ -13,8 +13,8 @@ const ANTES = ['caja', 'links_pago', 'mis_ventas', 'clientes', 'llamar_hoy', 'se
 describe('menú corto de Ventas', () => {
   it('vendedor: Vender (3) y Mi cartera (Clientes, Seguimiento, Herramientas, Conversaciones)', () => {
     const n = nav('pos', VENDEDOR)
-    expect(n.map((x) => x.key)).toEqual(['inicio', 'comun', 'chat', 'caja', 'links_pago', 'mis_ventas', 'clientes', 'g_seg_ven', 'g_herr_ven', 'asesorias'])
-    expect(n.filter((x) => x.section === 'Vender').map((x) => x.label)).toEqual(['Punto de venta', 'Cobrar pedidos', 'Mis ventas'])
+    expect(n.map((x) => x.key)).toEqual(['inicio', 'comun', 'chat', 'caja', 'links_pago', 'mis_ventas', 'av_fin', 'clientes', 'g_seg_ven', 'g_herr_ven', 'asesorias'])
+    expect(n.filter((x) => x.section === 'Vender').map((x) => x.label)).toEqual(['Punto de venta', 'Cobrar pedidos', 'Mis ventas', 'Facturar'])
     expect(n.filter((x) => x.section === 'Mi cartera').map((x) => x.label)).toEqual(['Clientes', 'Seguimiento', 'Herramientas', 'Conversaciones'])
   })
   it('todo lo que tenía en el menú sigue alcanzable y abre su pestaña', () => {
@@ -43,7 +43,8 @@ describe('menú corto de Ventas', () => {
   })
   it('no gana pantallas de Dirección ni de Almacén', () => {
     const alcanza = pantallasAlcanzables(nav('pos', JEFE))
-    for (const k of ['av_ventas', 'av_fin', 'av_pagos', 'av_equipo', 'av_config', 'surtido', 'cola', 'stock', 'entradas', 'plantillas_wa']) expect(alcanza.has(k), k).toBe(false)
+    // av_fin (Facturar) SÍ: los vendedores facturan sus pedidos desde el 2 dic 2026 (dueño).
+    for (const k of ['av_ventas', 'av_fiscal', 'av_pagos', 'av_equipo', 'av_config', 'surtido', 'cola', 'stock', 'entradas', 'plantillas_wa']) expect(alcanza.has(k), k).toBe(false)
   })
   it('Dirección y Almacén siguen abriendo esas pantallas en SUS grupos', () => {
     const d = nav('admin', [])

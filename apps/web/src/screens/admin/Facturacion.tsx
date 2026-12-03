@@ -26,6 +26,7 @@ import { todoElHistorico, diaNegocio, diasEntre, hoyNegocio } from '../../data/p
 import { cifra } from '../../app/Kpi'
 import { tieneCfdi, cfdiTimbradoReal, estadoCancelacion } from '../../data/ops/cfdi'
 import { estadoFiscalPedido, mensajeEstadoFiscal, SIN_SOLICITUD, type EstadoFiscalPedido } from '../../data/ops/fiscalIntent'
+import { useRoleOpcional } from '../../auth/RoleContext'
 import { TimbrarCFDI } from './TimbrarCFDI'   // TIMBRADO REAL (2 nov 2026)
 import { FacturarEnPartes } from './FacturarEnPartes'   // FACTURAR EN PARTES (28 nov 2026)
 import { hayPartesVivas, partesFiscales, type ParteFiscal } from '../../data/ops/facturaPartes'
@@ -84,6 +85,9 @@ function cfdiTag(o: OrderWithItems): Tag {
 }
 
 export function Facturacion() {
+  // VENDEDORES FACTURAN (2 dic 2026): Ventas ve aquí solo sus pedidos (los permisos del servidor ya lo limitan) y no la
+  // factura global, los pagos por validar ni las cifras de toda la empresa.
+  const esVentas = useRoleOpcional()?.role === 'pos'
   const { data: orders } = useAllOrders()
   const { data: products } = useProducts()
   const { data: doctors } = useDoctors()
@@ -159,11 +163,11 @@ export function Facturacion() {
     { k: 'emitidos', label: 'Emitidos' },
     { k: 'por_cobrar', label: 'Por cobrar' },
     { k: 'transfer', label: `Pagos por validar${transferPend ? ` · ${transferPend}` : ''}` },
-  ]
+  ].filter((c): c is { k: Filter; label: string } => !esVentas || c.k !== 'transfer')
 
   return (
     <div className="grid" style={{ gap: 16 }}>
-      <div className="eyebrow crumb">Administración · Facturación</div>
+      <div className="eyebrow crumb">{esVentas ? 'Ventas · Facturar tus pedidos' : 'Administración · Facturación'}</div>
       <QueEs id="facturacion" />
 
       {/* KPIs */}
@@ -173,12 +177,12 @@ export function Facturacion() {
         <div className="vd-resumen-cifras">
           <div><b className={'mono' + (porEmitir > 0 ? ' vd-warn' : '')} data-testid="fact-por-emitir">{porEmitir}</b><span>Por emitir · solicitados sin CFDI</span></div>
           <div><b className="mono" data-testid="fact-emitidos">{emitidos}</b><span>Emitidos</span></div>
-          <div><b className="mono" data-testid="fact-por-cobrar">{cifra(kCxc, (c) => money(c.total))}</b><span>{kCxc.data ? `Por cobrar · saldo a hoy · ${kCxc.data.pedidos} ${kCxc.data.pedidos === 1 ? 'pedido' : 'pedidos'}` : 'Por cobrar · saldo a hoy'}</span></div>
+          {!esVentas && <div><b className="mono" data-testid="fact-por-cobrar">{cifra(kCxc, (c) => money(c.total))}</b><span>{kCxc.data ? `Por cobrar · saldo a hoy · ${kCxc.data.pedidos} ${kCxc.data.pedidos === 1 ? 'pedido' : 'pedidos'}` : 'Por cobrar · saldo a hoy'}</span></div>}
         </div>
-        <div className="vd-resumen-extra">
+        {!esVentas && <div className="vd-resumen-extra">
           <span>CFDI solicitados por el cliente <b>{solicitados}</b></span>
           <span>Cobrado histórico <b>{cifra(kTodo, (k) => money(k.cobrado_neto))}</b> (lo que entró menos lo que salió)</span>
-        </div>
+        </div>}
       </div>
 
       {/* Filtros */}
@@ -231,7 +235,7 @@ export function Facturacion() {
       </div>
 
       {/* FACTURA GLOBAL · lo que nadie facturó en el mes, a público en general */}
-      {hasSupabase && <FacturaGlobal />}
+      {hasSupabase && !esVentas && <FacturaGlobal />}
 
       {/* Tabla */}
       <div className="card" style={{ padding: 0 }}>
@@ -304,6 +308,7 @@ export function BillDetail({ order, productsById, clientName, clientEmail = '', 
   claim?: PaymentClaim | null
   onClose: () => void
 }) {
+  const esVentas = useRoleOpcional()?.role === 'pos'   // VENDEDORES FACTURAN: validar pagos informados sigue en Dirección/Facturación
   const cob = cobroTag(order, dinero); const cf = cfdiTag(order)
   const uuid = cfdiUuid(order)
   // Facturable solo si el dinero ENTRÓ. Un crédito autorizado libera el surtido, no el CFDI.
@@ -461,13 +466,13 @@ export function BillDetail({ order, productsById, clientName, clientEmail = '', 
                 <b>El cliente informó un pago de {money(transfer.amount_declared)}.</b>{transfer.reference ? ` Referencia: ${transfer.reference}.` : ''} Todavía no hay dinero registrado: verifica que cayó y confírmalo para que entre al libro.
                 {transfer.proof_path && <> · <button type="button" onClick={() => verProof(transfer.proof_path!)} style={{ color: 'var(--green-deep)', fontWeight: 700, background: 'none', border: 0, cursor: 'pointer', padding: 0 }}>Ver comprobante</button></>}
               </span>
-              <button type="button" className="btn ghost sm" onClick={async () => {
+              {!esVentas && <button type="button" className="btn ghost sm" onClick={async () => {
                 const motivo = (await pedirTexto('Motivo del rechazo (se avisa al cliente para que reintente). No marca pagado ni cancela.'))
                 if (motivo == null) return
                 const r = await reviewTransfer(order.id, 'reject', motivo)
                 if (!r.ok) { void avisar(r.error ?? 'No se pudo rechazar.'); return }
                 onClose()
-              }}>Rechazar pago informado</button>
+              }}>Rechazar pago informado</button>}
             </div>
           )}
 
@@ -636,7 +641,7 @@ export function BillDetail({ order, productsById, clientName, clientEmail = '', 
           )}
 
           <div style={{ display: 'flex', gap: 10, marginTop: 18, justifyContent: 'flex-end', flexWrap: 'wrap', alignItems: 'center' }}>
-            {!paid && (
+            {!paid && !(transfer && esVentas) && (
               transfer ? (
                 <button className="btn ghost" type="button" onClick={async () => {
                   const r = await reviewTransfer(order.id, 'confirm')

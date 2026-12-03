@@ -137,6 +137,7 @@ export const ROLES: RoleDef[] = [
       { key: 'caja', label: 'Punto de venta', icon: 'store', section: 'Vender' },
       { key: 'links_pago', label: 'Cobrar pedidos', icon: 'receipt', section: 'Vender' },
       { key: 'mis_ventas', label: 'Mis ventas', icon: 'chart', section: 'Vender' },   // MIS VENTAS (23 nov 2026) · los pedidos detrás de "Vendido este mes" y "Por cobrar"   // LINK DE PAGO (2 nov 2026) · el cliente pide pagar con tarjeta; el vendedor pega el de BanBajío
+      { key: 'av_fin', label: 'Facturar', icon: 'receipt', section: 'Vender' },   // VENDEDORES FACTURAN (2 dic 2026, dueño): solo sus pedidos; el servidor lo revisa
       // MENÚ CORTO de Ventas (27 nov 2026, parte 3 de la auditoría del menú; «Mi cartera» llegó a tener 8 entradas): de 12
       // entradas a 6. El seguimiento de la cartera y las herramientas para vender son DOS entradas con pestañas. Ninguna
       // pantalla se quitó y las claves de siempre siguen abriendo su pestaña (resolverDestino).

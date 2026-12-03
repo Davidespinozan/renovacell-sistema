@@ -35,13 +35,18 @@ Deno.serve(conCors(async (req) => {
   const q = await resolverQuien(caller, admin)
   if (!q.ok) return json(q.status, q.body)
   const who = { user: { id: q.quien.uid } }
-  if (!tieneRol(q.quien, ['admin', 'billing'])) return json(403, { error: 'Solo Dirección/Facturación puede cancelar.' })
+  // VENDEDORES FACTURAN (2 dic 2026): Ventas también, pero solo en los pedidos que vendió (se revisa abajo con cfdi_puedo).
+  if (!tieneRol(q.quien, ['admin', 'billing', 'pos'])) return json(403, { error: 'No tienes permiso para cancelar facturas.' })
 
   let payload: { order_id?: string; doc_id?: string; motive?: unknown; confirm?: unknown }
   try { payload = await req.json() } catch { return json(400, { error: 'JSON inválido.' }) }
   if (payload.confirm !== true) return json(422, { error: 'confirm_required', message: 'Se requiere confirmación explícita.' })
   if (!motivoCancelValido(payload.motive)) return json(422, { error: 'invalid_motive', message: 'motive debe ser "02" o "03".' })
   if (!payload.order_id) return json(400, { error: 'Falta order_id.' })
+  if (!tieneRol(q.quien, ['admin', 'billing'])) {
+    const { data: puede } = await caller.rpc('cfdi_puedo', { p_order: payload.order_id, p_doc: payload.doc_id ?? null })
+    if (puede !== true) return json(403, { error: 'Solo puedes cancelar facturas de los pedidos que tú vendiste.' })
+  }
   const motive = payload.motive
 
   const { data: order, error: oErr } = await admin.from('orders').select('external_ref, invoice_meta').eq('id', payload.order_id).single()
