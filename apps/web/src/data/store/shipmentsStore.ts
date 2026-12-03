@@ -83,6 +83,17 @@ export async function createShipment(input: ShipmentInput): Promise<EnvioCreado>
   return { ok: true, shipment: sh }
 }
 
+// REINTENTO TRAS UN CORTE (3 dic 2026, S862999): si la guía se guardó pero la pantalla se trabó antes de marcar el pedido
+// como enviado, al reintentar la base rechaza la guía repetida. Con esto la pantalla reconoce que ESA misma guía de ESE
+// pedido ya está registrada (viva) y sigue con el paso que faltó, en lugar de quedarse atorada.
+export async function envioYaRegistrado(orderId: string, guia: string, paquete = 0): Promise<Shipment | null> {
+  const local = live.current().find((x) => x.order_id === orderId && x.tracking_number === guia && x.status !== 'cancelado' && (x.paquete ?? 0) === paquete)
+  if (!hasSupabase || !isUuid(orderId)) return local ?? null
+  const { data, error } = await supabase.from('shipments').select('*').eq('order_id', orderId).eq('tracking_number', guia).neq('status', 'cancelado').eq('paquete', paquete).limit(1)
+  if (error || !data?.length) return null
+  return data[0] as unknown as Shipment
+}
+
 // `remote: false` actualiza solo la pantalla: se usa cuando quien escribe en la
 // base es un RPC (ver ops/entregar), para no mandar dos veces lo mismo.
 // Confirma PRIMERO y pinta DESPUÉS: la pantalla nunca va por delante del servidor.

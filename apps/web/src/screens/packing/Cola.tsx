@@ -14,6 +14,7 @@ import { markShipped } from '../../data/store/ordersStore'
 import { getDrivers, driverName } from '../../data/mock/shipments'
 import { envioVigente } from '../../data/ops/seguimiento'
 import { quoteShipment, createShipmentReal, estadoEstafeta, NOMBRE_PROVEEDOR, type RateQuote, type LabelResult, type ProveedorPaqueteria } from '../../data/shipping/provider'
+import { envioYaRegistrado } from '../../data/store/shipmentsStore'   // reintento tras un corte
 
 // PAQ-SIMPLE · con qué se hace la guía: DHL (API), Estafeta (manual por ahora) o T1 (agregador).
 // PAQ-AUTOBÚS (24 nov 2026) · ETN, Unidos de Sinaloa y Norte de Sinaloa: guía manual, igual que Estafeta.
@@ -371,7 +372,11 @@ export function AsignarModal({ order, onClose, paquete = 0 }: { order: OrderWith
     const fecha = /^\d{4}-\d{2}-\d{2}$/.test(guiaManual.fecha) ? guiaManual.fecha : entregaPedido?.llega_hasta ?? null
     setBusy('label'); setError(null)
     const base = { orderId: order.id, guia: g.guia, costo: c.costo, llegaFecha: fecha, registradoPor: sesion?.user?.name ?? null, ...(paquete > 0 ? { paquete } : {}) }
-    const r = manual ? await registrarGuiaManual({ paqueteria: manual, ...base }, createShipment) : await registrarGuiaFuera({ proveedor: fuera!, paqueteria: paqT1, ...base }, createShipment)
+    let r = manual ? await registrarGuiaManual({ paqueteria: manual, ...base }, createShipment) : await registrarGuiaFuera({ proveedor: fuera!, paqueteria: paqT1, ...base }, createShipment)
+    if (!r.ok) {   // ¿se trabó a la mitad la vez anterior? Si esa guía de este pedido ya está, se sigue con lo que faltó
+      const ya = await envioYaRegistrado(order.id, g.guia, paquete)
+      if (ya) r = { ok: true, shipment: ya }
+    }
     const nombre = r.ok ? (r.shipment.carrier ?? nombreAMano) : nombreAMano
     if (!r.ok) { setBusy(false); setError(`No se guardó la guía de ${nombreAMano}. ${r.error}`); return }
     const label: LabelResult = { provider: (manual ?? fuera) as LabelResult['provider'], carrier: nombre, service: 'guía manual', tracking: g.guia, labelUrl: '', amount: c.costo ?? 0, etaDays: 0, estimatedDeliveryAt: r.shipment.estimated_delivery_at ?? '' }
