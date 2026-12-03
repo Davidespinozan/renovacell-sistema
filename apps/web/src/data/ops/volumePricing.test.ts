@@ -141,3 +141,20 @@ describe('MAYOREO-50 · 50 cajas del pedido', () => {
     expect(ops.find((o) => o.product_id === 'nab')?.faltan).toBe(1)
   })
 })
+
+// Confirmado por Roberto (3 dic 2026): con 50 cajas en el pedido TODO va a mayoreo, también el Stoplip aunque lleve 1.
+describe('MAYOREO-50 · 50 toxinas + 1 Stoplip', () => {
+  const rules: VolumeRule[] = [
+    { product_id: 'tox', min_quantity: 5, price: 3990, active: true, nivel: 'medio' }, { product_id: 'tox', min_quantity: 10, price: 3500, active: true, nivel: 'mayoreo' },
+    { product_id: 'stp', min_quantity: 5, price: 1530, active: true, nivel: 'medio' }, { product_id: 'stp', min_quantity: 10, price: 1300, active: true, nivel: 'mayoreo' },
+  ]
+  it('el Stoplip baja a su mayoreo ($1,300) y la toxina al suyo', () => {
+    const q = cv50([{ product_id: 'tox', qty: 50 }, { product_id: 'stp', qty: 1 }], rules, {})
+    expect(effectiveUnitPrice(1700, rules, 'stp', q.stp)).toBe(1300)
+    expect(effectiveUnitPrice(4200, rules, 'tox', q.tox)).toBe(3500)
+  })
+  it('49 + 1 Stoplip = 50 cajas también cuenta (el Stoplip suma)', () => {
+    const q = cv50([{ product_id: 'tox', qty: 9 }, { product_id: 'stp', qty: 1 }, { product_id: 'x', qty: 40 }], rules, {})
+    expect(effectiveUnitPrice(1700, rules, 'stp', q.stp)).toBe(1300)
+  })
+})
