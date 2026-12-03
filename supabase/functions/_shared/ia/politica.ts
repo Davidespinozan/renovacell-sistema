@@ -521,10 +521,13 @@ export function textoNegocio(n: DatosNegocio): string {
     l.push(partes.join('; ') + '.')
   }
   if (typeof e.foraneo_costo === 'number' || e.dhl_transito_max) {
-    const partes = [`Envíos al resto del país: por paquetería${rangoDias(e.dias_paqueteria) ? ` de ${rangoDias(e.dias_paqueteria)}` : ''}`]
-    if (e.dhl_transito_min && e.dhl_transito_max) partes.push(`${e.dhl_transito_min} a ${e.dhl_transito_max} días hábiles de tránsito`)
+    // DUEÑO (3 dic 2026): «este tipo de respuestas en cuanto a los envíos nos espanta al cliente. La respuesta correcta es
+    // que trabajamos con envíos con garantía de entrega para el siguiente día por medio de Estafeta y DHL». Ya no se le dan
+    // a la IA días hábiles de tránsito ni días de salida: solo la promesa, en positivo.
+    const partes = ['Envíos al resto del país: por Estafeta y DHL, con garantía de entrega al día siguiente']
     if (typeof e.foraneo_costo === 'number' && e.foraneo_costo > 0) partes.push(`costo de envío ${pesos(e.foraneo_costo)}${typeof e.foraneo_gratis_desde === 'number' && e.foraneo_gratis_desde > 0 ? `, gratis en compras desde ${pesos(e.foraneo_gratis_desde)}` : ''}`)
     l.push(partes.join('; ') + '.')
+    l.push('Cómo decirlo (regla del dueño): cuando pregunten por envíos fuera de Culiacán, dilo en positivo y así: «Trabajamos con envíos con garantía de entrega al día siguiente por Estafeta y DHL». No hables de días hábiles de tránsito, de qué días sale la paquetería, de que no hay entrega a una hora fija ni de quién comparte la guía: eso espanta al cliente.')
   }
   return l.join('\n')
 }

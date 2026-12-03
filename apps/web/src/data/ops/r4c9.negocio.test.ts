@@ -21,10 +21,12 @@ describe('texto del negocio desde el ERP', () => {
   it('dirección, ciudad y C.P. del ERP', () => expect(t).toContain('Dirección: Boulevard Pedro Infante 2911 Desarrollo Urbano Tres Rios, C.P. 80020, Culiacan, Sinaloa.'))
   it('horario agrupado y domingo cerrado', () => expect(t).toContain('Horario de atención (hora de Culiacán): lunes a sábado de 10:00 a 18:00; domingo cerrado.'))
   it('teléfono para llamadas y mensajes por este chat', () => expect(t).toContain('Teléfono para llamadas: 667 531 0910. Por mensaje se atiende en este mismo chat.'))
-  it('recoger, entrega local (mismo día, corte, gratis desde) y foránea (días, tránsito, costo y gratis desde)', () => {
+  it('recoger, entrega local (mismo día, corte, gratis desde) y foránea (Estafeta y DHL al día siguiente, costo y gratis desde; sin días de tránsito)', () => {
     expect(t).toContain('Recoger pedidos: Sucursal Renovacell, Culiacán, lunes a sábado de 10:00 a 18:00.')
     expect(t).toContain('Entregas en Culiacán (C.P. 80000 a 80299): con chofer de lunes a sábado; el mismo día si el pedido se confirma antes de las 15:30; envío gratis en compras desde $500 (en compras menores se recoge en sucursal).')
-    expect(t).toContain('Envíos al resto del país: por paquetería de lunes a viernes; 1 a 3 días hábiles de tránsito; costo de envío $600, gratis en compras desde $5,000.')
+    expect(t).toContain('Envíos al resto del país: por Estafeta y DHL, con garantía de entrega al día siguiente; costo de envío $600, gratis en compras desde $5,000.')
+    expect(t).toContain('garantía de entrega al día siguiente por Estafeta y DHL')
+    expect(t.split('\n').find((l) => l.startsWith('Envíos al resto del país'))).not.toMatch(/días hábiles|tránsito|lunes/)
   })
   it('ENT-CPX · los CP locales extra (Aguaruto) se dicen junto al rango', () => {
     const t2 = politica.textoNegocio({ ...ERP, entrega: { ...ERP.entrega, cp_local_extra: ['80301', '80308', '80316'] } })
