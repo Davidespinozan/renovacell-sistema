@@ -4,7 +4,7 @@ import React from 'react'
 import { money } from '../lib/format'
 import { useBankAccounts } from '../data/hooks/useBankAccounts'
 import { hoyNegocio } from '../data/periodo'
-import { CON_AL_RECIBIR, FORMAS, MAX_DIAS_CREDITO, faltaEnCobro, formaNoDisponible, sumarDiasISO, type CobroElegido, type FormaPago, type ModoCobro } from '../data/ops/cobro'
+import { CON_AL_RECIBIR, FORMAS, pideTipoTarjeta, MAX_DIAS_CREDITO, faltaEnCobro, formaNoDisponible, sumarDiasISO, type CobroElegido, type FormaPago, type ModoCobro } from '../data/ops/cobro'
 
 const TARJETAS: Array<{ canal: 'terminal' | 'clip' | 'link'; texto: string; ayuda: string }> = [
   { canal: 'terminal', texto: 'Terminal', ayuda: 'Ya la pasaste en la terminal BanBajío' },
@@ -148,6 +148,15 @@ export function FormaDePago({ total, modo, tipoEntrega = null, value, onChange, 
               {([['link', 'BanBajío'], ['link_clip', 'Clip']] as const).map(([k, t]) => (
                 <button key={k} type="button" className={value.canal === k ? 'active' : undefined} aria-pressed={value.canal === k}
                   onClick={() => onChange({ ...value, canal: k, cuenta: k === 'link_clip' ? principal?.id ?? null : banbajio?.id ?? null })} data-testid={`${testId}-canal-${k}`}>{t}</button>
+              ))}
+            </div>
+          </>)}
+          {pideTipoTarjeta(value) && (<>
+            <div style={{ fontSize: 12.5, marginBottom: 6 }}>¿La tarjeta fue de crédito o de débito?</div>
+            <div className="seg" role="group" aria-label="Tipo de tarjeta">
+              {([['credito', 'Crédito'], ['debito', 'Débito']] as const).map(([k, t]) => (
+                <button key={k} type="button" className={value.tipoTarjeta === k ? 'active' : undefined} aria-pressed={value.tipoTarjeta === k}
+                  onClick={() => onChange({ ...value, tipoTarjeta: k })} data-testid={`${testId}-tipo-${k}`}>{t}</button>
               ))}
             </div>
           </>)}

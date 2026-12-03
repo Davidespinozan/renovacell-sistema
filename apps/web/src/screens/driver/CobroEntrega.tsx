@@ -14,6 +14,8 @@ export function CobroEntrega({ shipmentId, cliente: inyectado, con }: { shipment
   const [ref, setRef] = useState('')
   const [ocupado, setOcupado] = useState(false)
   const [hecho, setHecho] = useState<string | null>(null)
+  // CRÉDITO O DÉBITO (2 dic 2026, Claudia): con terminal o Clip se anota el tipo de tarjeta.
+  const [tipo, setTipo] = useState<'credito' | 'debito' | null>(null)
   const op = useRef(newOpId())   // mismo id en cada reintento: sin señal, reintentar NUNCA cobra doble
   useEffect(() => {
     let vivo = true
@@ -26,12 +28,13 @@ export function CobroEntrega({ shipmentId, cliente: inyectado, con }: { shipment
   const cobrar = async (metodo: 'efectivo' | 'transferencia' | 'tarjeta', canal: 'terminal' | 'clip' | null = null) => {
     const n = Number(monto.replace(/[$,\s]/g, ''))
     if (!Number.isFinite(n) || n <= 0) { setError('Escribe cuánto cobraste.'); return }
+    if (metodo === 'tarjeta' && !tipo) { setError('Antes elige si la tarjeta fue de crédito o de débito.'); return }
     setOcupado(true); setError(null)
-    const r = await api.registrar(shipmentId, metodo, n, ref.trim() || null, op.current, canal)
+    const r = await api.registrar(shipmentId, metodo, n, ref.trim() || null, op.current, canal, metodo === 'tarjeta' ? tipo : null)
     setOcupado(false)
     if (!r.ok) { setError(r.error); return }
     op.current = newOpId()
-    setHecho(`Cobraste ${money(n)} ${metodo === 'tarjeta' ? (canal === 'clip' ? 'con Clip' : 'con terminal BanBajío') : metodo === 'efectivo' ? 'en efectivo' : 'por transferencia'}.${r.data.saldo > 0 ? ` Aún debe ${money(r.data.saldo)}.` : ' Quedó pagado.'}`)
+    setHecho(`Cobraste ${money(n)} ${metodo === 'tarjeta' ? (canal === 'clip' ? 'con Clip' : 'con terminal BanBajío') + (tipo ? ` (${tipo === 'credito' ? 'crédito' : 'débito'})` : '') : metodo === 'efectivo' ? 'en efectivo' : 'por transferencia'}.${r.data.saldo > 0 ? ` Aún debe ${money(r.data.saldo)}.` : ' Quedó pagado.'}`)
     setE({ ...e, saldo: Math.max(0, r.data.saldo), cobrado: (e.cobrado ?? 0) + n })
     setMonto(r.data.saldo > 0 ? String(r.data.saldo) : ''); setRef('')
   }
@@ -43,6 +46,13 @@ export function CobroEntrega({ shipmentId, cliente: inyectado, con }: { shipment
         <input inputMode="decimal" value={monto} onChange={(ev) => setMonto(ev.target.value)} aria-label="Monto cobrado" data-testid="cobro-monto" />
       </label>
       <input className="cobro-ent-ref" value={ref} onChange={(ev) => setRef(ev.target.value)} placeholder="Referencia o número de voucher (opcional)" aria-label="Referencia" maxLength={80} />
+      <div className="cobro-ent-tipo" role="group" aria-label="Si cobras con tarjeta" style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', fontSize: 13 }}>
+        <span>Si es con tarjeta, ¿fue de</span>
+        <button type="button" className={tipo === 'credito' ? 'btn sm' : 'btn ghost sm'} aria-pressed={tipo === 'credito'} onClick={() => setTipo('credito')} data-testid="cobro-tipo-credito">crédito</button>
+        <span>o de</span>
+        <button type="button" className={tipo === 'debito' ? 'btn sm' : 'btn ghost sm'} aria-pressed={tipo === 'debito'} onClick={() => setTipo('debito')} data-testid="cobro-tipo-debito">débito</button>
+        <span>?</span>
+      </div>
       <div className="cobro-ent-botones">
         <button type="button" className="btn" disabled={ocupado} onClick={() => void cobrar('efectivo')} data-testid="cobro-efectivo">{ocupado ? 'Guardando…' : 'Cobré en efectivo'}</button>
         <button type="button" className={con === 'tarjeta' ? 'btn' : 'btn ghost'} disabled={ocupado} onClick={() => void cobrar('tarjeta', 'terminal')} data-testid="cobro-tarjeta">Cobré con terminal BanBajío</button>

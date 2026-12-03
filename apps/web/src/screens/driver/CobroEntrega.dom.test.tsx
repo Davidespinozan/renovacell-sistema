@@ -16,7 +16,7 @@ describe('Cobro al entregar', () => {
     render(<CobroEntrega shipmentId="s1" cliente={api(reg)} />)
     expect(await screen.findByTestId('cobro-entrega')).toHaveTextContent(/Cobrar .*1,500/)
     fireEvent.click(screen.getByTestId('cobro-efectivo'))
-    await waitFor(() => expect(reg).toHaveBeenCalledWith('s1', 'efectivo', 1500, null, expect.any(String), null))
+    await waitFor(() => expect(reg).toHaveBeenCalledWith('s1', 'efectivo', 1500, null, expect.any(String), null, null))
     expect(await screen.findByTestId('cobro-pagado')).toHaveTextContent('Quedó pagado')
   })
   it('pagado o cancelado: no cobra', async () => {
@@ -38,5 +38,15 @@ describe('Cobro al entregar', () => {
   it('la base: solo su entrega, nunca más del saldo, nunca cancelado', () => {
     expect(sql).toMatch(/s\.driver_id is distinct from auth\.uid\(\)/)
     expect(sql).toMatch(/MONTO_MAYOR/); expect(sql).toMatch(/PEDIDO_CANCELADO/); expect(sql).toMatch(/YA_PAGADO/)
+  })
+  it('con terminal o Clip pide crédito o débito y lo manda (2 dic 2026, Claudia)', async () => {
+    const reg = vi.fn(async () => ({ ok: true as const, data: { saldo: 0, payment_status: 'paid' } }))
+    render(<CobroEntrega shipmentId="s1" cliente={api(reg)} />)
+    fireEvent.click(await screen.findByTestId('cobro-clip'))
+    expect(await screen.findByTestId('cobro-error')).toHaveTextContent('crédito o de débito')
+    expect(reg).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByTestId('cobro-tipo-debito'))
+    fireEvent.click(screen.getByTestId('cobro-clip'))
+    await waitFor(() => expect(reg).toHaveBeenCalledWith('s1', 'tarjeta', 1500, null, expect.any(String), 'clip', 'debito'))
   })
 })

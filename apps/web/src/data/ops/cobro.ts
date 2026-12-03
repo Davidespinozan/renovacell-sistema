@@ -6,6 +6,9 @@ import { supabase } from '../../lib/supabase'
 import { hoyNegocio, sumarDias } from '../periodo'
 
 export type FormaPago = 'efectivo' | 'tarjeta' | 'transferencia' | 'por_cobrar' | 'link' | 'al_recibir' | 'credito'
+export type TipoTarjeta = 'credito' | 'debito'
+/** Con terminal o Clip la tarjeta se pasa en persona: se pregunta si fue de crédito o de débito. */
+export const pideTipoTarjeta = (c: Pick<CobroElegido, 'forma' | 'canal'> | null | undefined): boolean => c?.forma === 'tarjeta' && (c.canal === 'terminal' || c.canal === 'clip')
 export type CanalCobro = 'caja' | 'clip' | 'terminal' | 'link' | 'link_clip' | 'transferencia'
 export interface CobroElegido {
   forma: FormaPago
@@ -16,6 +19,8 @@ export interface CobroElegido {
   canal?: CanalCobro | null
   /** FECHA DEL PAGO (2 dic 2026, Claudia): cuándo pagó el cliente (YYYY-MM-DD). Vacío = hoy. */
   fecha?: string | null
+  /** Terminal o Clip: ¿la tarjeta fue de crédito o de débito? (2 dic 2026, Claudia; forma 04/28 del SAT). */
+  tipoTarjeta?: TipoTarjeta | null
   /** Link de pago para después: de BanBajío o de Clip (2 dic 2026). */
   linkDe?: 'banbajio' | 'clip' | null
   /** Efectivo: con cuánto paga el cliente (para el cambio). */
@@ -86,6 +91,7 @@ export function faltaEnCobro(c: CobroElegido | null, total: number, modo: ModoCo
   if (pagaAhora && c.monto != null && c.monto > total + 0.009) return 'El monto es mayor a lo que debe.'
   if (c.forma === 'efectivo' && c.recibido != null && c.recibido < (c.monto ?? total)) return 'El efectivo recibido no alcanza.'
   if (c.forma === 'tarjeta' && !c.canal) return '¿Con qué se cobró? Terminal, Clip o link de pago.'
+  if (pideTipoTarjeta(c) && !c.tipoTarjeta) return '¿La tarjeta fue de crédito o de débito?'
   if (pagaAhora && c.fecha && hoy && c.fecha > hoy) return 'La fecha del pago no puede ser futura.'
   // REF-OPCIONAL (26 nov 2026, dueño: «solo nos retrasa»): la referencia de la transferencia ya no detiene la venta.
   if (c.forma === 'al_recibir' && !c.con) return '¿Cómo va a pagar al recibir? Efectivo, terminal o transferencia.'
@@ -110,6 +116,7 @@ export function cobroParaServidor(c: CobroElegido): Record<string, unknown> {
   if (c.forma === 'efectivo') o.canal = 'caja'
   else if (c.forma === 'transferencia') o.canal = 'transferencia'
   else if (c.forma === 'tarjeta' && c.canal) o.canal = c.canal
+  if (pideTipoTarjeta(c) && c.tipoTarjeta) o.tipo_tarjeta = c.tipoTarjeta
   if (c.forma === 'credito') { o.vence = c.vence; if (c.motivo?.trim()) o.motivo = c.motivo.trim() }
   if (c.forma === 'al_recibir' && c.con) o.con = c.con
   return o

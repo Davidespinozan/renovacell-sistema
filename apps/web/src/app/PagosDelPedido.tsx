@@ -29,12 +29,15 @@ export function PagosDelPedido({ orderId, recargar = 0 }: { orderId: string; rec
   }, [orderId, recargar])
   if (!pagos || pagos.length === 0) return null
   const destino = (p: Pago) => {
-    const canal = /canal=([a-z]+)/.exec(p.evidence_ref ?? '')?.[1]
+    const canal = /canal=([a-z_]+)/.exec(p.evidence_ref ?? '')?.[1]
+    // Crédito o débito (2 dic 2026, Claudia): «Terminal BanBajío · crédito».
+    const tipo = /tarjeta=(credito|debito)/.exec(p.evidence_ref ?? '')?.[1]
+    const medio = canal ? (CANAL[canal] ?? canal) + (tipo ? ` · ${tipo === 'credito' ? 'crédito' : 'débito'}` : '') : null
     const c = cuentas.find((x) => x.id === p.bank_account_id)
     const cuenta = c ? `${c.bank_name} ·${(c.clabe ?? c.account_number ?? '').slice(-4)}` : null
     if (canal === 'caja') return 'Caja (efectivo)'
-    if (canal && cuenta) return `${CANAL[canal] ?? canal} → ${cuenta}`
-    return cuenta ?? (canal ? CANAL[canal] ?? canal : 'Sin cuenta registrada')
+    if (medio && cuenta) return `${medio} → ${cuenta}`
+    return cuenta ?? medio ?? 'Sin cuenta registrada'
   }
   return (
     <div className="pdp" data-testid="pagos-del-pedido">
