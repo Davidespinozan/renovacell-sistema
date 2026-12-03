@@ -65,11 +65,12 @@ export function cantidadesVolumen(lines: ReadonlyArray<{ product_id: string; qty
   })
   const enMayoreo = datos.some((d) => d.mayoreo != null && d.n >= d.mayoreo && juntaMayoreo(info, d.pid)) || cajasParaMayoreo(lines, info) >= MAYOREO_CAJAS
   // REGLA 3b (2 dic 2026): los de medio menor a 10 que juntan (Stoplip) también suman para las 10 piezas.
-  const junta10 = datos.filter((d) => (d.medio === 10 && d.junta) || (d.medio != null && d.medio < 10 && d.junta && juntaMayoreo(info, d.pid))).reduce((s, d) => s + d.n, 0)
+  // 3 dic 2026: las agujas y metabólicos (junta_mayoreo = false) no suman ni bajan al medio por el pedido, aunque su medio sea 10.
+  const junta10 = datos.filter((d) => d.medio != null && d.medio <= 10 && d.junta && juntaMayoreo(info, d.pid)).reduce((s, d) => s + d.n, 0)
   const out: Record<string, number> = {}
   // REGLA 3 (2 dic 2026, dueño): si el pedido ya va a medio mayoreo (los de 10 juntaron 10), los de medio menor a 10
   // (p. ej. Stoplip en 5) bajan a su medio aunque lleven 1 pieza. Espejo de _qty_volumen.
-  for (const d of datos) out[d.pid] = Math.max(d.n, enMayoreo && juntaMayoreo(info, d.pid) ? d.max ?? 0 : 0, d.medio === 10 && d.junta && junta10 >= 10 ? 10 : 0,
+  for (const d of datos) out[d.pid] = Math.max(d.n, enMayoreo && juntaMayoreo(info, d.pid) ? d.max ?? 0 : 0, d.medio === 10 && d.junta && juntaMayoreo(info, d.pid) && junta10 >= 10 ? 10 : 0,
     d.medio != null && d.medio < 10 && d.junta && juntaMayoreo(info, d.pid) && junta10 >= 10 ? d.medio : 0)
   return out
 }
