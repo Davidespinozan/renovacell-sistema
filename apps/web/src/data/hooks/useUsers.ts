@@ -17,7 +17,7 @@ export function useUsers(opts?: { staffOnly?: boolean }): { data: DirectoryUser[
   const me = currentUserId()
   const data: DirectoryUser[] = dir
     .filter((u) => u.id !== me)
-    .map((u) => ({ id: u.id, name: u.name, role: getRole(u.role).label, isStaff: true, avatarUrl: u.avatarUrl }))
+    .map((u) => ({ id: u.id, name: u.name, role: u.puesto ?? getRole(u.role).label, isStaff: true, avatarUrl: u.avatarUrl }))
   return { data }
 }
 

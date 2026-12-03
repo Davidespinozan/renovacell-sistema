@@ -12,16 +12,18 @@ export interface DirEntry {
   name: string
   role: RoleKey
   avatarUrl?: string
+  puesto?: string   // etiqueta visible en lugar del rol (p. ej. «Sistemas» para la cuenta de David, 3 dic 2026)
 }
 
 const live = makeLive<DirEntry>(async () => {
-  const { data, error } = await supabase.from('staff_directory').select('id, name, avatar_url, role_id')
+  const { data, error } = await supabase.from('staff_directory').select('id, name, avatar_url, role_id, puesto')
   if (error) throw error
   return (data ?? []).map((d) => ({
     id: d.id as string,
     name: (d.name as string) ?? 'Usuario',
     role: ROLE_MAP[(d.role_id as string) ?? 'admin'] ?? 'admin',
     avatarUrl: (d.avatar_url as string | null) ?? undefined,
+    puesto: (d.puesto as string | null) || undefined,
   }))
 }, [], { refrescarAlVolver: 60_000 })   // el nombre/foto que otro cambie en «Mi perfil» se ve sin recargar
 
