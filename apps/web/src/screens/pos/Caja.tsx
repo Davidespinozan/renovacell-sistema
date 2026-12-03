@@ -4,6 +4,7 @@
 import { AvisoCliente, canalesDe, type MedioAviso } from '../../app/AvisoCliente'   // AVISO AL CLIENTE (30 nov 2026)
 import { Vacio } from '../../app/EmptyState'
 import { BarraVenta } from './BarraVenta'
+import { AvisoSeLoLleva } from './AvisoSeLoLleva'   // ¿SE LO LLEVA HOY? (3 dic 2026)
 import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Icon } from '../../app/icons'
 import { money } from '../../lib/format'
@@ -445,6 +446,7 @@ export function Caja() {
               <button type="button" className={entrega === 'ahora' ? 'active' : undefined} onClick={() => setEntrega('ahora')} data-testid="pos-entrega-ahora">Se lo lleva ahora</button>
               <button type="button" className={entrega === 'entrega' ? 'active' : undefined} onClick={() => setEntrega('entrega')} data-testid="pos-entrega-envio">Enviar o recoger</button>
             </div>
+            {entrega === 'ahora' && <AvisoSeLoLleva customerId={client?.id} />}
             {entrega === 'entrega' ? (
               <div style={{ marginTop: 12 }} data-testid="pos-pedido-entrega">
                 <div style={{ fontSize: 12.5, color: 'var(--ink-3)', marginBottom: 10 }}>

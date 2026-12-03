@@ -2,7 +2,14 @@
 // los pedidos que forman esas cifras. Esta pantalla los lista con LA MISMA regla que CifrasVendedor (RoleHome): pedidos
 // que el vendedor ya puede ver (RLS = su cartera), sin cancelados ni borradores; "este mes" = mes del negocio;
 // "por cobrar" = sin pagar ni reembolsar. Tocar un pedido muestra sus productos.
+// SOLO LO SUYO (3 dic 2026, caso Elfego: «está asignado a mí, pero le aparece a Roberto»): para el vendedor la lista
+// principal son los pedidos ACREDITADOS a él (vendedorDe, la misma regla que el Panel de Inicio y Metas y comisiones),
+// no todo lo que la base le deja ver. Lo que capturó para otro vendedor no desaparece: va aparte, rotulado
+// «Capturadas por ti para otro vendedor», y no suma a su total. Dirección (y sin sesión) ve todo como antes.
 import React, { useMemo, useState } from 'react'
+import { useRoleOpcional } from '../../auth/RoleContext'
+import { vendedorDe } from '../../data/comisiones'
+import { currentUserId } from '../../lib/supabase'
 import { BotonNotaVenta } from '../../app/NotaVenta'
 import { AvisosDelPedido } from '../../app/AvisosDelPedido'
 import { BotonModificarPedido } from '../../app/ModificarPedido'
@@ -34,6 +41,28 @@ export function filtrarVentas(pedidos: OrderWithItems[], filtro: FiltroVentas, m
   if (filtro === 'cobrar') return vivos.filter(porCobrar)
   return vivos
 }
+
+// ¿De quién es cada pedido para ESTE vendedor? `mias` = acreditadas a él (vendedorDe: seller_profile_id → su correo,
+// seller → correo, corrección de Dirección); `capturadas` = las capturó él (placed_by_id) pero se acreditan a otro o a
+// nadie. Lo demás que la base le deja ver no es venta suya y no se lista.
+export interface Yo { id: string | null; email: string }
+type MetaVenta = { placed_by_id?: string | null }
+export function esMiVenta(o: OrderWithItems, yo: Yo): boolean {
+  const email = yo.email.trim().toLowerCase()
+  if (!email) return false
+  return (vendedorDe(o, [{ id: yo.id ?? undefined, email, name: '' }]) ?? '').toLowerCase() === email
+}
+export function separarVentas(pedidos: OrderWithItems[], yo: Yo): { mias: OrderWithItems[]; capturadas: OrderWithItems[] } {
+  const mias: OrderWithItems[] = []
+  const capturadas: OrderWithItems[] = []
+  pedidos.forEach((o) => {
+    if (esMiVenta(o, yo)) mias.push(o)
+    else if (yo.id && ((o.shipping_meta ?? {}) as MetaVenta).placed_by_id === yo.id) capturadas.push(o)
+  })
+  return { mias, capturadas }
+}
+/** A quién se le acredita una venta capturada para otro (correo del vendedor o «sin vendedor»). */
+export const acreditadaA = (o: OrderWithItems): string => vendedorDe(o, []) ?? 'sin vendedor'
 
 // BUSCADOR (27 nov 2026, «sistema sencillo por rol») · antes había que recorrer la tabla para encontrar un pedido. Se busca
 // por cliente o folio, sin acentos ni mayúsculas, y en TODAS las ventas (no solo en el filtro elegido).
@@ -70,10 +99,21 @@ export function MisVentas() {
     return m
   }, [productos])
 
+  // Vendedor (incluido el jefe de ventas: aquí son SUS ventas; lo del equipo está en «Ventas del equipo»): solo lo
+  // acreditado a él + aparte lo que capturó para otro. Dirección y cualquier otro rol: todo lo visible, como antes.
+  const sesion = useRoleOpcional()
+  const email = sesion?.role === 'pos' ? (sesion.user?.email ?? '') : ''
+  const uid = email ? currentUserId() : null
+  const { mias, capturadas } = useMemo(
+    () => (email ? separarVentas(pedidos, { id: uid, email }) : { mias: pedidos, capturadas: [] as OrderWithItems[] }),
+    [pedidos, email, uid])
+
   const buscando = buscar.trim() !== ''
-  const lista = useMemo(() => buscarVentas(filtrarVentas(pedidos, buscando ? 'todos' : filtro, mes), buscar), [pedidos, filtro, mes, buscar, buscando])
-  const seg = useSeguimiento(lista.map((o) => o.id))
+  const lista = useMemo(() => buscarVentas(filtrarVentas(mias, buscando ? 'todos' : filtro, mes), buscar), [mias, filtro, mes, buscar, buscando])
+  const listaCapturadas = useMemo(() => buscarVentas(filtrarVentas(capturadas, buscando ? 'todos' : filtro, mes), buscar), [capturadas, filtro, mes, buscar, buscando])
+  const seg = useSeguimiento([...lista, ...listaCapturadas].map((o) => o.id))
   const total = lista.reduce((s, o) => s + Number(o.total ?? 0), 0)
+  const tabla = { seg, nombreProducto, abierto, setAbierto }
 
   const cambiar = (k: FiltroVentas) => { filtroInicial = k; setFiltro(k); setAbierto(null) }
 
@@ -94,6 +134,34 @@ export function MisVentas() {
       {loading ? <Cargando etiqueta="Cargando tus ventas…" /> : lista.length === 0 ? (
         <Vacio icono="bag" titulo={buscando ? `Ningún pedido coincide con «${buscar.trim()}».` : filtro === 'cobrar' ? 'No tienes pedidos por cobrar.' : filtro === 'mes' ? 'Aún no tienes ventas este mes.' : 'Aún no tienes ventas.'} />
       ) : (
+        <TablaVentas lista={lista} {...tabla} />
+      )}
+
+      {!loading && listaCapturadas.length > 0 && (
+        <section className="grid" style={{ gap: 8 }} aria-label="Capturadas por ti para otro vendedor" data-testid="mis-ventas-capturadas">
+          <div>
+            <b>Capturadas por ti para otro vendedor</b>
+            <div style={{ color: 'var(--ink-3)', fontSize: 13 }}>
+              Las levantaste tú, pero la venta es del vendedor del cliente: no cuentan en tus ventas ni en tu comisión.
+              {' '}{listaCapturadas.length} pedido{listaCapturadas.length === 1 ? '' : 's'}.
+            </div>
+          </div>
+          <TablaVentas lista={listaCapturadas} {...tabla} capturadas />
+        </section>
+      )}
+    </div>
+  )
+}
+
+function TablaVentas({ lista, seg, nombreProducto, abierto, setAbierto, capturadas = false }: {
+  lista: OrderWithItems[]
+  seg: ReturnType<typeof useSeguimiento>
+  nombreProducto: Record<string, string>
+  abierto: string | null
+  setAbierto: (id: string | null) => void
+  capturadas?: boolean
+}) {
+  return (
         <div className="card" style={{ padding: '6px 14px 14px' }}>
           <table className="tbl-cards">
             <thead><tr><th>Fecha</th><th>Pedido</th><th>Cliente</th><th>Total</th><th>Pago</th><th>Dónde va</th></tr></thead>
@@ -106,10 +174,10 @@ export function MisVentas() {
                 const abiertoEste = abierto === o.id
                 return (
                   <React.Fragment key={o.id}>
-                    <tr className="clickrow" tabIndex={0} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.currentTarget.click() } }} onClick={() => setAbierto(abiertoEste ? null : o.id)} aria-expanded={abiertoEste} data-testid="mis-ventas-fila">
+                    <tr className="clickrow" tabIndex={0} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.currentTarget.click() } }} onClick={() => setAbierto(abiertoEste ? null : o.id)} aria-expanded={abiertoEste} data-testid={capturadas ? 'mis-ventas-fila-capturada' : 'mis-ventas-fila'}>
                       <td data-label="Fecha" style={{ whiteSpace: 'nowrap' }}>{fmtDate(o.created_at)}</td>
                       <td data-label="Pedido" className="mono">{o.external_ref ?? o.id.slice(0, 8)}</td>
-                      <td data-label="Cliente">{capitalizarNombre(clienteDePedido(o).name) || '—'}</td>
+                      <td data-label="Cliente">{capitalizarNombre(clienteDePedido(o).name) || '—'}{capturadas && <small style={{ display: 'block', color: 'var(--ink-3)' }} data-testid="mis-ventas-acreditada">venta de {acreditadaA(o)}</small>}</td>
                       <td data-label="Total" className="mono"><b>{money(Number(o.total ?? 0))}</b></td>
                       <td data-label="Pago"><span className={`pill ${pago.pill}`}>{pago.label}</span></td>
                       <td data-label="Dónde va" data-testid="mis-ventas-seguimiento"><span className={`pill ${et?.pill ?? st.pill}`}>{et?.texto ?? st.label}</span></td>
@@ -151,7 +219,5 @@ export function MisVentas() {
             </tbody>
           </table>
         </div>
-      )}
-    </div>
   )
 }

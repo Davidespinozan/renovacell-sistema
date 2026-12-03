@@ -111,7 +111,8 @@ export function calcularPorCobrar(orders: OrderWithItems[], money: MoneyIndex): 
   orders.forEach((o) => {
     if (o.status === 'cancelled' || o.status === 'draft') return
     // El mostrador se cobra en el acto y queda fuera… salvo la venta a CRÉDITO en Caja (COBRO-U): esa sí es deuda.
-    if (isPosOrder(o) && !money[o.id]?.credito_autorizado) return
+    // …y la venta de mostrador cambiada a envío (venta_pos_a_envio): su flete queda por cobrar.
+    if (isPosOrder(o) && !money[o.id]?.credito_autorizado && (o.shipping_meta as { canal_original?: string } | null)?.canal_original !== 'pos') return
     const saldo = saldoDe(o, money)
     if (saldo <= 0.0001) return
     const m = money[o.id]

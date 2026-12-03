@@ -51,7 +51,9 @@ export function efectivoEsperado(orders: OrderWithItems[], opts: { day?: string;
       if (opts.day) return diaNegocio(o.created_at) === opts.day
       return true
     })
-  const bruto = inScope.reduce((s, o) => s + (o.total ?? 0), 0)
+  // El flete NO entra a la caja: una venta de mostrador cambiada a envío (venta_pos_a_envio) suma su flete al total y
+  // ese saldo se cobra aparte. En mostrador normal el flete es 0.
+  const bruto = inScope.reduce((s, o) => s + (o.total ?? 0) - Number(o.shipping_cost ?? 0), 0)
   const ids = new Set(inScope.map((o) => o.id))
   const devueltoEfectivo = refunds
     .filter((r) => ids.has(r.order_id) && (r.metodo ?? 'efectivo') === 'efectivo')
