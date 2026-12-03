@@ -57,4 +57,25 @@ describe('<Chat> con adjuntos', () => {
     expect(await screen.findByTestId('adjunto-error')).toHaveTextContent('«programa.exe» no es una imagen, un video ni un documento')
     expect(within(document.querySelector('.rc-thread') as HTMLElement).queryByText(/programa\.exe/)).toBeNull()   // no entró al hilo
   })
+  it('ARRASTRAR: soltar una imagen sobre la conversación la manda (y muestra «Suelta aquí» mientras se sostiene)', async () => {
+    renderWithRole(<Chat />)
+    fireEvent.click(screen.getByText('Todos'))
+    const antes = document.querySelectorAll('.rc-thread [data-testid="adjunto-imagen"]').length
+    const zona = screen.getByTestId('tc-hilo')
+    const dt = { types: ['Files'], files: [archivo('captura.png', 'image/png')], dropEffect: 'none' }
+    fireEvent.dragEnter(zona, { dataTransfer: dt })
+    expect(screen.getByText('Suelta aquí para enviar')).toBeInTheDocument()
+    fireEvent.drop(zona, { dataTransfer: dt })
+    expect(screen.queryByText('Suelta aquí para enviar')).toBeNull()
+    const hilo = document.querySelector('.rc-thread') as HTMLElement
+    await waitFor(() => expect(within(hilo).queryAllByTestId('adjunto-imagen').length).toBe(antes + 1))
+  })
+  it('PEGAR: Ctrl+V de una captura en el cuadro de texto la manda', async () => {
+    renderWithRole(<Chat />)
+    fireEvent.click(screen.getByText('Todos'))
+    const antes = document.querySelectorAll('.rc-thread [data-testid="adjunto-imagen"]').length
+    fireEvent.paste(screen.getByPlaceholderText(/Mensaje a Todos/i), { clipboardData: { files: [archivo('pegada.png', 'image/png')] } })
+    const hilo = document.querySelector('.rc-thread') as HTMLElement
+    await waitFor(() => expect(within(hilo).queryAllByTestId('adjunto-imagen').length).toBe(antes + 1))
+  })
 })

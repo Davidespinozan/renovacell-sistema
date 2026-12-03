@@ -836,3 +836,6 @@ button.pc-tira:hover{background:var(--hueso)}
 .rc-canal-sel{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:6px 12px;border-top:1px solid var(--line);font-size:12.5px;color:var(--ink-3,#667);background:var(--cp-surface,#fff)}
 .rc-canal-op{border:1px solid var(--line);background:var(--cp-surface,#fff);border-radius:999px;padding:3px 12px;min-height:30px;font:inherit;font-size:12.5px;cursor:pointer;color:var(--ink-2,#445)}
 .rc-canal-op.on{background:var(--green-deep);border-color:var(--green-deep);color:#fff;font-weight:600}
+/* Arrastrar archivos a la conversación (2 dic 2026): aviso encima mientras se sostiene el archivo. */
+.rc-chat{position:relative}
+.rc-soltar{position:absolute;inset:8px;z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;border:2px dashed var(--green-deep);border-radius:16px;background:rgba(234,244,236,.92);color:var(--green-deep);font-weight:600;font-size:15px;pointer-events:none}

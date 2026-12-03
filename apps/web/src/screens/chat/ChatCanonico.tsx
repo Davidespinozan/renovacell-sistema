@@ -31,6 +31,7 @@ import { RetomarWhatsApp } from './RetomarWhatsApp'   // WA-PLANTILLAS   // CHAT
 import { aplicarNombre, filtrar, respuestasConFotos as respuestasPorDefecto, type ClienteRespuestas, type RespuestaRapida } from '../../data/ops/respuestasRapidas'
 import { pedirAvisos } from '../../data/store/puertaAvisos'   // PUSH SIEMPRE
 import { EVENTO_ABRIR_CHAT, tomarBorrador } from '../../data/store/chatUiStore'   // IA-VENDEDORA
+import { useSoltarArchivos } from '../../app/useSoltarArchivos'   // arrastrar / pegar archivos
 
 interface Props {
   /** PROMO-6 · la tarjeta de una promoción puede llevar al catálogo (lo define quien monta el chat del doctor). */
@@ -597,6 +598,8 @@ export function ChatCanonico({ embebido = false, conversationId, asesor = false,
     if (!r.ok) { setError(r.error?.mensaje ?? 'No se pudo mandar el archivo.'); return }
     await cargar(convId, ultimoSeq.current)
   }
+  // Arrastrar o pegar: uno tras otro por el mismo camino que el clip.
+  const { encima, soltar, alPegar } = useSoltarArchivos((fs) => { void (async () => { for (const f of fs) await mandarArchivo(f) })() }, !!convId && puedoEscribir && !subiendo)
   const reintentar = () => { if (pendiente) void enviarTexto(pendiente.texto, pendiente.clientId) }
   const descartarPendiente = () => { if (pendiente) { setTexto(pendiente.texto); setPendiente(null) } }
   const accion = async (fn: () => Promise<{ ok: boolean; error?: { mensaje: string } }>) => {
@@ -808,7 +811,8 @@ export function ChatCanonico({ embebido = false, conversationId, asesor = false,
   if (!asesor && conv && !cerrada && modo === 'human_active') hilo.push(<div key="join" className="rc-join" data-testid="aviso-asesor-activo"><span>{nombreAsesor ?? 'Tu asesor'} está contigo</span></div>)
 
   return (
-    <div ref={raiz} className={`rc-chat${panel ? ' rc-chat--panel' : embebido ? ' rc-chat--embebido' : ' rc-chat--pagina'}${estilo === 'mensajeria' ? ' rc-chat--wa' : ''}`} data-testid="chat-canonico">
+    <div ref={raiz} className={`rc-chat${panel ? ' rc-chat--panel' : embebido ? ' rc-chat--embebido' : ' rc-chat--pagina'}${estilo === 'mensajeria' ? ' rc-chat--wa' : ''}`} data-testid="chat-canonico" {...soltar}>
+      {encima && <div className="rc-soltar" aria-hidden><Paperclip size={26} /><span>Suelta aquí para enviar</span></div>}
       <header className="rc-head">
         {/* Como en un mensajero: el personal ve la inicial de su cliente; el cliente ve el logo de Renovacell. */}
         {asesor && nombreVisible
@@ -990,7 +994,7 @@ export function ChatCanonico({ embebido = false, conversationId, asesor = false,
         <button type="button" className="rc-ico rc-adjuntar" onClick={() => archivo.current?.click()} disabled={!puedoEscribir || !!subiendo} aria-label={subiendo ? `Subiendo ${subiendo}` : 'Mandar foto, video o documento'} title="Mandar foto, video o documento" data-testid="btn-imagen"><Paperclip size={20} /></button>
         <textarea
           ref={area} className="rc-input" aria-label="Escribe tu mensaje" value={texto} rows={1} maxLength={4000}
-          onChange={(e) => { setTexto(e.target.value); autoAlto(e.target); avisarEscribiendo(e.target.value) }} onKeyDown={alTeclear}
+          onChange={(e) => { setTexto(e.target.value); autoAlto(e.target); avisarEscribiendo(e.target.value) }} onKeyDown={alTeclear} onPaste={alPegar}
           disabled={!escribible || enviando || !!pendiente?.error}
           placeholder={aOtroCanal ? `Escribe por ${NOMBRE_CANAL_PERSONA[persona!.conversaciones.find((c) => c.conversation_id === destinoEfectivo)?.canal ?? 'portal']}…` : cerrada ? 'La conversación está cerrada' : ventanaCerrada ? (canal?.canal === 'whatsapp' ? 'Más de 24 h sin que escriba: usa «Retomar por WhatsApp» arriba' : 'Más de 24 h sin que escriba: no le llegaría') : bloqueoEscritura ? bloqueoEscritura : soyResponsable ? 'Escribe para retomar la conversación…' : iniciaAlEscribir ? 'Escribe para iniciar la asesoría…' : soyAsesor && modo !== 'human_active' && conv?.rol !== 'supervisor' ? 'Inicia la asesoría para escribir' : 'Escribe tu mensaje…'}
           enterKeyHint="send" autoComplete="off" autoCapitalize="sentences" inputMode="text"

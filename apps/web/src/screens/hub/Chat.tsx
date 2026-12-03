@@ -15,6 +15,7 @@ import { useIntento, consumirIntento } from '../../data/store/navIntentStore'
 import { conEnlaces } from '../chat/ChatCanonico'
 import { cuandoLista, diaDe, horaDe } from '../../lib/cuando'
 import type { Adjunto, Conversation, Message } from '../../data/types'
+import { useSoltarArchivos } from '../../app/useSoltarArchivos'
 import { ACEPTA, etiquetaAdjunto, pesoLegible, urlAdjunto } from '../../data/ops/adjuntosEquipo'
 import { textoEscribiendo, useLecturasEquipo, vistoPor, type ClienteLecturas, type Lector } from '../../data/ops/lecturasEquipo'
 
@@ -96,7 +97,7 @@ export function Chat({ lecturas }: { lecturas?: ClienteLecturas } = {}) {
   // Adjuntar: uno o varios archivos; el texto escrito va como pie del primero.
   const fileRef = useRef<HTMLInputElement>(null)
   const [errorAdjunto, setErrorAdjunto] = useState<string | null>(null)
-  const adjuntar = async (files: FileList | null) => {
+  const adjuntar = async (files: FileList | File[] | null) => {
     if (!conv || !files || files.length === 0) return
     setErrorAdjunto(null)
     const pie = text; setText('')
@@ -108,6 +109,7 @@ export function Chat({ lecturas }: { lecturas?: ClienteLecturas } = {}) {
     if (errores.length) setErrorAdjunto(errores.join(' '))
     if (fileRef.current) fileRef.current.value = ''
   }
+  const { encima, soltar, alPegar } = useSoltarArchivos((fs) => void adjuntar(fs), !!conv)
 
   const lista = conversations.filter((c) => !buscar.trim() || tituloDe(c).toLowerCase().includes(buscar.trim().toLowerCase()))
 
@@ -190,7 +192,8 @@ export function Chat({ lecturas }: { lecturas?: ClienteLecturas } = {}) {
 
       <section className="tc-panel">
         {conv ? (
-          <div className="rc-chat rc-chat--wa tc-hilo">
+          <div className="rc-chat rc-chat--wa tc-hilo" {...soltar} data-testid="tc-hilo">
+            {encima && <div className="rc-soltar" aria-hidden><Paperclip size={26} /><span>Suelta aquí para enviar</span></div>}
             <header className="rc-head">
               <button className="rc-ico tc-volver" type="button" aria-label="Volver a conversaciones" onClick={() => setSelectedId(null)}><ArrowLeft size={18} /></button>
               <ConvAvatar conv={conv} name={tituloDe(conv)} url={otro ? avatarDe(otro) : undefined} size={40} />
@@ -227,6 +230,7 @@ export function Chat({ lecturas }: { lecturas?: ClienteLecturas } = {}) {
                 value={text}
                 onChange={(e) => { setText(e.target.value); escribo(e.target.value.trim().length > 0) }}
                 onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit() } }}
+                onPaste={alPegar}
                 placeholder={`Mensaje a ${tituloDe(conv)}…`}
                 aria-label="Escribe un mensaje"
               />
