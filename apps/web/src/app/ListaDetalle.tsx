@@ -4,6 +4,7 @@
 // siguiente por hacer. El contenido del detalle lo pone cada pantalla: aquí no hay lógica de negocio.
 import React, { useState } from 'react'
 import { useAnchoMinimo } from './useAnchoMinimo'
+import { Icon } from './icons'
 
 export interface Renglon {
   titulo: React.ReactNode
@@ -45,6 +46,7 @@ export function ListaDetalle<T>({ items, clave, renglon, detalle, testid = 'md',
                 {r.nota && <span className={'taskrow-d' + (r.aviso ? ' hoy-renglon-atraso' : '')}>{r.nota}</span>}
               </span>
               {r.pill && <span className={'pill ' + r.pill.clase}>{r.pill.texto}</span>}
+              <span className="taskrow-ch" aria-hidden><Icon name="chevronRight" /></span>
             </>
           )
           const clases = 'taskrow hoy-renglon md-renglon' + (abierta ? ' hoy-renglon--sel' : '')

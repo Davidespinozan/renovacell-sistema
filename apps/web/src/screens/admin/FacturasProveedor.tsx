@@ -79,7 +79,7 @@ export function FacturasProveedor({ cargar = cargarPorDefecto, abrir = abrirPorD
               const abierto = abierta === f.id
               return (
                 <React.Fragment key={f.id}>
-                  <tr onClick={() => setAbierta(abierto ? null : f.id)} style={{ cursor: 'pointer' }} data-testid="factura-proveedor-fila">
+                  <tr className="clickrow" tabIndex={0} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.currentTarget.click() } }} onClick={() => setAbierta(abierto ? null : f.id)} aria-expanded={abierto} data-testid="factura-proveedor-fila">
                     <td data-label="Fecha">{f.fecha ? fmtDate(f.fecha) : fmtDate(f.creada)}</td>
                     <td data-label="Proveedor" data-rol="titulo"><b>{f.proveedor ?? 'Proveedor'}</b>{f.rfc && <small style={{ display: 'block', color: 'var(--ink-3)' }}>{f.rfc}</small>}</td>
                     <td data-label="Folio" className="mono" style={{ fontSize: 12, wordBreak: 'break-all' }}>{f.folio ?? '—'}</td>

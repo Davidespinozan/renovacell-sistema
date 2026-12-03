@@ -43,6 +43,9 @@ body.drawer-open .ae-lanzador{display:none}
    Opcional por celda: data-rol="valor" (va a la derecha del título, en negritas: montos), data-rol="estado" (etiqueta
    junto al título), data-rol="sec" (se oculta en celular: dato de escritorio que estorba). */
 @media (max-width:640px){
+  /* Fila que abre detalle: la flecha va pegada a la orilla derecha de la tarjeta, no tras el último dato. */
+  table.tbl-cards tbody tr.clickrow{position:relative;padding-right:40px !important}
+  table.tbl-cards tbody tr.clickrow > td:last-child{position:static;padding-right:0}
   table.tbl-cards tr,.card table.tbl-cards tr{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:16px;row-gap:4px;padding:12px 14px;margin:0 0 8px;border:1px solid var(--line);border-radius:var(--r);background:var(--cp-surface);box-shadow:var(--sh-sm)}
   .card table.tbl-cards tr{margin:0;border:0;border-bottom:1px solid var(--line);border-radius:0;box-shadow:none;background:transparent;padding:12px 0}
   .card[style*="padding: 0"] table.tbl-cards tr{padding:12px 14px}

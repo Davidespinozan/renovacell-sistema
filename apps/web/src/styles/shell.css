@@ -272,6 +272,19 @@ tbody tr{transition:.14s}tbody tr:hover{background:var(--cp-slate-50)}tr:last-ch
 tbody tr.clickrow:hover{background:var(--cp-slate-100)}
 tbody tr.clickrow:active{background:var(--cp-slate-200)}
 tbody tr.clickrow:focus-visible{outline:2px solid rgba(0,115,17,.6);outline-offset:-2px;background:var(--cp-slate-50)}
+/* FLECHA «›» (2 dic 2026): el dueño notó que nadie sabía que la fila se puede tocar (las etiquetas parecen
+   solo texto). Toda fila que abre un detalle lleva al final la misma flecha que las listas; al pasar el mouse se
+   pinta de verde y si la fila se despliega abajo (aria-expanded) gira hacia abajo. */
+:root{--chev-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 6l6 6-6 6'/%3E%3C/svg%3E")}
+tbody tr.clickrow > td:last-child{position:relative;padding-right:38px}
+tbody tr.clickrow > td:last-child::after,.ruta-abrir::after{content:"";position:absolute;right:12px;top:50%;width:18px;height:18px;margin-top:-9px;color:var(--ink-3);background:currentColor;-webkit-mask:var(--chev-mask) center/contain no-repeat;mask:var(--chev-mask) center/contain no-repeat;transition:transform .15s,color .15s;pointer-events:none}
+tbody tr.clickrow:hover > td:last-child::after,.ruta-abrir:hover::after{color:var(--green-deep)}
+tbody tr.clickrow[aria-expanded="true"] > td:last-child::after{transform:rotate(90deg);color:var(--green-deep)}
+.ruta-abrir{position:relative;padding-right:30px !important}
+.ruta-abrir::after{right:4px}
+.md-renglon .taskrow-ch,.hoy-renglon .taskrow-ch{transition:transform .15s,color .15s}
+button.hoy-renglon:hover .taskrow-ch,.md-abrir:hover .taskrow-ch,.hoy-renglon--sel .taskrow-ch{color:var(--green-deep)}
+.hoy-md--solo [aria-pressed="true"] > .taskrow-ch{transform:rotate(90deg)}
 /* Cabecera pegajosa: al recorrer una tabla larga las columnas siguen a la vista. Se pega
    al borde del contenedor que hace scroll (.canvas, modal u hoja). Fondo opaco y línea por
    box-shadow, porque con border-collapse el borde no viaja con la celda. Solo en pantalla

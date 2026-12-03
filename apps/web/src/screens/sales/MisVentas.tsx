@@ -106,7 +106,7 @@ export function MisVentas() {
                 const abiertoEste = abierto === o.id
                 return (
                   <React.Fragment key={o.id}>
-                    <tr onClick={() => setAbierto(abiertoEste ? null : o.id)} style={{ cursor: 'pointer' }} aria-expanded={abiertoEste} data-testid="mis-ventas-fila">
+                    <tr className="clickrow" tabIndex={0} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.currentTarget.click() } }} onClick={() => setAbierto(abiertoEste ? null : o.id)} aria-expanded={abiertoEste} data-testid="mis-ventas-fila">
                       <td data-label="Fecha" style={{ whiteSpace: 'nowrap' }}>{fmtDate(o.created_at)}</td>
                       <td data-label="Pedido" className="mono">{o.external_ref ?? o.id.slice(0, 8)}</td>
                       <td data-label="Cliente">{capitalizarNombre(clienteDePedido(o).name) || '—'}</td>
