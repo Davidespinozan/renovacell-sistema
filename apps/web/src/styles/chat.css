@@ -393,6 +393,10 @@
 .tc-vacio{display:grid;justify-items:center;gap:10px;padding:40px 20px;color:var(--mid);font-size:13.5px;text-align:center}
 .tc-panel{min-width:0;min-height:0;display:flex}
 .tc-hilo{flex:1;height:100%;--wa-meta:#667781}
+/* CELULAR (4 dic 2026): el hilo es hijo flex y su ancho mínimo era el de su contenido (caja de texto + clip + enviar);
+   en pantallas angostas empujaba todo a la derecha: burbujas y hora cortadas, botón de enviar fuera de la pantalla. */
+.tc-hilo,.tc-hilo .rc-head,.tc-hilo .rc-thread,.tc-hilo .rc-composer{min-width:0}
+.tc-hilo .rc-input{min-width:0;width:100%}
 .tc-hilo .rc-head .avatar{box-shadow:0 0 0 2px rgba(255,255,255,.28)}
 .tc-volver{display:none}
 .tc-reposo{flex:1;display:grid;place-content:center;justify-items:center;gap:8px;padding:24px;text-align:center;background-color:#e9ede7;
