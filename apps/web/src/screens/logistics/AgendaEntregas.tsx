@@ -14,6 +14,11 @@ import { capitalizarNombre } from '../../lib/nombres'
 import { useAllOrders } from '../../data/hooks/useOrders'
 import { useOrderMoney } from '../../data/hooks/useMoney'
 import { statusView } from '../doctor/orderStatus'
+import { useShipments } from '../../data/hooks/useShipments'
+import { useProducts } from '../../data/hooks/useProducts'
+import { envioVigente, cantidadQueSale } from '../../data/ops/seguimiento'
+import { cantidadVista } from '../../lib/cajas'
+import { signedProofUrl } from '../../lib/uploads'
 import { hoyNegocio, sumarDias } from '../../data/periodo'
 import { agendaEntregasLocales, fechaCorta, reprogramarHorarioEntrega, type AgendaEntregas as Agenda, type DiaAgenda, type HorarioElegido, type PedidoAgendado, type SlotAgenda } from '../../data/ops/entrega'
 
@@ -123,6 +128,15 @@ function Slot({ dia, slot, puedeReprogramar, abierto, onAbrir, onCerrar, onListo
   // las mismas palabras que Preparar; y el aviso que importa: sin pago NO llega a Preparar.
   const { data: pedidos } = useAllOrders()
   const { byOrder: dinero } = useOrderMoney()
+  // EVIDENCIA Y QUÉ SE ENTREGÓ (4 dic 2026): «no me sale la evidencia de entrega ni qué le entregó, solo dice 1 producto».
+  const { data: envios } = useShipments()
+  const { data: productos } = useProducts()
+  const [errPrueba, setErrPrueba] = useState<string | null>(null)
+  const verPrueba = async (path: string | null | undefined) => {
+    setErrPrueba(null)
+    const url = await signedProofUrl(path ?? null)
+    if (url) window.open(url, '_blank', 'noopener'); else setErrPrueba('No se pudo abrir la evidencia de entrega.')
+  }
   const libre = slot.pedidos.length === 0
   const lleno = slot.pedidos.length >= slot.cupo
   // Los libres llegan agrupados (agrupar); la píldora solo marca ocupación, con mayúscula inicial.
@@ -147,6 +161,8 @@ function Slot({ dia, slot, puedeReprogramar, abierto, onAbrir, onCerrar, onListo
           const ee = p.envio_estado ? ESTADO_ENVIO[p.envio_estado] ?? p.envio_estado : null
           const mismo = ee != null && ee === ep
           const dir = direccionCorta(p)
+          const envio = envioVigente(envios, p.order_id)
+          const lineas = (o?.items ?? []).map((it) => { const prod = productos.find((x) => x.id === it.product_id); const q = cantidadQueSale(o!, it); return q > 0 ? `${cantidadVista(prod as never, q)} ${prod?.name ?? 'Producto'}` : null }).filter(Boolean) as string[]
           return (
           <div key={p.order_id} className={'ag-card' + (esperaPago ? ' is-sinpago' : '') + (entregado ? ' is-hecha' : '') + (p.estado_pedido === 'cancelled' ? ' is-cancel' : '')} data-testid={`agenda-pedido-${p.order_id}`}>
             <div className="ag-card-main">
@@ -157,8 +173,16 @@ function Slot({ dia, slot, puedeReprogramar, abierto, onAbrir, onCerrar, onListo
                 {!ee && vivo && !esperaPago && <span className="pill p-warn">Sin chofer</span>}
               </div>
               <div className="ag-meta">
-                <span className="mono">{p.folio ?? '—'}</span>{nItems != null ? ` · ${nItems} producto${nItems === 1 ? '' : 's'}` : ''}{p.total != null ? ` · ${money(Number(p.total))}` : ''}{vendedora ? ` · vendió ${capitalizarNombre(vendedora)}` : ''}{p.flete ? ` · flete ${money(p.flete)}` : ''}
+                <span className="mono">{p.folio ?? '—'}</span>{lineas.length ? '' : nItems != null ? ` · ${nItems} producto${nItems === 1 ? '' : 's'}` : ''}{p.total != null ? ` · ${money(Number(p.total))}` : ''}{vendedora ? ` · vendió ${capitalizarNombre(vendedora)}` : ''}{p.flete ? ` · flete ${money(p.flete)}` : ''}
               </div>
+              {lineas.length > 0 && <div className="ag-meta" data-testid={`agenda-productos-${p.order_id}`}>{entregado ? 'Se entregó: ' : 'Lleva: '}<b style={{ fontWeight: 600, color: 'var(--ink-2, inherit)' }}>{lineas.join(' · ')}</b></div>}
+              {entregado && envio && (envio.received_by || envio.proof_image_url) && (
+                <div className="ag-meta" data-testid={`agenda-evidencia-${p.order_id}`} style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                  {envio.received_by && <span>Recibió: <b style={{ fontWeight: 600 }}>{envio.received_by}</b>{envio.delivered_at ? ` · ${new Date(envio.delivered_at).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Mazatlan' })}` : ''}</span>}
+                  {envio.proof_image_url && <button type="button" className="btn ghost sm" onClick={() => void verPrueba(envio.proof_image_url)} data-testid={`agenda-ver-prueba-${p.order_id}`}><Icon name="image" /> Ver evidencia</button>}
+                </div>
+              )}
+              {errPrueba && entregado && <div className="ag-aviso" role="alert">{errPrueba}</div>}
               <div className="ag-dir"><IcoUbic /> <span>{dir}{p.direccion?.refs ? <em> · Ref.: {p.direccion.refs}</em> : null}</span></div>
               {esperaPago && (
                 <div className="ag-aviso" data-testid={`agenda-sin-pago-${p.order_id}`}>
