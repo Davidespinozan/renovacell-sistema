@@ -14,7 +14,7 @@ import { planSurtido, canFulfill, surtirPedido, mapaEnCustodia, parcialPosible, 
 import { esComplemento, folioOriginal } from '../../data/ops/seguimiento'   // ENTREGAS PARCIALES
 import { useOpId } from '../../data/hooks/useOpId'
 import { isSurtible } from '../../data/ops/seguimiento'
-import { entregaDelPedido, esperaSalida, fechaCorta, salidaDePedido } from '../../data/ops/entrega'
+import { entregaDelPedido, esperaSalida, fechaCorta, salidaDePedido, grupoDePreparar } from '../../data/ops/entrega'
 import { useCorteEntrega } from '../../data/hooks/useCorteEntrega'
 import { ListaDetalle } from '../../app/ListaDetalle'
 import { capitalizarNombre } from '../../lib/nombres'
@@ -47,7 +47,9 @@ export function Surtido() {
     return m
   }, [products])
 
-  const pending = ordenarPorSalida(orders.filter((o) => isSurtible(o, byOrder[o.id])))
+  // POR GRUPO (4 dic 2026, Alberto): DHL, Estafeta, Local… y dentro de cada uno por fecha de salida (orden estable).
+  const pending = useMemo(() => { const hoy = hoyNegocio(); return ordenarPorSalida(orders.filter((o) => isSurtible(o, byOrder[o.id])))
+    .map((o) => ({ o, g: grupoDePreparar(entregaDelPedido(o.shipping_meta) as never, hoy) })).sort((a, b) => (a.g.orden < b.g.orden ? -1 : a.g.orden > b.g.orden ? 1 : 0)).map((x) => x.o) }, [orders, byOrder])
   // SALIDA PROGRAMADA · pagados que salen después de mañana: aún no se preparan (aparecen aquí un día antes).
   const manana = sumarDias(hoyNegocio(), 1)
   const programados = orders.filter((o) => (byOrder[o.id]?.liberado ?? o.payment_status === 'paid') && !['packed', 'shipped', 'delivered', 'fulfilled', 'cancelled'].includes(o.status ?? '')
@@ -144,6 +146,7 @@ export function Surtido() {
               para surtir varios de una vez sigue en cada renglón. */}
           <ListaDetalle
             testid="surtido" items={pending} clave={(o) => o.id}
+            grupo={(o) => grupoDePreparar(entregaDelPedido(o.shipping_meta) as never, hoyNegocio()).titulo}
             renglon={(o) => {
               const canDo = fulfillable[o.id]; const e = entregaDelPedido(o.shipping_meta); const sal = e ? salidaDePedido(e, hoyNegocio(), corte) : null
               const d = orderAddress(o.shipping_meta, null)

@@ -425,6 +425,25 @@ export function salidaDePedido(e: Pick<EntregaPedido, 'tipo' | 'salida'> & Parti
   return { etiqueta, hora, cuando, orden: `${dia}T${hora ?? '23:59'}` }
 }
 
+/** PREPARAR POR GRUPO (4 dic 2026, Alberto: «que se organicen por grupo, DHL, Estafeta y Local, con su fecha»). */
+export function medioDePreparar(e: { tipo?: string | null; paqueteria?: string | null; texto?: string | null } | null | undefined): { rango: number; nombre: string } {
+  if (!e) return { rango: 9, nombre: 'Sin forma de entrega' }
+  if (e.tipo === 'local') return { rango: 2, nombre: 'Local (chofer)' }
+  if (e.tipo === 'recoge' || e.tipo === 'mostrador') return { rango: 3, nombre: 'Recoge en sucursal' }
+  const p = (e.paqueteria ?? '').toLowerCase(), t = (e.texto ?? '').toLowerCase()
+  if (p === 'dhl' || (p === 't1' && !t.includes('estafeta'))) return { rango: 0, nombre: 'DHL' }
+  if (p === 'estafeta' || (p === 't1' && t.includes('estafeta'))) return { rango: 1, nombre: 'Estafeta' }
+  return { rango: 4, nombre: p && NOMBRE_PAQUETERIA[p as Paqueteria] ? NOMBRE_PAQUETERIA[p as Paqueteria] : 'Otra paquetería' }
+}
+/** «DHL · Sale hoy», «Local (chofer) · Sale el 05/12», «Estafeta · Atrasados (debió salir el 03/12)». */
+export function grupoDePreparar(e: Parameters<typeof salidaDePedido>[0] & { texto?: string | null }, hoy: string): { orden: string; titulo: string } {
+  const m = medioDePreparar(e)
+  const dia = (e?.horario?.fecha || e?.salida || '').slice(0, 10)
+  const ddmm = dia ? `${dia.slice(8, 10)}/${dia.slice(5, 7)}` : ''
+  const cuando = !dia ? 'sin fecha' : dia < hoy ? `atrasados (debió salir el ${ddmm})` : dia === hoy ? `sale hoy ${ddmm}` : `sale el ${ddmm}`
+  return { orden: `${m.rango}|${dia || '9999'}`, titulo: `${m.nombre} · ${cuando}` }
+}
+
 /** FILA DEL DÍA (27 nov 2026, «sistema sencillo por rol») · el Inicio de Almacén agrupa los pedidos por cuándo salen y
  *  con quién: «Sale hoy antes de las 3:30 p.m. · DHL», «Sale hoy antes de las 4:00 p.m. · chofer», «Lo recogen hoy». */
 export interface GrupoSalida { titulo: string; cuando: SalidaPedido['cuando'] | 'sin' }

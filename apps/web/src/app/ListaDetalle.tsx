@@ -17,7 +17,9 @@ export interface Renglon {
   antes?: React.ReactNode
 }
 
-export function ListaDetalle<T>({ items, clave, renglon, detalle, testid = 'md', etiqueta = 'Pedido elegido' }: {
+export function ListaDetalle<T>({ items, clave, renglon, detalle, testid = 'md', etiqueta = 'Pedido elegido', grupo }: {
+  /** Encabezado de grupo (la lista debe venir ordenada por grupo): se pinta cuando cambia. */
+  grupo?: (x: T) => string
   items: T[]
   clave: (x: T) => string
   renglon: (x: T) => Renglon
@@ -36,8 +38,12 @@ export function ListaDetalle<T>({ items, clave, renglon, detalle, testid = 'md',
   return (
     <div className={'hoy-md' + (ancho ? '' : ' hoy-md--solo')} data-testid={testid}>
       <div className="tasklist hoy-lista" data-testid={`${testid}-lista`}>
-        {items.map((x) => {
+        {items.map((x, i) => {
           const k = clave(x); const r = renglon(x); const abierta = elegida === k
+          const g = grupo ? grupo(x) : null
+          const cabecera = g != null && (i === 0 || grupo!(items[i - 1]) !== g)
+            ? <div className="md-grupo" style={{ padding: '10px 14px 6px', fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.04em', color: 'var(--ink-3)', background: 'var(--surface-2, #f3f4f6)' }} data-testid={`${testid}-grupo`}>{g} <span style={{ fontWeight: 600 }}>· {items.filter((y) => grupo!(y) === g).length}</span></div>
+            : null
           const cuerpo = (
             <>
               <span className="taskrow-tx">
@@ -52,6 +58,7 @@ export function ListaDetalle<T>({ items, clave, renglon, detalle, testid = 'md',
           const clases = 'taskrow hoy-renglon md-renglon' + (abierta ? ' hoy-renglon--sel' : '')
           return (
             <React.Fragment key={k}>
+              {cabecera}
               {r.antes
                 ? <div className={clases + ' md-renglon--con'} data-testid={`${testid}-fila-${k}`}>{r.antes}<button type="button" className="md-abrir" aria-pressed={abierta} onClick={() => tocar(k)} data-testid={`${testid}-abrir-${k}`}>{cuerpo}</button></div>
                 : <button type="button" className={clases} aria-pressed={abierta} onClick={() => tocar(k)} data-testid={`${testid}-abrir-${k}`}>{cuerpo}</button>}
