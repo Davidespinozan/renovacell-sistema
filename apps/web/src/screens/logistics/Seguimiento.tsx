@@ -183,6 +183,8 @@ export function Seguimiento({ embebido = false, soloEtapas }: { embebido?: boole
             ))}
           </div>
           <div className="hoy-filtros" role="group" aria-label="En qué va">
+            {/* 4 dic 2026 (Alberto): con «Chofer local» + «Sin confirmar entrega» en 0 no veía nada y no sabía cómo quitarlo. */}
+            <button type="button" className={'fchip' + (etapa === 'todas' ? ' on' : '')} aria-pressed={etapa === 'todas'} onClick={() => setEtapa('todas')} data-testid="seg-etapa-todas">Todos <b>{etapasChips.reduce((n, e) => n + (cuenta.porEtapa[e] ?? 0), 0)}</b></button>
             {etapasChips.map((e) => (
               <button key={e} type="button" className={'fchip' + (etapa === e ? ' on' : '')} aria-pressed={etapa === e} onClick={() => setEtapa(etapa === e ? 'todas' : e)} data-testid={`seg-etapa-${e}`}>{etiquetaEtapa(e)} <b>{cuenta.porEtapa[e]}</b></button>
             ))}
@@ -247,7 +249,9 @@ export function Seguimiento({ embebido = false, soloEtapas }: { embebido?: boole
       )}
 
       {!embebido && rows.length > 0 && visibles.length === 0 && (
-        <div className="op-vacio"><Vacio plano icono="truck" titulo="Nada con ese filtro" data-testid="seg-filtro-vacio" /></div>
+        <div className="op-vacio"><Vacio plano icono="truck" titulo="Nada con ese filtro" data-testid="seg-filtro-vacio"
+          pista={etapa !== 'todas' ? `No hay pedidos en «${etiquetaEtapa(etapa)}»${medio !== 'todos' ? ` de ${ETIQUETA_MEDIO[medio].toLowerCase()}` : ''}.` : undefined}
+          accion={<button type="button" className="btn sm" onClick={() => setEtapa('todas')} data-testid="seg-ver-todos">Ver todos{medio !== 'todos' ? ` los de ${ETIQUETA_MEDIO[medio].toLowerCase()}` : ''}</button>} /></div>
       )}
 
       {visibles.map((r) => (
