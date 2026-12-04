@@ -29,6 +29,8 @@ import { cpSugerido, faltantesEntrega, receptorParaGuia } from '../../data/shipp
 import type { LogisticsPackage, Receiver } from '../../data/shipping/model'
 import type { ProductSafe } from '../../data/types'
 import { BotonRemision } from './Remision'
+import { BotonRegresarAPreparar } from './RegresarAPreparar'   // 4 dic · Alberto: deshacer «preparado» si se equivocó
+import { regresableAPreparar } from '../../data/ops/regresarAPreparar'
 import { useRole, useRoleOpcional } from '../../auth/RoleContext'
 import { CancelOrderModal } from '../../app/CancelOrderModal'
 import { AvisoCancelacion, SolicitarCancelacion } from '../../app/Cancelacion'
@@ -212,6 +214,7 @@ export function Cola() {
                 </button>
               ) })()}
               <BotonRemision order={o} className="btn ghost" />
+              {!sol && regresableAPreparar(o, shipments) && <BotonRegresarAPreparar orderId={o.id} folio={o.external_ref ?? o.id} />}
               {!sol && (esDireccion
                 ? <button className="btn ghost" type="button" style={{ color: 'var(--danger)', marginLeft: 'auto' }} onClick={() => setCancelando(o)} data-testid="btn-cancelar-pedido">Cancelar pedido</button>
                 : <span style={{ marginLeft: 'auto' }}><SolicitarCancelacion orderId={o.id} folio={o.external_ref ?? o.id} className="btn ghost" /></span>)}
