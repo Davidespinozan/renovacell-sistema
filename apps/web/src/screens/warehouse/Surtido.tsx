@@ -10,7 +10,7 @@ import { fmtDate, money } from '../../lib/format'
 import { useAllOrders, type OrderWithItems } from '../../data/hooks/useOrders'
 import { useLots } from '../../data/hooks/useLots'
 import { useProducts } from '../../data/hooks/useProducts'
-import { planSurtido, canFulfill, surtirPedido, mapaEnCustodia, parcialPosible, piezasQueSalen, piezasQueFaltan, surtirParcial, type ItemPlan } from '../../data/ops/surtir'
+import { planSurtido, canFulfill, surtirPedido, mapaEnCustodia, parcialPosible, recortarPlan, piezasQueSalen, piezasQueFaltan, surtirParcial, type ItemPlan } from '../../data/ops/surtir'
 import { esComplemento, folioOriginal } from '../../data/ops/seguimiento'   // ENTREGAS PARCIALES
 import { useOpId } from '../../data/hooks/useOpId'
 import { isSurtible } from '../../data/ops/seguimiento'
@@ -241,14 +241,18 @@ export function SurtirModal({
   const [err, setErr] = useState<string | null>(null)
   const { opId } = useOpId() // misma intención ⇒ mismo op_id en cada reintento
 
-  const plans = useMemo(() => planSurtido(order, lots, mapaEnCustodia()), [order, lots])
+  const planBase = useMemo(() => planSurtido(order, lots, mapaEnCustodia()), [order, lots])
+  // ENTREGAR MENOS (4 dic 2026, Alberto): el sistema ve existencia (lotes POR CAPTURAR) pero en el anaquel no alcanza.
+  const [menos, setMenos] = useState<Record<string, number> | null>(null)
+  const plans = useMemo(() => (menos ? recortarPlan(planBase, menos) : planBase), [planBase, menos])
   const ok = canFulfill(plans)
   const puedeParcial = !ok && parcialPosible(plans)
+  const ofrecerMenos = !menos && canFulfill(planBase)
 
   const prepararLoQueHay = async () => {
     if (busy) return
     setBusy(true); setErr(null)
-    const res = await surtirParcial(order, opId)
+    const res = await surtirParcial(order, opId, menos ?? undefined)
     setBusy(false)
     if (res.ok) { setParcial({ folio: res.complementoFolio ?? null, faltan: res.faltan ?? piezasQueFaltan(plans) }); setDone(true) }
     else setErr(res.error ?? 'No se pudo preparar.')
@@ -297,10 +301,24 @@ export function SurtirModal({
             </div>
             <div className="mbody">
               {plans.map((p) => (
-                <ItemPlanRow key={p.item.id} plan={p} name={productsById[p.item.product_id ?? '']?.name ?? 'Producto'} producto={productsById[p.item.product_id ?? '']} />
+                <ItemPlanRow key={p.item.id} plan={p} name={productsById[p.item.product_id ?? '']?.name ?? 'Producto'} producto={productsById[p.item.product_id ?? '']}
+                  entrega={menos ? { valor: menos[p.item.id] ?? planBase.find((b) => b.item.id === p.item.id)!.allocations.reduce((n, a) => n + a.qty, 0), max: planBase.find((b) => b.item.id === p.item.id)!.allocations.reduce((n, a) => n + a.qty, 0), cambiar: (n) => { setConfirmaParcial(false); setErr(null); setMenos((m) => ({ ...(m ?? {}), [p.item.id]: n })) } } : undefined} />
               ))}
 
-              {!ok && !puedeParcial && (
+              {ofrecerMenos && (
+                <button type="button" className="btn ghost sm" style={{ marginTop: 12 }} onClick={() => setMenos({})} data-testid="surtir-entregar-menos">
+                  <Icon name="layers" /> ¿No tienes todas las piezas? Entregar menos
+                </button>
+              )}
+              {menos && !puedeParcial && (
+                <div className="sysnote" style={{ marginTop: 12 }} data-testid="surtir-menos-ayuda">
+                  <Icon name="alert" />
+                  <span>Escribe en cada producto cuántas piezas <b>sí le das</b>. Lo que no des queda pendiente y se manda sin costo cuando llegue.{' '}
+                    <button type="button" className="linkbtn" onClick={() => { setMenos(null); setConfirmaParcial(false) }} style={{ background: 'none', border: 0, padding: 0, color: 'var(--accent, inherit)', textDecoration: 'underline', cursor: 'pointer', font: 'inherit' }}>Mejor entregar todo</button></span>
+                </div>
+              )}
+
+              {!ok && !puedeParcial && !menos && (
                 <div className="sysnote" style={{ background: 'var(--danger-bg)', borderColor: 'var(--danger-line)', color: 'var(--danger)', marginTop: 12 }}>
                   <Icon name="x" />
                   <span>No hay existencia de los productos de este pedido. Cuando llegue la mercancía, prepáralo.</span>
@@ -310,7 +328,8 @@ export function SurtirModal({
                 <div className="sysnote" style={{ marginTop: 12, background: 'var(--warn-bg, #fdf6d8)', borderColor: 'var(--warn-line, #f0dc95)' }} data-testid="surtir-parcial-aviso">
                   <Icon name="alert" />
                   <span>
-                    No alcanza para todo. Puedes <b>preparar lo que hay</b> ({piezasQueSalen(plans)} {piezasQueSalen(plans) === 1 ? 'pieza' : 'piezas'}) y mandarlo ya;
+                    {menos ? <>Le das <b>{piezasQueSalen(plans)} {piezasQueSalen(plans) === 1 ? 'pieza' : 'piezas'}</b> y lo mandas ya;</>
+                      : <>No alcanza para todo. Puedes <b>preparar lo que hay</b> ({piezasQueSalen(plans)} {piezasQueSalen(plans) === 1 ? 'pieza' : 'piezas'}) y mandarlo ya;</>}
                     lo que falta ({piezasQueFaltan(plans)}) queda en un pedido «{order.external_ref}-2» que sale <b>sin costo</b> por la misma forma de entrega cuando llegue la mercancía.
                   </span>
                 </div>
@@ -324,9 +343,9 @@ export function SurtirModal({
               <div style={{ display: 'flex', gap: 10, marginTop: 18, justifyContent: 'flex-end' }}>
                 <button className="btn ghost" type="button" onClick={onClose}>Cancelar</button>
                 {puedeParcial && (confirmaParcial
-                  ? <button className="btn" type="button" onClick={() => void prepararLoQueHay()} disabled={busy} data-testid="surtir-parcial-confirmar"><Icon name="check" /> {busy ? 'Preparando…' : `Sí, preparar ${piezasQueSalen(plans)} y dejar ${piezasQueFaltan(plans)} pendientes`}</button>
-                  : <button className="btn" type="button" onClick={() => setConfirmaParcial(true)} disabled={busy} data-testid="surtir-parcial"><Icon name="layers" /> Preparar lo que hay</button>)}
-                {!puedeParcial && <button className="btn" type="button" onClick={confirm} disabled={!ok || busy} style={!ok || busy ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}>
+                  ? <button className="btn" type="button" onClick={() => void prepararLoQueHay()} disabled={busy} data-testid="surtir-parcial-confirmar"><Icon name="check" /> {busy ? 'Preparando…' : `Sí, entregar ${piezasQueSalen(plans)} y dejar ${piezasQueFaltan(plans)} pendientes`}</button>
+                  : <button className="btn" type="button" onClick={() => setConfirmaParcial(true)} disabled={busy} data-testid="surtir-parcial"><Icon name="layers" /> {menos ? 'Preparar estas piezas' : 'Preparar lo que hay'}</button>)}
+                {!puedeParcial && !menos && <button className="btn" type="button" onClick={confirm} disabled={!ok || busy} style={!ok || busy ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}>
                   <Icon name="check" /> {busy ? 'Confirmando…' : err ? 'Reintentar' : 'Confirmar y descontar'}
                 </button>}
               </div>
@@ -339,13 +358,23 @@ export function SurtirModal({
 }
 
 // CAJAS-MEDIOS: cantidades por línea en cajas con medios para los de media caja (interno sin cambios).
-function ItemPlanRow({ plan, name, producto }: { plan: ItemPlan; name: string; producto?: ProductSafe }) {
+function ItemPlanRow({ plan, name, producto, entrega }: { plan: ItemPlan; name: string; producto?: ProductSafe; entrega?: { valor: number; max: number; cambiar: (n: number) => void } }) {
   const mc = esMediaCaja(producto)
   return (
     <div style={{ padding: '12px 0', borderBottom: '1px solid var(--line)' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
         <span style={{ fontWeight: 600, fontSize: 14 }}>{name} <span style={{ color: 'var(--ink-3)' }}>×{cantidadVista(producto, plan.item.qty)}</span></span>
-        {plan.shortfall > 0 && <span className="pill p-dang" style={{ marginLeft: 'auto' }}>Faltan {mc ? cantidadVista(producto, plan.shortfall) : `${plan.shortfall} ${plan.shortfall === 1 ? 'pieza' : 'piezas'}`}</span>}
+        {entrega && (
+          <label style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
+            Le das
+            <input type="number" inputMode="numeric" min={0} max={entrega.max} step={1} value={entrega.valor}
+              onChange={(e) => entrega.cambiar(e.target.value === '' ? 0 : Number(e.target.value))}
+              aria-label={`Cuántas piezas de ${name} le das`} data-testid={`surtir-menos-${plan.item.id}`}
+              style={{ width: 64, padding: '6px 8px', border: '1px solid var(--line)', borderRadius: 10, font: 'inherit', textAlign: 'right' }} />
+            pzas
+          </label>
+        )}
+        {plan.shortfall > 0 && <span className="pill p-dang" style={entrega ? undefined : { marginLeft: 'auto' }}>Faltan {mc ? cantidadVista(producto, plan.shortfall) : `${plan.shortfall} ${plan.shortfall === 1 ? 'pieza' : 'piezas'}`}</span>}
       </div>
       <div className="tbl-scroll">
         <table className="tbl-cards">

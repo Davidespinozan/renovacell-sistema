@@ -72,3 +72,15 @@ describe('URGENTE 4 dic: el trigger del CRM corre también en cobros y créditos
     expect(cuerpo).toMatch(/if tg_table_name = 'orders' then\s+if coalesce\(to_jsonb\(new\) -> 'shipping_meta'/)
   })
 })
+
+import { recortarPlan } from './surtir'
+describe('recortarPlan (entregar menos)', () => {
+  it('recorta FEFO al número que se entrega y el resto es faltante', () => {
+    const lot = (id: string) => ({ id }) as never
+    const plans = [{ item: { id: 'i1', qty: 5 } as never, allocations: [{ lot: lot('a'), qty: 3 }, { lot: lot('b'), qty: 2 }], shortfall: 0 }]
+    const r = recortarPlan(plans, { i1: 4 })
+    expect(r[0].allocations.map((a) => a.qty)).toEqual([3, 1]); expect(r[0].shortfall).toBe(1)
+    expect(recortarPlan(plans, { i1: 99 })[0].shortfall).toBe(0)
+    expect(recortarPlan(plans, { i1: 0 })[0].allocations).toEqual([])
+  })
+})

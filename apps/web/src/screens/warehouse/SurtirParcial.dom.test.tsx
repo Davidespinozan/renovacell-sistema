@@ -24,3 +24,19 @@ describe('Preparar lo que hay', () => {
     expect((await screen.findByTestId('surtir-parcial-hecho')).textContent).toMatch(/S100-2.*Esperando mercancía.*sin costo/)
   })
 })
+
+// 4 dic 2026 (Alberto, «sigue igual»): el sistema ve existencia (lotes POR CAPTURAR) pero en el anaquel no alcanza.
+describe('Entregar menos', () => {
+  const completo = { ...(pedido as object), items: [{ id: 'i1', product_id: 'A', qty: 5, unit_price: 100 }, { id: 'i2', product_id: 'A', qty: 2, unit_price: 100 }] } as never
+  it('con existencia suficiente se puede escribir cuántas sí le das y lo demás queda pendiente', async () => {
+    surtirParcial.mockClear()
+    render(<SurtirModal order={completo} productsById={{ A: { id: 'A', name: 'NABOTA 200 UI' } as never }} onClose={() => {}} />)
+    expect(screen.queryByTestId('surtir-parcial')).toBeNull()
+    fireEvent.click(screen.getByTestId('surtir-entregar-menos'))
+    fireEvent.change(screen.getByTestId('surtir-menos-i1'), { target: { value: '3' } })
+    expect(screen.getByTestId('surtir-parcial-aviso').textContent).toMatch(/Le das 5 piezas.*lo que falta \(2\)/)
+    fireEvent.click(screen.getByTestId('surtir-parcial'))
+    fireEvent.click(screen.getByTestId('surtir-parcial-confirmar'))
+    await waitFor(() => expect(surtirParcial).toHaveBeenCalledWith(completo, 'op-1', { i1: 3 }))
+  })
+})

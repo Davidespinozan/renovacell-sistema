@@ -129,16 +129,29 @@ export async function surtirPedido(order: OrderWithItems, opId: string = newOpId
 export function parcialPosible(plans: ItemPlan[]): boolean {
   return plans.some((p) => p.allocations.some((a) => a.qty > 0)) && plans.some((p) => p.shortfall > 0)
 }
+/** ENTREGAR MENOS (4 dic 2026, Alberto): el sistema cree que hay (p. ej. lotes POR CAPTURAR) pero físicamente no
+ *  alcanza. Recorta cada renglón a lo que Almacén dice que entrega (FEFO, del lote que caduca primero) y lo demás
+ *  queda como faltante → mismo `surtir_parcial` (complemento «-2» sin costo). */
+export function recortarPlan(plans: ItemPlan[], cuantas: Record<string, number>): ItemPlan[] {
+  return plans.map((p) => {
+    const disponible = p.allocations.reduce((n, a) => n + a.qty, 0)
+    const pedido = cuantas[p.item.id]
+    let resta = pedido == null || !Number.isFinite(pedido) ? disponible : Math.max(0, Math.min(Math.floor(pedido), disponible))
+    const allocations = p.allocations.map((a) => { const q = Math.min(a.qty, resta); resta -= q; return { ...a, qty: q } }).filter((a) => a.qty > 0)
+    return { ...p, allocations, shortfall: p.item.qty - allocations.reduce((n, a) => n + a.qty, 0) }
+  })
+}
 export const piezasQueSalen = (plans: ItemPlan[]) => plans.reduce((n, p) => n + p.allocations.reduce((m, a) => m + a.qty, 0), 0)
 export const piezasQueFaltan = (plans: ItemPlan[]) => plans.reduce((n, p) => n + p.shortfall, 0)
 
 export interface ParcialResult { ok: boolean; error?: string; ambiguous?: boolean; complementoFolio?: string | null; faltan?: number }
 
-export async function surtirParcial(order: OrderWithItems, opId: string = newOpId()): Promise<ParcialResult> {
+export async function surtirParcial(order: OrderWithItems, opId: string = newOpId(), cuantas?: Record<string, number>): Promise<ParcialResult> {
   if (!['pending_payment', 'paid', 'picking'].includes(order.status ?? '')) return { ok: false, error: 'Ese pedido ya fue preparado o cerrado.' }
   if (!hasSupabase) return { ok: false, error: 'Preparar en partes requiere conexión con el servidor.' }
-  const plans = planSurtido(order, getSnapshotLots(), mapaEnCustodia())
-  if (!parcialPosible(plans)) return { ok: false, error: canFulfill(plans) ? 'Alcanza para todo: prepáralo completo.' : 'No hay existencia de ningún producto de este pedido.' }
+  const base = planSurtido(order, getSnapshotLots(), mapaEnCustodia())
+  const plans = cuantas ? recortarPlan(base, cuantas) : base
+  if (!parcialPosible(plans)) return { ok: false, error: canFulfill(plans) ? 'Alcanza para todo: prepáralo completo.' : (cuantas ? 'Pon cuántas piezas sí entregas (al menos una).' : 'No hay existencia de ningún producto de este pedido.') }
   const allocations = plans.flatMap((p) => p.allocations.filter((a) => a.qty > 0).map((a) => ({ order_item_id: p.item.id, lot_id: a.lot.id, qty: a.qty })))
   // `surtir_parcial` aún no está en los tipos generados: misma idempotencia W1 (inventory_operations) que surtir_pedido.
   const r = await runW1Command('surtir_parcial' as never, { p_op_id: opId, p_order: order.id, p_allocations: allocations } as never, opId)
