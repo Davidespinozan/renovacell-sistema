@@ -14,6 +14,7 @@ import { reloadOrders } from '../../data/store/ordersStore'
 import { reloadInventory } from '../../data/store/lotsStore'
 import colaSrc from './Cola.tsx?raw'
 import migracion from '../../../../../supabase/migrations/20270408720000_regresar_a_preparar.sql?raw'
+import arreglo from '../../../../../supabase/migrations/20270408730000_regresar_a_preparar_op.sql?raw'
 
 beforeEach(cleanup)
 const env = (x: Record<string, unknown>) => ({ order_id: 'o1', status: 'por_despachar', tracking_number: null, dispatched_at: null, ...x }) as never
@@ -63,17 +64,23 @@ describe('regresar', () => {
 })
 
 describe('servidor', () => {
-  const fn = migracion.slice(migracion.indexOf('function public.regresar_a_preparar'), migracion.indexOf('revoke all on function public.regresar_a_preparar'))
+  const fn = arreglo.slice(arreglo.indexOf('function public.regresar_a_preparar'), arreglo.indexOf('revoke all on function public.regresar_a_preparar'))
+  it('arreglo: cada movimiento lleva su operación registrada (op_id NOT NULL); solo funciones', () => {
+    expect(arreglo).not.toMatch(/alter table|create index|drop /i)
+    expect(fn).toMatch(/v_op uuid := gen_random_uuid\(\)/)
+    expect(fn).toMatch(/created_by, op_id, order_id, order_item_id\)\s+values \(r\.lot_id, r\.neto, 'ajuste', v_ref, v_uid, v_op, p_order, r\.order_item_id\)/)
+    expect(fn).toMatch(/perform public\._w1_op_finish\(v_op, 'ajuste'/)
+    expect(arreglo).toMatch(/grant execute on function public\.regresar_a_preparar\(uuid, text\) to authenticated/)
+  })
   it('solo funciones; Almacén/Dirección; solo empacado; bloquea con guía o si ya salió', () => {
     expect(migracion).not.toMatch(/alter table|create index|drop /i)
     expect(fn).toMatch(/array\['admin','warehouse','packing'\]/)
     expect(fn).toMatch(/if v_ord\.status <> 'packed' then/)
     expect(fn).toMatch(/GUIA_ACTIVA/); expect(fn).toMatch(/YA_SALIO/)
-    expect(migracion).toMatch(/grant execute on function public\.regresar_a_preparar\(uuid, text\) to authenticated/)
   })
   it('devuelve al lote lo neto con un ajuste ligado al renglón y regresa el pedido a pagado / por cobrar', () => {
     expect(fn).toMatch(/update public\.lots set quantity = quantity \+ r\.neto/)
-    expect(fn).toMatch(/values \(r\.lot_id, r\.neto, 'ajuste', v_ref, v_uid, p_order, r\.order_item_id\)/)
+    expect(fn).toMatch(/values \(r\.lot_id, r\.neto, 'ajuste', v_ref, v_uid, v_op, p_order, r\.order_item_id\)/)
     expect(fn).toMatch(/case when v_ord\.payment_status = 'paid' then 'paid' else 'pending_payment' end/)
     expect(fn).toMatch(/update public\.order_items set lot_id = null where order_id = p_order/)
     expect(fn).toMatch(/Pedido %s surtido · por empacar/)
