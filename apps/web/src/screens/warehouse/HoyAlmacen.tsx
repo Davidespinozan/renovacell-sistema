@@ -195,7 +195,8 @@ export function HoyAlmacen() {
       </div>
     )
   }
-  const filaRecoger = (o: OrderWithItems) => <FilaRecoger o={o} nombreProducto={(id) => byId[id]?.name ?? 'Producto'} producto={(id) => byId[id]} />
+  // key por pedido (4 dic, Alberto): el panel es el mismo al pasar al siguiente pedido y se quedaba el nombre del anterior
+  const filaRecoger = (o: OrderWithItems) => <FilaRecoger key={o.id} o={o} nombreProducto={(id) => byId[id]?.name ?? 'Producto'} producto={(id) => byId[id]} />
   const renglon = (clave: string, o: OrderWithItems, paso: { texto: string; pill: string }) => (
     <button key={clave} type="button" className={'taskrow hoy-renglon' + (elegido === clave ? ' hoy-renglon--sel' : '')} aria-pressed={elegido === clave} onClick={() => setSel(clave)} data-testid={`hoy-caso-${o.id}`}>
       <span className="taskrow-tx">

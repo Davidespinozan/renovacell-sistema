@@ -246,3 +246,10 @@ describe('<HoyAlmacen> · en el celular', () => {
     expect(screen.getByRole('heading', { name: /Entregar al chofer · S2/ })).toBeTruthy()
   })
 })
+
+import hoySrc from './HoyAlmacen.tsx?raw'
+describe('para recoger · el nombre no se queda del pedido anterior (4 dic 2026, Alberto)', () => {
+  it('el detalle monta una fila nueva por pedido (key por pedido)', () => {
+    expect(hoySrc).toMatch(/const filaRecoger = \(o: OrderWithItems\) => <FilaRecoger key=\{o\.id\} o=\{o\}/)
+  })
+})
