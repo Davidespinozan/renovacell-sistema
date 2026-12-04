@@ -201,7 +201,7 @@ function TablaVentas({ lista, seg, nombreProducto, abierto, setAbierto, capturad
                               <div style={{ color: 'var(--ink-2)', marginBottom: 4 }} data-testid="mis-ventas-traza">
                                 {s.empacado_at && <div>✓ Empacado: {fechaHora(s.empacado_at)}</div>}
                                 {s.salio_at && <div>✓ Salió del almacén: {fechaHora(s.salio_at)}{s.chofer ? ` · chofer ${s.chofer}` : ''}{s.guia ? ` · guía ${s.guia}` : ''}</div>}
-                                {s.entregado_at && <div>✓ Entregado: {fechaHora(s.entregado_at)}{s.recibio ? ` · recibió ${s.recibio}` : ''}</div>}
+                                {s.entregado_at && <div>✓ Entregado: {fechaHora(s.entregado_at)}{s.recibio ? ` · recibió ${s.recibio}` : ''}{s.sin_ubicacion ? ` · sin ubicación: «${s.sin_ubicacion}»` : ''}</div>}
                               </div>
                             )}
                             {Number(o.shipping_cost ?? 0) > 0 && (

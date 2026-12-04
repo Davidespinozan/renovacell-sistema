@@ -6,6 +6,7 @@ export interface SeguimientoVenta {
   empacado_at?: string | null; salio_at?: string | null; entregado_at?: string | null; carga_recibida_at?: string | null
   despacho_por?: string | null; chofer?: string | null; recibio?: string | null; con_foto?: boolean
   guia?: string | null; paqueteria?: string | null; incidente?: string | null
+  sin_ubicacion?: string | null   // motivo del chofer cuando entregó sin ubicación (4 dic 2026)
 }
 export type EtapaSeguimiento = 'entregado' | 'salio' | 'empacado' | 'almacen' | 'por_confirmar' | 'esperando_mercancia' | 'cancelado'
 

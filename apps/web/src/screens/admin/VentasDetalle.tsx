@@ -385,7 +385,7 @@ function SeguimientoDeLaVenta({ order }: { order: OrderWithItems }) {
     ['Empacado', s.empacado_at],
     ['Salió del almacén', s.salio_at, [s.despacho_por ? `despachó ${s.despacho_por}` : '', s.chofer ? `chofer ${s.chofer}` : '', s.paqueteria ? s.paqueteria.toUpperCase() : '', s.guia ? `guía ${s.guia}` : ''].filter(Boolean).join(' · ')],
     ['El chofer recibió la carga', s.carga_recibida_at],
-    ['Entregado', s.entregado_at, [s.recibio ? `recibió ${s.recibio}` : '', s.con_foto ? 'con foto de evidencia' : ''].filter(Boolean).join(' · ')],
+    ['Entregado', s.entregado_at, [s.recibio ? `recibió ${s.recibio}` : '', s.con_foto ? 'con foto de evidencia' : '', s.sin_ubicacion ? `sin ubicación: «${s.sin_ubicacion}»` : ''].filter(Boolean).join(' · ')],
   ]
   return (
     <div className="sysnote" style={{ marginBottom: 14, display: 'grid', gap: 4 }} data-testid="venta-detalle-seguimiento">
