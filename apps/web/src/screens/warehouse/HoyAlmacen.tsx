@@ -320,13 +320,16 @@ export function HoyAlmacen() {
               const hecha = e.envio_estado === 'delivered' || ['delivered', 'fulfilled'].includes(e.estado_pedido ?? '')
               const est = hecha ? { t: 'Entregado', p: 'p-ok' } : e.estado_pedido === 'shipped' ? { t: 'En ruta', p: 'p-blue' } : e.estado_pedido === 'packed' ? { t: 'Empacado', p: 'p-blue' } : (byOrder[e.order_id]?.liberado ?? e.pagado) ? { t: 'Por preparar', p: 'p-warn' } : { t: 'Espera cobro', p: 'p-neu' }   // 4 dic: con crédito / cobro al recibir ya se prepara
               return (
-                <div key={e.order_id} className="taskrow" data-testid={`hoy-local-${e.order_id}`}>
+                // 4 dic 2026 (Alberto: «aquí no me deja darle clic»): el renglón abre el pedido (con «Preparar» si ya toca).
+                <button key={e.order_id} type="button" className={'taskrow hoy-renglon' + (elegido === e.order_id || elegido === 'c:' + e.order_id ? ' hoy-renglon--sel' : '')}
+                  disabled={!orders.some((o) => o.id === e.order_id)}
+                  onClick={() => setSel(visibles.some((o) => o.id === e.order_id) ? e.order_id : 'c:' + e.order_id)} data-testid={`hoy-local-${e.order_id}`}>
                   <span className="taskrow-tx">
                     <span className="taskrow-t"><b className="mono">{e.inicio}</b> · {capitalizarNombre(e.cliente) || e.cliente}</span>
                     <span className="taskrow-d">{[e.folio, e.direccion?.cp ? `C.P. ${e.direccion.cp}` : null, e.chofer ? `chofer ${e.chofer}` : 'sin chofer'].filter(Boolean).join(' · ')}</span>
                   </span>
                   <span className={'pill ' + est.p}>{est.t}</span>
-                </div>
+                </button>
               )
             })}
         </div>
