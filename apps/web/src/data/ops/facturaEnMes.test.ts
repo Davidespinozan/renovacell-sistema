@@ -6,7 +6,7 @@ import mig from '../../../../../supabase/migrations/20270408020000_factura_en_me
 describe('factura solo dentro del mes de la venta', () => {
   it('el aviso explica la regla y dice las fechas', () => {
     const m = mensajeDeError({ message: 'FACTURA_FUERA_DE_MES: la venta es de 15/10/2026; la factura se pide a más tardar el 31/10/2026 y ahora va en la factura global del mes a público en general', code: '23514' } as never, 'comando')
-    expect(m).toMatch(/último día del mes de la venta/)
+    expect(m).toMatch(/último día del mes en que se pagó/)
     expect(m).toMatch(/31\/10\/2026/)
   })
   it('servidor: hora de Culiacán, último día incluido, solo solicitudes nuevas', () => {
