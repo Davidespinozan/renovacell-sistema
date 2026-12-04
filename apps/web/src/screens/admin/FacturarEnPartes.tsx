@@ -146,7 +146,8 @@ function Divisor({ orderId, resto, receptorPedido, nombre, hayFijas, onCancelar,
                 ? <input style={{ ...inp, width: 130 }} inputMode="decimal" placeholder="Monto" value={b.monto} onChange={(e) => set(i, { monto: e.target.value.replace(/[^0-9.]/g, '') })} aria-label={`Monto de la factura ${i + 1}`} />
                 : <span className="ms">{pl ? money(pl.total) : '—'}</span>}
               <select style={inp} value={b.forma} onChange={(e) => set(i, { forma: e.target.value })} aria-label={`Forma de pago de la factura ${i + 1}`}>
-                {FORMAS_PAGO.map(([k, t]) => <option key={k} value={k}>{t}</option>)}
+                {/* Se divide solo lo pagado → de contado (PUE): «99 · Por definir» no aplica (4 dic 2026). */}
+                {FORMAS_PAGO.filter(([k]) => k !== '99').map(([k, t]) => <option key={k} value={k}>{t}</option>)}
               </select>
               <label className="ms" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                 <input type="checkbox" checked={b.otroRfc} onChange={(e) => set(i, { otroRfc: e.target.checked, receiver: e.target.checked ? normalizeFiscalProfile({}) : receptorPedido })} /> Otro RFC

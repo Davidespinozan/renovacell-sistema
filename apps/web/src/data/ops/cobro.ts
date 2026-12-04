@@ -7,8 +7,12 @@ import { hoyNegocio, sumarDias } from '../periodo'
 
 export type FormaPago = 'efectivo' | 'tarjeta' | 'transferencia' | 'por_cobrar' | 'link' | 'al_recibir' | 'credito'
 export type TipoTarjeta = 'credito' | 'debito'
-/** Con terminal o Clip la tarjeta se pasa en persona: se pregunta si fue de crédito o de débito. */
-export const pideTipoTarjeta = (c: Pick<CobroElegido, 'forma' | 'canal'> | null | undefined): boolean => c?.forma === 'tarjeta' && (c.canal === 'terminal' || c.canal === 'clip')
+/** Crédito o débito (forma 04/28 del SAT): con terminal o Clip (2 dic 2026) y también con link de pago, ya pagado o para
+ *  después (4 dic 2026, Claudia: «cuando se hace el pedido y se indica pagar con liga, que indique tarjeta de crédito o débito»). */
+export const pideTipoTarjeta = (c: Pick<CobroElegido, 'forma' | 'canal'> | null | undefined): boolean =>
+  (c?.forma === 'tarjeta' && !!c.canal) || c?.forma === 'link'
+export const TIPOS_TARJETA: Array<[TipoTarjeta, string]> = [['credito', 'Crédito'], ['debito', 'Débito']]
+export const textoTipoTarjeta = (t: string | null | undefined): string | null => t === 'credito' ? 'tarjeta de crédito' : t === 'debito' ? 'tarjeta de débito' : null
 export type CanalCobro = 'caja' | 'clip' | 'terminal' | 'link' | 'link_clip' | 'transferencia'
 export interface CobroElegido {
   forma: FormaPago
@@ -19,7 +23,7 @@ export interface CobroElegido {
   canal?: CanalCobro | null
   /** FECHA DEL PAGO (2 dic 2026, Claudia): cuándo pagó el cliente (YYYY-MM-DD). Vacío = hoy. */
   fecha?: string | null
-  /** Terminal o Clip: ¿la tarjeta fue de crédito o de débito? (2 dic 2026, Claudia; forma 04/28 del SAT). */
+  /** Terminal, Clip o link: ¿la tarjeta fue (o será) de crédito o de débito? (2 y 4 dic 2026, Claudia; forma 04/28 del SAT). */
   tipoTarjeta?: TipoTarjeta | null
   /** Link de pago para después: de BanBajío o de Clip (2 dic 2026). */
   linkDe?: 'banbajio' | 'clip' | null
@@ -91,7 +95,7 @@ export function faltaEnCobro(c: CobroElegido | null, total: number, modo: ModoCo
   if (pagaAhora && c.monto != null && c.monto > total + 0.009) return 'El monto es mayor a lo que debe.'
   if (c.forma === 'efectivo' && c.recibido != null && c.recibido < (c.monto ?? total)) return 'El efectivo recibido no alcanza.'
   if (c.forma === 'tarjeta' && !c.canal) return '¿Con qué se cobró? Terminal, Clip o link de pago.'
-  if (pideTipoTarjeta(c) && !c.tipoTarjeta) return '¿La tarjeta fue de crédito o de débito?'
+  if (pideTipoTarjeta(c) && !c.tipoTarjeta) return c.forma === 'link' ? '¿Va a pagar el link con tarjeta de crédito o de débito?' : '¿La tarjeta fue de crédito o de débito?'
   if (pagaAhora && c.fecha && hoy && c.fecha > hoy) return 'La fecha del pago no puede ser futura.'
   // REF-OPCIONAL (26 nov 2026, dueño: «solo nos retrasa»): la referencia de la transferencia ya no detiene la venta.
   if (c.forma === 'al_recibir' && !c.con) return '¿Cómo va a pagar al recibir? Efectivo, terminal o transferencia.'
@@ -140,7 +144,7 @@ export function resultadoCobro(c: CobroElegido, vence?: string | null, total?: n
       if (c.confianza) return { pagado: false, texto: `pasa a Almacén aunque todavía no paga (cliente de confianza). El pago queda pendiente en «Cobrar pedidos»: tiene ${DIAS_CONFIANZA} días. Dirección recibió el aviso.` }
       return { pagado: false, texto: 'quedó POR CONFIRMAR: cuando pague, tócalo en «Cobrar pedidos» → Confirmar venta, y en ese momento pasa a Almacén.' }
     case 'link':
-      return { pagado: false, texto: 'quedó por cobrar con link de pago: sácalo en la app de BanBajío y pégalo en «Cobrar pedidos». Pasa a Almacén cuando se pague.' }
+      return { pagado: false, texto: `quedó por cobrar con link de pago${c.tipoTarjeta ? ` (${textoTipoTarjeta(c.tipoTarjeta)})` : ''}: ` + 'sácalo en la app de BanBajío y pégalo en «Cobrar pedidos». Pasa a Almacén cuando se pague.' }
   }
 }
 

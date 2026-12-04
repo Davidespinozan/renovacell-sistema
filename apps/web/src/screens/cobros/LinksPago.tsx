@@ -4,7 +4,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { FormaDePago } from '../../app/FormaDePago'
 import { BotonMandarSinPago } from '../../app/MandarSinPago'
-import { cobrarVenta, faltaEnCobro, resultadoCobro, type CobroElegido } from '../../data/ops/cobro'
+import { TIPOS_TARJETA, cobrarVenta, faltaEnCobro, resultadoCobro, textoTipoTarjeta, type CobroElegido, type TipoTarjeta } from '../../data/ops/cobro'
 import { hoyNegocio } from '../../data/periodo'
 import { reloadOrders } from '../../data/store/ordersStore'
 import { Check, CreditCard, Send, X } from 'lucide-react'
@@ -121,7 +121,7 @@ export function LinksPago({ cliente = clientePorDefecto }: { cliente?: ClienteLi
         <section className="sgs-grupo"><h3>Últimos 30 días <small>({cerrados.length})</small></h3>
           <ul>{cerrados.map((l) => (
             <li key={l.id} className="sgs-item" data-testid="link-cerrado">
-              <div className="sgs-tx"><b>{capitalizarNombre(l.cliente ?? 'Cliente')} · {l.folio}</b><span>{money(l.monto)} · {ETIQUETA[l.estado]}{l.referencia ? ` · ${l.referencia}` : ''}</span></div>
+              <div className="sgs-tx"><b>{capitalizarNombre(l.cliente ?? 'Cliente')} · {l.folio}</b><span>{money(l.monto)} · {ETIQUETA[l.estado]}{l.tipo_tarjeta ? ` · ${textoTipoTarjeta(l.tipo_tarjeta)}` : ''}{l.referencia ? ` · ${l.referencia}` : ''}</span></div>
             </li>))}</ul>
         </section>
       )}
@@ -133,12 +133,14 @@ function Fila({ l, cobra, cliente, hecho }: { l: LinkPago; cobra: boolean; clien
   const [url, setUrl] = useState('')
   const [ref, setRef] = useState('')
   const [fechaPago, setFechaPago] = useState(hoyNegocio())   // 2 dic 2026: el día en que pagó el cliente
+  // CRÉDITO O DÉBITO (4 dic 2026, Claudia): viene el que se eligió al levantar el pedido; quien lo ve en el banco lo confirma.
+  const [tarjeta, setTarjeta] = useState<TipoTarjeta | null>(l.tipo_tarjeta ?? null)
   const dom = dominioDe(url)
   return (
     <li className="sgs-item" data-testid="link-pago" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8 }}>
       <div className="sgs-tx">
         <b><CreditCard size={14} /> {capitalizarNombre(l.cliente ?? 'Cliente')} · pedido {l.folio} · {money(l.monto)}</b>
-        <span><span className={`pill ${l.estado === 'solicitado' ? 'p-warn' : 'p-neu'}`}>{ETIQUETA[l.estado]}</span> {VIA[l.via]}{!l.es_mio && l.vendedor ? ` · cartera de ${l.vendedor}` : ''}</span>
+        <span><span className={`pill ${l.estado === 'solicitado' ? 'p-warn' : 'p-neu'}`}>{ETIQUETA[l.estado]}</span> {VIA[l.via]}{!l.es_mio && l.vendedor ? ` · cartera de ${l.vendedor}` : ''}{l.tipo_tarjeta ? <> · <b data-testid="link-tipo-tarjeta">{textoTipoTarjeta(l.tipo_tarjeta)}</b></> : ''}</span>
         {l.estado === 'enviado' && l.url_guardada && <small>Enviado: {dominioDe(l.url_guardada)}{l.banbajio === false && !/clip\.mx/i.test(l.url_guardada) ? ' · ⚠️ no parece de BanBajío ni de Clip' : ''}</small>}
       </div>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -154,7 +156,13 @@ function Fila({ l, cobra, cliente, hecho }: { l: LinkPago; cobra: boolean; clien
           <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 12.5, color: 'var(--ink-3)' }}>Pagó el
             <input className="input" type="date" value={fechaPago} max={hoyNegocio()} onChange={(e) => setFechaPago(e.target.value || hoyNegocio())} data-testid="link-fecha" style={{ width: 150 }} />
           </label>
-          <button type="button" className="btn sm" onClick={() => void hecho(cliente.pagado(l.id, ref.trim() || null, fechaPago !== hoyNegocio() ? fechaPago : null), 'Pago registrado.')} data-testid="link-pagado"><Check size={14} /> Ya pagó (lo vi en el banco)</button>
+          <span className="seg" role="group" aria-label="Tipo de tarjeta" title="¿Con qué tarjeta pagó? (crédito o débito, como se ve en el banco)">
+            {TIPOS_TARJETA.map(([k, t]) => (
+              <button key={k} type="button" className={tarjeta === k ? 'active' : undefined} aria-pressed={tarjeta === k} onClick={() => setTarjeta(k)} data-testid={`link-tipo-${k}`}>{t}</button>
+            ))}
+          </span>
+          <button type="button" className="btn sm" disabled={!tarjeta} title={tarjeta ? undefined : 'Elige si la tarjeta fue de crédito o de débito'}
+            onClick={() => void hecho(cliente.pagado(l.id, ref.trim() || null, fechaPago !== hoyNegocio() ? fechaPago : null, tarjeta), 'Pago registrado.')} data-testid="link-pagado"><Check size={14} /> Ya pagó (lo vi en el banco)</button>
         </div>
       )}
     </li>

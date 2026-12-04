@@ -52,7 +52,7 @@ describe('<TimbrarCFDI>', () => {
     fireEvent.click(await screen.findByTestId('cfdi-timbrar-btn'))
     const r = await screen.findByTestId('cfdi-resultado')
     expect(r).toHaveTextContent('El nombre del receptor no coincide con el RFC.')
-    expect(screen.getByTestId('cfdi-que-hacer')).toHaveTextContent('Datos fiscales del pedido'); expect(screen.getByTestId('cfdi-que-hacer')).toHaveTextContent('Revisión fiscal')
+    expect(screen.getByTestId('cfdi-que-hacer')).toHaveTextContent('Corregir y volver a timbrar'); expect(screen.getByTestId('cfdi-que-hacer')).toHaveTextContent('Revisión fiscal')
     expect(screen.queryByTestId('cfdi-correo-no')).toBeNull(); expect(screen.queryByTestId('cfdi-correo-ok')).toBeNull()
   })
   it('cobro con tarjeta: pide crédito o débito', async () => {

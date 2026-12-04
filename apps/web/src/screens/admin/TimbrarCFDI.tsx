@@ -36,7 +36,7 @@ export function TimbrarCFDI({ docId, modo, onCambio, cliente = clientePorDefecto
       )}
       {res.status === 'fallido' && (
         <div data-testid="cfdi-que-hacer" style={{ marginTop: 6, fontWeight: 400 }}>
-          No se emitió ninguna factura. Corrige lo que indica y vuelve a intentarlo: los datos del cliente (RFC, nombre, régimen, código postal) se cambian en «Datos fiscales del pedido»; los del producto, en «Revisión fiscal».
+          No se emitió ninguna factura. Corrige lo que indica y vuelve a intentarlo: los datos del cliente (RFC, nombre, régimen, código postal, uso de CFDI) y la forma de pago se cambian con «Corregir y volver a timbrar»; los del producto, en «Revisión fiscal».
         </div>
       )}
       {res.faltantes?.length ? <ul style={{ margin: '6px 0 0 16px' }}>{res.faltantes.map((f) => <li key={f}>{f}</li>)}</ul> : null}

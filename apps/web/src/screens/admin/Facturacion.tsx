@@ -29,6 +29,8 @@ import { estadoFiscalPedido, mensajeEstadoFiscal, SIN_SOLICITUD, type EstadoFisc
 import { useRoleOpcional } from '../../auth/RoleContext'
 import { TimbrarCFDI } from './TimbrarCFDI'   // TIMBRADO REAL (2 nov 2026)
 import { FacturarEnPartes } from './FacturarEnPartes'   // FACTURAR EN PARTES (28 nov 2026)
+import { CorregirFactura } from './CorregirFactura'   // CORREGIR Y VOLVER A TIMBRAR (4 dic 2026)
+import { explicarFallo, sePuedeCorregir } from '../../data/ops/facturaCorregir'
 import { hayPartesVivas, partesFiscales, type ParteFiscal } from '../../data/ops/facturaPartes'
 import { FacturaGlobal } from './FacturaGlobal'   // FACTURA GLOBAL MENSUAL (26 nov 2026)
 import { downloadCfdi } from '../../data/ops/cfdiDownload'
@@ -389,6 +391,12 @@ export function BillDetail({ order, productsById, clientName, clientEmail = '', 
   useEffect(() => { let vivo = true; void partesFiscales(order.id).then((x) => { if (vivo) setPartes(x) }); return () => { vivo = false } }, [order.id, verPartes])
   const enPartes = hayPartesVivas(partes)
   const recargarFiscal = () => { setVerPartes((n) => n + 1); void estadoFiscalPedido(order.id).then(setFis) }
+  // CORREGIR Y VOLVER A TIMBRAR (4 dic 2026, Claudia): una solicitud que NO se timbró (pendiente o rechazada) se corrige
+  // —datos fiscales y forma/método de pago— y se vuelve a timbrar por el camino de siempre. Dirección/Facturación.
+  const [corrigiendo, setCorrigiendo] = useState(false)
+  const [corregida, setCorregida] = useState(0)   // cuántas veces se corrigió (refresca la vista previa)
+  const corregible = !esVentas && !enPartes && !emitida && !!fis.doc_id && sePuedeCorregir(fis.status)
+  const falloFiscal = fis.status === 'fallido' ? explicarFallo(fis.error_code, fis.error_message) : null
   const renglonesVenta = useMemo(() => order.items.filter((it) => it.product_id).map((it) => ({
     product_id: it.product_id as string, nombre: productsById[it.product_id ?? '']?.name ?? 'Producto',
     qty: Number(it.qty), importe: Math.round(Number(it.qty) * Number(it.unit_price) * 100) / 100,
@@ -640,6 +648,29 @@ export function BillDetail({ order, productsById, clientName, clientEmail = '', 
             </div>
           )}
 
+          {corregible && (
+            <div className="sysnote" style={{ display: 'block', marginTop: 16, ...(falloFiscal ? { background: 'var(--warn-bg)', borderColor: '#EEDDB6', color: 'var(--warn)' } : {}) }} data-testid="fact-corregir">
+              {falloFiscal ? (
+                <>
+                  <b>No se timbró: {falloFiscal.titulo}</b>
+                  <div style={{ marginTop: 4, color: 'var(--ink-2)' }}>{falloFiscal.queHacer}</div>
+                </>
+              ) : (
+                <span>¿Algo de la solicitud está mal (RFC, razón social, régimen, CP, uso de CFDI o forma de pago)? Corrígelo antes de timbrar.</span>
+              )}
+              {corregida > 0 && <div style={{ marginTop: 4, color: 'var(--green-deep)' }} data-testid="fact-corregida">Corrección guardada. {paid ? 'Ahora usa «Timbrar factura».' : 'Se timbra cuando el pedido quede pagado.'}</div>}
+              <div style={{ marginTop: 8 }}>
+                <button className={falloFiscal ? 'btn sm' : 'btn ghost sm'} type="button" onClick={() => setCorrigiendo(true)} data-testid="fact-corregir-btn">
+                  <RefreshCw size={14} /> Corregir y volver a timbrar
+                </button>
+              </div>
+            </div>
+          )}
+          {corrigiendo && fis.doc_id && (
+            <CorregirFactura docId={fis.doc_id} onCerrar={() => setCorrigiendo(false)}
+              onListo={() => { setCorrigiendo(false); setCorregida((n) => n + 1); recargarFiscal() }} />
+          )}
+
           <div style={{ display: 'flex', gap: 10, marginTop: 18, justifyContent: 'flex-end', flexWrap: 'wrap', alignItems: 'center' }}>
             {!paid && !(transfer && esVentas) && (
               transfer ? (
@@ -681,13 +712,18 @@ export function BillDetail({ order, productsById, clientName, clientEmail = '', 
               <span className="ms" style={{ color: 'var(--warn)' }}>Completa los datos fiscales del pedido antes de solicitar la factura.</span>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 }}>
-                {fis.status === 'pendiente' && fis.doc_id && <TimbrarCFDI docId={fis.doc_id} modo="timbrar" onCambio={() => { void estadoFiscalPedido(order.id).then(setFis) }} />}
-                <button className={fis.status === 'pendiente' ? 'btn ghost sm' : 'btn'} type="button" disabled={solicitando} onClick={solicitarFactura}>
-                  <FileText size={15} /> {solicitando ? 'Registrando…' : fis.status === 'pendiente' ? 'Actualizar solicitud' : fis.status === 'cancelado' ? 'Volver a facturar' : 'Solicitar factura'}
-                </button>
-                <span className="ms" style={{ color: 'var(--ink-3)', maxWidth: 360, textAlign: 'right' }}>
-                  {mensajeEstadoFiscal(fis)}
-                </span>
+                {fis.status === 'pendiente' && fis.doc_id && <TimbrarCFDI key={`${fis.doc_id}:${corregida}`} docId={fis.doc_id} modo="timbrar" onCambio={() => { void estadoFiscalPedido(order.id).then(setFis) }} />}
+                {/* Una rechazada se corrige arriba («Corregir y volver a timbrar»); volver a «Solicitar» la trataba como nueva. */}
+                {!(fis.status === 'fallido' && corregible) && (
+                  <button className={fis.status === 'pendiente' ? 'btn ghost sm' : 'btn'} type="button" disabled={solicitando} onClick={solicitarFactura}>
+                    <FileText size={15} /> {solicitando ? 'Registrando…' : fis.status === 'pendiente' ? 'Actualizar solicitud' : fis.status === 'cancelado' ? 'Volver a facturar' : 'Solicitar factura'}
+                  </button>
+                )}
+                {!(fis.status === 'fallido' && corregible) && (
+                  <span className="ms" style={{ color: 'var(--ink-3)', maxWidth: 360, textAlign: 'right' }}>
+                    {mensajeEstadoFiscal(fis)}
+                  </span>
+                )}
               </div>
             )}
           </div>

@@ -4,7 +4,7 @@ import React from 'react'
 import { money } from '../lib/format'
 import { useBankAccounts } from '../data/hooks/useBankAccounts'
 import { hoyNegocio } from '../data/periodo'
-import { CON_AL_RECIBIR, FORMAS, pideTipoTarjeta, MAX_DIAS_CREDITO, faltaEnCobro, formaNoDisponible, sumarDiasISO, type CobroElegido, type FormaPago, type ModoCobro } from '../data/ops/cobro'
+import { CON_AL_RECIBIR, FORMAS, TIPOS_TARJETA, pideTipoTarjeta, MAX_DIAS_CREDITO, faltaEnCobro, formaNoDisponible, sumarDiasISO, type CobroElegido, type FormaPago, type ModoCobro } from '../data/ops/cobro'
 
 const TARJETAS: Array<{ canal: 'terminal' | 'clip' | 'link'; texto: string; ayuda: string }> = [
   { canal: 'terminal', texto: 'Terminal', ayuda: 'Ya la pasaste en la terminal BanBajío' },
@@ -151,15 +151,7 @@ export function FormaDePago({ total, modo, tipoEntrega = null, value, onChange, 
               ))}
             </div>
           </>)}
-          {pideTipoTarjeta(value) && (<>
-            <div style={{ fontSize: 12.5, marginBottom: 6 }}>¿La tarjeta fue de crédito o de débito?</div>
-            <div className="seg" role="group" aria-label="Tipo de tarjeta">
-              {([['credito', 'Crédito'], ['debito', 'Débito']] as const).map(([k, t]) => (
-                <button key={k} type="button" className={value.tipoTarjeta === k ? 'active' : undefined} aria-pressed={value.tipoTarjeta === k}
-                  onClick={() => onChange({ ...value, tipoTarjeta: k })} data-testid={`${testId}-tipo-${k}`}>{t}</button>
-              ))}
-            </div>
-          </>)}
+          {pideTipoTarjeta(value) && <TipoTarjetaSeg value={value} onChange={onChange} testId={testId} />}
           {value.canal && <div style={{ marginTop: 4, fontSize: 12, color: 'var(--ink-3)' }}>Cae en {value.canal === 'clip' || value.canal === 'link_clip' ? (principal ? `${principal.bank_name} ·${fin(principal)} (lo deposita Clip)` : 'la cuenta principal') : banbajio ? `${banbajio.bank_name} ·${fin(banbajio)}` : 'BanBajío'}.</div>}
         </div>
       )}
@@ -228,6 +220,8 @@ export function FormaDePago({ total, modo, tipoEntrega = null, value, onChange, 
                 onClick={() => onChange({ ...value, linkDe: k })} data-testid={`${testId}-link-de-${k}`}>{t}</button>
             ))}
           </div>
+          {/* LIGA CON CRÉDITO O DÉBITO (4 dic 2026, Claudia): se pide igual que con la terminal (forma 04/28 de la factura). */}
+          <TipoTarjetaSeg value={value} onChange={onChange} testId={testId} pregunta="¿Va a pagar con tarjeta de crédito o de débito?" />
           <div style={{ marginTop: 6, fontSize: 12, color: 'var(--ink-3)' }}>Después de crear el pedido, saca el link en la app de {value.linkDe === 'clip' ? 'Clip' : 'BanBajío'} por {money(total)} y pégalo en «Cobrar pedidos»: el sistema se lo manda al cliente.</div>
         </div>
       )}
@@ -243,6 +237,21 @@ export function FormaDePago({ total, modo, tipoEntrega = null, value, onChange, 
         </div>
       )}
       {value && falta && <div role="alert" style={{ marginTop: 8, fontSize: 12, color: 'var(--warn)' }} data-testid={`${testId}-falta`}>{falta}</div>}
+    </div>
+  )
+}
+
+/** Crédito o débito: el mismo botón doble para terminal, Clip y link de pago (forma 04/28 del SAT). */
+function TipoTarjetaSeg({ value, onChange, testId, pregunta = '¿La tarjeta fue de crédito o de débito?' }: { value: CobroElegido; onChange: (c: CobroElegido) => void; testId: string; pregunta?: string }) {
+  return (
+    <div style={{ marginTop: 8 }} data-testid={`${testId}-tipo`}>
+      <div style={{ fontSize: 12.5, marginBottom: 6 }}>{pregunta}</div>
+      <div className="seg" role="group" aria-label="Tipo de tarjeta">
+        {TIPOS_TARJETA.map(([k, t]) => (
+          <button key={k} type="button" className={value.tipoTarjeta === k ? 'active' : undefined} aria-pressed={value.tipoTarjeta === k}
+            onClick={() => onChange({ ...value, tipoTarjeta: k })} data-testid={`${testId}-tipo-${k}`}>{t}</button>
+        ))}
+      </div>
     </div>
   )
 }

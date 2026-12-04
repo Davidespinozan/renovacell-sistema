@@ -21,12 +21,16 @@ export interface Preparado {
   doc_id: string; status: string
   receiver: { rfc: string; razon_social: string; regimen: string; cp: string; uso_cfdi: string; email_facturacion: string }
   order: { id: string; folio: string | null; status: string; payment_status: string; total: number; shipping_cost: number; currency: string }
-  lineas: LineaFiscal[]; envio: ConceptoFiscal | null; cobros: Array<{ method: string; amount: number }>
+  lineas: LineaFiscal[]; envio: ConceptoFiscal | null; cobros: Cobro[]
   emisor: { rfc: string; razon_social: string; regimen_fiscal: string; cp: string }
   faltantes: string[]; listo: boolean
   /** FACTURAR EN PARTES (28 nov 2026): la porción del pedido que factura este documento; trae su forma de pago. */
   parte?: { n: number; total: number; envio: number; forma_pago: string | null } | null
+  /** CORREGIR Y VOLVER A TIMBRAR (4 dic 2026): forma/método que Facturación fijó al corregir (null = de los cobros). */
+  forma_pago?: string | null; metodo_pago?: string | null
 }
+/** Cobro neto del pedido por método; `tarjeta` = crédito/débito si se anotó al cobrar (evidence_ref «tarjeta=…»). */
+export interface Cobro { method: string; amount: number; tarjeta?: 'credito' | 'debito' | null }
 export interface ItemFacturama {
   ProductCode: string; IdentificationNumber?: string; Description: string; Unit: string; UnitCode: string
   UnitPrice: number; Quantity: number; Subtotal: number; TaxObject: string
@@ -85,14 +89,20 @@ export function concepto(nombre: string, sku: string | null, qty: number, totalL
 // Forma de pago del SAT por el método con el que se cobró. Tarjeta: crédito (04) o débito (28) lo dice quien timbra.
 const FORMA: Record<string, string> = { efectivo: '01', cheque: '02', transferencia: '03', otro: '99' }
 export const FORMAS_VALIDAS = ['01', '02', '03', '04', '28', '99'] as const
-export function formaDePago(cobros: Preparado['cobros'], elegida?: string | null): { ok: true; forma: string } | { ok: false; error: string; requiere?: 'tarjeta' } {
+export function formaDePago(cobros: Cobro[], elegida?: string | null): { ok: true; forma: string } | { ok: false; error: string; requiere?: 'tarjeta' } {
   if (elegida && (FORMAS_VALIDAS as readonly string[]).includes(elegida)) return { ok: true, forma: elegida }
   const dominante = [...cobros].sort((a, b) => b.amount - a.amount)[0]
   if (!dominante) return { ok: false, error: 'El pedido no tiene cobros registrados.' }
+  // Si al cobrar se anotó el tipo de tarjeta (terminal/Clip), ya no se pregunta.
+  if (dominante.method === 'tarjeta' && dominante.tarjeta === 'credito') return { ok: true, forma: '04' }
+  if (dominante.method === 'tarjeta' && dominante.tarjeta === 'debito') return { ok: true, forma: '28' }
   if (dominante.method === 'tarjeta' || dominante.method === 'stripe') return { ok: false, error: 'Se cobró con tarjeta: indica si fue de crédito (04) o débito (28).', requiere: 'tarjeta' }
   const f = FORMA[dominante.method]
   return f ? { ok: true, forma: f } : { ok: false, error: `Método de cobro "${dominante.method}" sin forma de pago del SAT.` }
 }
+
+/** Una factura de contado (PUE) no sale con forma 99 (cobro «Otro», o elegida así). */
+export const FORMA_99_EN_PUE = 'La forma de pago quedó en «99 · Por definir», pero el pedido ya está pagado y la factura va de contado (PUE): usa «Corregir y volver a timbrar» y elige cómo pagó el cliente (efectivo, transferencia, tarjeta de crédito o débito, cheque).'
 
 const GENERICO = /^X[AE]XX010101000$/
 /** Todos los conceptos del pedido (productos + envío) y la forma de pago, o la lista de lo que falta. */
@@ -108,8 +118,11 @@ export function armarConceptos(p: Preparado, formaElegida?: string | null): Arma
     if (!p.envio) falta.push('Envío: configura y valida su clave SAT en Revisión fiscal.')
     else { const c = concepto('Envío', null, 1, Number(p.order.shipping_cost), p.envio); if (c.ok) { items.push(c.item); base += c.base; iva += c.iva } else falta.push(c.error) }
   }
-  const fp = formaDePago(p.cobros, formaElegida || p.parte?.forma_pago)
+  const fp = formaDePago(p.cobros, formaElegida || p.forma_pago || p.parte?.forma_pago)
   if (!fp.ok) falta.push(fp.error)
+  // PUE/PPD (4 dic 2026): solo se timbra lo PAGADO, y se timbra de contado (PUE) con la forma REAL. «99 · Por definir» es
+  // para lo que aún no se cobra (PPD), así que una factura PUE con 99 no sale: primero se corrige la forma de pago.
+  else if (fp.forma === '99') falta.push(FORMA_99_EN_PUE)
   const total = r2(items.reduce((s, i) => s + i.Total, 0))
   // Con importes a 6 decimales, el redondeo del comprobante puede mover a lo más 1 centavo; más que eso, no se timbra.
   if (!falta.length && Math.abs(total - r2(Number(p.order.total))) > 0.01) falta.push(`Los conceptos suman ${total.toFixed(2)} y el pedido ${Number(p.order.total).toFixed(2)}: no se timbra.`)
