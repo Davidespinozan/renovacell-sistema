@@ -35,7 +35,7 @@ import { estafetaConfig, cabecerasEstafeta, olvidarTokenEstafeta, buildGuiaEstaf
 import { partirCalle, t1Config, cabecerasAutenticadasT1, olvidarTokenT1, rutaT1, urlT1, RUTAS_T1, CONTRATO_T1, buildQuoteT1, faltantesCotizacion, valorMercancia, parseQuoteT1, datosOrigenT1, datosDestinoT1, faltantesGuia, PISTA_ORIGEN_T1, buildGuideT1, parseGuideT1, errorT1, diagnosticoT1, reintentableCotizacion, esperaReintentoMs, TIMEOUT_MS, describirT1, cabecerasWalletT1, resumenWalletT1, type TarifaT1, type OrigenEnvios } from './t1.ts'   // T1 Envíos API v2.0 (X-Api-Key en sandbox · Keycloak Bearer en el host productivo, T1-LIVE-02)
 
 const cors = {
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-cron-secret',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 }
 const json = (status: number, body: unknown) =>
@@ -110,6 +110,72 @@ async function labelPayload(admin: any, sh: any) {
   return { provider: s(sh.provider) || 'dhl', ambiente: (sh.provider_meta as Record<string, unknown> | null)?.ambiente ?? undefined, carrier: sh.carrier ?? 'DHL', service: (s(sh.provider) || 'dhl') === 't1' ? `T1 · ${sh.carrier ?? ''}`.trim() : s(sh.provider) === 'estafeta' ? `Estafeta · ${s((sh.provider_meta as Record<string, unknown> | null)?.servicio) || sh.service_code || ''}`.trim() : 'DHL Express', serviceCode: sh.service_code, tracking: sh.tracking_number, labelUrl, amount: Number(sh.provider_cost ?? 0), currency: sh.currency ?? 'MXN', estimatedDeliveryAt: sh.estimated_delivery_at ?? '' }
 }
 
+// 4 dic 2026 · Alberto: «las guías de DHL no se están rastreando; ya tenemos la API; se pueden rastrear aunque sean de T1».
+// Las guías que se hacen en T1 (o se registran a mano) son guías REALES de la paquetería: se rastrean con la API de esa
+// paquetería según el `carrier` («DHL (T1)» → DHL; «Estafeta (T1)» → Estafeta). Las demás (ETN, autobuses…) no tienen API.
+export function rastreaCon(provider: string, carrier: string): 'dhl' | 'estafeta' | null {
+  const pr = (provider || 'dhl').toLowerCase(), ca = (carrier || '').toLowerCase()
+  if (pr === 'dhl') return 'dhl'
+  if (pr === 'estafeta') return 'estafeta'
+  if (pr === 't1') return ca.includes('dhl') ? 'dhl' : ca.includes('estafeta') ? 'estafeta' : null
+  return null
+}
+
+type Resumen = ReturnType<typeof resumenDhl>
+/** Consulta la paquetería de UN envío y guarda lo que reporte (registrar_rastreo). No cierra nada: eso lo decide quien llama. */
+// deno-lint-ignore no-explicit-any
+async function consultarPaqueteria(admin: any, sh: { id: string; tracking_number: string | null; provider: string | null; carrier: string | null }): Promise<{ consultado: boolean; aviso: string | null; res: Resumen | null; con: 'dhl' | 'estafeta' | null; fatal?: { status: number; body: unknown } }> {
+  const proveedor = s(sh.provider) || 'dhl'
+  const con = rastreaCon(proveedor, s(sh.carrier))
+  const guia = s(sh.tracking_number).replace(/\s+/g, '')
+  const fallo = async (codigo: string | number, quien: string) => {
+    obs('sync_tracking', 'provider_error', { code: codigo, mensaje: `${quien} respondió error en rastreo` })
+    await admin.rpc('registrar_rastreo', { p_shipment: sh.id, p_provider: proveedor, p_estado: null, p_error: typeof codigo === 'number' ? `${quien} ${codigo}` : 'sin respuesta de la paquetería' })
+    return { consultado: false, aviso: 'La paquetería no respondió; se muestra lo último conocido.', res: null, con }
+  }
+  const guardar = async (res: Resumen) => {
+    const { error } = await admin.rpc('registrar_rastreo', { p_shipment: sh.id, p_provider: proveedor, p_estado: res.estado, p_descripcion: res.descripcion, p_firmado_por: res.firmadoPor, p_entregado_at: res.entregadoAt, p_eventos: res.eventos })
+    if (error) return { consultado: false, aviso: null, res: null, con, fatal: { status: 500, body: { error: 'No se pudo guardar el rastreo.' } } }
+    return { consultado: true, aviso: null, res, con }
+  }
+  if (con === 'estafeta') {
+    // EST-2 · Estafeta (WS Pull Tracking). Sirve también para las guías registradas a mano. Sin llaves: se informa, sin red.
+    const rc = estafetaRastreoConfig(Deno.env.get)
+    const cuerpo = buildRastreoEstafeta(guia)
+    if (!rc.ok || !cuerpo) return { consultado: false, aviso: !rc.ok ? 'El rastreo automático de Estafeta aún no está conectado; consulta la guía en estafeta.com.' : 'El número de guía no tiene el formato de Estafeta (22 caracteres o 10 dígitos).', res: null, con }
+    try {
+      const auth = await cabecerasEstafeta({ ...rc.cfg, suscriberId: '', customerNumber: '', salesOrganization: '', servicios: [], contenido: '' }, fetch)
+      if (!auth.ok) throw new Error('auth')
+      const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), TIMEOUT_RASTREO_ESTAFETA_MS)
+      let r: Response
+      try { r = await fetch(`${rc.cfg.base}${RUTA_RASTREO_ESTAFETA}`, { method: 'POST', headers: auth.headers, body: JSON.stringify(cuerpo), signal: ctl.signal }) } finally { clearTimeout(to) }
+      const data = await r.json().catch(() => ({}))
+      if (!r.ok) return await fallo(r.status, 'Estafeta')
+      return await guardar(resumenEstafeta(data))
+    } catch (_e) { return await fallo('red', 'Estafeta') }
+  }
+  if (con === 'dhl') {
+    const user = Deno.env.get('DHL_API_USERNAME'), pass = Deno.env.get('DHL_API_PASSWORD')
+    if (!user || !pass) return { consultado: false, aviso: null, res: null, con, fatal: { status: 501, body: { error: 'not_configured', message: 'DHL no habilitado.' } } }
+    const base = dhlBaseUrl(Deno.env.get('DHL_API_ENV'))
+    try {
+      const r = await fetchConTimeout(fetch, `${base}/shipments/${encodeURIComponent(guia)}/tracking`, { headers: { Authorization: 'Basic ' + btoa(`${user}:${pass}`) } }, TIMEOUT_CONSULTA_MS)
+      const data = await r.json().catch(() => ({}))
+      if (!r.ok && !isTrackingNoData(r.status, data)) return await fallo(r.status, 'DHL')
+      return await guardar(r.ok ? resumenDhl(data) : resumenDhl({}))
+    } catch (_e) { return await fallo('red', 'DHL') }
+  }
+  return { consultado: false, aviso: proveedor === 't1' ? 'Esta guía de T1 es de una paquetería sin rastreo automático; consúltala en la paquetería.' : 'El rastreo automático aún no está disponible para esta paquetería.', res: null, con }
+}
+
+async function iguales(a: string, b: string): Promise<boolean> {
+  if (!a || !b) return false
+  const h = async (t: string) => new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))
+  const [x, y] = await Promise.all([h(a), h(b)])
+  let d = 0; for (let i = 0; i < x.length; i++) d |= x[i] ^ y[i]
+  return d === 0
+}
+
 Deno.serve(conCors(async (req) => {
   if (req.method !== 'POST') return json(405, { error: 'método no permitido' })
 
@@ -119,6 +185,50 @@ Deno.serve(conCors(async (req) => {
   const service = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
   const caller = createClient(sbUrl, anon, { global: { headers: { Authorization: req.headers.get('Authorization') ?? '' } } })
   const admin = createClient(sbUrl, service, { auth: { persistSession: false } })
+
+  // 4 dic 2026 · RASTREO AUTOMÁTICO (cron cada 15 min, sin usuario): revisa las guías en camino con API (DHL, Estafeta y las
+  // de T1 de esas paqueterías), guarda lo que reporten y, si la paquetería dice ENTREGADO, cierra el envío con
+  // `rastreo_cerrar_entregado` (solo el servicio). Antes solo se consultaba cuando alguien abría el pedido.
+  const secretoCron = (Deno.env.get('CORREOS_CRON_SECRET') ?? '').trim()
+  if (req.headers.get('x-cron-secret')) {
+    if (!(secretoCron.length >= 32 && await iguales(req.headers.get('x-cron-secret') ?? '', secretoCron))) return json(401, { error: 'no autorizado' })
+    const hace = new Date(Date.now() - 30 * 24 * 3600_000).toISOString()
+    const { data: envios, error: eErr } = await admin.from('shipments')
+      .select('id, tracking_number, provider, carrier, status, shipment_tracking(estado, synced_at)')
+      .eq('status', 'in_transit').not('tracking_number', 'is', null).gte('created_at', hace).order('created_at', { ascending: true }).limit(400)
+    if (eErr) return json(500, { error: 'No se pudieron leer los envíos.' })
+    const ahora = Date.now()
+    // deno-lint-ignore no-explicit-any
+    const toca = (envios ?? []).filter((e: any) => {
+      if (!rastreaCon(s(e.provider) || 'dhl', s(e.carrier))) return false
+      const t = Array.isArray(e.shipment_tracking) ? e.shipment_tracking[0] : e.shipment_tracking
+      if (t?.estado === 'entregado') return true   // ya lo reportó entregado pero quedó sin cerrar: se intenta cerrar otra vez
+      const ult = t?.synced_at ? Date.parse(t.synced_at) : NaN
+      return Number.isNaN(ult) || ahora - ult >= 25 * 60_000
+    // deno-lint-ignore no-explicit-any
+    }).sort((a: any, b: any) => Date.parse((a.shipment_tracking?.[0] ?? a.shipment_tracking)?.synced_at ?? '1970-01-01') - Date.parse((b.shipment_tracking?.[0] ?? b.shipment_tracking)?.synced_at ?? '1970-01-01'))
+      .slice(0, 30)
+    let consultados = 0, cerrados = 0, fallas = 0
+    for (let i = 0; i < toca.length; i += 5) {
+      // deno-lint-ignore no-explicit-any
+      await Promise.all(toca.slice(i, i + 5).map(async (e: any) => {
+        const t = Array.isArray(e.shipment_tracking) ? e.shipment_tracking[0] : e.shipment_tracking
+        let estado = t?.estado ?? null, recibio: string | null = null
+        if (estado !== 'entregado') {
+          const r = await consultarPaqueteria(admin, e)
+          if (r.consultado) consultados++; else fallas++
+          estado = r.res?.estado ?? null
+          if (r.res && estado === 'entregado') recibio = recibioSegunPaqueteria(r.res, r.con!)
+        }
+        if (estado === 'entregado') {
+          const { error } = await admin.rpc('rastreo_cerrar_entregado', { p_shipment: e.id, p_received_by: recibio })
+          if (!error) cerrados++; else obs('rastreo_auto', 'cerrar_error', { code: 'rpc', mensaje: error.message })
+        }
+      }))
+    }
+    return json(200, { revisados: toca.length, consultados, cerrados, fallas })
+  }
+
   const q = await resolverQuien(caller, admin)
   if (!q.ok) return json(q.status, q.body)
   const who = { user: { id: q.quien.uid } }
@@ -153,83 +263,16 @@ Deno.serve(conCors(async (req) => {
     const cerrado = sh.status === 'delivered' || sh.status === 'cancelado'
     let consultado = false, cierre: 'cerrado' | 'pendiente' | null = null, aviso: string | null = null
     if (!cerrado && debeConsultar(prev, Date.now(), p.force === true && esLogistica)) {
-      if (proveedor === 't1') {
-        // T1 v2.0 · el endpoint de rastreo no está documentado todavía (CONTRATO_T1.rastreo): sin red, se informa.
-        aviso = CONTRATO_T1.rastreo ? null : 'El rastreo automático de T1 aún no está disponible; consulta la guía en la paquetería.'
-      } else if (proveedor === 'estafeta') {
-        // EST-2 · Estafeta (WS Pull Tracking). Sirve también para las guías registradas a mano. Sin llaves: se informa, sin red.
-        const rc = estafetaRastreoConfig(Deno.env.get)
-        const cuerpo = buildRastreoEstafeta(s(sh.tracking_number))
-        if (!rc.ok || !cuerpo) aviso = !rc.ok ? 'El rastreo automático de Estafeta aún no está conectado; consulta la guía en estafeta.com.' : 'El número de guía no tiene el formato de Estafeta (22 caracteres o 10 dígitos).'
-        else {
-          try {
-            const auth = await cabecerasEstafeta({ ...rc.cfg, suscriberId: '', customerNumber: '', salesOrganization: '', servicios: [], contenido: '' }, fetch)
-            if (!auth.ok) throw new Error('auth')
-            const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), TIMEOUT_RASTREO_ESTAFETA_MS)
-            let r: Response
-            try { r = await fetch(`${rc.cfg.base}${RUTA_RASTREO_ESTAFETA}`, { method: 'POST', headers: auth.headers, body: JSON.stringify(cuerpo), signal: ctl.signal }) } finally { clearTimeout(to) }
-            const data = await r.json().catch(() => ({}))
-            if (!r.ok) {
-              obs('sync_tracking', 'provider_error', { code: r.status, mensaje: 'Estafeta respondió error en rastreo' })
-              await admin.rpc('registrar_rastreo', { p_shipment: sh.id, p_provider: proveedor, p_estado: null, p_error: `Estafeta ${r.status}` })
-              aviso = 'La paquetería no respondió; se muestra lo último conocido.'
-            } else {
-              const res = resumenEstafeta(data)
-              const { error: regErr } = await admin.rpc('registrar_rastreo', {
-                p_shipment: sh.id, p_provider: proveedor, p_estado: res.estado, p_descripcion: res.descripcion,
-                p_firmado_por: res.firmadoPor, p_entregado_at: res.entregadoAt, p_eventos: res.eventos,
-              })
-              if (regErr) return json(500, { error: 'No se pudo guardar el rastreo.' })
-              consultado = true
-              if (res.estado === 'entregado') {
-                if (esLogistica) {
-                  const { error: cErr } = await caller.rpc('confirmar_entrega', { p_shipment_id: sh.id, p_proof_path: null, p_received_by: recibioSegunPaqueteria(res, proveedor) })
-                  cierre = cErr ? 'pendiente' : 'cerrado'
-                } else cierre = 'pendiente'
-              }
-            }
-          } catch (_e) {
-            obs('sync_tracking', 'provider_error', { code: 'red', mensaje: 'sin respuesta de Estafeta en rastreo' })
-            await admin.rpc('registrar_rastreo', { p_shipment: sh.id, p_provider: proveedor, p_estado: null, p_error: 'sin respuesta de la paquetería' })
-            aviso = 'La paquetería no respondió; se muestra lo último conocido.'
-          }
-        }
-      } else if (proveedor !== 'dhl') {
-        aviso = 'El rastreo automático aún no está disponible para esta paquetería.'
-      } else {
-        const user = Deno.env.get('DHL_API_USERNAME'), pass = Deno.env.get('DHL_API_PASSWORD')
-        if (!user || !pass) return json(501, { error: 'not_configured', message: 'DHL no habilitado.' })
-        const base = dhlBaseUrl(Deno.env.get('DHL_API_ENV'))
-        try {
-          const r = await fetch(`${base}/shipments/${encodeURIComponent(s(sh.tracking_number))}/tracking`, { headers: { Authorization: 'Basic ' + btoa(`${user}:${pass}`) } })
-          const data = await r.json().catch(() => ({}))
-          if (!r.ok && !isTrackingNoData(r.status, data)) {
-            obs('sync_tracking', 'provider_error', { code: r.status, mensaje: 'DHL respondió error en rastreo' })
-            await admin.rpc('registrar_rastreo', { p_shipment: sh.id, p_provider: proveedor, p_estado: null, p_error: `DHL ${r.status}` })
-            aviso = 'La paquetería no respondió; se muestra lo último conocido.'
-          } else {
-            const res = r.ok ? resumenDhl(data) : resumenDhl({})
-            const { error: regErr } = await admin.rpc('registrar_rastreo', {
-              p_shipment: sh.id, p_provider: proveedor, p_estado: res.estado, p_descripcion: res.descripcion,
-              p_firmado_por: res.firmadoPor, p_entregado_at: res.entregadoAt, p_eventos: res.eventos,
-            })
-            if (regErr) return json(500, { error: 'No se pudo guardar el rastreo.' })
-            consultado = true
-            // La paquetería confirmó la entrega: se cierra con el comando de siempre (confirmar_entrega) y la identidad
-            // de quien sincroniza. Solo logística puede cerrar; si quien mira es el cliente, queda anotado y se cierra
-            // cuando logística sincronice.
-            if (res.estado === 'entregado') {
-              if (esLogistica) {
-                const { error: cErr } = await caller.rpc('confirmar_entrega', { p_shipment_id: sh.id, p_proof_path: null, p_received_by: recibioSegunPaqueteria(res, proveedor) })
-                cierre = cErr ? 'pendiente' : 'cerrado'
-              } else cierre = 'pendiente'
-            }
-          }
-        } catch (_e) {
-          obs('sync_tracking', 'provider_error', { code: 'red', mensaje: 'sin respuesta de DHL en rastreo' })
-          await admin.rpc('registrar_rastreo', { p_shipment: sh.id, p_provider: proveedor, p_estado: null, p_error: 'sin respuesta de la paquetería' })
-          aviso = 'La paquetería no respondió; se muestra lo último conocido.'
-        }
+      const r = await consultarPaqueteria(admin, sh)
+      if (r.fatal) return json(r.fatal.status, r.fatal.body)
+      consultado = r.consultado; aviso = r.aviso
+      // La paquetería confirmó la entrega: se cierra con el comando de siempre (confirmar_entrega) y la identidad de quien
+      // sincroniza. Solo logística puede cerrar; si quien mira es el cliente, queda anotado y lo cierra el rastreo automático.
+      if (r.res?.estado === 'entregado') {
+        if (esLogistica) {
+          const { error: cErr } = await caller.rpc('confirmar_entrega', { p_shipment_id: sh.id, p_proof_path: null, p_received_by: recibioSegunPaqueteria(r.res, r.con!) })
+          cierre = cErr ? 'pendiente' : 'cerrado'
+        } else cierre = 'pendiente'
       }
     }
     const { data: tr } = await admin.from('shipment_tracking').select('estado, descripcion, firmado_por, entregado_at, ultimo_evento_at, synced_at').eq('shipment_id', sh.id).maybeSingle()

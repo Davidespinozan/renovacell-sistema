@@ -304,7 +304,10 @@ function ShipmentRow({ row, prodName }: { row: Row; prodName: Record<string, str
   const [marcando, setMarcando] = useState(false)
   // Paquetería (envío sin chofer, en tránsito): staff cierra la entrega — antes no había
   // forma y quedaban "enviados" para siempre. confirmar_entrega autoriza a admin/almacén.
-  const puedeCerrarPaqueteria = !!shipment && !shipment.driver_id && shipment.status !== 'delivered' && order.status === 'shipped'
+  // 4 dic 2026 · Alberto: «que los pedidos del chofer también los pueda marcar yo como entregados». Almacén/Dirección
+  // cierran también los del chofer (el servidor ya lo permite al personal), p. ej. si el chofer no pudo marcarlo.
+  const porChofer = !!shipment?.driver_id
+  const puedeCerrarPaqueteria = !!shipment && shipment.status !== 'delivered' && shipment.status !== 'cancelado' && order.status === 'shipped'
   // Prueba de entrega visible (recall/disputa): antes la foto se guardaba y nadie la veía.
   const tienePrueba = !!shipment && shipment.status === 'delivered' && !!shipment.proof_image_url
   const abrirPrueba = async () => {
@@ -384,13 +387,13 @@ function ShipmentRow({ row, prodName }: { row: Row; prodName: Record<string, str
           )}
           {puedeCerrarPaqueteria && (marcando ? (
             <>
-              <input value={recibio} onChange={(e) => setRecibio(e.target.value)} autoComplete="off" placeholder="¿Quién recibió el paquete? (acuse de la paquetería)"
+              <input value={recibio} onChange={(e) => setRecibio(e.target.value)} autoComplete="off" placeholder={porChofer ? '¿Quién recibió el pedido?' : '¿Quién recibió el paquete? (acuse de la paquetería)'}
                 style={{ flex: 1, minWidth: 200, padding: '8px 11px', border: '1px solid var(--line)', borderRadius: 14, fontFamily: 'inherit', fontSize: 13, outline: 'none', backgroundColor: 'var(--cp-surface)' }} />
               <button className="btn sm" type="button" disabled={!recibio.trim()} style={!recibio.trim() ? { opacity: 0.5, cursor: 'not-allowed' } : undefined} onClick={cerrarPaqueteria}><Icon name="check" /> Confirmar entrega</button>
               <button className="btn ghost sm" type="button" onClick={() => setMarcando(false)}>Cancelar</button>
             </>
           ) : (
-            <button className="btn ghost sm" type="button" style={{ marginLeft: 'auto' }} onClick={() => setMarcando(true)} title="Úsalo solo si la paquetería ya entregó al cliente y el sistema no lo refleja: normalmente se cierra solo al actualizar el rastreo."><Icon name="check" /> Cerrar entrega al cliente manualmente</button>
+            <button className="btn ghost sm" type="button" style={{ marginLeft: 'auto' }} onClick={() => setMarcando(true)} data-testid="seg-marcar-entregado" title={porChofer ? 'Márcalo si el chofer ya lo entregó y no lo marcó en su celular.' : 'Úsalo solo si la paquetería ya entregó al cliente y el sistema no lo refleja: normalmente se cierra solo con el rastreo.'}><Icon name="check" /> {porChofer ? 'Marcar entregado' : 'Cerrar entrega al cliente manualmente'}</button>
           ))}
         </div>
       )}

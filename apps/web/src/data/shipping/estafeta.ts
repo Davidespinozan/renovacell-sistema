@@ -4,6 +4,7 @@
 // SEAM para la API: cuando se integre, `registrarGuiaEstafeta` se reemplaza por una llamada a la Edge `shipping`
 // (provider 'estafeta'); la venta (opción foraneo_estafeta) y lo que ve el doctor no cambian.
 import { createShipment, type EnvioCreado } from '../store/shipmentsStore'
+import { hasSupabase, supabase } from '../../lib/supabase'
 
 /** Ids de paquetería foránea que usan venta, Almacén y la base. */
 export type PaqueteriaForanea = 'dhl' | 'estafeta'
@@ -101,4 +102,16 @@ export async function registrarGuiaFuera(args: { proveedor: ProveedorConApi; paq
     provider_meta: { manual: true, fuera_del_sistema: true, registrado_por: args.registradoPor, ...(args.proveedor === 't1' && paq ? { paqueteria: paq } : {}) },
     ...(args.paquete ? { paquete: args.paquete } : {}),
   })
+}
+
+// 4 dic 2026 · GUÍA SUBIDA EN PDF (Alberto: «que me deje subir la guía y que solo detecte todo»). El PDF que se subió se
+// guarda como la etiqueta del envío (mismo bucket privado que las de la API): así se puede volver a imprimir desde el sistema.
+// Si falla, la guía ya quedó registrada: solo se avisa.
+export async function guardarEtiquetaSubida(shipmentId: string, orderId: string, archivo: Blob, paquete = 0): Promise<boolean> {
+  if (!hasSupabase) return false
+  const path = `manual/${orderId}/${paquete}-${Date.now()}.pdf`
+  const up = await supabase.storage.from('shipping-labels').upload(path, archivo, { contentType: 'application/pdf', upsert: false })
+  if (up.error) return false
+  const { error } = await supabase.from('shipments').update({ label_path: path } as never).eq('id', shipmentId)
+  return !error
 }

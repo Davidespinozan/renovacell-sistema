@@ -36,7 +36,8 @@ import { solicitudDe, useSolicitudesCancelacion } from '../../data/ops/cancelaci
 import { NOMBRE_PAQUETERIA, estimadaDe, promesaDe, resumenPaqueteria, salidaDePedido, type EntregaPedido } from '../../data/ops/entrega'
 import { useCorteEntrega } from '../../data/hooks/useCorteEntrega'
 import { sinServiciosExcluidos } from '../../../../../supabase/functions/_shared/cotizarEnvio'   // PAQ-SIMPLE · la MISMA lista de servicios prohibidos que el servidor
-import { PAQ_MANUALES, esPaqManual, registrarGuiaManual, urlRastreoEstafeta, validarCostoGuia, validarGuiaManual, type PaqManual, NOMBRE_CON_API, registrarGuiaFuera, validarGuiaFuera, type ProveedorConApi } from '../../data/shipping/estafeta'
+import { leerGuiaPdf, type GuiaLeida } from '../../lib/leerGuiaPdf'   // 4 dic · subir la guía en PDF y que la detecte
+import { PAQ_MANUALES, esPaqManual, guardarEtiquetaSubida, registrarGuiaManual, urlRastreoEstafeta, validarCostoGuia, validarGuiaManual, type PaqManual, NOMBRE_CON_API, registrarGuiaFuera, validarGuiaFuera, type ProveedorConApi } from '../../data/shipping/estafeta'
 import { listarEmpaques, medidasTexto, type Empaque } from '../../data/ops/empaques'
 import { cantidadVista } from '../../lib/cajas'
 import { ListaDetalle } from '../../app/ListaDetalle'
@@ -261,6 +262,20 @@ export function AsignarModal({ order, onClose, paquete = 0 }: { order: OrderWith
   const fuera: ProveedorConApi | null = manual ? null : proveedor === 't1' ? 't1' : aMano && proveedor === 'dhl' ? 'dhl' : null
   const nombreAMano = manual ? PAQ_MANUALES[manual] : fuera ? NOMBRE_CON_API[fuera] : ''
   const [paqT1, setPaqT1] = useState('')
+  // 4 dic 2026 · Alberto: «en las de T1 y Estafeta que me deje subir la guía y que solo detecte todo». Se lee el PDF aquí
+  // mismo (sin mandarlo a nadie): paquetería, número de guía, servicio, peso y C.P. destino; el PDF queda como etiqueta.
+  const [subida, setSubida] = useState<{ archivo: File; leida: GuiaLeida | null } | null>(null)
+  const [leyendo, setLeyendo] = useState(false)
+  const subirGuia = async (archivo: File | null | undefined) => {
+    if (!archivo) return
+    setLeyendo(true); setError(null)
+    const leida = await leerGuiaPdf(archivo)
+    setLeyendo(false)
+    setSubida({ archivo, leida })
+    if (!leida) { setError('No pude leer el número en ese PDF. Escríbelo abajo; el PDF sí se guarda con la guía.'); return }
+    setGuiaManual((g) => ({ ...g, guia: leida.guia }))
+    if (fuera === 't1') setPaqT1(leida.paqueteria)
+  }
   const [doneRecoge, setDoneRecoge] = useState(false)
   // ENTREGAR AL CHOFER EN UN PASO (27 nov 2026) · el chofer ya viene elegido: el único que hay o el último que se eligió.
   const [driverId, setDriverId] = useState(() => choferSugerido(getDrivers(), leerUltimoChofer()))
@@ -379,6 +394,7 @@ export function AsignarModal({ order, onClose, paquete = 0 }: { order: OrderWith
     }
     const nombre = r.ok ? (r.shipment.carrier ?? nombreAMano) : nombreAMano
     if (!r.ok) { setBusy(false); setError(`No se guardó la guía de ${nombreAMano}. ${r.error}`); return }
+    if (subida) void guardarEtiquetaSubida(r.shipment.id, order.id, subida.archivo, paquete)
     const label: LabelResult = { provider: (manual ?? fuera) as LabelResult['provider'], carrier: nombre, service: 'guía manual', tracking: g.guia, labelUrl: '', amount: c.costo ?? 0, etaDays: 0, estimatedDeliveryAt: r.shipment.estimated_delivery_at ?? '' }
     if (paquete > 0) { setResult(label); setBusy(false); return }   // ENVÍOS EXTRA · el pedido no cambia
     const enviado = await markShipped(order.id, { method: 'paqueteria', carrier: nombre, tracking: g.guia })
@@ -573,6 +589,27 @@ export function AsignarModal({ order, onClose, paquete = 0 }: { order: OrderWith
                     <div style={{ display: 'grid', gap: 10 }} data-testid="estafeta-manual">
                       <label style={labelStyle}>Guía manual de {nombreAMano}</label>
                       <div style={{ fontSize: 12, color: 'var(--ink-3)', marginTop: -6 }}>{fuera ? `Registra aquí la guía que ya hiciste en el portal de ${nombreAMano} para llevar el mismo control.` : manual === 'estafeta' ? 'Genera la guía en el portal de Estafeta con este destino y registra aquí el número.' : `Documenta el paquete en ${nombreAMano} con este destino y registra aquí el número de guía.`} El cliente la ve en su seguimiento.</div>
+                      <label className="btn ghost" style={{ justifySelf: 'start', cursor: 'pointer' }} data-testid="guia-subir">
+                        <Icon name="receipt" /> {leyendo ? 'Leyendo la guía…' : subida ? 'Subir otra guía (PDF)' : 'Subir la guía en PDF'}
+                        <input type="file" accept="application/pdf,.pdf" hidden onChange={(e) => { void subirGuia(e.target.files?.[0]); e.target.value = '' }} data-testid="guia-subir-input" />
+                      </label>
+                      {subida?.leida && (() => {
+                        const l = subida.leida
+                        const cpPedido = receiver.address.cp
+                        const otroCp = !!l.cpDestino && !!cpPedido && l.cpDestino !== cpPedido
+                        const otraPaq = manual === 'estafeta' && l.paqueteria !== 'Estafeta'
+                        return (
+                          <div className="sysnote" style={{ alignItems: 'flex-start', background: otroCp || otraPaq ? 'var(--warn-bg, #fff7ed)' : 'var(--ok-bg)' }} data-testid="guia-detectada">
+                            <Icon name={otroCp || otraPaq ? 'bell' : 'check'} />
+                            <span>
+                              <b>Detecté: {l.paqueteria} · guía {l.guia}</b>{l.servicio ? ` · ${l.servicio}` : ''}{l.pesoKg ? ` · ${l.pesoKg} kg` : ''}{l.cpDestino ? ` · C.P. ${l.cpDestino}` : ''}.
+                              {otroCp && <><br /><b>Ojo:</b> la guía va al C.P. {l.cpDestino} y este pedido es para el C.P. {cpPedido}. Revisa que sea la guía correcta.</>}
+                              {otraPaq && <><br /><b>Ojo:</b> esta guía es de {l.paqueteria}, no de Estafeta.</>}
+                              {!otroCp && !otraPaq && <><br />El PDF se guarda con la guía para volver a imprimirla.</>}
+                            </span>
+                          </div>
+                        )
+                      })()}
                       {fuera === 't1' && (
                         <input style={f2} aria-label="Paquetería de la guía de T1" placeholder="Paquetería (ej. DHL, Estafeta, FedEx) — opcional" maxLength={40}
                           value={paqT1} onChange={(e) => setPaqT1(e.target.value)} data-testid="t1-paqueteria" />
