@@ -63,3 +63,12 @@ describe('servidor', () => {
     expect(migracion).toMatch(/COMPLEMENTO_YA_PREPARADO/)
   })
 })
+
+import arregloCrm from '../../../../../supabase/migrations/20270408750000_crm_complemento_fix.sql?raw'
+describe('URGENTE 4 dic: el trigger del CRM corre también en cobros y créditos (sin shipping_meta)', () => {
+  it('no lee new.shipping_meta directo: IF anidado solo en orders y lectura por jsonb', () => {
+    const cuerpo = arregloCrm.slice(arregloCrm.indexOf('create or replace function'))
+    expect(cuerpo).not.toMatch(/new\.shipping_meta/)
+    expect(cuerpo).toMatch(/if tg_table_name = 'orders' then\s+if coalesce\(to_jsonb\(new\) -> 'shipping_meta'/)
+  })
+})
