@@ -12,7 +12,8 @@ import { useProducts } from '../../data/hooks/useProducts'
 import { useShipments } from '../../data/hooks/useShipments'
 import { markShipped } from '../../data/store/ordersStore'
 import { getDrivers, driverName } from '../../data/mock/shipments'
-import { envioVigente } from '../../data/ops/seguimiento'
+import { envioVigente, cantidadQueSale } from '../../data/ops/seguimiento'
+import { AvisoParcial } from '../../app/AvisoParcial'   // ENTREGAS PARCIALES
 import { quoteShipment, createShipmentReal, estadoEstafeta, NOMBRE_PROVEEDOR, type RateQuote, type LabelResult, type ProveedorPaqueteria } from '../../data/shipping/provider'
 import { envioYaRegistrado } from '../../data/store/shipmentsStore'   // reintento tras un corte
 
@@ -173,13 +174,14 @@ export function Cola() {
             <EntregaPill e={entregaDe(o)} />
             <div>
               <h4>Productos</h4>
-            {o.items.map((it) => (
+            {o.items.filter((it) => cantidadQueSale(o, it) > 0).map((it) => (
               <div key={it.id} className="coitem">
-                <span>{byId[it.product_id ?? '']?.name ?? 'Producto'} <span style={{ color: 'var(--ink-3)' }}>×{cantidadVista(byId[it.product_id ?? ''], it.qty)}</span></span>{/* CAJAS-MEDIOS */}
+                <span>{byId[it.product_id ?? '']?.name ?? 'Producto'} <span style={{ color: 'var(--ink-3)' }}>×{cantidadVista(byId[it.product_id ?? ''], cantidadQueSale(o, it))}</span></span>{/* CAJAS-MEDIOS */}
                 <span className="mono">{money((it.unit_price ?? 0) * it.qty)}</span>
               </div>
             ))}
             </div>
+            <AvisoParcial o={o} nombre={(id) => byId[id]?.name ?? 'Producto'} />
             {extrasDe(o).length > 0 && (
               <div data-testid="cola-extras" style={{ marginTop: 10, padding: '10px 12px', border: '1px solid var(--line)', borderRadius: 12, display: 'grid', gap: 8 }}>
                 <div style={{ fontSize: 12.5, fontWeight: 700 }}>{extrasDe(o).length === 1 ? '1 envío extra' : `${extrasDe(o).length} envíos extra`} · una guía por cada uno{o.status !== 'shipped' ? ' (el principal lleva lo demás)' : ''}</div>

@@ -10,7 +10,8 @@ import { useAllOrders, type OrderWithItems } from '../../data/hooks/useOrders'
 import { useOrderMoney } from '../../data/hooks/useMoney'
 import { useProducts } from '../../data/hooks/useProducts'
 import { useShipments } from '../../data/hooks/useShipments'
-import { isSurtible } from '../../data/ops/seguimiento'
+import { isSurtible, cantidadQueSale } from '../../data/ops/seguimiento'
+import { AvisoParcial } from '../../app/AvisoParcial'   // ENTREGAS PARCIALES
 import { orderAddress, formatAddress } from '../../data/ops/shippingAddress'
 import { recoleccionDe } from '../../data/shipping/recoleccion'
 import { AsignarModal, EntregaPill, entregaDe, metodoSugerido, ordenarPorSalida } from '../packing/Cola'
@@ -173,7 +174,8 @@ export function HoyAlmacen() {
         <EntregaPill e={ent} />
         <div>
           <h4>Productos a empacar</h4>
-          {o.items.map((it) => <div key={it.id} className="hoy-detalle-prod"><b>{cantidadVista(byId[it.product_id ?? ''], it.qty)}</b> × {byId[it.product_id ?? '']?.name ?? 'Producto'}{/* CAJAS-MEDIOS */}</div>)}
+          {o.items.filter((it) => cantidadQueSale(o, it) > 0).map((it) => <div key={it.id} className="hoy-detalle-prod"><b>{cantidadVista(byId[it.product_id ?? ''], cantidadQueSale(o, it))}</b> × {byId[it.product_id ?? '']?.name ?? 'Producto'}{/* CAJAS-MEDIOS */}</div>)}
+          <AvisoParcial o={o} nombre={(id) => byId[id]?.name ?? 'Producto'} />
         </div>
         {o.__accion.tipo === 'preparar' && (() => {
           const planes = planSurtido(o, lots, mapaEnCustodia())
@@ -223,7 +225,7 @@ export function HoyAlmacen() {
           <div className="hoy-detalle-sub"><span className="mono">{o.external_ref}</span><span className={'pill ' + (espera ? 'p-neu' : 'p-blue')}>{espera ? 'Espera cobro' : envio?.driver_id ? `En camino con ${driverName(envio.driver_id)}` : 'En camino'}</span></div>
         </div>
         {espera ? <EntregaPill e={entregaDe(o)} /> : envio && <div className="hoy-detalle-prod" data-testid="hoy-salio">Salió el {fmtDate(envio.created_at)}{envio.driver_id ? ` con ${driverName(envio.driver_id)}` : envio.carrier ? ` por ${envio.carrier.replace(/\s*\(T1\)/i, '')}` : ''}{envio.tracking_number ? <> · guía <span className="mono">{envio.tracking_number}</span>{rastreoUrl(envio) && <> · <a href={rastreoUrl(envio)!} target="_blank" rel="noopener noreferrer" data-testid="hoy-rastrear">rastrear</a></>}</> : null}</div>}
-        <div><h4>Productos</h4>{o.items.map((it) => <div key={it.id} className="hoy-detalle-prod"><b>{cantidadVista(byId[it.product_id ?? ''], it.qty)}</b> × {byId[it.product_id ?? '']?.name ?? 'Producto'}</div>)}</div>
+        <div><h4>Productos</h4>{o.items.filter((it) => cantidadQueSale(o, it) > 0).map((it) => <div key={it.id} className="hoy-detalle-prod"><b>{cantidadVista(byId[it.product_id ?? ''], cantidadQueSale(o, it))}</b> × {byId[it.product_id ?? '']?.name ?? 'Producto'}</div>)}<AvisoParcial o={o} nombre={(id) => byId[id]?.name ?? 'Producto'} /></div>
         {espera
           ? <div className="hoy-le-toca">Todavía no se registra el pago. Pasa a «Preparar» en cuanto Ventas lo confirme.</div>
           : envio?.driver_id
@@ -381,3 +383,4 @@ function CerrarEntrega({ o, envio }: { o: OrderWithItems; envio: Shipment }) {
     </div>
   )
 }
+

@@ -10,6 +10,7 @@ import { useProducts } from '../../data/hooks/useProducts'
 import { useLots } from '../../data/hooks/useLots'
 import { orderAddress } from '../../data/ops/shippingAddress'
 import { driverName } from '../../data/mock/shipments'
+import { cantidadQueSale, esComplemento, folioOriginal, parcialDe } from '../../data/ops/seguimiento'   // ENTREGAS PARCIALES: la caja lleva lo que sale
 import type { OrderWithItems } from '../../data/hooks/useOrders'
 import { capitalizarNombre } from '../../lib/nombres'
 import { currentCompany } from '../../data/store/companyStore'
@@ -30,7 +31,8 @@ export function RemisionView({ order, envio, enlace = null }: { order: OrderWith
   const para = capitalizarNombre(meta.customer?.name)
   const empresa = currentCompany()
   const remitente = [empresa.direccion?.trim(), empresa.telefono?.trim() ? `Tel. ${empresa.telefono.trim()}` : ''].filter(Boolean).join(' · ')
-  const piezas = order.items.filter((it) => it.unit_price != null).reduce((n, it) => n + it.qty, 0)
+  const piezas = order.items.filter((it) => it.unit_price != null).reduce((n, it) => n + Math.max(0, cantidadQueSale(order, it)), 0)
+  const faltan = parcialDe(order)?.faltan ?? []
   const metodo = !envio ? 'Por asignar'
     : envio.driver_id ? `Entrega directa · ${driverName(envio.driver_id)}`
     : `${envio.carrier ?? 'Paquetería'}${envio.tracking_number ? ` · guía ${envio.tracking_number}` : ''}`
@@ -55,22 +57,29 @@ export function RemisionView({ order, envio, enlace = null }: { order: OrderWith
         <table>
           <thead><tr><th>Producto</th><th>Lote</th><th>Cant.</th></tr></thead>
           <tbody>
-            {order.items.filter((it) => it.unit_price != null).map((it) => (
+            {order.items.filter((it) => it.unit_price != null && cantidadQueSale(order, it) > 0).map((it) => { const q = cantidadQueSale(order, it); return (
               <tr key={it.id}>
                 <td>{products.find((p) => p.id === it.product_id)?.name ?? 'Producto'}</td>
                 <td><span className="lc">{it.lot_id ? lots.find((l) => l.id === it.lot_id)?.lot_code ?? '—' : '—'}</span></td>
                 {/* CAJAS-MEDIOS: la línea de media caja se lee en cajas */}
-                <td className="mono">{(() => { const p = products.find((x) => x.id === it.product_id); return esMediaCaja(p) ? cantidadVista(p, it.qty) : `${it.qty} ${it.qty === 1 ? 'pza' : 'pzas'}` })()}</td>
+                <td className="mono">{(() => { const p = products.find((x) => x.id === it.product_id); return esMediaCaja(p) ? cantidadVista(p, q) : `${q} ${q === 1 ? 'pza' : 'pzas'}` })()}</td>
               </tr>
-            ))}
+            ) })}
           </tbody>
           <tfoot><tr><td colSpan={2}>Total de piezas</td><td className="mono">{piezas} {piezas === 1 ? 'pza' : 'pzas'}</td></tr></tfoot>
         </table>
+        {faltan.length > 0 && (
+          <div className="note" style={{ marginTop: 8 }} data-testid="remision-faltan">
+            <b>Falta por enviar (sin costo, en cuanto llegue{parcialDe(order)?.folio ? ` · ${parcialDe(order)!.folio}` : ''}):</b>{' '}
+            {faltan.map((f) => `${f.faltan} × ${products.find((p) => p.id === f.product_id)?.name ?? 'Producto'}`).join(', ')}
+          </div>
+        )}
+        {esComplemento(order) && <div className="note" style={{ marginTop: 8 }} data-testid="remision-complemento">Es lo que faltaba de su pedido {folioOriginal(order)}. Sin costo.</div>}
       </div>
       {/* Sin línea de firma (28 nov 2026, dueño): la remisión viaja dentro de la caja y no regresa; el acuse real es la firma
           en el celular del chofer al entregar («Ver prueba») o el rastreo de la guía. */}
       {/* AUTOFACTURA: el cliente pide su factura con este código (la remisión es el papel que recibe con su paquete). */}
-      <QRFactura enlace={enlace} />
+      {!esComplemento(order) && <QRFactura enlace={enlace} />}{/* el complemento se factura en el pedido original */}
       <div className="rfoot">
         <div className="note">Producto con trazabilidad por lote. Conserva esta remisión.</div>
         <Icon name="shield" style={{ width: 22, height: 22, color: 'var(--green-deep)' }} />

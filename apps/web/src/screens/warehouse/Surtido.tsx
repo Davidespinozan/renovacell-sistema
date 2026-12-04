@@ -10,7 +10,8 @@ import { fmtDate, money } from '../../lib/format'
 import { useAllOrders, type OrderWithItems } from '../../data/hooks/useOrders'
 import { useLots } from '../../data/hooks/useLots'
 import { useProducts } from '../../data/hooks/useProducts'
-import { planSurtido, canFulfill, surtirPedido, mapaEnCustodia, type ItemPlan } from '../../data/ops/surtir'
+import { planSurtido, canFulfill, surtirPedido, mapaEnCustodia, parcialPosible, piezasQueSalen, piezasQueFaltan, surtirParcial, type ItemPlan } from '../../data/ops/surtir'
+import { esComplemento, folioOriginal } from '../../data/ops/seguimiento'   // ENTREGAS PARCIALES
 import { useOpId } from '../../data/hooks/useOpId'
 import { isSurtible } from '../../data/ops/seguimiento'
 import { entregaDelPedido, esperaSalida, fechaCorta, salidaDePedido } from '../../data/ops/entrega'
@@ -174,6 +175,7 @@ export function Surtido() {
                       })()}
                       {!canDo && (esSobrePedido(o) ? <span className="pill p-warn" data-testid="surtido-esperando">Esperando mercancía · sobre pedido</span> : <span className="pill p-dang">Sin stock suficiente</span>)}
                       {canDo && esSobrePedido(o) && <span className="pill p-ok" data-testid="surtido-ya-llego">Sobre pedido · ya llegó, se puede surtir</span>}
+                      {esComplemento(o) && <span className="pill p-blue" data-testid="surtido-complemento">Lo que faltaba de {folioOriginal(o)} · se envía sin costo</span>}
                       <span>Pedido el {fmtDate(o.created_at)}</span>
                     </div>
                   </div>
@@ -233,12 +235,24 @@ export function SurtirModal({
 }) {
   const { data: lots } = useLots()
   const [done, setDone] = useState(false)
+  const [parcial, setParcial] = useState<{ folio: string | null; faltan: number } | null>(null)   // ENTREGAS PARCIALES
+  const [confirmaParcial, setConfirmaParcial] = useState(false)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const { opId } = useOpId() // misma intención ⇒ mismo op_id en cada reintento
 
   const plans = useMemo(() => planSurtido(order, lots, mapaEnCustodia()), [order, lots])
   const ok = canFulfill(plans)
+  const puedeParcial = !ok && parcialPosible(plans)
+
+  const prepararLoQueHay = async () => {
+    if (busy) return
+    setBusy(true); setErr(null)
+    const res = await surtirParcial(order, opId)
+    setBusy(false)
+    if (res.ok) { setParcial({ folio: res.complementoFolio ?? null, faltan: res.faltan ?? piezasQueFaltan(plans) }); setDone(true) }
+    else setErr(res.error ?? 'No se pudo preparar.')
+  }
 
   const confirm = async () => {
     if (busy) return
@@ -256,11 +270,19 @@ export function SurtirModal({
           <div className="mbody">
             <div className="success">
               <div className="ck"><Icon name="check" /></div>
-              <h3>Pedido preparado</h3>
+              <h3>{parcial ? 'Preparado con lo que había' : 'Pedido preparado'}</h3>
+              {parcial ? (
+                <p data-testid="surtir-parcial-hecho">
+                  <b>{order.external_ref}</b> quedó <b>preparado</b> con lo que había y sale normal. Lo que falta ({parcial.faltan} {parcial.faltan === 1 ? 'pieza' : 'piezas'})
+                  quedó en <b>{parcial.folio ?? 'su complemento'}</b>: aparece en Preparar como «Esperando mercancía» y, cuando llegue, sale sin costo
+                  por la misma forma de entrega. La factura es por el pedido completo.
+                </p>
+              ) : (
               <p>
                 <b>{order.external_ref}</b> quedó <b>preparado</b>. Ya se descontó del inventario
                 y quedó registrado de dónde salió cada producto. El doctor ya lo ve en su seguimiento.
               </p>
+              )}
               <button className="btn" type="button" style={{ marginTop: 16 }} onClick={onClose}>Listo</button>
             </div>
           </div>
@@ -278,10 +300,19 @@ export function SurtirModal({
                 <ItemPlanRow key={p.item.id} plan={p} name={productsById[p.item.product_id ?? '']?.name ?? 'Producto'} producto={productsById[p.item.product_id ?? '']} />
               ))}
 
-              {!ok && (
+              {!ok && !puedeParcial && (
                 <div className="sysnote" style={{ background: 'var(--danger-bg)', borderColor: 'var(--danger-line)', color: 'var(--danger)', marginTop: 12 }}>
                   <Icon name="x" />
-                  <span>No alcanza el inventario para todos los productos de este pedido. Registra una entrada o ajusta el pedido.</span>
+                  <span>No hay existencia de los productos de este pedido. Cuando llegue la mercancía, prepáralo.</span>
+                </div>
+              )}
+              {puedeParcial && (
+                <div className="sysnote" style={{ marginTop: 12, background: 'var(--warn-bg, #fdf6d8)', borderColor: 'var(--warn-line, #f0dc95)' }} data-testid="surtir-parcial-aviso">
+                  <Icon name="alert" />
+                  <span>
+                    No alcanza para todo. Puedes <b>preparar lo que hay</b> ({piezasQueSalen(plans)} {piezasQueSalen(plans) === 1 ? 'pieza' : 'piezas'}) y mandarlo ya;
+                    lo que falta ({piezasQueFaltan(plans)}) queda en un pedido «{order.external_ref}-2» que sale <b>sin costo</b> por la misma forma de entrega cuando llegue la mercancía.
+                  </span>
                 </div>
               )}
 
@@ -292,9 +323,12 @@ export function SurtirModal({
               )}
               <div style={{ display: 'flex', gap: 10, marginTop: 18, justifyContent: 'flex-end' }}>
                 <button className="btn ghost" type="button" onClick={onClose}>Cancelar</button>
-                <button className="btn" type="button" onClick={confirm} disabled={!ok || busy} style={!ok || busy ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}>
+                {puedeParcial && (confirmaParcial
+                  ? <button className="btn" type="button" onClick={() => void prepararLoQueHay()} disabled={busy} data-testid="surtir-parcial-confirmar"><Icon name="check" /> {busy ? 'Preparando…' : `Sí, preparar ${piezasQueSalen(plans)} y dejar ${piezasQueFaltan(plans)} pendientes`}</button>
+                  : <button className="btn" type="button" onClick={() => setConfirmaParcial(true)} disabled={busy} data-testid="surtir-parcial"><Icon name="layers" /> Preparar lo que hay</button>)}
+                {!puedeParcial && <button className="btn" type="button" onClick={confirm} disabled={!ok || busy} style={!ok || busy ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}>
                   <Icon name="check" /> {busy ? 'Confirmando…' : err ? 'Reintentar' : 'Confirmar y descontar'}
-                </button>
+                </button>}
               </div>
             </div>
           </>

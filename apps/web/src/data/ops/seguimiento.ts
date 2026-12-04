@@ -31,8 +31,19 @@ export interface Diagnosis {
 // (`pedido_liberado_para_surtir`), para que la pantalla no ofrezca lo que el comando va a
 // rechazar ni esconda lo que sí se puede surtir. Un crédito NO vuelve "pagado" el pedido:
 // solo lo libera. Sin libro de dinero (demo) se cae a lo único observable: payment_status.
+// ENTREGAS PARCIALES (4 dic 2026): el pedido que salió incompleto lleva `parcial`; lo que faltaba vive en su complemento
+// («<folio>-2», $0, ya pagado con el original, no se factura).
+type MetaParcial = { parcial?: { complemento?: string; folio?: string; faltan?: Array<{ order_item_id: string; product_id: string; faltan: number }> }; complemento_de?: string; complemento_folio?: string }
+const metaP = (o: { shipping_meta?: unknown }) => ((o.shipping_meta ?? {}) as MetaParcial)
+export const esComplemento = (o: { shipping_meta?: unknown }): boolean => !!metaP(o).complemento_de
+export const folioOriginal = (o: { shipping_meta?: unknown }): string | null => metaP(o).complemento_folio ?? null
+export const parcialDe = (o: { shipping_meta?: unknown }) => metaP(o).parcial ?? null
+/** Piezas de un renglón que salen en ESTE pedido (lo pedido menos lo que pasó al complemento). */
+export const cantidadQueSale = (o: { shipping_meta?: unknown }, it: { id: string; qty: number }): number =>
+  it.qty - (parcialDe(o)?.faltan ?? []).filter((f) => f.order_item_id === it.id).reduce((n, f) => n + Number(f.faltan || 0), 0)
+
 export const isSurtible = (o: OrderWithItems, dinero?: { liberado: boolean } | null): boolean =>
-  (dinero ? dinero.liberado : o.payment_status === 'paid') &&
+  (esComplemento(o) || (dinero ? dinero.liberado : o.payment_status === 'paid')) &&
   !['packed', 'shipped', 'delivered', 'fulfilled', 'cancelled'].includes(o.status ?? '') &&
   !esperaSalida(entregaDelPedido(o.shipping_meta), sumarDias(hoyNegocio(), 1))   // SALIDA PROGRAMADA · se prepara un día antes
 

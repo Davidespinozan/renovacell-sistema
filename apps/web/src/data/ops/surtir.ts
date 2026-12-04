@@ -122,3 +122,28 @@ export async function surtirPedido(order: OrderWithItems, opId: string = newOpId
   markPacked(order.id, itemLot, true)
   return { ok: true, plans }
 }
+
+// ENTREGAS PARCIALES (4 dic 2026, Alberto: «hay producto que se manda antes y otro después»). Si no alcanza para todo,
+// Almacén prepara LO QUE HAY: el pedido sale con eso (y se factura completo) y lo que falta pasa a un pedido complemento
+// «<folio>-2» por $0 que espera la mercancía y sale sin costo por la misma forma de entrega (`surtir_parcial`).
+export function parcialPosible(plans: ItemPlan[]): boolean {
+  return plans.some((p) => p.allocations.some((a) => a.qty > 0)) && plans.some((p) => p.shortfall > 0)
+}
+export const piezasQueSalen = (plans: ItemPlan[]) => plans.reduce((n, p) => n + p.allocations.reduce((m, a) => m + a.qty, 0), 0)
+export const piezasQueFaltan = (plans: ItemPlan[]) => plans.reduce((n, p) => n + p.shortfall, 0)
+
+export interface ParcialResult { ok: boolean; error?: string; ambiguous?: boolean; complementoFolio?: string | null; faltan?: number }
+
+export async function surtirParcial(order: OrderWithItems, opId: string = newOpId()): Promise<ParcialResult> {
+  if (!['pending_payment', 'paid', 'picking'].includes(order.status ?? '')) return { ok: false, error: 'Ese pedido ya fue preparado o cerrado.' }
+  if (!hasSupabase) return { ok: false, error: 'Preparar en partes requiere conexión con el servidor.' }
+  const plans = planSurtido(order, getSnapshotLots(), mapaEnCustodia())
+  if (!parcialPosible(plans)) return { ok: false, error: canFulfill(plans) ? 'Alcanza para todo: prepáralo completo.' : 'No hay existencia de ningún producto de este pedido.' }
+  const allocations = plans.flatMap((p) => p.allocations.filter((a) => a.qty > 0).map((a) => ({ order_item_id: p.item.id, lot_id: a.lot.id, qty: a.qty })))
+  // `surtir_parcial` aún no está en los tipos generados: misma idempotencia W1 (inventory_operations) que surtir_pedido.
+  const r = await runW1Command('surtir_parcial' as never, { p_op_id: opId, p_order: order.id, p_allocations: allocations } as never, opId)
+  reloadInventory(); reloadOrders(); void reloadCustody()
+  if (!r.ok) return { ok: false, error: r.error, ambiguous: r.ambiguous }
+  const d = r.data ?? {}
+  return { ok: true, complementoFolio: (d.complemento_folio as string) ?? null, faltan: Number(d.faltan ?? piezasQueFaltan(plans)) }
+}
