@@ -199,8 +199,12 @@ Deno.serve(conCors(async (req) => {
     if (eErr) return json(500, { error: 'No se pudieron leer los envíos.' })
     const ahora = Date.now()
     // deno-lint-ignore no-explicit-any
+    // 4 dic 2026: sin llaves de Estafeta, sus guías (32) llenaban los 30 lugares de cada corrida como «fallas» y las de
+    // DHL ya no se revisaban. Hasta que Estafeta esté conectada, el cron no las intenta.
+    const estafetaLista = estafetaRastreoConfig(Deno.env.get).ok
     const toca = (envios ?? []).filter((e: any) => {
-      if (!rastreaCon(s(e.provider) || 'dhl', s(e.carrier))) return false
+      const con = rastreaCon(s(e.provider) || 'dhl', s(e.carrier))
+      if (!con || (con === 'estafeta' && !estafetaLista)) return false
       const t = Array.isArray(e.shipment_tracking) ? e.shipment_tracking[0] : e.shipment_tracking
       if (t?.estado === 'entregado') return true   // ya lo reportó entregado pero quedó sin cerrar: se intenta cerrar otra vez
       const ult = t?.synced_at ? Date.parse(t.synced_at) : NaN
