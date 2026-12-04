@@ -14,3 +14,11 @@ describe('Agenda: evidencia y qué se entregó', () => {
     expect(src).toMatch(/data-testid=\{`agenda-ver-prueba-\$\{p\.order_id\}`\}><Icon name="image" \/> Ver evidencia/)
   })
 })
+
+describe('Agenda: preparar desde la tarjeta (4 dic 2026, Alberto)', () => {
+  it('botón Preparar para Almacén/Empaque/Dirección cuando el pedido se puede surtir; abre la misma ventana de Preparar', () => {
+    expect(src).toMatch(/const puedePreparar = role === 'admin' \|\| role === 'warehouse' \|\| role === 'packing'/)
+    expect(src).toMatch(/\{puedePreparar && o && isSurtible\(o, \{ liberado \}\) && \(/)
+    expect(src).toMatch(/<SurtirModal order=\{preparar\}/)
+  })
+})

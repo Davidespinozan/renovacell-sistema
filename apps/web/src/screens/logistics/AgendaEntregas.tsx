@@ -16,7 +16,8 @@ import { useOrderMoney } from '../../data/hooks/useMoney'
 import { statusView } from '../doctor/orderStatus'
 import { useShipments } from '../../data/hooks/useShipments'
 import { useProducts } from '../../data/hooks/useProducts'
-import { envioVigente, cantidadQueSale } from '../../data/ops/seguimiento'
+import { envioVigente, cantidadQueSale, isSurtible } from '../../data/ops/seguimiento'
+import { SurtirModal } from '../warehouse/Surtido'   // 4 dic 2026 · Alberto: «que me deje prepararlos desde aquí»
 import { cantidadVista } from '../../lib/cajas'
 import { signedProofUrl } from '../../lib/uploads'
 import { hoyNegocio, sumarDias } from '../../data/periodo'
@@ -131,6 +132,9 @@ function Slot({ dia, slot, puedeReprogramar, abierto, onAbrir, onCerrar, onListo
   // EVIDENCIA Y QUÉ SE ENTREGÓ (4 dic 2026): «no me sale la evidencia de entrega ni qué le entregó, solo dice 1 producto».
   const { data: envios } = useShipments()
   const { data: productos } = useProducts()
+  const { role } = useRole()
+  const puedePreparar = role === 'admin' || role === 'warehouse' || role === 'packing'
+  const [preparar, setPreparar] = useState<(typeof pedidos)[number] | null>(null)
   const [errPrueba, setErrPrueba] = useState<string | null>(null)
   const verPrueba = async (path: string | null | undefined) => {
     setErrPrueba(null)
@@ -193,6 +197,9 @@ function Slot({ dia, slot, puedeReprogramar, abierto, onAbrir, onCerrar, onListo
             <div className="ag-acc">
               {p.telefono ? <a href={`tel:${p.telefono}`} className="btn ghost sm" aria-label={`Llamar al ${telLegible(p.telefono)}`}><IcoTel /> {telLegible(p.telefono)}</a> : <span className="ag-nadie">Sin teléfono</span>}
               {p.direccion && <a className="btn ghost sm" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(dir)}`} target="_blank" rel="noreferrer" data-testid={`agenda-mapa-${p.order_id}`}><IcoUbic /> Mapa</a>}
+              {puedePreparar && o && isSurtible(o, { liberado }) && (
+                <button type="button" className="btn sm" onClick={() => setPreparar(o)} data-testid={`agenda-preparar-${p.order_id}`}><Icon name="check" /> Preparar</button>
+              )}
               {puedeReprogramar && p.estado_pedido !== 'cancelled' && p.estado_pedido !== 'delivered' && abierto !== p.order_id && (
                 <button type="button" className="btn ghost sm" onClick={() => onAbrir(p.order_id)} data-testid={`agenda-cambiar-${p.order_id}`}><Icon name="clock" /> Cambiar horario</button>
               )}
@@ -203,6 +210,7 @@ function Slot({ dia, slot, puedeReprogramar, abierto, onAbrir, onCerrar, onListo
           )
         })}
       </div>
+      {preparar && <SurtirModal order={preparar} productsById={Object.fromEntries(productos.map((x) => [x.id, x]))} onClose={() => setPreparar(null)} />}
     </div>
   )
 }
