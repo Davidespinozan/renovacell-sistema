@@ -58,10 +58,14 @@ export function validar(b: Borrador): { ok: true; plantilla: PlantillaLista } | 
   return { ok: true, plantilla: { nombre, categoria: b.categoria, cuerpo: n.cuerpo, variables: n.variables, botones } }
 }
 
+// Ejemplos propios de una plantilla cuando el genérico no se parece a lo que sale (Meta revisa con estos ejemplos).
+export const EJEMPLO_PLANTILLA: Record<string, Partial<Record<Variable, string>>> = {
+  aviso_pedido_guia: { mensaje: '2 Nabota 100 U, 1 Hyalux Deep 1 ml', enlace: 'https://www.dhl.com/mx-es/home/rastreo.html?tracking-id=1234567890' },
+}
 /** Lo que se le manda a Meta (POST /{waba}/message_templates). */
 export function payloadMeta(p: PlantillaLista, idioma = 'es_MX'): Record<string, unknown> {
   const body: Record<string, unknown> = { type: 'BODY', text: p.cuerpo }
-  if (p.variables.length) body.example = { body_text: [p.variables.map((v) => EJEMPLO_VARIABLE[v])] }
+  if (p.variables.length) body.example = { body_text: [p.variables.map((v) => EJEMPLO_PLANTILLA[p.nombre]?.[v] ?? EJEMPLO_VARIABLE[v])] }
   const components: Record<string, unknown>[] = [body]
   if (p.botones.length) components.push({ type: 'BUTTONS', buttons: p.botones.map((text) => ({ type: 'QUICK_REPLY', text })) })
   return { name: p.nombre, language: idioma, category: p.categoria, components }
