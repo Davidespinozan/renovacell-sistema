@@ -318,7 +318,7 @@ export function HoyAlmacen() {
             : entregasHoy.length === 0 ? <div className="taskrow"><span className="taskrow-d">No hay entregas locales agendadas para hoy.</span></div>
             : entregasHoy.map((e) => {
               const hecha = e.envio_estado === 'delivered' || ['delivered', 'fulfilled'].includes(e.estado_pedido ?? '')
-              const est = hecha ? { t: 'Entregado', p: 'p-ok' } : e.estado_pedido === 'shipped' ? { t: 'En ruta', p: 'p-blue' } : e.estado_pedido === 'packed' ? { t: 'Empacado', p: 'p-blue' } : e.pagado ? { t: 'Por preparar', p: 'p-warn' } : { t: 'Espera cobro', p: 'p-neu' }
+              const est = hecha ? { t: 'Entregado', p: 'p-ok' } : e.estado_pedido === 'shipped' ? { t: 'En ruta', p: 'p-blue' } : e.estado_pedido === 'packed' ? { t: 'Empacado', p: 'p-blue' } : (byOrder[e.order_id]?.liberado ?? e.pagado) ? { t: 'Por preparar', p: 'p-warn' } : { t: 'Espera cobro', p: 'p-neu' }   // 4 dic: con crédito / cobro al recibir ya se prepara
               return (
                 <div key={e.order_id} className="taskrow" data-testid={`hoy-local-${e.order_id}`}>
                   <span className="taskrow-tx">
