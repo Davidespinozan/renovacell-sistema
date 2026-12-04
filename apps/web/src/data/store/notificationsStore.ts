@@ -69,17 +69,43 @@ export function aNotif(n: FilaNotif, read: boolean): Notif {
 }
 
 // ---- Hidratación + Realtime (solo con backend) ----
+// 3 dic 2026 · Dirección recibe ~170 avisos al día: con 100 la campana solo alcanzaba unas horas y los de hace rato
+// «desaparecían». Se traen 300 y la campana pide más hacia atrás (cargarMasNotificaciones) cuando el usuario baja.
+const COLS = 'id, body, roles, user_ids, screen, created_at, kind, conversation_id, event_key'
+const LOTE = 300
+let hayMas = false
+export const hayMasNotificaciones = (): boolean => hayMas
 async function hydrate() {
   if (!hasSupabase) return
   const [{ data: notis, error: ne }, { data: reads }] = await Promise.all([
-    supabase.from('notifications').select('id, body, roles, user_ids, screen, created_at, kind, conversation_id, event_key').order('created_at', { ascending: false }).limit(100),
-    supabase.from('notification_reads').select('notification_id'),
+    supabase.from('notifications').select(COLS).order('created_at', { ascending: false }).limit(LOTE),
+    supabase.from('notification_reads').select('notification_id').order('read_at', { ascending: false }).limit(5000),
   ])
   if (ne) { console.warn('[notif] hydrate', ne.message); return }
   readSet.clear()
   ;(reads ?? []).forEach((r) => readSet.add(r.notification_id))
-  items = (notis ?? []).map((n) => aNotif(n, readSet.has(n.id)))
+  // Conserva lo ya cargado hacia atrás (cargarMas) al rehidratar.
+  const nuevas = (notis ?? []).map((n) => aNotif(n, readSet.has(n.id)))
+  const ids = new Set(nuevas.map((n) => n.id))
+  const viejas = items.filter((x) => !ids.has(x.id) && nuevas.length > 0 && x.at < nuevas[nuevas.length - 1].at).map((x) => ({ ...x, read: readSet.has(x.id) || x.read }))
+  hayMas = viejas.length === 0 ? (notis ?? []).length === LOTE : hayMas
+  items = [...nuevas, ...viejas]
   emit()
+}
+
+let cargandoMas = false
+export async function cargarMasNotificaciones(): Promise<void> {
+  if (!hasSupabase || cargandoMas || !hayMas || items.length === 0) return
+  cargandoMas = true
+  try {
+    const antes = items[items.length - 1].at
+    const { data, error } = await supabase.from('notifications').select(COLS).lt('created_at', antes).order('created_at', { ascending: false }).limit(LOTE)
+    if (error) return
+    const ids = new Set(items.map((x) => x.id))
+    items = [...items, ...(data ?? []).filter((n) => !ids.has(n.id)).map((n) => aNotif(n, readSet.has(n.id)))]
+    hayMas = (data ?? []).length === LOTE
+    emit()
+  } finally { cargandoMas = false }
 }
 
 // Quien quiera reaccionar a un aviso que llega en vivo (p. ej. recargar los datos de la pantalla: un "pago confirmado"
@@ -112,6 +138,10 @@ async function ensureRealtime() {
 if (hasSupabase && supabase.auth) {
   hydrate().catch((e) => console.warn('[notif] hydrate', e))
   ensureRealtime().catch((e) => console.warn('[notif] realtime', e))
+  // Una pestaña que estuvo dormida (laptop cerrada, otra pestaña) puede perder el canal en vivo: al volver se rehidrata.
+  if (typeof document !== 'undefined') document.addEventListener?.('visibilitychange', () => {
+    if (document.visibilityState === 'visible') { hydrate().catch(() => {}); ensureRealtime().catch(() => {}) }
+  })
   alCambiarSesion((_e, uid) => {
     if (uid) { hydrate(); ensureRealtime() }
     else { items = []; readSet.clear(); emit() }

@@ -4,6 +4,7 @@
 import { useSyncExternalStore } from 'react'
 import { hasSupabase, supabase } from '../../lib/supabase'
 import { reloadOrders } from '../store/ordersStore'
+import { alLlegarAviso } from '../store/notificationsStore'
 
 export interface SolicitudCancelacion { id: string; order_id: string; requester_role: string; reason: string; created_at: string }
 export type Resultado = { ok: true } | { ok: false; mensaje: string }
@@ -25,9 +26,18 @@ export async function recargarSolicitudes(): Promise<void> {
   avisar()
 }
 
+// 3 dic 2026 · antes se leía UNA vez al abrir la página: en la computadora (pestaña abierta desde la mañana) la solicitud
+// nueva no aparecía y en el celular (recién abierto) sí. Ahora se vuelve a leer al llegar un aviso, al volver a la
+// pestaña y cada minuto mientras alguien la está mirando.
 let cargado = false
+function vigilar() {
+  alLlegarAviso((n) => { if (n.kind === 'cancelacion_solicitada' || /cancel/i.test(n.text)) void recargarSolicitudes() })
+  if (typeof document === 'undefined') return
+  document.addEventListener?.('visibilitychange', () => { if (document.visibilityState === 'visible') void recargarSolicitudes() })
+  window.setInterval(() => { if (oyentes.size > 0 && document.visibilityState === 'visible') void recargarSolicitudes() }, 60_000)
+}
 export function useSolicitudesCancelacion(): SolicitudCancelacion[] {
-  if (!cargado) { cargado = true; void recargarSolicitudes() }
+  if (!cargado) { cargado = true; void recargarSolicitudes(); if (hasSupabase) vigilar() }
   return useSyncExternalStore((f) => { oyentes.add(f); return () => { oyentes.delete(f) } }, () => pendientes, () => pendientes)
 }
 export const solicitudDe = (lista: SolicitudCancelacion[], orderId: string) => lista.find((s) => s.order_id === orderId) ?? null

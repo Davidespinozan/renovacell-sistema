@@ -10,6 +10,7 @@ import { getRole, getScreenDef, getNav, pantallasAlcanzables, COMMON_SCREEN, CHA
 import { useRole } from '../auth/RoleContext'
 import { useGlobalSearch } from '../data/hooks/useGlobalSearch'
 import { useNotifications, type Notif } from '../data/hooks/useNotifications'
+import { cargarMasNotificaciones, hayMasNotificaciones } from '../data/store/notificationsStore'
 import { timeAgo } from '../lib/format'
 import { currentUserId } from '../lib/supabase'
 import { KINDS_COMERCIALES } from '../data/ops/atencionComercial'
@@ -145,6 +146,9 @@ function NotifBell() {
   const { role, setScreen, capabilities } = useRole()
   const { data, markAllRead, markRead } = useNotifications()
   const [open, setOpen] = useState(false)
+  // 3 dic · antes solo cabían 12 y los de hace un rato «no aparecían»; ahora 30 y «Ver anteriores» trae más.
+  const [cuantas, setCuantas] = useState(30)
+  useEffect(() => { if (!open) setCuantas(30) }, [open])
 
   const navKeys = useMemo(() => pantallasAlcanzables(getNav(getRole(role), undefined, capabilities)), [role, capabilities])   // incluye las pestañas de los grupos
   const visible = useMemo(
@@ -217,7 +221,7 @@ function NotifBell() {
           {visible.length === 0 ? (
             <div className="searchpop-empty">Sin notificaciones.</div>
           ) : (
-            visible.slice(0, 12).map((n) => (
+            visible.slice(0, cuantas).map((n) => (
               <button
                 key={n.id}
                 type="button"
@@ -229,6 +233,12 @@ function NotifBell() {
                 <span className="notif-when">{timeAgo(n.at)}</span>
               </button>
             ))
+          )}
+          {(visible.length > cuantas || hayMasNotificaciones()) && (
+            <button type="button" className="notif-mas" data-testid="campana-mas"
+              onMouseDown={(e) => { e.preventDefault(); setCuantas((c) => c + 30); if (visible.length <= cuantas + 30) void cargarMasNotificaciones() }}>
+              Ver anteriores
+            </button>
           )}
         </div>
       )}
