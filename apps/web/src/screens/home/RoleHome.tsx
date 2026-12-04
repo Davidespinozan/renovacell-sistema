@@ -59,24 +59,13 @@ import { MiFacturaComision } from '../../app/FacturasComision'
 import { MiHistorialComisiones } from '../../app/HistorialComisiones'   // 4 dic 2026 · pagadas y por pagar   // FACTURAS DE COMISIÓN (30 nov 2026)
 import { currentUserId } from '../../lib/supabase'
 import { isSale } from '../../data/metrics'
-import { cobrarVenta, DIAS_CONFIANZA } from '../../data/ops/cobro'
+import { BotonMandarSinPago } from '../../app/MandarSinPago'
 import { reloadOrders } from '../../data/store/ordersStore'
 import { reloadMoney } from '../../data/store/moneyStore'
 
-/** CLIENTE DE CONFIANZA EN UN PEDIDO YA HECHO (28 nov 2026, dueño): un toque desde «Esperan pago» lo manda a Almacén sin
- *  esperar el pago (mismo camino que «Paga más tarde» + casilla: crédito a 7 días, aviso a Dirección). */
-function BotonSinPago({ o }: { o: { id: string; external_ref: string | null } }) {
-  const [busy, setBusy] = useState(false)
-  const mandar = async () => {
-    if (!(await confirmar(`¿Mandar ${o.external_ref ?? 'el pedido'} a Almacén aunque no ha pagado? Es para clientes de confianza: el pago queda pendiente (${DIAS_CONFIANZA} días) y Dirección recibe el aviso.`, { aceptar: 'Sí, mandarlo a Almacén' }))) return
-    setBusy(true)
-    const r = await cobrarVenta(o.id, { forma: 'por_cobrar', confianza: true }, globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2))
-    setBusy(false)
-    if (!r.ok) { toast(r.error, 'error'); return }
-    toast(`${o.external_ref ?? 'Pedido'} ya pasó a Almacén. El pago sigue pendiente.`)
-    void reloadOrders(); void reloadMoney()
-  }
-  return <button type="button" className="btn ghost sm" disabled={busy} onClick={() => void mandar()} data-testid="sin-pago-almacen">{busy ? 'Mandando…' : 'A Almacén sin pago'}</button>
+// CLIENTE DE CONFIANZA / AL RECIBIR EN UN PEDIDO YA HECHO (28 nov; 4 dic 2026 con «al recibir»): app/MandarSinPago.
+function BotonSinPago({ o }: { o: { id: string; external_ref: string | null; shipping_meta?: unknown } }) {
+  return <BotonMandarSinPago o={o} onHecho={(t) => toast(t)} />
 }   // PANEL DE DIRECCIÓN (28 nov 2026)
 import { entregaDelPedido, salidaDePedido } from '../../data/ops/entrega'
 const TableroEmbebido = React.lazy(() => import('../admin/Tablero').then((m) => ({ default: () => <m.Tablero embebido /> })))   // PORTADA ÚNICA (1 dic 2026)

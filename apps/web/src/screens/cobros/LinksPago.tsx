@@ -3,6 +3,7 @@
 // Dirección y Facturación lo marcan pagado al ver el cobro en el banco (queda en el libro como cobro con tarjeta).
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { FormaDePago } from '../../app/FormaDePago'
+import { BotonMandarSinPago } from '../../app/MandarSinPago'
 import { cobrarVenta, faltaEnCobro, resultadoCobro, type CobroElegido } from '../../data/ops/cobro'
 import { hoyNegocio } from '../../data/periodo'
 import { reloadOrders } from '../../data/store/ordersStore'
@@ -94,10 +95,11 @@ export function LinksPago({ cliente = clientePorDefecto }: { cliente?: ClienteLi
       {aviso && <div className="sysnote" role="status" style={{ background: 'var(--ok-bg)', color: 'var(--green-deep)' }}>{aviso}</div>}
       {porConfirmar.length > 0 && (
         <section className="sgs-grupo" data-testid="por-confirmar"><h3>Por confirmar · falta el pago <small>({porConfirmar.length})</small></h3>
-          <p className="sgs-sub" style={{ marginTop: 0 }}>No pasan a Almacén hasta que se confirme el pago. Cuando el cliente pague, toca <b>Confirmar pago</b>.</p>
+          <p className="sgs-sub" style={{ marginTop: 0 }}>No pasan a Almacén hasta que se confirme el pago. Cuando el cliente pague, toca <b>Confirmar pago</b>. Si lo paga al recibir o es de confianza, toca <b>Mandar a Almacén sin pago</b>.</p>
           <ul>{porConfirmar.slice(0, 50).map((o) => (
             <li key={o.id} className="sgs-item" data-testid="pedido-por-confirmar">
               <div className="sgs-tx"><b>{o.external_ref ?? 'Pedido'} · {clienteDe(o)}</b><span>{money(o.total ?? 0)} · {fmtDate(o.created_at)}{abonoDe(o.id)}</span></div>
+              {cobra && <BotonMandarSinPago o={o} onHecho={(t) => { setAviso(t); void cargar() }} />}
               {cobra && <button type="button" className="btn sm" onClick={() => setCobrando(o)} data-testid="pedido-cobrar"><Check size={14} aria-hidden /> Confirmar pago</button>}
               {botonLink(o)}
             </li>))}</ul>
