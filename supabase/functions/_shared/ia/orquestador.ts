@@ -21,7 +21,7 @@ export interface DepsOrquestador {
   proveedor: { nombre: string; modelo: string; generar: (s: Solicitud) => Promise<Respuesta> }
   config: { maxTokens: number; timeoutMs: number; maxRondas: number; historial: number }
   politica: {
-    construirSistema: (e: { ctx: Ctx; intencion: string; limiteClinico: boolean; reglasConocimiento: readonly string[]; evidencia: string[]; canal?: CanalTurno; contacto?: EntradaTurno['contacto']; recepcion?: boolean }) => string
+    construirSistema: (e: { ctx: Ctx; intencion: string; limiteClinico: boolean; reglasConocimiento: readonly string[]; evidencia: string[]; canal?: CanalTurno; contacto?: EntradaTurno['contacto']; recepcion?: boolean; bienvenida?: boolean }) => string
     clasificarIntencion: (t: string) => string; esLimiteClinico: (t: string) => boolean
     historialParaModelo: (m: Array<{ actor: string; content: string }>, maximo?: number) => Array<{ role: 'user' | 'assistant'; content: string }>
     envolverDatos: (etiqueta: string, contenido: string) => string
@@ -65,7 +65,8 @@ export interface Conversacion {
   historialPrevio(h: readonly MensajeH[]): MensajeH[]
   estadoConversacion(previo: readonly MensajeH[], rafaga?: readonly string[]): Estado
   textoEstadoConversacion(e: Estado, o: { rafaga: number; verificarDatos: boolean }): string
-  textoClienteReconocido(e: { porServidor: boolean; porCliente: boolean; asesor?: string | null }): string | null
+  textoClienteReconocido(e: { porServidor: boolean; porCliente: boolean; asesor?: string | null; recepcion?: boolean }): string | null
+  sinInterrogatorio?(texto: string, asesor?: string | null): string
   textoReconocidoRespaldo(asesor?: string | null): string
   revisarRespuesta(t: string, c: CtxRev): { texto: string; problemas: readonly string[] }
   notaEstilo(ps: readonly string[], limite: number | null): string
@@ -103,7 +104,8 @@ export interface EntradaTurno { conv: string; triggerSeq: number; actor: 'visito
   // CONTACTO CONVERSACIONAL · visitante del enlace del chat sin datos todavía (lo dice el servidor): la IA los pide y los registra
   contacto?: { pendiente: boolean; asesor?: string | null; recomienda?: string | null } | null
   // IA-MODO · Dirección puso a la IA en «solo recepción» (cc_ia_config.modo): recibe, reconoce y pasa con el asesor
-  recepcion?: boolean }
+  recepcion?: boolean
+  bienvenida?: boolean }   // RECEPCIÓN HUMANA · false = ya la recibió antes (no re-saluda ni repite que viene su asesor)
 export interface ResultadoTurno {
   estado: 'respondio' | 'ya_respondido' | 'en_curso' | 'silenciada' | 'descartada' | 'fallo' | 'no_autorizado'
   turnId?: string; intencion?: string; evidencia?: string[]; rondas?: number; usage: { input: number; output: number; cacheRead?: number; cacheWrite?: number }; clase?: string; motivoValidacion?: string
@@ -297,7 +299,7 @@ export async function ejecutarTurno(e: EntradaTurno, d: DepsOrquestador): Promis
     tipo: tipoContacto, trato, envioIncluido: cv!.equipoIncluyoEnvio ? cv!.equipoIncluyoEnvio(previoConv) : false, rafaga: textoTurno,
     canal: canal !== 'portal', resumenPedido: evidencia.some((x) => x === 'CHECKOUT_REVIEW_EVIDENCE' || x === 'PEDIDO_CREADO_EVIDENCE') })
   const bloqueVariableConv = cv && estadoConv ? [cv.textoEstadoConversacion(estadoConv, { rafaga: rafaga.length, verificarDatos: enCanalSinVinculo && !reconocido }),
-    reconocido ? cv.textoClienteReconocido({ porServidor: reconocidoServidor, porCliente: estadoConv.dijoCliente, asesor: asesorNombre }) : null,
+    reconocido ? cv.textoClienteReconocido({ porServidor: reconocidoServidor, porCliente: estadoConv.dijoCliente, asesor: asesorNombre, ...(recepcion ? { recepcion } : {}) }) : null,
     tipoContacto && cv.textoTipoContacto ? cv.textoTipoContacto(tipoContacto) : null,
     trato && cv.textoTrato ? cv.textoTrato(trato) : null].filter(Boolean).map((x) => '\n\n' + x).join('') + bloquePedidos : bloquePedidos
   const ctxRevision = (): CtxRev | null => estadoConv ? { estado: estadoConv, rafaga: textoTurno, verificarDatos: enCanalSinVinculo, reconocido,
@@ -309,7 +311,9 @@ export async function ejecutarTurno(e: EntradaTurno, d: DepsOrquestador): Promis
     obs('proveedor', clase.startsWith('provider') ? 'provider_error' : 'internal_error', { code: clase })
     return { estado: 'fallo', clase, turnId, intencion, evidencia, rondas, usage }
   }
-  const persistir = async (texto: string, rondas: number, motivoValidacion?: string): Promise<ResultadoTurno> => {
+  const persistir = async (texto0: string, rondas: number, motivoValidacion?: string): Promise<ResultadoTurno> => {
+    // RECEPCIÓN HUMANA · en recepción nunca sale una pregunta para juntar datos ni una frase sobre cómo funciona la IA
+    const texto = recepcion && cv?.sinInterrogatorio ? cv.sinInterrogatorio(texto0, asesorNombre) : texto0
     // TANDA 1 · 1 · si mientras se generaba llegó otro mensaje del cliente, se espera a que arranque SU turno (que contesta
     // todo junto) y este cede; la base lo descarta como 'superado'. Si no arranca a tiempo, se publica (nunca sin respuesta).
     if (cv && d.esperaPublicar) {
@@ -346,7 +350,7 @@ export async function ejecutarTurno(e: EntradaTurno, d: DepsOrquestador): Promis
     if (restante < 1500) return textoValidoPrevio !== null ? await persistir(textoValidoPrevio, ronda, 'estilo') : await fallar('provider_timeout', ronda > 0, ronda)
     // CACHÉ (2 nov 2026): lo fijo del turno (políticas, tarea, productos mencionados, perfil) va primero y se guarda en caché;
     // lo que cambia en cada ronda (evidencia, atención humana, corrección) va al final, fuera del caché.
-    const base = d.politica.construirSistema({ ctx, intencion, limiteClinico, reglasConocimiento: d.reglasConocimiento, evidencia, canal, contacto: contactoPendiente ? e.contacto : null, ...(recepcion ? { recepcion } : {}) })
+    const base = d.politica.construirSistema({ ctx, intencion, limiteClinico, reglasConocimiento: d.reglasConocimiento, evidencia, canal, contacto: contactoPendiente ? e.contacto : null, ...(recepcion ? { recepcion, bienvenida: e.bienvenida !== false } : {}) })
     const marca = d.politica.MARCA_VARIABLE ? base.indexOf(d.politica.MARCA_VARIABLE) : -1
     const fijo = (marca >= 0 ? base.slice(0, marca) : base) + productosMencionados + perfilComercial + bloqueFijoConv
     const variable = (marca >= 0 ? base.slice(marca + d.politica.MARCA_VARIABLE!.length) : '') + bloqueVariableConv + notaCorreccion

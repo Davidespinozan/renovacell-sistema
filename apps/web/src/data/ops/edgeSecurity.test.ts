@@ -12,10 +12,17 @@ describe('A-03 · shipping exige usuario + rol de logística antes de llamar al 
     expect(shippingSrc).toMatch(/403/)
   })
   it('la autenticación ocurre ANTES del fetch al proveedor', () => {
-    const auth = shippingSrc.indexOf('resolverQuien(')
-    const firstFetch = shippingSrc.indexOf('fetch(') // primer llamado saliente al proveedor
+    // 4 dic 2026 · el rastreo automático (cron) entra sin usuario pero con el secreto del cron (comparación de tiempo
+    // constante); las consultas a la paquetería viven en un helper. En el handler, nada sale antes de una de las dos puertas.
+    const handler = shippingSrc.slice(shippingSrc.indexOf('Deno.serve('))
+    const cron = handler.indexOf("await iguales(req.headers.get('x-cron-secret')")
+    const salida = (h: string) => Math.min(...['fetch(', 'consultarPaqueteria('].map((k) => h.indexOf(k)).filter((i) => i >= 0))
+    expect(cron).toBeGreaterThan(-1)
+    expect(salida(handler)).toBeGreaterThan(cron)
+    const usuario = handler.slice(handler.indexOf('return json(200, { revisados'))
+    const auth = usuario.indexOf('resolverQuien(')
     expect(auth).toBeGreaterThan(-1)
-    expect(firstFetch).toBeGreaterThan(auth)
+    expect(salida(usuario)).toBeGreaterThan(auth)
   })
 })
 

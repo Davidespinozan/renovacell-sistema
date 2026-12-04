@@ -169,10 +169,11 @@ describe('rastreo de Estafeta', () => {
     expect(resumenEstafeta({ result: { success: true, code: 0 }, items: [{ error: { code: '1005', description: 'The waybill does not have information' } }] }).estado).toBe('sin_eventos')
   })
   it('la Edge rastrea Estafeta (también guías manuales) y cierra la entrega con el comando de siempre', () => {
-    const b = edge.slice(edge.indexOf("} else if (proveedor === 'estafeta') {"), edge.indexOf("} else if (proveedor !== 'dhl') {"))
+    // 4 dic 2026 · la consulta vive en consultarPaqueteria (la usan el botón y el rastreo automático)
+    const b = edge.slice(edge.indexOf('async function consultarPaqueteria('), edge.indexOf('Deno.serve('))
     expect(b).toContain('estafetaRastreoConfig(Deno.env.get)')
     expect(b).toContain("admin.rpc('registrar_rastreo'")
-    expect(b).toContain("caller.rpc('confirmar_entrega'")
+    expect(edge).toContain("caller.rpc('confirmar_entrega'")
     expect(b).not.toMatch(/p\.(pkg|shipper|receiver)\b/)
   })
 })

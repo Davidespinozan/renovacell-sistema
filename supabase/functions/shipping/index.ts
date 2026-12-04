@@ -222,7 +222,7 @@ Deno.serve(conCors(async (req) => {
         }
         if (estado === 'entregado') {
           const { error } = await admin.rpc('rastreo_cerrar_entregado', { p_shipment: e.id, p_received_by: recibio })
-          if (!error) cerrados++; else obs('rastreo_auto', 'cerrar_error', { code: 'rpc', mensaje: error.message })
+          if (!error) cerrados++; else obs('rastreo_auto', 'internal_error', { code: 'cerrar_entregado', mensaje: 'la paquetería dice entregado pero no se pudo cerrar el envío' })
         }
       }))
     }

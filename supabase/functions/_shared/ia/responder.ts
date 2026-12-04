@@ -142,7 +142,19 @@ export async function responderIA(admin: any, conv: string, seqUsuario: number, 
   const info: { reconocido?: boolean } = {}
   // IA-MODO (24 nov 2026) · Dirección decide si la IA vende de punta a punta o solo recibe y pasa con el asesor
   const recepcion = (await leerModoIA(admin)) === 'recepcion'
-  const r0 = await turnoIA(admin, conv, seqUsuario, actor, profile, visitorHash, texto, sujeto, canal, !!comercial, canal === 'portal' ? null : adjunto, canal === 'portal' ? contacto : null, info, recepcion)
+  // RECEPCIÓN HUMANA (4 dic 2026, Toño) · la IA solo da la bienvenida, avisa que viene su vendedor y contesta dudas mientras
+  // llega. No contesta gracias/ok/emojis/reacciones ni respuestas automáticas de otros negocios; y si ya la recibió (o su
+  // vendedor ya está platicando con ella), solo habla si trae una pregunta. Lo demás lo ve el vendedor (se le pasa).
+  let bienvenida = true
+  if (recepcion && canal !== 'portal') {
+    const g = await compuertaRecepcion(admin, conv, seqUsuario, texto)
+    if (g.callar) {
+      if (g.pasar) await admin.rpc('_cc_canal_transferir', { p_conv: conv, p_origen: canal, p_prefijo: 'comercial', p_motivo: 'recepcion_ia', p_respiro: false }).then(() => {}, () => {})
+      return 'silenciada'
+    }
+    bienvenida = g.bienvenida
+  }
+  const r0 = await turnoIA(admin, conv, seqUsuario, actor, profile, visitorHash, texto, sujeto, canal, !!comercial, canal === 'portal' ? null : adjunto, canal === 'portal' ? contacto : null, info, recepcion, bienvenida)
   // TANDA 1 · 1 · cedió ante un mensaje más nuevo del cliente: ESE turno contesta todo junto. Aquí no hay nada más que hacer
   // (ni transferir ni avisar): un aviso de sistema por cada mensaje de la ráfaga era parte del ruido.
   if (r0 === 'superada') return 'descartada'
@@ -185,7 +197,7 @@ export async function responderIA(admin: any, conv: string, seqUsuario: number, 
 }
 
 // deno-lint-ignore no-explicit-any
-async function turnoIA(admin: any, conv: string, seqUsuario: number, actor: 'visitor' | 'doctor', profile: string | null, visitorHash: string | null, texto: string, sujeto: string, canal: CanalTurno, comercial = false, adjunto: EntradaTurno['adjunto'] | null = null, contacto: EntradaTurno['contacto'] = null, info: { reconocido?: boolean } = {}, recepcion = false): Promise<ResultadoIA> {
+async function turnoIA(admin: any, conv: string, seqUsuario: number, actor: 'visitor' | 'doctor', profile: string | null, visitorHash: string | null, texto: string, sujeto: string, canal: CanalTurno, comercial = false, adjunto: EntradaTurno['adjunto'] | null = null, contacto: EntradaTurno['contacto'] = null, info: { reconocido?: boolean } = {}, recepcion = false, bienvenida = true): Promise<ResultadoIA> {
   const env = (k: string) => Deno.env.get(k)
   const cfg0 = configurar(env)
   // R4-C11 · los canales usan su propio modelo (por defecto Claude Opus 5.5 con esfuerzo bajo); el portal sigue igual
@@ -212,7 +224,7 @@ async function turnoIA(admin: any, conv: string, seqUsuario: number, actor: 'vis
   const canalDeps = portalDeps ?? dependenciasCanal(negocio, { comercial })
   const resultado = await ejecutarTurno(
     // LIVE C1 · `canal` manda: fuera del portal el orquestador ignora el perfil (audiencia pública) aunque venga.
-    { conv, triggerSeq: seqUsuario, actor, profile: actor === 'doctor' ? profile : null, visitorHash, textoUsuario: texto, canal, ...(adjunto ? { adjunto } : {}), ...(contacto ? { contacto } : {}), ...(recepcion ? { recepcion } : {}) },
+    { conv, triggerSeq: seqUsuario, actor, profile: actor === 'doctor' ? profile : null, visitorHash, textoUsuario: texto, canal, ...(adjunto ? { adjunto } : {}), ...(contacto ? { contacto } : {}), ...(recepcion ? { recepcion, bienvenida } : {}) },
     {
       rpc: (fn, args) => admin.rpc(fn, args),
       leerMensajes: (c, hasta, limite) => leerInterno(admin, c, hasta, limite),
@@ -298,6 +310,20 @@ export function esperaPublicar(admin: any) {
 
 // Lectura interna con service_role (el orquestador corre en el servidor, no es un cliente).
 // Chat V2-C1 · la base acota el contexto a la SESIÓN del disparador (nunca el transcript eterno).
+// RECEPCIÓN HUMANA · decide antes de llamar al modelo (sin gastar turnos), con el contexto de la SESIÓN (V2-C1: nunca
+// cc_messages directo). Lee unos mensajes más allá del del cliente para ver el «Ya le avisé a X…» que la retoma acaba de
+// poner. Si no se puede leer, contesta normal.
+// deno-lint-ignore no-explicit-any
+export async function compuertaRecepcion(admin: any, conv: string, seq: number, texto: string): Promise<{ callar: boolean; pasar: boolean; bienvenida: boolean }> {
+  if (conversacion.esCortesia(texto)) return { callar: true, pasar: false, bienvenida: false }
+  let ses: Array<{ actor: string; content: string; seq?: number }>
+  try { ses = await leerInterno(admin, conv, seq + 3, 50) } catch { return { callar: false, pasar: false, bienvenida: true } }
+  const vendedor = ses.some((m) => m.actor === 'seller' || m.actor === 'admin' || (m.actor === 'system' && /se unió a la conversación|^Ya le avisé a /.test(String(m.content ?? ''))))
+  const yaHablo = ses.some((m) => m.actor === 'ai' && (m.seq ?? 0) < seq)
+  if (!vendedor && !yaHablo) return { callar: false, pasar: false, bienvenida: true }
+  return conversacion.pideInfo(texto) ? { callar: false, pasar: false, bienvenida: false } : { callar: true, pasar: true, bienvenida: false }
+}
+
 // deno-lint-ignore no-explicit-any
 async function leerInterno(admin: any, conv: string, hastaSeq: number, limite: number): Promise<Array<{ actor: string; content: string; seq?: number }>> {
   const { data, error } = await admin.rpc('cc_ia_contexto', { p_conv: conv, p_hasta_seq: hastaSeq, p_limite: limite })

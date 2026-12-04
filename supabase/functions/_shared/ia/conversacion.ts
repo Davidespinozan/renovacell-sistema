@@ -62,13 +62,14 @@ const DICE_CLIENTE = /\bya (soy|somos) (su |sus |tu |tus )?client[ae]s?\b|\bya (
 export const diceSerCliente = (textos: readonly string[]): boolean => textos.some((t) => DICE_CLIENTE.test(sinAcentos(t)))
 
 /** Instrucción de cliente reconocido. Solo deja de pedir datos y lo encamina con su asesor: NO abre precios ni datos (R4-B1). */
-export function textoClienteReconocido(e: { porServidor: boolean; porCliente: boolean; asesor?: string | null }): string | null {
+export function textoClienteReconocido(e: { porServidor: boolean; porCliente: boolean; asesor?: string | null; recepcion?: boolean }): string | null {
   if (!e.porServidor && !e.porCliente) return null
   const quien = e.asesor ? `${e.asesor}, de nuestro equipo comercial,` : 'una persona de nuestro equipo comercial que ve su historial'
   return [
     `CLIENTE RECONOCIDO (${e.porServidor ? 'el equipo ya ligó esta conversación a un cliente de Renovacell' : 'dice que ya nos ha comprado o que ya lo tenemos registrado'}):`,
     'NO le pidas nombre, cédula, correo ni foto, ni lo mandes a registrarse o verificarse, aunque pregunte precios.',
-    `Dile en una frase que ${quien} lo atiende con su historial por este mismo chat, y avanza la venta: qué producto, cuántas piezas y a qué ciudad (una pregunta a la vez).`,
+    e.recepcion ? `Si todavía no se lo dijiste, dile en una frase que ${quien} lo atiende por este mismo chat; no se lo repitas y no le preguntes nada para adelantar.`
+      : `Dile en una frase que ${quien} lo atiende con su historial por este mismo chat, y avanza la venta: qué producto, cuántas piezas y a qué ciudad (una pregunta a la vez).`,
     'Esto NO cambia lo que puedes decir: precios, existencias, pedidos, direcciones y datos de la cuenta siguen sin estar a tu alcance; no confirmes ni inventes datos de su cuenta.',
   ].join(' ')
 }
@@ -259,7 +260,7 @@ export function recortar(texto: string, c: ContextoRevision): string {
 
 /** Respaldo natural para un cliente reconocido que no debe dar datos. */
 export function textoReconocidoRespaldo(asesor?: string | null): string {
-  return `Va, ${asesor ? asesor + ' te atiende' : 'nuestro equipo comercial te atiende'} con tu historial por aquí mismo. Para adelantar, ¿qué producto y cuántas piezas necesitas?`
+  return `Va, ${asesor ? asesor + ' te atiende' : 'nuestro equipo comercial te atiende'} con tu historial por aquí mismo.`   // RECEPCIÓN HUMANA · sin interrogatorio
 }
 
 // ══ 6 · NOMBRES QUE ESCRIBIÓ EL CLIENTE ═══════════════════════════════════════════════════════════════════════════════
@@ -581,4 +582,46 @@ export function corregirTanda2(texto: string, ps: readonly ProblemaTanda2[], c: 
   if (ps.includes('niega_imagen')) { const q = frases(t).filter((f) => !RE_NIEGA_VISION.test(f)); t = q.length ? unir(q) : '¿Me confirmas qué producto es el de la imagen?' }
   if (ps.includes('supone_comprobante')) { const q = frases(t).filter((f) => !RE_COMPROBANTE.test(f)); t = q.length ? unir(q) : 'Gracias por la imagen. ¿Me cuentas qué necesitas con ella?' }
   return t
+}
+
+// ══ RECEPCIÓN HUMANA (4 dic 2026, Toño) ══════════════════════════════════════════════════════════════════════════════
+// «Que la IA solo dé la bienvenida, avise que ya viene un vendedor y, si tiene preguntas antes de que llegue, le ayude».
+// Del análisis de 57 conversaciones: la IA contestaba «gracias», reacciones y respuestas automáticas de otros negocios,
+// interrogaba (producto, piezas, ciudad, nombre, tipo de cliente) y explicaba sus límites. Estas piezas son deterministas.
+const PALABRAS_CORTESIA = new Set(('gracias muchas mil muchisimas ok okey oki okis okay va vale sale listo lista perfecto perfecta excelente genial super ' +
+  'claro de acuerdo entendido entendida enterado enterada esta bien muy recibido recibida igualmente bendiciones saludos que amable ' +
+  'a ti usted le lo te se agradezco agradecida agradecido tenga tengas buen bonito lindo excelente feliz dia tarde noche doctor doctora dra dr ' +
+  'hasta luego pronto bye adios igual si sip aja asi quedo y').split(' '))
+const AUTORESPUESTA = /gracias por (comunicarte|comunicarse|escribirnos|contactarnos|tu mensaje|su mensaje)|haznos saber como podemos ayudarte|bienvenid[oa@]s? a\b|mensaje automatico|respuesta automatica|en breve (te|le) (atenderemos|responderemos|contestaremos)|nuestro horario de atencion es/
+/** Mensaje que no pide nada (gracias, ok, emoji, reacción, sticker o respuesta automática de otro negocio): no se contesta. */
+export function esCortesia(texto: string): boolean {
+  const t0 = String(texto ?? '').trim()
+  if (/^Reaccion[oó] con\b/i.test(t0) || /^Envi[oó] un sticker\b/i.test(t0)) return true
+  const t = sinAcentos(t0)
+  if (AUTORESPUESTA.test(t)) return true
+  if (/[?¿]/.test(t)) return false
+  const palabras = t.replace(/[^a-z0-9ñ ]+/g, ' ').split(' ').filter(Boolean)
+  if (!palabras.length) return t0.length > 0 && !/^Envi[oó] /i.test(t0)   // solo emojis o signos
+  return palabras.length <= 10 && palabras.every((w) => PALABRAS_CORTESIA.has(w) || /^(jaja|jeje|graci)/.test(w))
+}
+const RE_PIDE = /\b(que|cual|cuales|cuanto|cuanta|cuantos|cuantas|como|donde|cuando|quien|tienen|tiene|tendran|manejan|maneja|venden|hay|precio|precios|costo|cuesta|informes|info|informacion|quiero|queria|quisiera|necesito|ocupo|me interesa|busco|cotiza|cotizacion|disponible|envio|envios|envian|mandan|horario|ubicacion|direccion|sucursal|factura|pedido|pago|pagar|transferencia|tarjeta|ayuda|ayudar|pregunta|duda|dudas|sirve|aplica|dosis|marca|presentacion|catalogo|lista|promocion|promo|descuento|mayoreo)\b/
+/** Trae una pregunta o pide algo (después de la bienvenida, la IA solo contesta esto). */
+export function pideInfo(texto: string): boolean {
+  if (esCortesia(texto)) return false
+  const t = sinAcentos(String(texto ?? ''))
+  return /[?¿]/.test(t) || RE_PIDE.test(t)
+}
+// Preguntas para juntar datos y frases que narran cómo funciona la IA: en recepción no se publican.
+const RE_INTERROGA = /para adelantar|que producto|cual producto|que presentacion|que marca|cuant[ao]s? (piezas|cajas|unidades|frascos|viales)|que ciudad|a donde (lo|se lo|te lo) (enviamos|mandamos)|lo enviamos|pasas a recoger|pasa a recoger|tu nombre|su nombre|como te llamas|como se llama|con quien tengo el gusto|tipo de cliente|eres (medico|doctor|doctora|clinica)|es usted (medico|doctor|doctora)|(medico|doctora?|clinica),? (o |clinica|distribuidor)|cedula|tu correo|su correo|codigo postal|tu direccion|su direccion|requieres factura|necesitas factura|quieres factura/
+const RE_INTERNO = /no tengo (esa |la )?informacion aprobada|informacion aprobada|parece (ser )?(una )?respuesta automatica|mensaje automatico|no (alcanzo a|puedo) ver (tu|su|el) (historial|cuenta|pedido)|el sistema (me|no)/
+/** Quita las preguntas de interrogatorio y las frases internas; si no queda nada, una línea de espera natural. */
+export function sinInterrogatorio(texto: string, asesor?: string | null): string {
+  const frases = String(texto ?? '').replace(/\r\n?/g, '\n').split(/(?<=[.!?])\s+|\n+/).map((f) => f.trim()).filter(Boolean)
+  const quedan = frases.filter((f) => {
+    const t = sinAcentos(f)
+    if (RE_INTERNO.test(t)) return false
+    return !(/[?¿]/.test(f) && RE_INTERROGA.test(t))
+  })
+  if (quedan.length) return quedan.join(' ')
+  return `${asesor ? asesor + ' te atiende' : 'Tu asesor te atiende'} por aquí en un momento.`
 }
