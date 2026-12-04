@@ -7,6 +7,7 @@ import { Icon } from '../../app/icons'
 import { PageHead } from '../../app/PageHead'
 import { Vacio } from '../../app/EmptyState'
 import { HorarioEntregaPicker } from '../../app/HorarioEntregaPicker'
+import { BotonCambiarEntrega } from '../../app/CambiarEntrega'   // 3 dic · Toño: «además de cambiar horario, cambiar entrega»
 import { useRole } from '../../auth/RoleContext'
 import { money } from '../../lib/format'
 import { capitalizarNombre } from '../../lib/nombres'
@@ -171,6 +172,7 @@ function Slot({ dia, slot, puedeReprogramar, abierto, onAbrir, onCerrar, onListo
               {puedeReprogramar && p.estado_pedido !== 'cancelled' && p.estado_pedido !== 'delivered' && abierto !== p.order_id && (
                 <button type="button" className="btn ghost sm" onClick={() => onAbrir(p.order_id)} data-testid={`agenda-cambiar-${p.order_id}`}><Icon name="clock" /> Cambiar horario</button>
               )}
+              {puedeReprogramar && o && abierto !== p.order_id && <BotonCambiarEntrega order={o} alListo={onListo} />}
             </div>
             {abierto === p.order_id && <div className="ag-repro"><Reprogramar pedido={p} actual={{ fecha: dia.fecha, inicio: slot.inicio }} onListo={onListo} onCancelar={onCerrar} reprogramar={reprogramar} cargarHorarios={cargarHorarios} /></div>}
           </div>
@@ -220,7 +222,7 @@ export function AgendaEntregas({ cargar = agendaEntregasLocales, reprogramar = r
 
   return (
     <div className="grid" style={{ gap: 14 }} data-testid="agenda-entregas">
-      {!sinTitulo && <PageHead title="Horarios de entrega">{puedeReprogramar ? 'Las entregas locales de cada día, por horario. Si hace falta, mueve una a otro horario.' : 'Las entregas locales de cada día, por horario, tal como se le prometieron al cliente.'}</PageHead>}
+      {!sinTitulo && <PageHead title="Horarios de entrega">{puedeReprogramar ? 'Las entregas locales de cada día, por horario. Si hace falta, mueve una a otro horario o cambia cómo se entrega (recoger en sucursal o paquetería).' : 'Las entregas locales de cada día, por horario, tal como se le prometieron al cliente.'}</PageHead>}
       <div className="ag-barra">
         <button type="button" className="btn ghost sm" onClick={() => { setDesde(sumarDias(desde, -7)); setDiaSel(null) }} aria-label="Semana anterior" data-testid="agenda-prev"><Icon name="chevronLeft" /></button>
         <b>{fechaCorta(desde)} – {fechaCorta(hasta)}</b>

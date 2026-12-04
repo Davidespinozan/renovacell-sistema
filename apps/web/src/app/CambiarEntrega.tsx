@@ -1,0 +1,92 @@
+// CAMBIAR LA ENTREGA, FECHA U HORARIO de un pedido ya levantado (3 dic 2026, Toño). El mismo selector de «Levantar pedido»:
+// entrega con chofer (con su horario), recoger en sucursal o paquetería (con su fecha de salida). El servidor recalcula.
+import React, { useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { Icon } from './icons'
+import { money } from '../lib/format'
+import { hasSupabase } from '../lib/supabase'
+import { SelectorEntrega, eleccionCompleta } from './SelectorEntrega'
+import { entregaDelPedido, fleteDeEleccion, opcionDe, promesaDe, type EleccionEntregaServidor, type OpcionesEntrega } from '../data/ops/entrega'
+import { cambiarEntregaPedido, entregaCambiable, type ResultadoCambioEntrega } from '../data/ops/cambiarEntrega'
+import { reloadOrders } from '../data/store/ordersStore'
+import type { OrderWithItems } from '../data/hooks/useOrders'
+
+type Props = {
+  order: OrderWithItems
+  className?: string
+  cambiar?: typeof cambiarEntregaPedido
+  selector?: React.ComponentType<React.ComponentProps<typeof SelectorEntrega>>
+  /** Después de guardar (p. ej. la agenda vuelve a pedir sus datos). */
+  alListo?: (mensaje: string) => void
+}
+
+export function textoCambio(r: ResultadoCambioEntrega): string {
+  const e = r.entrega
+  const cuando = e ? promesaDe(e) : ''
+  return `${r.folio ?? 'Pedido'}: ${e?.texto ?? 'entrega cambiada'}${cuando ? ` · ${cuando}` : ''}.${r.envio !== r.envio_antes ? ` Envío ${money(r.envio_antes)} → ${money(r.envio)} · total ${money(r.total)}.` : ''}${r.estado_pago && r.estado_pago !== 'paid' && r.total > r.total_antes ? ' El cliente debe la diferencia.' : ''}`
+}
+
+export function BotonCambiarEntrega({ order, className = 'btn ghost sm', cambiar = cambiarEntregaPedido, selector, alListo }: Props) {
+  const [abierto, setAbierto] = useState(false)
+  const [hecho, setHecho] = useState<string | null>(null)
+  if (!entregaCambiable(order)) return null
+  return (
+    <>
+      <button className={className} type="button" onClick={() => { setHecho(null); setAbierto(true) }} data-testid="cambiar-entrega-abrir"><Icon name="truck" style={{ width: 13, height: 13 }} /> Cambiar entrega u horario</button>
+      {hecho && !alListo && <div className="sysnote" role="status" style={{ marginTop: 8, background: 'var(--ok-bg)', color: 'var(--green-deep)' }} data-testid="cambiar-entrega-hecho"><span>{hecho}</span></div>}
+      {abierto && createPortal(<ModalCambiarEntrega order={order} cambiar={cambiar} selector={selector} onClose={() => setAbierto(false)}
+        onHecho={(r) => { setAbierto(false); const t = textoCambio(r); if (alListo) alListo(t); else setHecho(t); reloadOrders() }} />, document.body)}
+    </>
+  )
+}
+
+export function ModalCambiarEntrega({ order, cambiar = cambiarEntregaPedido, selector, onClose, onHecho }: {
+  order: OrderWithItems; cambiar?: typeof cambiarEntregaPedido; selector?: Props['selector']; onClose: () => void; onHecho: (r: ResultadoCambioEntrega) => void
+}) {
+  const Selector = selector ?? SelectorEntrega
+  const actual = entregaDelPedido(order.shipping_meta)
+  const subtotal = useMemo(() => order.items.reduce((s, i) => s + i.qty * Number(i.unit_price ?? 0), 0), [order])
+  const piezas = useMemo(() => order.items.filter((i) => i.unit_price != null).reduce((s, i) => s + i.qty, 0), [order])
+  const dom = (order.shipping_meta as { address?: { cp?: string | null; city?: string | null; state?: string | null } } | null)?.address ?? null
+  const [entrega, setEntrega] = useState<EleccionEntregaServidor | null>(actual?.opcion ? { opcion: actual.opcion } : null)
+  const [ops, setOps] = useState<OpcionesEntrega | null>(null)
+  const [motivo, setMotivo] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  const tipo = opcionDe(ops, entrega?.opcion)?.tipo ?? null
+  const flete = fleteDeEleccion(entrega, ops)
+  const fleteAntes = Number((order as { shipping_cost?: number | null }).shipping_cost ?? 0)
+  const listo = !!entrega?.opcion && (!hasSupabase || eleccionCompleta(entrega, ops)) && tipo !== 'mostrador' && motivo.trim().length >= 3
+  const falta = !entrega?.opcion ? 'Elige cómo se entrega.' : tipo === 'mostrador' ? 'Para que lo recoja, elige «Recoger en sucursal».' : hasSupabase && !eleccionCompleta(entrega, ops) ? 'Completa la entrega (horario o motivo).' : motivo.trim().length < 3 ? 'Escribe por qué se cambia.' : null
+  const guardar = async () => {
+    if (busy || !listo) return
+    setBusy(true); setErr(null)
+    const r = await cambiar(order.id, entrega, motivo)
+    setBusy(false)
+    if (!r.ok) { setErr(r.error); return }
+    onHecho(r.data)
+  }
+  return (
+    <div className="overlay" onClick={busy ? undefined : onClose}>
+      <div className="modal" onClick={(e) => e.stopPropagation()} data-testid="cambiar-entrega">
+        <div className="mhead">
+          <div><h3>Cambiar entrega · {order.external_ref}</h3><div className="ms">Cambia el tipo de entrega (chofer, recoger en sucursal o paquetería), el día o el horario. Se puede mientras el pedido no salga de Almacén.</div></div>
+          <button className="mclose" type="button" aria-label="Cerrar" onClick={onClose}><Icon name="x" /></button>
+        </div>
+        <div className="mbody">
+          {actual && <div className="sysnote" style={{ marginBottom: 12 }} data-testid="cambiar-entrega-actual"><span>Ahora: <b>{actual.texto}</b>{promesaDe(actual) ? ` · ${promesaDe(actual)}` : ''}</span></div>}
+          <Selector subtotal={subtotal} cp={dom?.cp ?? null} piezas={piezas} destino={{ ciudad: dom?.city, estado: dom?.state }} value={entrega} onChange={(e, o) => { setEntrega(e); setOps(o); setErr(null) }} />
+          {flete !== fleteAntes && entrega?.opcion && <div className="mod-total" data-testid="cambiar-entrega-flete">Envío: {money(fleteAntes)} → <b className="mono">{money(flete)}</b> <span className="ms">· el total del pedido cambia; si ya estaba pagado y sube, el cliente debe la diferencia.</span></div>}
+          <label className="mod-lbl" htmlFor="cambiar-entrega-motivo">¿Por qué se cambia?</label>
+          <input id="cambiar-entrega-motivo" className="mod-input" value={motivo} maxLength={200} onChange={(e) => { setMotivo(e.target.value); setErr(null) }} placeholder="Ej. el doctor anda cerca y pasa a la oficina" data-testid="cambiar-entrega-motivo" />
+          {err && <div className="sysnote" role="alert" style={{ marginTop: 12, background: 'var(--danger-bg)', borderColor: 'var(--danger-line)', color: 'var(--danger)' }} data-testid="cambiar-entrega-error"><span>{err}</span></div>}
+          {!err && falta && <div className="ms" style={{ marginTop: 10 }} data-testid="cambiar-entrega-falta">{falta}</div>}
+          <div style={{ display: 'flex', gap: 10, marginTop: 16, justifyContent: 'flex-end' }}>
+            <button className="btn ghost" type="button" onClick={onClose}>Cancelar</button>
+            <button className="btn" type="button" disabled={busy || !listo} onClick={() => void guardar()} data-testid="cambiar-entrega-guardar">{busy ? 'Guardando…' : 'Guardar entrega'}</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}

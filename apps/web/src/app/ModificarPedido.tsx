@@ -9,12 +9,16 @@ import { useProducts, isActiveProduct } from '../data/hooks/useProducts'
 import { modificarPedido, pedidoModificable, type RenglonEdicion, type ResultadoModificacion } from '../data/ops/modificarPedido'
 import { reloadOrders } from '../data/store/ordersStore'
 import type { OrderWithItems } from '../data/hooks/useOrders'
+import { ModalCambiarEntrega, textoCambio } from './CambiarEntrega'
+import { entregaDelPedido, promesaDe } from '../data/ops/entrega'
 
 const plano = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
 
 export function BotonModificarPedido({ order, className = 'btn ghost sm', modificar = modificarPedido }: { order: OrderWithItems; className?: string; modificar?: typeof modificarPedido }) {
   const [abierto, setAbierto] = useState(false)
   const [hecho, setHecho] = useState<ResultadoModificacion | null>(null)
+  const [entregaAbierta, setEntregaAbierta] = useState(false)   // 3 dic · Toño: «al modificar, también fecha de envío y horario»
+  const [entregaHecha, setEntregaHecha] = useState<string | null>(null)
   if (!pedidoModificable(order)) return null
   return (
     <>
@@ -22,12 +26,15 @@ export function BotonModificarPedido({ order, className = 'btn ghost sm', modifi
       {hecho && <div className="sysnote" role="status" style={{ marginTop: 8, background: 'var(--ok-bg)', color: 'var(--green-deep)' }} data-testid="modificar-pedido-hecho">
         <span>Pedido modificado. Total {money(hecho.total_antes)} → <b>{money(hecho.total)}</b>{hecho.envio !== hecho.envio_antes ? ` · envío ${money(hecho.envio_antes)} → ${money(hecho.envio)}` : ''}.{hecho.estado_pago && hecho.estado_pago !== 'paid' && order.payment_status === 'paid' ? ' Ahora tiene saldo por cobrar: Almacén no lo prepara hasta cubrirlo.' : ''}</span>
       </div>}
-      {abierto && createPortal(<Editor order={order} modificar={modificar} onClose={() => setAbierto(false)} onHecho={(r) => { setAbierto(false); setHecho(r); reloadOrders() }} />, document.body)}
+      {entregaHecha && <div className="sysnote" role="status" style={{ marginTop: 8, background: 'var(--ok-bg)', color: 'var(--green-deep)' }} data-testid="modificar-entrega-hecho"><span>{entregaHecha}</span></div>}
+      {abierto && createPortal(<Editor order={order} modificar={modificar} onClose={() => setAbierto(false)} onHecho={(r) => { setAbierto(false); setHecho(r); reloadOrders() }} onCambiarEntrega={() => { setAbierto(false); setEntregaHecha(null); setEntregaAbierta(true) }} />, document.body)}
+      {entregaAbierta && createPortal(<ModalCambiarEntrega order={order} onClose={() => setEntregaAbierta(false)} onHecho={(r) => { setEntregaAbierta(false); setEntregaHecha(textoCambio(r)); reloadOrders() }} />, document.body)}
     </>
   )
 }
 
-function Editor({ order, modificar, onClose, onHecho }: { order: OrderWithItems; modificar: typeof modificarPedido; onClose: () => void; onHecho: (r: ResultadoModificacion) => void }) {
+function Editor({ order, modificar, onClose, onHecho, onCambiarEntrega }: { order: OrderWithItems; modificar: typeof modificarPedido; onClose: () => void; onHecho: (r: ResultadoModificacion) => void; onCambiarEntrega?: () => void }) {
+  const entregaActual = entregaDelPedido(order.shipping_meta)
   const { data: productos } = useProducts()
   const porId = useMemo(() => Object.fromEntries(productos.map((p) => [p.id, p])), [productos])
   const inicial = useMemo(() => {
@@ -70,6 +77,12 @@ function Editor({ order, modificar, onClose, onHecho }: { order: OrderWithItems;
           <button className="mclose" type="button" aria-label="Cerrar" onClick={onClose}><Icon name="x" /></button>
         </div>
         <div className="mbody">
+          {onCambiarEntrega && (
+            <div className="sysnote" style={{ marginBottom: 12, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }} data-testid="mod-entrega">
+              <span style={{ flex: 1, minWidth: 0 }}>Entrega: <b>{entregaActual?.texto ?? 'sin definir'}</b>{entregaActual && promesaDe(entregaActual) ? ` · ${promesaDe(entregaActual)}` : ''}</span>
+              <button type="button" className="btn ghost sm" onClick={onCambiarEntrega} data-testid="mod-cambiar-entrega"><Icon name="truck" style={{ width: 13, height: 13 }} /> Cambiar entrega, fecha u horario</button>
+            </div>
+          )}
           <div className="mod-lista">
             {lineas.map((l) => {
               const p = porId[l.product_id]

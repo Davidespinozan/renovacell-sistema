@@ -1,0 +1,74 @@
+// @vitest-environment jsdom
+// CAMBIAR ENTREGA / FECHA / HORARIO de un pedido ya levantado (3 dic 2026, Toño): «el dr pone horario pero de repente dice
+// que anda cerca y pasa a oficina» → recoger en sucursal; o pasarlo a paquetería; y desde «Modificar pedido» también.
+import React from 'react'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react'
+
+vi.mock('../data/store/ordersStore', () => ({ reloadOrders: vi.fn() }))
+import { BotonCambiarEntrega } from './CambiarEntrega'
+import { entregaCambiable, cambiarEntregaPedido } from '../data/ops/cambiarEntrega'
+
+const pedido = (x: Record<string, unknown> = {}) => ({ id: 'o1', external_ref: 'S212218', status: 'paid', payment_status: 'paid', total: 2400, shipping_cost: 0,
+  customer_id: 'c1', doctor_id: null, shipping_meta: { address: { cp: '80189', city: 'Culiacán', state: 'Sinaloa' },
+    entrega: { opcion: 'local_chofer', tipo: 'local', paqueteria: 'chofer', texto: 'Entrega local (chofer de Renovacell)', flete: 0, salida: '2026-12-04', llega_desde: '2026-12-04', llega_hasta: '2026-12-04', horario: { fecha: '2026-12-04', inicio: '11:00', fin: '11:30' } } },
+  items: [{ id: 'i1', product_id: 'p1', qty: 1, unit_price: 2400, lot_id: null }], ...x }) as never
+
+const OPS = { opciones: [
+  { id: 'local_chofer', tipo: 'local', paqueteria: 'chofer', flete: 0, permitido: true, disponible: true, texto: 'Entrega local' },
+  { id: 'recoge', tipo: 'recoge', paqueteria: null, flete: 0, permitido: true, disponible: true, texto: 'Recoger en sucursal' },
+  { id: 'foraneo_estafeta', tipo: 'foraneo', paqueteria: 'estafeta', flete: 600, permitido: true, disponible: true, texto: 'Envío por Estafeta' },
+] }
+const Selector = ((p: { value: { opcion: string } | null; onChange: (e: unknown, o: unknown) => void; subtotal: number; cp: string | null }) => (
+  <div data-testid="sel-stub" data-subtotal={p.subtotal} data-cp={p.cp} data-inicial={p.value?.opcion ?? ''}>
+    <button type="button" onClick={() => p.onChange({ opcion: 'recoge' }, OPS)} data-testid="sel-recoge">Recoge</button>
+    <button type="button" onClick={() => p.onChange({ opcion: 'foraneo_estafeta' }, OPS)} data-testid="sel-estafeta">Estafeta</button>
+  </div>
+)) as never
+beforeEach(cleanup)
+
+describe('cuándo se ofrece', () => {
+  it('pedido vivo que no ha salido de Almacén, y no en ventas de mostrador', () => {
+    for (const st of ['pending_payment', 'paid', 'picking', 'packed']) expect(entregaCambiable(pedido({ status: st }))).toBe(true)
+    for (const st of ['shipped', 'delivered', 'fulfilled', 'cancelled']) expect(entregaCambiable(pedido({ status: st }))).toBe(false)
+    expect(entregaCambiable(pedido({ shipping_meta: { channel: 'pos' } }))).toBe(false)
+  })
+})
+
+describe('cambiar a recoger en sucursal', () => {
+  it('parte de la entrega actual, pide motivo y manda la elección al servidor', async () => {
+    const cambiar = vi.fn(async () => ({ ok: true as const, data: { folio: 'S212218', entrega: { texto: 'Recoger en Sucursal Renovacell, Culiacán', tipo: 'recoge', salida: '2026-12-04', llega_desde: '2026-12-04', llega_hasta: '2026-12-04' } as never, envio_antes: 0, envio: 0, total_antes: 2400, total: 2400, estado_pago: 'paid' } }))
+    render(<BotonCambiarEntrega order={pedido()} cambiar={cambiar} selector={Selector} />)
+    fireEvent.click(screen.getByTestId('cambiar-entrega-abrir'))
+    expect(screen.getByTestId('cambiar-entrega-actual').textContent).toContain('Entrega local')
+    expect(screen.getByTestId('sel-stub').getAttribute('data-inicial')).toBe('local_chofer')
+    expect(screen.getByTestId('sel-stub').getAttribute('data-subtotal')).toBe('2400')
+    expect(screen.getByTestId('sel-stub').getAttribute('data-cp')).toBe('80189')
+    fireEvent.click(screen.getByTestId('sel-recoge'))
+    expect((screen.getByTestId('cambiar-entrega-guardar') as HTMLButtonElement).disabled).toBe(true)   // falta el motivo
+    fireEvent.change(screen.getByTestId('cambiar-entrega-motivo'), { target: { value: 'anda cerca y pasa a la oficina' } })
+    fireEvent.click(screen.getByTestId('cambiar-entrega-guardar'))
+    await waitFor(() => expect(cambiar).toHaveBeenCalledWith('o1', { opcion: 'recoge' }, 'anda cerca y pasa a la oficina'))
+    await waitFor(() => expect(screen.getByTestId('cambiar-entrega-hecho').textContent).toContain('Recoger en Sucursal'))
+  })
+
+  it('a paquetería: avisa que el envío cambia el total y muestra el error del servidor', async () => {
+    const cambiar = vi.fn(async () => ({ ok: false as const, error: 'El pedido ya tiene guía o salida registrada; anúlala primero en Guías.' }))
+    render(<BotonCambiarEntrega order={pedido()} cambiar={cambiar} selector={Selector} />)
+    fireEvent.click(screen.getByTestId('cambiar-entrega-abrir'))
+    fireEvent.click(screen.getByTestId('sel-estafeta'))
+    expect(screen.getByTestId('cambiar-entrega-flete').textContent).toContain('600')
+    fireEvent.change(screen.getByTestId('cambiar-entrega-motivo'), { target: { value: 'mejor por paquetería' } })
+    fireEvent.click(screen.getByTestId('cambiar-entrega-guardar'))
+    await waitFor(() => expect(screen.getByTestId('cambiar-entrega-error').textContent).toContain('guía'))
+  })
+})
+
+describe('servidor', () => {
+  it('llama pedido_cambiar_entrega y traduce los códigos', async () => {
+    const rpc = vi.fn(async () => ({ data: null, error: { message: 'HORARIO_OCUPADO: ese horario de entrega ya está ocupado; elige otro' } }))
+    const r = await cambiarEntregaPedido('o1', { opcion: 'local_chofer', horario: { fecha: '2026-12-05', inicio: '10:00' } }, 'cliente pidió otro día', rpc)
+    expect(rpc).toHaveBeenCalledWith('pedido_cambiar_entrega', { p_order: 'o1', p_entrega: { opcion: 'local_chofer', horario: { fecha: '2026-12-05', inicio: '10:00' } }, p_motivo: 'cliente pidió otro día' })
+    expect(r).toEqual({ ok: false, error: 'Ese horario ya está ocupado; elige otro.' })
+  })
+})
