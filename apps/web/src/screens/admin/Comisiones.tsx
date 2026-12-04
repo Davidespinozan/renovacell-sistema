@@ -22,12 +22,19 @@ import { esteMes, mesPasado, diaNegocio, hoyNegocio, mesDe, nombreMes, primerDia
 import { fmtDate } from '../../lib/format'
 import { capitalizarNombre } from '../../lib/nombres'
 import { metasDe, useComisionesEquipo, type leerComisionesEquipo } from '../../data/ops/comisionesEquipo'
-import { FacturasComisionDireccion } from '../../app/FacturasComision'   // FACTURAS DE COMISIÓN (30 nov 2026)
+import { FacturasComisionDireccion } from '../../app/FacturasComision'
+import { HistorialComisionesDireccion } from '../../app/HistorialComisiones'   // 4 dic 2026   // FACTURAS DE COMISIÓN (30 nov 2026)
 
 // PERIODOS (28 nov 2026, dueño: «mensuales, trimestrales, semestrales, anuales»), en meses del negocio.
-export type CualPeriodo = 'mes' | 'pasado' | 'trimestre' | 'semestre' | 'anio'
+export type CualPeriodo = 'mes' | 'pasado' | 'trimestre' | 'semestre' | 'anio' | 'rango'
+/** FECHAS EXACTAS (4 dic 2026, dueño: «no nomás periodos preestablecidos, sino marcar de cuándo a cuándo»). */
+export function periodoRango(desde: string, hasta: string): Periodo {
+  const [a, b] = desde <= hasta ? [desde, hasta] : [hasta, desde]
+  return { clave: `rango:${a}:${b}`, desde: a, hasta: b, etiqueta: `Del ${fmtDate(a)} al ${fmtDate(b)}` }
+}
 export function periodoComision(cual: CualPeriodo, hoy: string): Periodo {
   if (cual === 'mes') return esteMes()
+  if (cual === 'rango') return periodoRango(primerDiaMes(mesDe(hoy)), hoy)
   if (cual === 'pasado') return mesPasado()
   const mes = mesDe(hoy); const y = mes.slice(0, 4); const m = Number(mes.slice(5, 7))
   const ini = cual === 'anio' ? 1 : cual === 'semestre' ? (m <= 6 ? 1 : 7) : Math.floor((m - 1) / 3) * 3 + 1
@@ -36,7 +43,7 @@ export function periodoComision(cual: CualPeriodo, hoy: string): Periodo {
   const nombre = cual === 'anio' ? `Año ${y}` : `${cual === 'semestre' ? 'Semestre' : 'Trimestre'} ${nombreMes(mi)}–${nombreMes(mf)} ${y}`
   return { clave: `${cual}:${mi}`, desde: primerDiaMes(mi), hasta: ultimoDiaMes(mf), etiqueta: nombre }
 }
-const PERIODOS: Array<{ k: CualPeriodo; t: string }> = [{ k: 'mes', t: 'Este mes' }, { k: 'pasado', t: 'Mes pasado' }, { k: 'trimestre', t: 'Trimestre' }, { k: 'semestre', t: 'Semestre' }, { k: 'anio', t: 'Año' }]
+const PERIODOS: Array<{ k: CualPeriodo; t: string }> = [{ k: 'mes', t: 'Este mes' }, { k: 'pasado', t: 'Mes pasado' }, { k: 'trimestre', t: 'Trimestre' }, { k: 'semestre', t: 'Semestre' }, { k: 'anio', t: 'Año' }, { k: 'rango', t: 'Elegir fechas' }]
 const pct = (r: number | null) => (r == null ? '—' : `${+(r * 100).toFixed(2)} %`)
 
 // Con backend los datos salen de comisiones_equipo (Dirección y jefe de ventas: la misma lectura y el mismo cálculo);
@@ -52,7 +59,8 @@ export function Comisiones({ leer }: { leer?: typeof leerComisionesEquipo } = {}
   // Periodo en MESES DEL NEGOCIO (America/Mazatlan), el mismo corte que los indicadores.
   const [cual, setCual] = useState<CualPeriodo>('mes')
   const hoy = hoyNegocio()
-  const periodo = useMemo(() => periodoComision(cual, hoy), [cual, hoy])
+  const [rango, setRango] = useState<{ desde: string; hasta: string }>(() => ({ desde: primerDiaMes(mesDe(hoy)), hasta: hoy }))
+  const periodo = useMemo(() => (cual === 'rango' && rango.desde && rango.hasta ? periodoRango(rango.desde, rango.hasta) : periodoComision(cual, hoy)), [cual, hoy, rango])
   const [abierto, setAbierto] = useState<string | null>(null)
   const srv = useComisionesEquipo(periodo.desde, periodo.hasta, leer ? { leer } : {})
   const datos = srv.datos
@@ -89,7 +97,9 @@ export function Comisiones({ leer }: { leer?: typeof leerComisionesEquipo } = {}
   const idDe = (email: string) => (datos?.vendedores.find((v) => v.email === email)?.id ?? team.find((u) => u.email === email)?.id ?? null)
   const filasFactura = useMemo(() => rows.filter((r) => r.comisionEstimada > 0 || r.tasa !== 0).flatMap((r) => { const id = idDe(r.email); return id ? [{ id, nombre: capitalizarNombre(r.nombre), comision: Math.round(r.comisionEstimada * 100) / 100 }] : [] }),
     [rows, datos, team])   // eslint-disable-line react-hooks/exhaustive-deps
-  const mesFactura = (cual === 'mes' || cual === 'pasado') && periodo.desde ? periodo.desde.slice(0, 7) + '-01' : null
+  // Un mes completo elegido con «Elegir fechas» (del 1 al último día) también deja subir y pagar sus facturas (meses anteriores).
+  const mesCompleto = cual === 'rango' && !!periodo.desde && periodo.desde.endsWith('-01') && periodo.hasta === ultimoDiaMes(periodo.desde.slice(0, 7))
+  const mesFactura = (cual === 'mes' || cual === 'pasado' || mesCompleto) && periodo.desde ? periodo.desde.slice(0, 7) + '-01' : null
 
   const editarTasa = async (f: EstimacionVendedor) => {
     if (!puedeEditar) return
@@ -132,6 +142,15 @@ export function Comisiones({ leer }: { leer?: typeof leerComisionesEquipo } = {}
       <div className="seg" style={{ alignSelf: 'flex-start', flexWrap: 'wrap' }} data-testid="comisiones-periodos">
         {PERIODOS.map((x) => <button key={x.k} type="button" className={cual === x.k ? 'active' : undefined} onClick={() => { setCual(x.k); setAbierto(null) }} data-testid={`periodo-${x.k}`}>{x.t}</button>)}
       </div>
+      {cual === 'rango' && (
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', fontSize: 13 }} data-testid="comisiones-rango">
+          <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>Del
+            <input type="date" className="mod-input" style={{ width: 'auto' }} value={rango.desde} max={hoy} onChange={(e) => e.target.value && setRango((r) => ({ ...r, desde: e.target.value }))} data-testid="rango-desde" /></label>
+          <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>al
+            <input type="date" className="mod-input" style={{ width: 'auto' }} value={rango.hasta} max={hoy} onChange={(e) => e.target.value && setRango((r) => ({ ...r, hasta: e.target.value }))} data-testid="rango-hasta" /></label>
+          <span style={{ color: 'var(--ink-3)' }}>Cuenta las ventas de esos días, los dos incluidos.</span>
+        </div>
+      )}
 
       <div className="grid sigs">
         <div className="card sig"><div className="chip"><Target size={18} /></div><div className="v">{money(tot.vendido)}</div><div className="k">Vendido</div><div className="s">pedidos del periodo atribuidos a vendedores</div></div>
@@ -161,6 +180,7 @@ export function Comisiones({ leer }: { leer?: typeof leerComisionesEquipo } = {}
       </div>
 
       {puedeEditar && mesFactura && <FacturasComisionDireccion mes={mesFactura} filas={filasFactura} />}
+      {puedeEditar && datos && <HistorialComisionesDireccion {...(leer ? { leer } : {})} />}
 
       <div className="grid pmov" data-testid="productos-movimiento">
         <div className="card">

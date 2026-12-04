@@ -10,7 +10,7 @@ import { metasDe, useComisionesEquipo } from '../../data/ops/comisionesEquipo'
 import { isSale, isVentaCobrada } from '../../data/metrics'
 import { diaNegocio, esteMes, hoyNegocio } from '../../data/periodo'
 import { hasSupabase, supabase } from '../../lib/supabase'
-import { money, money2 } from '../../lib/format'
+import { money, money2, fmtDate } from '../../lib/format'
 
 export interface MiTasa { email: string; tasa: number | null; meta: number | null; tasa_jefe: number | null }
 export async function leerMiTasa(): Promise<MiTasa | null> {
@@ -67,12 +67,14 @@ export function PanelVentas({ onVer, leer = leerMiTasa }: { onVer: (a: 'mes' | '
         <span className="pd-kpi-p">{c.pedidos} pedido{c.pedidos === 1 ? '' : 's'}</span>
       </button>
       <div className="pd-kpi pd-kpi--ok" data-testid="pv-comision">
-        <span className="pd-kpi-t">Tu comisión estimada</span>
+        <span className="pd-kpi-t">Tu comisión de {nombreMes}</span>
         <b className="pd-kpi-v">{mia?.tasa == null ? '—' : money2(c.comision)}</b>
         <span className="pd-kpi-p">
           {mia?.tasa == null ? 'Dirección aún no define tu %' : mia.tasa === 0 ? 'no generas comisión' : `${+(mia.tasa * 100).toFixed(2)} % de lo cobrado de tus ventas`}
           {c.deJefe > 0 ? ` + ${money2(c.deJefe)} como jefe de ventas` : ''}
         </span>
+        {/* 4 dic 2026 (dueño): «les dice su comisión pero no es claro de cuándo es». */}
+        <span className="pd-kpi-p" data-testid="pv-comision-cuando">Ventas del {fmtDate(periodo.desde!)} a hoy · estimada, sube conforme te pagan</span>
       </div>
       <button type="button" className={'pd-kpi' + (c.porCobrar > 0 ? ' pd-kpi--warn' : '')} onClick={() => onVer('cobrar')} data-testid="cifra-por-cobrar">
         <span className="pd-kpi-t">Por cobrar</span>

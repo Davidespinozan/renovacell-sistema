@@ -55,7 +55,8 @@ import { abrirMisVentas } from '../sales/MisVentas'
 import { BotonCotizar, CotizacionesPorCerrar } from './CotizacionesInicio'   // COTIZACIONES EN INICIO
 import { PanelDireccion } from './PanelDireccion'
 import { PanelVentas } from './PanelVentas'
-import { MiFacturaComision } from '../../app/FacturasComision'   // FACTURAS DE COMISIÓN (30 nov 2026)
+import { MiFacturaComision } from '../../app/FacturasComision'
+import { MiHistorialComisiones } from '../../app/HistorialComisiones'   // 4 dic 2026 · pagadas y por pagar   // FACTURAS DE COMISIÓN (30 nov 2026)
 import { currentUserId } from '../../lib/supabase'
 import { isSale } from '../../data/metrics'
 import { cobrarVenta, DIAS_CONFIANZA } from '../../data/ops/cobro'
@@ -147,6 +148,7 @@ export function HomeVendedor() {
       </Bienvenida>
       <PanelVentas onVer={(a) => (a === 'comisiones' ? setScreen('av_comisiones') : abrirMisVentas(setScreen, a === 'cobrar' ? 'cobrar' : 'mes'))} />
       {role === 'pos' && user && currentUserId() && <MiFacturaComision vendedorId={currentUserId()!} nombre={user.name} />}
+      {role === 'pos' && user && currentUserId() && <MiHistorialComisiones vendedorId={currentUserId()!} nombre={user.name} />}
       {porConfirmar.length > 0 && (
         <Seccion titulo="Esperan pago para pasar a Almacén" nivel="atencion" conteo={porConfirmar.length} id="por-confirmar"
           accion={porConfirmar.length > 4 ? { label: `Ver los ${porConfirmar.length}`, onClick: () => setScreen('links_pago') } : undefined}>
