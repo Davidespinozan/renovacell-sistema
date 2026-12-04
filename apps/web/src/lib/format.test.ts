@@ -65,3 +65,13 @@ describe('fmtDate — fecha sin hora se muestra en su día local', () => {
     expect(fmtDate('2026-09-18T10:00:00')).toMatch(/\b18\b/)
   })
 })
+
+import { fmtDate as fmtDateSinFecha } from './format'
+import { describe as d2, it as i2, expect as e2 } from 'vitest'
+d2('fmtDate sin fecha (4 dic 2026: «Invalid Date» en lotes POR CAPTURAR al preparar)', () => {
+  i2('vacío o inválido → guion', () => {
+    e2(fmtDateSinFecha('')).toBe('—')
+    e2(fmtDateSinFecha('no-es-fecha')).toBe('—')
+    e2(fmtDateSinFecha('2026-12-04')).not.toBe('—')
+  })
+})

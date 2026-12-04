@@ -325,7 +325,7 @@ function ItemPlanRow({ plan, name, producto }: { plan: ItemPlan; name: string; p
                   <span className="lc">{a.lot.lot_code}</span>
                   {i === 0 && <span className="fefo" style={{ marginLeft: 8 }}><Icon name="check" /> Usar primero</span>}
                 </td>
-                <td data-label="Caduca">{fmtDate(a.lot.expiry_date ?? '')}</td>
+                <td data-label="Caduca">{a.lot.expiry_date ? fmtDate(a.lot.expiry_date) : 'Por capturar'}</td>
                 <td data-label="Cuántas" className="mono">{mc ? cantidadVista(producto, a.qty) : `${a.qty} ${a.qty === 1 ? 'pza' : 'pzas'}`}</td>
               </tr>
             ))}

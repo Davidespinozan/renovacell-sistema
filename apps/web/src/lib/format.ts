@@ -23,6 +23,8 @@ export function fmtDate(iso: string): string {
     // interpreta JS como medianoche UTC y en México (UTC−6/−7) se pinta el DÍA ANTERIOR.
     // La parseamos como fecha LOCAL para mostrar el día correcto. Las que llevan hora
     // (contienen 'T', p. ej. created_at) siguen su curso normal.
+    // Sin fecha (p. ej. lote «POR CAPTURAR», cuya caducidad de marcador se muestra vacía): guion, nunca «Invalid Date».
+    if (!iso || Number.isNaN(new Date(/^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso + 'T12:00:00' : iso).getTime())) return '—'
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso)
     if (m) return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).toLocaleDateString('es-MX', { day: '2-digit', month: 'short', year: 'numeric' })
     // Un INSTANTE se muestra en el día del NEGOCIO, no en el del dispositivo: así la fecha
