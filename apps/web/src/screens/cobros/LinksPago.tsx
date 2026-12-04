@@ -35,8 +35,13 @@ export function LinksPago({ cliente = clientePorDefecto }: { cliente?: ClienteLi
   // portal, y casi ningún cliente tiene portal). Pedidos vivos sin pagar que aún no tienen un link activo.
   const { data: pedidos } = useAllOrders()
   // VARIOS LINKS (28 nov 2026): un pedido con link abierto sigue aquí (se le puede mandar otro por otro monto).
+  // SOLO LO SUYO (4 dic 2026): la vendedora ve por cobrar sus ventas y los pedidos con liga de su cartera; Dirección, todo.
+  const yo = (rol?.user?.email ?? '').trim().toLowerCase()
+  const esMio = (o: { id: string; shipping_meta?: unknown }) => rol?.role !== 'pos'
+    || (!!yo && String(((o.shipping_meta ?? {}) as { seller?: string }).seller ?? '').trim().toLowerCase() === yo)
+    || activos.some((l) => l.order_id === o.id && l.es_mio)
   const porCobrar = pedidos.filter((o) => o.status !== 'cancelled' && o.status !== 'draft' && o.payment_status !== 'paid' && o.payment_status !== 'refunded'
-    && (o.total ?? 0) > 0)
+    && (o.total ?? 0) > 0 && esMio(o))
   const linksAbiertos = (id: string) => activos.filter((l) => l.order_id === id)   // COBRO-U · también las ventas de Caja a crédito
   // POR CONFIRMAR (dueño, 26 nov 2026): primero lo que espera el pago para pasar a Almacén; luego lo que ya salió sin pagar.
   const { byOrder: dinero } = useOrderMoney()
