@@ -124,6 +124,71 @@ describe('Customer360Page', () => {
   })
 })
 
+// CÉDULA EN LA FICHA (3 dic 2026) · el personal la captura en «Datos del cliente» → Profesional, con el comando de cada caso.
+describe('Customer360Page · cédula', () => {
+  const sinPortal = (x: Partial<Cliente360> = {}) => ficha({
+    resumen: { nombre: 'Dra. Ruiz', activo: true, creado_at: null, origen: 'pos', portal: { tiene: false, verificado: false, activo: false }, vendedor: null, vendedor_historico: null, cedula: null },
+    profesional: undefined, ...x,
+  })
+  const abrir = async () => {
+    await screen.findByText('Dra. Ruiz')
+    fireEvent.click(screen.getByTestId('c360-editar-profesional'))   // el «Editar» de la ficha rápida lleva a la sección
+    fireEvent.click(await screen.findByTestId('cedula-editar'))
+  }
+  it('cliente sin portal y sin cédula: se agrega con cliente_cedula_guardar (solo dígitos) y se recarga la ficha', async () => {
+    const { c, llamadas } = falso(sinPortal())
+    render(<Customer360Page customerId="C1" onBack={() => {}} cliente={c} atencion={atencionMuda} />)
+    await abrir()
+    fireEvent.change(screen.getByLabelText('Cédula profesional'), { target: { value: '12 345 678' } })
+    fireEvent.click(screen.getByTestId('cedula-guardar'))
+    await waitFor(() => expect(llamadas.find((l) => l.fn === 'cliente_cedula_guardar')?.args).toEqual({ p_customer: 'C1', p_cedula: '12345678' }))
+    await waitFor(() => expect(llamadas.filter((l) => l.fn === 'cliente_360').length).toBe(2))
+    await waitFor(() => expect(screen.queryByTestId('cedula-form')).toBeNull())
+  })
+  it('cédula inválida: aviso en palabras simples y no llama al servidor', async () => {
+    const { c, llamadas } = falso(sinPortal())
+    render(<Customer360Page customerId="C1" onBack={() => {}} cliente={c} atencion={atencionMuda} />)
+    await abrir()
+    fireEvent.change(screen.getByLabelText('Cédula profesional'), { target: { value: '12a' } })
+    fireEvent.click(screen.getByTestId('cedula-guardar'))
+    expect((await screen.findByRole('alert')).textContent).toMatch(/de 5 a 8 dígitos/)
+    expect(llamadas.some((l) => l.fn === 'cliente_cedula_guardar')).toBe(false)
+  })
+  it('el servidor la rechaza (duplicada): se muestra el motivo en español', async () => {
+    const c = new ClienteC360(async (fn) => fn === 'cliente_360' ? { data: sinPortal(), error: null } : { data: null, error: { message: 'CEDULA_DUPLICADA: en el cliente Dr. Beto' } })
+    render(<Customer360Page customerId="C1" onBack={() => {}} cliente={c} atencion={atencionMuda} />)
+    await abrir()
+    fireEvent.change(screen.getByLabelText('Cédula profesional'), { target: { value: '1234567' } })
+    fireEvent.click(screen.getByTestId('cedula-guardar'))
+    expect((await screen.findByRole('alert')).textContent).toBe('Esa cédula ya está registrada: en el cliente Dr. Beto.')
+    expect(screen.getByTestId('cedula-form')).toBeTruthy()
+  })
+  it('con cuenta del portal aún sin verificar: usa doctor_capturar_cedula con su perfil', async () => {
+    const { c, llamadas } = falso(ficha({
+      resumen: { nombre: 'Dra. Ruiz', activo: true, creado_at: null, origen: 'portal', portal: { tiene: true, verificado: false, activo: true, profile_id: 'P9' }, vendedor: null, vendedor_historico: null, cedula: null },
+      profesional: { cedula: null, organizacion: null, especialidad: null, verificado: false, verification: { status: 'pending' }, sep: null, identidad: null, ultimo_acceso: null },
+    }))
+    const capturas: Array<[string, string]> = []
+    const capturar = async (p: string, ced: string) => { capturas.push([p, ced]); return { ok: true as const } }
+    render(<Customer360Page customerId="C1" onBack={() => {}} cliente={c} atencion={atencionMuda} capturarCedula={capturar} />)
+    await abrir()
+    fireEvent.change(screen.getByLabelText('Cédula profesional'), { target: { value: '7654321' } })
+    fireEvent.click(screen.getByTestId('cedula-guardar'))
+    await waitFor(() => expect(capturas).toEqual([['P9', '7654321']]))
+    expect(llamadas.some((l) => l.fn === 'cliente_cedula_guardar')).toBe(false)
+    await waitFor(() => expect(llamadas.filter((l) => l.fn === 'cliente_360').length).toBe(2))
+  })
+  it('doctor ya verificado: la cédula se ve pero no se cambia, con una nota', async () => {
+    const { c } = falso(ficha())
+    render(<Customer360Page customerId="C1" onBack={() => {}} cliente={c} atencion={atencionMuda} />)
+    await screen.findByText('Dra. Ruiz')
+    fireEvent.click(screen.getByTestId('tab-datos'))
+    expect(screen.getByTestId('cedula-actual').textContent).toBe('123')
+    expect(screen.queryByTestId('cedula-editar')).toBeNull()
+    expect(screen.getByTestId('cedula-nota').textContent).toMatch(/ya está verificado/)
+  })
+})
+
 describe('AutoservicioCliente (Mi perfil del doctor)', () => {
   it('lee su propia ficha (p_customer null) y muestra teléfonos y perfiles fiscales', async () => {
     const { c, llamadas } = falso(ficha({ rol: 'dueno', comercial: undefined, actividad: undefined, profesional: undefined }))

@@ -1,7 +1,7 @@
 // CUSTOMER 360 (C360-F2B → C360-F3) — superficie administrativa del cliente, de PÁGINA completa.
 // Lee del servidor (`cliente_360`, redacción por rol) y edita SOLO con comandos (cliente_*); la cartera se
 // asigna con los comandos de CC-7. Pestañas solo con datos canónicos para el rol; divulgación progresiva.
-// Lo profesional/verificación se muestra (sin evidencia biométrica); no se edita aquí.
+// Lo profesional/verificación se muestra (sin evidencia biométrica); solo la cédula se captura aquí (ver CedulaEditor).
 import { PerfilComercialEditor } from './PerfilComercialEditor'
 import { InvitarCliente } from './InvitarCliente'
 import React, { useEffect, useMemo, useState } from 'react'
@@ -22,6 +22,8 @@ import { CancelOrderModal } from './CancelOrderModal'
 import { statusView } from '../screens/doctor/orderStatus'   // CALIDAD VISUAL · estado del pedido en español (antes salía 'delivered')
 import type { OrderStatus } from '../data/types'
 import { solicitudDe, useSolicitudesCancelacion } from '../data/ops/cancelacionSolicitud'
+import { capturarCedula as capturarCedulaPorDefecto } from '../data/ops/verificacion'
+import { cedulaCanonica, MENSAJE_CEDULA } from '../../../../supabase/functions/_shared/cedula'   // CÉDULA ÚNICA
 
 function Section({ icon, title, aside, children }: { icon: React.ReactNode; title: string; aside?: React.ReactNode; children: React.ReactNode }) {
   return (
@@ -55,8 +57,10 @@ const ESTADO_PAGO: Record<string, string> = { pagado: 'Pagado', pendiente: 'Pend
 // de siempre, a todo lo ancho). Los comandos y permisos son los mismos; solo cambia cómo se ve.
 type VistaC360 = 'historial' | 'pedidos' | 'dinero' | 'conversacion' | 'datos'
 const ETIQUETA_VISTA: Record<VistaC360, string> = { historial: 'Historial', pedidos: 'Pedidos', dinero: 'Pagos y facturas', conversacion: 'Conversación', datos: 'Datos del cliente' }
-export function Customer360Page({ customerId, onBack, canOrder = false, onOrder, onAsesorias, cliente = clientePorDefecto, atencion = atencionPorDefecto, inicial, lectorChat = chatPorDefecto }: {
+type CapturarCedula = (profile: string, cedula: string) => Promise<{ ok: true } | { ok: false; mensaje: string }>
+export function Customer360Page({ customerId, onBack, canOrder = false, onOrder, onAsesorias, cliente = clientePorDefecto, atencion = atencionPorDefecto, inicial, lectorChat = chatPorDefecto, capturarCedula = capturarCedulaPorDefecto }: {
   customerId: string; inicial?: { nombre: string; email?: string | null; portal?: boolean }; onBack: () => void; canOrder?: boolean; onOrder?: () => void; onAsesorias?: () => void; cliente?: ClienteC360; atencion?: ClienteAtencion; lectorChat?: LectorSesiones
+  capturarCedula?: CapturarCedula   // cédula de un cliente CON cuenta del portal aún sin verificar (inyectable en pruebas)
 }) {
   const { data, loading, error, recargar } = useCustomer360(customerId, cliente)
   const [vista, setVista] = useState<VistaC360>('historial')
@@ -132,7 +136,7 @@ export function Customer360Page({ customerId, onBack, canOrder = false, onOrder,
                 {vista === 'pedidos' && <Pedidos d={data} />}
                 {vista === 'dinero' && <><Pagos d={data} /><Facturas d={data} /></>}
                 {vista === 'conversacion' && <Conversacion d={data} onAsesorias={onAsesorias} lector={lectorChat} />}
-                {vista === 'datos' && <DatosCliente d={data} cliente={cliente} atencion={atencion} recargar={recargar} />}
+                {vista === 'datos' && <DatosCliente d={data} cliente={cliente} atencion={atencion} recargar={recargar} capturarCedula={capturarCedula} />}
               </div>
             </div>
           </div>
@@ -172,7 +176,7 @@ function FichaRapida({ d, editar }: { d: Cliente360; editar: (s: string) => void
 }
 
 // Datos del cliente: los editores de siempre, a todo lo ancho y en orden.
-function DatosCliente({ d, cliente, atencion, recargar }: { d: Cliente360; cliente: ClienteC360; atencion: ClienteAtencion; recargar: () => Promise<void> }) {
+function DatosCliente({ d, cliente, atencion, recargar, capturarCedula }: { d: Cliente360; cliente: ClienteC360; atencion: ClienteAtencion; recargar: () => Promise<void>; capturarCedula: CapturarCedula }) {
   return (
     <div className="grid" style={{ gap: 14 }}>
       <div id="c360-contacto" className="grid" style={{ gap: 14 }}><Contacto d={d} cliente={cliente} recargar={recargar} /></div>
@@ -189,9 +193,9 @@ function DatosCliente({ d, cliente, atencion, recargar }: { d: Cliente360; clien
       </div>
       <div id="c360-profesional">
         <Section icon={<IdCard size={15} />} title="Profesional">
+          <CedulaEditor d={d} cliente={cliente} recargar={recargar} capturarCedula={capturarCedula} />
           <PerfilComercialEditor customerId={d.customer_id} />
           {d.profesional && <div style={grid2}>
-            <Field label="Cédula" value={d.profesional.cedula ?? d.resumen.cedula} />
             <Field label="Especialidad" value={d.profesional.especialidad} />
             <Field label="Organización" value={d.profesional.organizacion} />
             <Field label="Verificación" value={estadoVerificacion(d).label} />
@@ -200,6 +204,57 @@ function DatosCliente({ d, cliente, atencion, recargar }: { d: Cliente360; clien
         </Section>
       </div>
       {d.comercial && <div id="c360-vendedor" className="grid" style={{ gap: 14 }}><Comercial d={d} atencion={atencion} cliente={cliente} recargar={recargar} /></div>}
+    </div>
+  )
+}
+
+// CÉDULA EN LA FICHA (3 dic 2026, «no nos está permitiendo editar el apartado de cédula»). Antes la ficha solo la
+// mostraba. Ahora se captura aquí con el comando que toca a cada caso (el servidor decide quién puede):
+//   · sin cuenta del portal          → cliente_cedula_guardar (Dirección o su vendedor asignado)
+//   · con cuenta, aún sin verificar  → doctor_capturar_cedula (quien puede verificarlo)
+//   · con cuenta ya verificada       → solo lectura: su cédula ya quedó revisada.
+function CedulaEditor({ d, cliente, recargar, capturarCedula }: { d: Cliente360; cliente: ClienteC360; recargar: () => Promise<void>; capturarCedula: CapturarCedula }) {
+  const actual = d.resumen.cedula ?? d.profesional?.cedula ?? null
+  const portal = d.resumen.portal
+  const [abierto, setAbierto] = useState(false); const [valor, setValor] = useState(''); const [msg, setMsg] = useState<string | null>(null); const [ocupado, setOcupado] = useState(false)
+  const puede = d.rol === 'direccion' || d.rol === 'vendedor'
+  // Por qué no se puede editar aquí (si aplica), en palabras simples.
+  const bloqueo = portal.tiene && portal.verificado ? 'Este cliente ya está verificado: su cédula ya no se cambia.'
+    : puede && portal.tiene && !portal.profile_id ? 'Este cliente tiene cuenta del portal: captura su cédula desde su conversación o pídeselo a Dirección.'
+    : null
+  const guardar = async () => {
+    if (ocupado) return
+    const ced = cedulaCanonica(valor)
+    if (!ced) { setMsg(MENSAJE_CEDULA); return }
+    setOcupado(true); setMsg(null)
+    let error: string | null = null
+    if (portal.tiene) {
+      const r = await capturarCedula(portal.profile_id as string, ced)
+      if (!r.ok) error = r.mensaje
+    } else {
+      const r = await cliente.guardarCedula(d.customer_id, ced)
+      if (!r.ok) error = r.error
+    }
+    setOcupado(false)
+    if (error) { setMsg(error); return }
+    setAbierto(false); setValor(''); await recargar()
+  }
+  return (
+    <div style={{ marginBottom: 10 }} data-testid="cedula-editor">
+      <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+        <span style={{ fontSize: 11, textTransform: 'uppercase', letterSpacing: '.04em', color: 'var(--ink-3)', minWidth: 116 }}>Cédula</span>
+        <span style={{ fontSize: 13.5 }} data-testid="cedula-actual">{actual || <span style={{ color: 'var(--ink-3)' }}>Sin cédula</span>}</span>
+        {puede && !bloqueo && !abierto && <button type="button" className="btn ghost sm" onClick={() => { setValor(actual ?? ''); setMsg(null); setAbierto(true) }} data-testid="cedula-editar">{actual ? 'Cambiar cédula' : 'Agregar cédula'}</button>}
+      </div>
+      {bloqueo && <div style={{ fontSize: 12, color: 'var(--ink-3)' }} data-testid="cedula-nota">{bloqueo}</div>}
+      {abierto && (
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }} data-testid="cedula-form">
+          <input value={valor} onChange={(e) => setValor(e.target.value)} inputMode="numeric" maxLength={12} placeholder="5 a 8 dígitos" aria-label="Cédula profesional" style={{ padding: '6px 8px', borderRadius: 8, border: '1px solid var(--line)', minHeight: 36 }} />
+          <button type="button" className="btn sm" disabled={ocupado || !valor.trim()} onClick={() => void guardar()} data-testid="cedula-guardar">{ocupado ? 'Guardando…' : 'Guardar'}</button>
+          <button type="button" className="btn ghost sm" disabled={ocupado} onClick={() => { setAbierto(false); setValor(''); setMsg(null) }}>Cancelar</button>
+        </div>
+      )}
+      {msg && <div role="alert" style={{ color: 'var(--danger)', fontSize: 12.5, marginTop: 4 }}>{msg}</div>}
     </div>
   )
 }

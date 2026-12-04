@@ -178,8 +178,8 @@ export function Doctores() {
                 </button>
               </>
             ) : (
-              <button className="btn sm" type="button" style={{ marginLeft: 'auto' }} disabled title="Falta la cédula profesional" onClick={() => setDetailId(d.id)}>
-                <UserCheck size={14} /> Falta cédula
+              <button className="btn sm" type="button" style={{ marginLeft: 'auto' }} title="Falta la cédula profesional: ábrelo para capturarla" onClick={() => setDetailId(d.id)} data-testid="doctor-capturar-cedula">
+                <IdCard size={14} /> Capturar cédula
               </button>
             )}
           </div>

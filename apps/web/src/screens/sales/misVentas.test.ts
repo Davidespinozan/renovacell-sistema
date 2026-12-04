@@ -1,6 +1,6 @@
 // MIS VENTAS · la lista debe sumar EXACTAMENTE lo que muestran las cifras de Inicio (misma regla que CifrasVendedor).
 import { describe, expect, it } from 'vitest'
-import { buscarVentas, filtrarVentas } from './MisVentas'
+import { acreditadaA, buscarVentas, esMiVenta, filtrarVentas, separarVentas } from './MisVentas'
 import type { OrderWithItems } from '../../data/hooks/useOrders'
 
 const p = (id: string, created_at: string, status: string, payment_status: string, total: number) =>
@@ -49,5 +49,30 @@ describe('buscarVentas', () => {
   it('sin texto devuelve todo; sin coincidencias, nada', () => {
     expect(ids('  ')).toEqual(['a', 'b'])
     expect(ids('zzz')).toEqual([])
+  })
+})
+
+// SOLO LO SUYO (3 dic 2026, caso Elfego): Mis ventas del vendedor = lo ACREDITADO a él (vendedorDe), no lo que capturó.
+describe('separarVentas', () => {
+  const o = (id: string, meta: Record<string, unknown>) => ({ id, shipping_meta: meta, items: [] }) as unknown as OrderWithItems
+  const pedidos = [
+    o('mia-id', { seller_profile_id: 'id-ale', seller: 'viejo@x.mx', placed_by_id: 'id-ale' }),   // por id gana aunque el correo sea viejo
+    o('mia-correo', { seller: 'ALE@x.mx' }),                                                     // pedido anterior a CX-0c: por correo
+    o('capturada', { seller_profile_id: 'id-beto', seller: 'beto@x.mx', placed_by_id: 'id-ale' }), // la capturó Ale, es de Roberto
+    o('capturada-sin', { seller_origen: 'no_resoluble', placed_by_id: 'id-ale' }),                 // la capturó Ale, sin vendedor
+    o('ajena', { seller_profile_id: 'id-beto', seller: 'beto@x.mx', placed_by_id: 'id-beto' }),    // ni suya ni capturada
+  ]
+  it('acreditadas a mí arriba; capturadas para otro aparte; lo demás no se lista', () => {
+    const r = separarVentas(pedidos, { id: 'id-ale', email: 'ale@x.mx' })
+    expect(r.mias.map((x) => x.id)).toEqual(['mia-id', 'mia-correo'])
+    expect(r.capturadas.map((x) => x.id)).toEqual(['capturada', 'capturada-sin'])
+    expect(esMiVenta(pedidos[2], { id: 'id-ale', email: 'ale@x.mx' })).toBe(false)
+    expect(acreditadaA(pedidos[2])).toBe('beto@x.mx')
+    expect(acreditadaA(pedidos[3])).toBe('sin vendedor')
+  })
+  it('sin id de sesión solo cuenta el correo y no hay capturadas', () => {
+    const r = separarVentas(pedidos, { id: null, email: 'ale@x.mx' })
+    expect(r.mias.map((x) => x.id)).toEqual(['mia-correo'])
+    expect(r.capturadas).toEqual([])
   })
 })

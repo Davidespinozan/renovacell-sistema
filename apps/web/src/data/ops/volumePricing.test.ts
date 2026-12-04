@@ -132,6 +132,17 @@ describe('MAYOREO-50 · 50 cajas del pedido', () => {
     expect(cv50([{ product_id: 'h24', qty: 50 }, { product_id: 'nab', qty: 10 }], rules, info)).toEqual({ h24: 50, nab: 10 })
     expect(cv50([{ product_id: 'nab', qty: 50 }, { product_id: 'mou', qty: 2 }], rules, info)).toEqual({ nab: 50, mou: 2 })
   })
+  it('los cartuchos (H24) no juntan para el medio en 10 ni bajan a medio por el pedido (3 dic 2026)', () => {
+    expect(cv50([{ product_id: 'h24', qty: 5 }, { product_id: 'nab', qty: 5 }], rules, info)).toEqual({ h24: 5, nab: 5 })
+    expect(cv50([{ product_id: 'h24', qty: 2 }, { product_id: 'nab', qty: 10 }], rules, info)).toEqual({ h24: 2, nab: 10 })
+    expect(cv50([{ product_id: 'h24', qty: 10 }, { product_id: 'nab', qty: 1 }], rules, info)).toEqual({ h24: 10, nab: 1 })
+  })
+  it('pedido real (3 dic 2026): 3 H24 + 3 H36 + 3 HR + 1 Xelaju no llega al medio en 10', () => {
+    const r = [...rules, ...R('h36', 10, 45, 50, 30), ...R('hr', 10, 45, 50, 30)]
+    const i = { ...info, h36: { junta_mayoreo: false }, hr: { junta_mayoreo: false } }
+    expect(cv50([{ product_id: 'h24', qty: 3 }, { product_id: 'h36', qty: 3 }, { product_id: 'hr', qty: 3 }, { product_id: 'xel', qty: 1 }], r, i))
+      .toEqual({ h24: 3, h36: 3, hr: 3, xel: 1 })
+  })
   it('media caja cuenta 1/2: 18 medias (9 cajas) + 41 = 50', () => {
     expect(cajasParaMayoreo([{ product_id: 'ult', qty: 18 }, { product_id: 'nab', qty: 41 }, { product_id: 'h24', qty: 100 }], info)).toBe(50)
     expect(cv50([{ product_id: 'ult', qty: 18 }, { product_id: 'nab', qty: 41 }], rules, info)).toEqual({ ult: 20, nab: 50 })

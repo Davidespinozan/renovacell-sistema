@@ -29,6 +29,7 @@ vi.mock('../../data/store/customersStore', () => ({
 }))
 vi.mock('../../data/hooks/useProducts', () => ({ useProducts: () => ({ data: [{ id: 'P1', name: 'Producto Uno', price: 100, sellable: true, category: null, sku: 'SKU1', image_url: null }] }), isActiveProduct: () => true }))
 vi.mock('../../data/hooks/useLots', () => ({ useLots: () => ({ data: [] }) }))
+vi.mock('./AvisoSeLoLleva', () => ({ AvisoSeLoLleva: () => null }))   // lee domicilios (no fiscal); se prueba aparte
 vi.mock('../../data/hooks/useDoctors', () => ({ useDoctors: () => ({ data: [] }) }))
 vi.mock('../../data/hooks/useCustody', () => ({ useCustodies: () => ({ data: [] }), useCustodyStock: () => ({ data: [] }) }))
 vi.mock('../../data/store/custodyStore', () => { const vacio: never[] = []; return { saldoPorProducto: () => ({}), custodiaAbiertaDe: () => null, subscribeDisponible: () => () => {}, getDisponibleSnapshot: () => vacio, disponiblePorProducto: () => ({}) } })
