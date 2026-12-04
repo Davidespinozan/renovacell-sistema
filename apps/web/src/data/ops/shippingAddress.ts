@@ -4,6 +4,7 @@
 // pedido (`orders.shipping_meta.address`), y de ahí la leen la guía y el chofer — nunca
 // más del perfil a ciegas (que dejaba direcciones "—, —" con doctores reales).
 import type { Profile } from '../types'
+import { esTerminal, faltantesTerminal, destinoDeDireccion, lugarTerminal, textoTerminal } from './terminalAutobus'   // AUTOBÚS SOLO CIUDAD
 
 export interface ShippingAddress {
   line1: string        // calle y número
@@ -13,11 +14,17 @@ export interface ShippingAddress {
   state?: string
   refs?: string        // referencias / entre calles
   phone?: string       // teléfono de contacto de la entrega
+  // AUTOBÚS SOLO CIUDAD (4 dic 2026) · «recoge en terminal» (ETN / Unidos / Norte de Sinaloa): sin calle ni C.P.
+  tipo?: 'terminal'
+  ocurre?: boolean
+  paqueteria?: string
+  recibe?: string      // quién recoge en la terminal
 }
 
 // Texto legible en una línea (para tarjetas, ruta del chofer, seguimiento).
 export function formatAddress(a?: ShippingAddress | null): string {
   if (!a) return ''
+  if (esTerminal(a)) return textoTerminal(a)   // AUTOBÚS SOLO CIUDAD · «Recoge en terminal … · ciudad · quién · teléfono»
   return [a.line1, a.colonia, a.cp ? `C.P. ${a.cp}` : '', a.city, a.state]
     .map((s) => (s ?? '').trim())
     .filter(Boolean)
@@ -35,6 +42,7 @@ export function isAddressUsable(a?: ShippingAddress | null): boolean {
 export const esCpValido = (v: unknown): boolean => /^\d{5}$/.test(String(v ?? '').trim())
 export const esTelefonoEntregaValido = (v: unknown): boolean => String(v ?? '').replace(/\D/g, '').length >= 10
 export function faltantesDeEntrega(a?: ShippingAddress | null): string[] {
+  if (esTerminal(a)) return faltantesTerminal(destinoDeDireccion(a))   // AUTOBÚS SOLO CIUDAD · terminal: ciudad, quién recoge y teléfono
   const f: string[] = []
   if (!a || a.line1.trim().length <= 3) f.push('calle y número')
   if (!a || (a.city ?? '').trim().length <= 1) f.push('ciudad')
@@ -66,4 +74,11 @@ export function orderAddress(shippingMeta: unknown, doctor?: Profile | null): Sh
   const a = (shippingMeta as { address?: ShippingAddress } | null)?.address
   if (a && a.line1) return a
   return baseAddressOf(doctor)
+}
+
+/** Lugar corto para renglones (Almacén, Guías): «Los Mochis, Sinaloa» o «Terminal Norte de Sinaloa · Los Mochis, Sinaloa». */
+export function lugarCorto(a?: ShippingAddress | null): string {
+  if (!a) return ''
+  if (esTerminal(a)) return lugarTerminal(a)
+  return [a.city, a.state].map((x) => (x ?? '').trim()).filter(Boolean).join(', ')
 }

@@ -179,6 +179,11 @@ const MENSAJES: Record<string, string> = {
   ENTREGA_NO_PERMITIDA: 'Esa forma de entrega no aplica para este pedido',
   ENTREGA_NO_DISPONIBLE: 'Esa paquetería aún no está activa.',
   ENTREGA_SIN_DIRECCION: 'Ese tipo de entrega necesita calle y código postal de 5 dígitos.',
+  // AUTOBÚS SOLO CIUDAD (4 dic 2026) · recoge en terminal: ciudad, quién recoge y teléfono
+  ENTREGA_TERMINAL_CIUDAD: 'Escribe la ciudad de la terminal donde se recoge.',
+  ENTREGA_TERMINAL_LOCAL: 'Culiacán es entrega local: elige chofer o recoger en sucursal.',
+  ENTREGA_TERMINAL_NOMBRE: 'Escribe quién recoge el paquete en la terminal.',
+  ENTREGA_TERMINAL_TELEFONO: 'El teléfono de quien recoge debe tener 10 dígitos.',
   ENTREGA_AJUSTE_SIN_MOTIVO: 'Para cambiar el flete escribe el motivo.',
   ENTREGA_FLETE_INVALIDO: 'El flete no es válido (de $0 a $99,999).',
   ENTREGA_YA_FIJADA: 'La entrega de ese pedido ya quedó registrada.',

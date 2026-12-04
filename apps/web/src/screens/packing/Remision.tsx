@@ -9,6 +9,7 @@ import { fmtDate } from '../../lib/format'
 import { useProducts } from '../../data/hooks/useProducts'
 import { useLots } from '../../data/hooks/useLots'
 import { orderAddress } from '../../data/ops/shippingAddress'
+import { esTerminal, textoTerminal } from '../../data/ops/terminalAutobus'   // AUTOBÚS SOLO CIUDAD · «Recoge en terminal … · ciudad · quién · teléfono»
 import { driverName } from '../../data/mock/shipments'
 import { cantidadQueSale, esComplemento, folioOriginal, parcialDe } from '../../data/ops/seguimiento'   // ENTREGAS PARCIALES: la caja lleva lo que sale
 import type { OrderWithItems } from '../../data/hooks/useOrders'
@@ -27,7 +28,7 @@ export function RemisionView({ order, envio, enlace = null }: { order: OrderWith
   const meta = (order.shipping_meta ?? {}) as { customer?: { name?: string } | null }
   const dir = orderAddress(order.shipping_meta, null)
   // Lo capturado en minúsculas se presenta con mayúscula inicial (no se toca lo que ya trae mayúsculas).
-  const destino = [dir?.line1, dir?.colonia, dir?.city, dir?.state].map((x) => capitalizarNombre(x)).concat(dir?.cp ? `C.P. ${dir.cp}` : '').filter(Boolean).join(', ')
+  const destino = esTerminal(dir) ? textoTerminal(dir) : [dir?.line1, dir?.colonia, dir?.city, dir?.state].map((x) => capitalizarNombre(x)).concat(dir?.cp ? `C.P. ${dir.cp}` : '').filter(Boolean).join(', ')
   const para = capitalizarNombre(meta.customer?.name)
   const empresa = currentCompany()
   const remitente = [empresa.direccion?.trim(), empresa.telefono?.trim() ? `Tel. ${empresa.telefono.trim()}` : ''].filter(Boolean).join(' · ')

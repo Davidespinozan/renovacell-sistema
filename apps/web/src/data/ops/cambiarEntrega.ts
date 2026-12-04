@@ -16,6 +16,10 @@ export interface ResultadoCambioEntrega { folio: string | null; entrega: Entrega
 const MENSAJES: Array<[RegExp, string]> = [
   [/HORARIO_OCUPADO/, 'Ese horario ya está ocupado; elige otro.'],
   [/ENTREGA_SIN_DIRECCION/, 'El pedido no tiene domicilio con código postal. Para enviarlo, primero captura el domicilio del cliente.'],
+  [/ENTREGA_TERMINAL_CIUDAD/, 'Escribe la ciudad de la terminal donde se recoge.'],   // AUTOBÚS SOLO CIUDAD
+  [/ENTREGA_TERMINAL_LOCAL/, 'Culiacán es entrega local: elige chofer o recoger en sucursal.'],
+  [/ENTREGA_TERMINAL_NOMBRE/, 'Escribe quién recoge el paquete en la terminal.'],
+  [/ENTREGA_TERMINAL_TELEFONO/, 'El teléfono de quien recoge debe tener 10 dígitos.'],
   [/ENTREGA_CON_GUIA/, 'El pedido ya tiene guía o salida registrada; anúlala primero en Guías.'],
   [/NO_AUTORIZADO/, 'Solo Dirección, Almacén o la vendedora del pedido pueden cambiar la entrega.'],
 ]

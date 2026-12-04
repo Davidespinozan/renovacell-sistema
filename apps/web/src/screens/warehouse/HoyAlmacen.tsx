@@ -12,7 +12,7 @@ import { useProducts } from '../../data/hooks/useProducts'
 import { useShipments } from '../../data/hooks/useShipments'
 import { isSurtible, cantidadQueSale } from '../../data/ops/seguimiento'
 import { AvisoParcial } from '../../app/AvisoParcial'   // ENTREGAS PARCIALES
-import { orderAddress, formatAddress } from '../../data/ops/shippingAddress'
+import { lugarCorto, orderAddress, formatAddress } from '../../data/ops/shippingAddress'
 import { recoleccionDe } from '../../data/shipping/recoleccion'
 import { AsignarModal, EntregaPill, entregaDe, metodoSugerido, ordenarPorSalida } from '../packing/Cola'
 import { textoSiguientePaso } from '../../data/ops/entregarChofer'
@@ -145,7 +145,7 @@ export function HoyAlmacen() {
     const ent = entregaDe(o)
     if (ent?.tipo === 'recoge' || ent?.tipo === 'mostrador') return 'Recoge en sucursal'
     const d = orderAddress(o.shipping_meta, null)
-    return [d?.city, d?.state].filter(Boolean).join(', ') || 'Sin dirección'
+    return lugarCorto(d) || 'Sin dirección'
   }
   // AUXILIAR (Blanca): la guía de paquetería la genera Almacén. En vez de un botón que la lleva a un aviso, lo dice aquí.
   const leTocaAAlmacen = (o: Caso) => role === 'packing' && o.__accion.tipo === 'enviar' && metodoSugerido(entregaDe(o)) === 'paqueteria'

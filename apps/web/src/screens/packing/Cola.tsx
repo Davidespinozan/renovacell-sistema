@@ -22,7 +22,8 @@ import { envioYaRegistrado } from '../../data/store/shipmentsStore'   // reinten
 type GuiaCon = ProveedorPaqueteria | PaqManual
 const GUIAS_CON: GuiaCon[] = ['dhl', 'estafeta', 'etn', 'tus', 'tns', 't1']
 const NOMBRE_GUIA: Record<GuiaCon, string> = { ...NOMBRE_PROVEEDOR, estafeta: 'Estafeta (guía manual)', etn: 'ETN (manual)', tus: 'Unidos de Sinaloa (manual)', tns: 'Norte de Sinaloa (manual)', t1: 'T1 Envíos (manual)' }
-import { orderAddress } from '../../data/ops/shippingAddress'
+import { lugarCorto, orderAddress } from '../../data/ops/shippingAddress'
+import { esTerminal, textoTerminal } from '../../data/ops/terminalAutobus'   // AUTOBÚS SOLO CIUDAD
 import { shipperFromCompany } from '../../data/shipping/shipper'
 import { currentCompany } from '../../data/store/companyStore'
 import { missingForShipment } from '../../data/shipping/validate'
@@ -151,7 +152,7 @@ export function Cola() {
           renglon={(o) => {
             const e = entregaDe(o); const sal = e ? salidaDePedido(e, hoyLocal(), corte) : null; const env = envioVigente(shipments, o.id)
             const d = orderAddress(o.shipping_meta, null)
-            const lugar = e?.tipo === 'recoge' || e?.tipo === 'mostrador' ? 'Recoge en sucursal' : [d?.city, d?.state].filter(Boolean).join(', ')
+            const lugar = e?.tipo === 'recoge' || e?.tipo === 'mostrador' ? 'Recoge en sucursal' : lugarCorto(d)
             const conChofer = o.status === 'packed' && env && env.status === 'por_despachar' && env.driver_id
             return {
               titulo: capitalizarNombre(clienteDePedido(o).name) || clienteDePedido(o).name,
@@ -578,7 +579,9 @@ export function AsignarModal({ order, onClose, paquete = 0 }: { order: OrderWith
                   <div className="sysnote" style={{ marginBottom: 14, alignItems: 'flex-start' }}>
                     <Icon name="truck" />
                     <span>
-                      <b>Destino:</b> {receiver.name || '—'} · {receiver.address.line1 || '—'}{receiver.address.cp ? `, C.P. ${receiver.address.cp}` : ''}{receiver.address.city ? `, ${receiver.address.city}` : ''}.<br />
+                      {esTerminal(receiver.address)
+                        ? <><b>Destino:</b> <span data-testid="destino-terminal">{textoTerminal(receiver.address, entregaPedido?.paqueteria)}</span>.<br /></>   /* AUTOBÚS SOLO CIUDAD · sin calle ni C.P. */
+                        : <><b>Destino:</b> {receiver.name || '—'} · {receiver.address.line1 || '—'}{receiver.address.cp ? `, C.P. ${receiver.address.cp}` : ''}{receiver.address.city ? `, ${receiver.address.city}` : ''}.<br /></>}
                       <b>Origen:</b> {shipperInfo.config.city || '—'}{shipperInfo.config.cp ? ` (C.P. ${shipperInfo.config.cp})` : ''}.
                     </span>
                   </div>

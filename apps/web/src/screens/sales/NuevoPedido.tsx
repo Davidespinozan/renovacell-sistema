@@ -30,7 +30,9 @@ import { FormaDePago } from '../../app/FormaDePago'
 import { FORMAS, cobroParaServidor, faltaEnCobro, resultadoCobro, type CobroElegido } from '../../data/ops/cobro'
 import { useAnchoMinimo } from '../../app/useAnchoMinimo'
 import { hoyNegocio } from '../../data/periodo'
-import { fleteDeEleccion, promesaDe, requiereDireccion, resumenPaqueteria, opcionDe, leerEntregaPreferida, guardarEntregaPreferida, type EleccionEntregaServidor, type OpcionesEntrega } from '../../data/ops/entrega'
+import { fleteDeEleccion, promesaDe, requiereDireccion, resumenPaqueteria, opcionDe, leerEntregaPreferidaDetalle, guardarEntregaPreferidaDetalle, type EleccionEntregaServidor, type OpcionesEntrega } from '../../data/ops/entrega'
+import { direccionTerminal, faltantesTerminal, paqAutobus, terminalCompleta, type DestinoTerminal } from '../../data/ops/terminalAutobus'   // AUTOBÚS SOLO CIUDAD
+import { DestinoTerminalForm, destinoVacio } from '../../app/DestinoTerminalForm'
 import { clientOf } from '../../data/mock/profiles'
 import type { ShippingAddress } from '../../data/ops/shippingAddress'
 import { useRole } from '../../auth/RoleContext'
@@ -118,10 +120,19 @@ export function NuevoPedido({ doctor, customer, placedBy, onClose, initialCart, 
   // ENTREGA PREFERIDA (26 nov 2026, dueño): la del cliente se elige sola y se puede fijar desde aquí.
   const [prefEntrega, setPrefEntrega] = useState<string | null>(null)
   const [guardandoPref, setGuardandoPref] = useState(false)
+  // AUTOBÚS SOLO CIUDAD (4 dic 2026) · con ETN / Unidos / Norte de Sinaloa se captura la terminal (ciudad, quién recoge,
+  // teléfono) en lugar del domicilio; quién recoge y el teléfono vienen del cliente y la preferida trae la terminal.
+  const [terminal, setTerminal] = useState<DestinoTerminal>(() => destinoVacio(customer?.name ?? doctor?.name, customer?.phone ?? (ci?.phone && ci.phone !== '—' ? ci.phone : null)))
+  const [prefDestino, setPrefDestino] = useState<DestinoTerminal | null>(null)
+  const terminalTocada = useRef(false)
   useEffect(() => {
-    if (!hasSupabase || !customer?.id) { setPrefEntrega(null); return }
+    if (!hasSupabase || !customer?.id) { setPrefEntrega(null); setPrefDestino(null); return }
     let vivo = true
-    void leerEntregaPreferida(customer.id).then((p) => { if (vivo) setPrefEntrega(p) })
+    void leerEntregaPreferidaDetalle(customer.id).then((p) => {
+      if (!vivo) return
+      setPrefEntrega(p.opcion); setPrefDestino(p.destino)
+      if (p.destino && !terminalTocada.current) setTerminal(p.destino)   // la terminal de siempre, sin teclear
+    })
     return () => { vivo = false }
   }, [customer?.id])
   const [opsEntrega, setOpsEntrega] = useState<OpcionesEntrega | null>(null)
@@ -130,8 +141,10 @@ export function NuevoPedido({ doctor, customer, placedBy, onClose, initialCart, 
   useGuardarBorrador(folio || initialCart ? null : claveBorrador, { cart, invoice }, !Object.values(cart).some((q) => q > 0))
   const [avisoBorrador, setAvisoBorrador] = useState(() => !!inicialB && Object.values(inicialB.cart ?? {}).some((q) => q > 0))
   const [repetido, setRepetido] = useState(false)                 // el servidor confirmó un envío anterior del mismo pedido
-  const shipping = isCustomer ? (custDom?.address ?? null) : (choice?.address ?? null)
-  const locationId = isCustomer ? custDom?.locationId ?? null : choice?.locationId ?? null
+  const paqBus = paqAutobus(entrega?.opcion)   // AUTOBÚS SOLO CIUDAD · la opción elegida es de autobús
+  const shipping: ShippingAddress | null = paqBus ? (terminalCompleta(terminal) ? direccionTerminal(terminal, paqBus) : null)
+    : isCustomer ? (custDom?.address ?? null) : (choice?.address ?? null)
+  const locationId = paqBus ? null : isCustomer ? custDom?.locationId ?? null : choice?.locationId ?? null
   const tipoEntrega = opcionDe(opsEntrega, entrega?.opcion)?.tipo ?? null
   // ENVÍOS EXTRA · solo en pedidos foráneos: otros domicilios del mismo pedido, $600 cada uno (lo cobra el servidor)
   const [extras, setExtras] = useState<EnvioExtraBorrador[]>([])
@@ -304,7 +317,7 @@ export function NuevoPedido({ doctor, customer, placedBy, onClose, initialCart, 
   // pierde al ir y volver; la lógica y lo que se manda no cambian): solo se muestra una. Un botón apagado dice qué falta.
   const faltaPaso: Record<1 | 2 | 3, string | null> = {
     1: lines.length === 0 ? 'Agrega al menos un producto.' : null,
-    2: entregaNecesitaDireccion && !shipping ? 'Falta la dirección de entrega.' : !entregaLista ? 'Falta elegir cómo se entrega.' : faltaExtras ? 'Revisa los envíos extra.' : null,
+    2: paqBus && !shipping ? `Falta para la terminal: ${faltantesTerminal(terminal).join(', ')}.` : entregaNecesitaDireccion && !shipping ? 'Falta la dirección de entrega.' : !entregaLista ? 'Falta elegir cómo se entrega.' : faltaExtras ? 'Revisa los envíos extra.' : null,
     3: !cobroListo ? (cobro ? 'Completa la forma de pago.' : 'Elige cómo paga el cliente.') : invoice && !conExpediente && !fiscalOk ? 'Completa los datos fiscales o quita la factura.' : null,
   }
   // Un envío sin confirmar o un conflicto se resuelven con el botón final, esté donde esté la persona.
@@ -407,29 +420,44 @@ export function NuevoPedido({ doctor, customer, placedBy, onClose, initialCart, 
               </div>
               <div hidden={paso !== 2} data-testid="np-paso-2">
 
+              {/* AUTOBÚS SOLO CIUDAD · con autobús el domicilio se oculta (sigue montado: no se pierde lo elegido) y abajo va la terminal */}
+              <div hidden={!!paqBus} data-testid="np-domicilio">
               <div className="eyebrow" style={{ marginTop: 14 }}>Dirección de entrega{opsEntrega && !entregaNecesitaDireccion ? <span style={{ fontWeight: 400, color: 'var(--ink-3)' }}> · opcional para esta entrega</span> : null}</div>
               {isCustomer
                 ? <DomicilioClientePicker customerId={customer!.id} onChange={setCustDom} telefonoRespaldo={customer!.phone ?? null} />
                 : <DeliveryLocationPicker doctorId={doctor!.id} legacyBase={baseAddr} allowManage={false} onChange={setChoice} />}
+              </div>
 
               {hasSupabase && (
                 <>
                   <div className="eyebrow" style={{ marginTop: 14 }}>Entrega</div>
                   <SelectorEntrega preferida={prefEntrega} subtotal={total} cp={shipping?.cp ?? null} piezas={Object.values(cart).reduce((a, n) => a + n, 0)} destino={{ ciudad: shipping?.city, estado: shipping?.state }} value={entrega} onChange={(e, ops) => { setEntrega(e); setOpsEntrega(ops) }} />
-                  {isCustomer && entrega?.opcion && (
-                    <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 8, fontSize: 12.5, color: 'var(--ink-2)' }} data-testid="np-entrega-preferida">
-                      <input type="checkbox" checked={prefEntrega === entrega.opcion} disabled={guardandoPref}
-                        onChange={async (e) => {
-                          const nueva = e.target.checked ? entrega.opcion : null
-                          setGuardandoPref(true)
-                          const r = await guardarEntregaPreferida(customer!.id, nueva)
-                          setGuardandoPref(false)
-                          if (r.ok) setPrefEntrega(nueva); else void avisar(r.error ?? 'No se pudo guardar.')
-                        }} />
-                      Usar siempre esta entrega para {customer!.name || 'este cliente'}
-                      {prefEntrega && prefEntrega === entrega.opcion && <span className="pill p-ok" style={{ marginLeft: 4 }}>Preferencia del cliente</span>}
-                    </label>
+                  {paqBus && (
+                    <div style={{ marginTop: 10 }}>
+                      <div className="eyebrow" style={{ marginTop: 0 }}>Terminal donde se recoge</div>
+                      <DestinoTerminalForm paqueteria={paqBus} value={terminal} onChange={(t) => { terminalTocada.current = true; setTerminal(t) }} testId="np-terminal" />
+                    </div>
                   )}
+                  {isCustomer && entrega?.opcion && (() => {
+                    // AUTOBÚS SOLO CIUDAD · con autobús la preferencia guarda también la terminal (la próxima vez, sin teclear).
+                    const guardarPref = async (nueva: string | null) => {
+                      setGuardandoPref(true)
+                      const r = await guardarEntregaPreferidaDetalle(customer!.id, nueva, nueva && paqBus ? terminal : null)
+                      setGuardandoPref(false)
+                      if (r.ok) { setPrefEntrega(nueva); setPrefDestino(nueva && paqBus ? terminal : null) } else void avisar(r.error ?? 'No se pudo guardar.')
+                    }
+                    const esPref = prefEntrega === entrega.opcion
+                    const terminalDistinta = !!paqBus && esPref && terminalCompleta(terminal) && JSON.stringify(prefDestino ? direccionTerminal(prefDestino, paqBus) : null) !== JSON.stringify(direccionTerminal(terminal, paqBus))
+                    return (
+                      <label style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 8, fontSize: 12.5, color: 'var(--ink-2)' }} data-testid="np-entrega-preferida">
+                        <input type="checkbox" checked={esPref} disabled={guardandoPref || (!!paqBus && !esPref && !terminalCompleta(terminal))}
+                          onChange={(e) => void guardarPref(e.target.checked ? entrega.opcion : null)} data-testid="np-entrega-preferida-check" />
+                        {paqBus ? `Usar siempre esta entrega y esta terminal para ${customer!.name || 'este cliente'}` : `Usar siempre esta entrega para ${customer!.name || 'este cliente'}`}
+                        {prefEntrega && esPref && <span className="pill p-ok" style={{ marginLeft: 4 }}>Preferencia del cliente</span>}
+                        {terminalDistinta && <button type="button" className="btn ghost sm" disabled={guardandoPref} onClick={(e) => { e.preventDefault(); void guardarPref(entrega.opcion) }} data-testid="np-terminal-actualizar">Guardar esta terminal como la de siempre</button>}
+                      </label>
+                    )
+                  })()}
                   {tipoEntrega === 'foraneo' && (
                     <EnviosExtra cart={cart} value={extras} onChange={setExtras}
                       paqueterias={(opsEntrega?.opciones ?? []).filter((o) => o.tipo === 'foraneo' && o.disponible && esPaqueteriaExtra(o.paqueteria)).map((o) => o.paqueteria as PaqueteriaExtra)}

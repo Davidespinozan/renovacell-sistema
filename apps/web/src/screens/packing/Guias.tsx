@@ -17,7 +17,7 @@ import { useOpId } from '../../data/hooks/useOpId'
 import { reloadShipments } from '../../data/store/shipmentsStore'
 import { reloadOrders } from '../../data/store/ordersStore'
 import { clienteDePedido } from '../../data/mock/profiles'
-import { orderAddress } from '../../data/ops/shippingAddress'
+import { lugarCorto, orderAddress } from '../../data/ops/shippingAddress'
 import { capitalizarNombre } from '../../lib/nombres'
 
 function shipPill(status: string | null): { label: string; pill: string } {
@@ -159,7 +159,7 @@ export function Guias() {
                       const o = orders.find((x) => x.id === s.order_id)
                       if (!o) return <span className="mono">{folioOf[s.order_id] ?? s.order_id}</span>
                       const d = orderAddress(o.shipping_meta, null)
-                      const lugar = [d?.city, d?.state].filter(Boolean).join(', ')
+                      const lugar = lugarCorto(d)
                       const nombre = clienteDePedido(o).name
                       return (<>
                         <b style={{ display: 'block' }}>{capitalizarNombre(nombre) || nombre}</b>

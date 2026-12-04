@@ -2,6 +2,7 @@
 // corte de las 15:30) y lo que aquí solo se muestra. El cliente nunca manda el flete: manda el id de la opción elegida.
 import { hasSupabase, supabase } from '../../lib/supabase'
 import { promesaDeServicios } from '../../../../../supabase/functions/_shared/cotizarEnvio'   // PAQ-SIMPLE · la MISMA regla de promesa que la base
+import { destinoDeDireccion, direccionTerminal, mensajeTerminal, paqAutobus, type DestinoTerminal, type DireccionTerminal } from './terminalAutobus'   // AUTOBÚS SOLO CIUDAD
 
 export type TipoEntrega = 'mostrador' | 'recoge' | 'local' | 'foraneo'
 export type Paqueteria = 'chofer' | 'dhl' | 't1' | 'estafeta' | 'etn' | 'tus' | 'tns'   // PAQ-AUTOBÚS · ETN, Unidos de Sinaloa, Norte de Sinaloa   // PAQ-SIMPLE · Estafeta (fecha por regla hasta integrar su API)
@@ -34,7 +35,9 @@ export interface EntregaPedido {
   programada?: boolean
 }
 /** Lo que manda quien pide: la opción, el horario (entrega local) y, SOLO el personal, un flete distinto con su motivo. */
-export interface EleccionEntregaServidor { opcion: string; flete?: number; motivo?: string; horario?: HorarioElegido | null; servicio?: ServicioElegido | null; salida_programada?: string | null }   // SALIDA PROGRAMADA · AAAA-MM-DD, solo personal
+export interface EleccionEntregaServidor { opcion: string; flete?: number; motivo?: string; horario?: HorarioElegido | null; servicio?: ServicioElegido | null; salida_programada?: string | null   // SALIDA PROGRAMADA · AAAA-MM-DD, solo personal
+  /** AUTOBÚS SOLO CIUDAD · solo al CAMBIAR la entrega de un pedido (pedido_cambiar_entrega): la terminal nueva. */
+  terminal?: DireccionTerminal | null }
 
 // ═══ PAQ-SIMPLE (23 nov 2026, reemplaza ENTREGA-SERVICIO del 2 nov) · al vender solo se elige la PAQUETERÍA (DHL o
 // Estafeta). El cliente paga SOLO la regla (gratis desde el mínimo; si no, el costo fijo): ya no hay recargo por servicio.
@@ -398,6 +401,24 @@ export async function guardarEntregaPreferida(customerId: string, opcion: string
   if (!hasSupabase) return { ok: true }
   const { error } = await (supabase.rpc as unknown as RpcPref)('cliente_entrega_preferida_guardar', { p_customer: customerId, p_opcion: opcion })
   return error ? { ok: false, error: 'No se pudo guardar la preferencia de entrega del cliente.' } : { ok: true }
+}
+// AUTOBÚS SOLO CIUDAD (4 dic 2026) · la preferida puede traer la TERMINAL (ciudad, quién recoge, teléfono): la próxima vez
+// queda todo elegido sin teclear. Si el servidor aún no tiene la función nueva, se cae a la de solo opción.
+export interface EntregaPreferida { opcion: string | null; destino: DestinoTerminal | null }
+const rpcPref: RpcPref = (fn, args) => supabase.rpc(fn as never, args as never) as unknown as PromiseLike<{ data: unknown; error: { message?: string } | null }>
+export async function leerEntregaPreferidaDetalle(customerId: string, rpc: RpcPref = rpcPref): Promise<EntregaPreferida> {
+  if (!hasSupabase) return { opcion: null, destino: null }
+  const { data, error } = await rpc('cliente_entrega_preferida_detalle', { p_customer: customerId })
+  if (error) return { opcion: await leerEntregaPreferida(customerId), destino: null }
+  const d = (data ?? {}) as { opcion?: string | null; destino?: unknown }
+  return { opcion: typeof d.opcion === 'string' ? d.opcion : null, destino: destinoDeDireccion(d.destino) }
+}
+export async function guardarEntregaPreferidaDetalle(customerId: string, opcion: string | null, destino: DestinoTerminal | null, rpc: RpcPref = rpcPref): Promise<{ ok: boolean; error?: string }> {
+  if (!hasSupabase) return { ok: true }
+  const paq = paqAutobus(opcion)
+  const { error } = await rpc('cliente_entrega_preferida_guardar_destino', { p_customer: customerId, p_opcion: opcion, p_destino: paq && destino ? direccionTerminal(destino, paq) : null })
+  if (!error) return { ok: true }
+  return { ok: false, error: mensajeTerminal(error.message) ?? 'No se pudo guardar la preferencia de entrega del cliente.' }
 }
 
 // ═══ HORA DE SALIDA (26 nov 2026, dueño: «los pedidos deberían mostrar a qué hora salen»). Almacén veía el DÍA de salida

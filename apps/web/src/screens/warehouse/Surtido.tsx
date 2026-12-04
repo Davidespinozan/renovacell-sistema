@@ -18,7 +18,7 @@ import { entregaDelPedido, esperaSalida, fechaCorta, salidaDePedido, grupoDePrep
 import { useCorteEntrega } from '../../data/hooks/useCorteEntrega'
 import { ListaDetalle } from '../../app/ListaDetalle'
 import { capitalizarNombre } from '../../lib/nombres'
-import { orderAddress } from '../../data/ops/shippingAddress'
+import { lugarCorto, orderAddress } from '../../data/ops/shippingAddress'
 import { hoyNegocio, sumarDias } from '../../data/periodo'
 import { ProgramarSalida } from '../../app/ProgramarSalida'
 import { useOrderMoney } from '../../data/hooks/useMoney'
@@ -150,7 +150,7 @@ export function Surtido() {
             renglon={(o) => {
               const canDo = fulfillable[o.id]; const e = entregaDelPedido(o.shipping_meta); const sal = e ? salidaDePedido(e, hoyNegocio(), corte) : null
               const d = orderAddress(o.shipping_meta, null)
-              const lugar = e?.tipo === 'recoge' || e?.tipo === 'mostrador' ? 'Recoge en sucursal' : [d?.city, d?.state].filter(Boolean).join(', ')
+              const lugar = e?.tipo === 'recoge' || e?.tipo === 'mostrador' ? 'Recoge en sucursal' : lugarCorto(d)
               return {
                 titulo: capitalizarNombre(clienteDePedido(o).name) || clienteDePedido(o).name,
                 sub: <><span className="mono">{o.external_ref}</span> · {o.items.length} producto{o.items.length === 1 ? '' : 's'}{lugar ? ` · ${lugar}` : ''}</>,

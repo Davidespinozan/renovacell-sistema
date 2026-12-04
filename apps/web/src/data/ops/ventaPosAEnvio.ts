@@ -30,6 +30,10 @@ const MENSAJES: Record<string, string> = {
   ENTREGA_INVALIDA: 'Esa forma de entrega no existe. Elige un envío o recoger en sucursal.',
   ENTREGA_NO_DISPONIBLE: 'Esa paquetería aún no está activa.',
   ENTREGA_SIN_DIRECCION: 'Falta el domicilio: calle y código postal de 5 dígitos.',
+  ENTREGA_TERMINAL_CIUDAD: 'Escribe la ciudad de la terminal donde se recoge.',   // AUTOBÚS SOLO CIUDAD
+  ENTREGA_TERMINAL_LOCAL: 'Culiacán es entrega local: elige chofer o recoger en sucursal.',
+  ENTREGA_TERMINAL_NOMBRE: 'Escribe quién recoge el paquete en la terminal.',
+  ENTREGA_TERMINAL_TELEFONO: 'El teléfono de quien recoge debe tener 10 dígitos.',
   ENTREGA_AJUSTE_SIN_MOTIVO: 'Para cambiar el costo del envío escribe el motivo.',
   ENTREGA_FLETE_INVALIDO: 'El costo del envío no es válido (de $0 a $99,999).',
   HORARIO_OCUPADO: 'Ese horario de entrega se acaba de ocupar; elige otro.',
