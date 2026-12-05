@@ -2,7 +2,7 @@
 // productos (POR PRODUCTOS); cada una con su forma de pago y, si hace falta, otro RFC. Juntas suman exactamente la venta.
 // Cada parte se timbra, descarga, envía y cancela por separado; una parte cancelada se vuelve a facturar sola.
 import React, { useEffect, useMemo, useState } from 'react'
-import { Ban, Download, Mail, Plus, Scissors, Trash2 } from 'lucide-react'
+import { Ban, Download, Mail, Plus, RefreshCw, Scissors, Trash2 } from 'lucide-react'
 import { money } from '../../lib/format'
 import { avisar, confirmar } from '../../app/dialogos'
 import { FiscalFields } from '../../app/FiscalFields'
@@ -13,6 +13,8 @@ import {
   type ParteFiscal, type PlanParte, type RenglonVenta,
 } from '../../data/ops/facturaPartes'
 import { TimbrarCFDI } from './TimbrarCFDI'
+import { CorregirFactura } from './CorregirFactura'   // CORREGIR Y VOLVER A TIMBRAR una parte (4 dic 2026)
+import { explicarFallo } from '../../data/ops/facturaCorregir'
 import { downloadCfdi } from '../../data/ops/cfdiDownload'
 import { sendCfdi, emailValido } from '../../data/ops/cfdiSend'
 import { cancelCfdi, refreshCancelStatus, type MotivoCancel } from '../../data/ops/cfdiCancel'
@@ -20,7 +22,7 @@ import { cancelCfdi, refreshCancelStatus, type MotivoCancel } from '../../data/o
 interface Borrador { monto: string; forma: string; otroRfc: boolean; receiver: FiscalProfile }
 const ESTADO: Record<string, [string, string]> = {
   pendiente: ['Por timbrar', 'p-warn'], en_proceso: ['Timbrando…', 'p-warn'], incierto: ['Por conciliar', 'p-dang'],
-  timbrado: ['Timbrada', 'p-ok'], cancelado: ['Cancelada', 'p-neu'],
+  timbrado: ['Timbrada', 'p-ok'], cancelado: ['Cancelada', 'p-neu'], fallido: ['No se timbró', 'p-dang'],
 }
 const inp: React.CSSProperties = { padding: '9px 11px', border: '1px solid var(--line)', borderRadius: 12, backgroundColor: 'var(--cp-surface)', minWidth: 0 }
 
@@ -28,7 +30,8 @@ export function FacturarEnPartes({ orderId, renglones, envio, receptorPedido, pa
   orderId: string; renglones: RenglonVenta[]; envio: number; receptorPedido: FiscalProfile; partes: ParteFiscal[]; pagado: boolean; onCambio: () => void
 }) {
   const resto = useMemo(() => porFacturar(renglones, envio, partes), [renglones, envio, partes])
-  const visibles = partes.filter((p) => p.status !== 'fallido')
+  // CORREGIR (4 dic 2026): la parte que falló y todavía se puede corregir se ve (el servidor ya oculta las reemplazadas).
+  const visibles = partes.filter((p) => p.status !== 'fallido' || p.corregible)
   const [abierto, setAbierto] = useState(false)
   const nombre = (id: string) => renglones.find((r) => r.product_id === id)?.nombre ?? 'Producto'
 
@@ -189,6 +192,9 @@ function TarjetaParte({ orderId, parte: p, nombre, onCambio }: { orderId: string
   const [cancelando, setCancelando] = useState(false)
   const [motivo, setMotivo] = useState<MotivoCancel>('02')
   const vigente = p.status === 'timbrado' && (!p.cancel?.status || p.cancel.status === 'rechazada')
+  const [corrigiendo, setCorrigiendo] = useState(false)
+  const [corregida, setCorregida] = useState(0)   // refresca la vista previa de timbrado tras corregir en su lugar
+  const fallo = p.status === 'fallido' ? explicarFallo(p.error_code, p.error) : null
   const bajar = async (f: 'xml' | 'pdf') => { if (bajando) return; setBajando(f); try { await downloadCfdi(orderId, f, p.doc_id) } finally { setBajando(null) } }
   const cancelar = async () => {
     if (!(await confirmar(`¿Cancelar ante el SAT la factura ${p.n} por ${money(p.total)} (motivo ${motivo})? Después se puede volver a facturar esa parte.`))) return
@@ -206,7 +212,24 @@ function TarjetaParte({ orderId, parte: p, nombre, onCambio }: { orderId: string
         {(p.lineas ?? []).map((l) => `${nombre(l.product_id)} × ${Number.isInteger(Number(l.qty)) ? l.qty : Number(l.qty).toFixed(2)}`).join(' · ')}{Number(p.envio) > 0 ? ' · Envío' : ''}
         {p.uuid ? <> · UUID <span className="mono">{p.uuid}</span></> : null}
       </div>
-      {p.status === 'pendiente' && <div style={{ marginTop: 8 }}><TimbrarCFDI docId={p.doc_id} modo="timbrar" onCambio={onCambio} /></div>}
+      {p.status === 'fallido' && fallo && (
+        <div className="ms" style={{ marginTop: 6, color: 'var(--warn)' }} data-testid={`fact-parte-${p.n}-fallo`}>
+          <b>No se timbró: {fallo.titulo}</b> {fallo.queHacer}
+        </div>
+      )}
+      {p.status === 'pendiente' && <div style={{ marginTop: 8 }}><TimbrarCFDI key={`${p.doc_id}:${corregida}`} docId={p.doc_id} modo="timbrar" onCambio={onCambio} /></div>}
+      {/* CORREGIR Y VOLVER A TIMBRAR (4 dic 2026): datos fiscales y forma de pago de ESTA parte, si no se ha timbrado. */}
+      {(p.status === 'pendiente' || (p.status === 'fallido' && p.corregible)) && (
+        <div style={{ marginTop: 8 }}>
+          <button className={p.status === 'fallido' ? 'btn sm' : 'btn ghost sm'} type="button" onClick={() => setCorrigiendo(true)} data-testid={`fact-parte-${p.n}-corregir`}>
+            <RefreshCw size={14} /> Corregir y volver a timbrar
+          </button>
+        </div>
+      )}
+      {corrigiendo && (
+        <CorregirFactura docId={p.doc_id} onCerrar={() => setCorrigiendo(false)}
+          onListo={() => { setCorrigiendo(false); setCorregida((n) => n + 1); onCambio() }} />
+      )}
       {(p.status === 'en_proceso' || p.status === 'incierto') && <div style={{ marginTop: 8 }}><TimbrarCFDI docId={p.doc_id} modo="conciliar" onCambio={onCambio} /></div>}
       {p.descargable && (
         <div style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>

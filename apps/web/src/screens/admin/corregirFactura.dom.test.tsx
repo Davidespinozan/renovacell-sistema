@@ -76,13 +76,13 @@ describe('<CorregirFactura>', () => {
     expect(await screen.findByTestId('corregir-error')).toHaveTextContent('otra factura viva')
   })
 
-  it('timbrada o en partes: no se corrige aquí', async () => {
+  it('timbrada: no se corrige aquí; una parte pagada sí (4 dic 2026)', async () => {
     render(<CorregirFactura docId="doc-1" onListo={() => {}} onCerrar={() => {}} cliente={cliente(sol({ status: 'timbrado' }))} />)
     expect(await screen.findByTestId('corregir-no-aplica')).toHaveTextContent('timbrada')
     expect(screen.queryByTestId('corregir-guardar')).toBeNull()
     cleanup()
-    render(<CorregirFactura docId="doc-1" onListo={() => {}} onCerrar={() => {}} cliente={cliente(sol({ en_partes: true }))} />)
-    expect(await screen.findByTestId('corregir-partes')).toBeInTheDocument()
+    render(<CorregirFactura docId="doc-1" onListo={() => {}} onCerrar={() => {}} cliente={cliente(sol({ en_partes: true, parte: { n: 2, total: 1000, envio: 0, forma_pago: '04' }, forma_pago: '04' }))} />)
+    expect(((await screen.findByTestId('corregir-forma')) as HTMLSelectElement).value).toBe('04')
   })
 })
 

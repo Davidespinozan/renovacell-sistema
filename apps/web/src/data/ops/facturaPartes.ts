@@ -16,6 +16,8 @@ export interface ParteFiscal {
   uuid: string | null; serie: string | null; folio: string | null; total: number; envio: number; forma_pago: string | null
   lineas: LineaParte[]; receiver: Partial<FiscalProfile> | null; descargable: boolean
   cancel: { status?: string; motive?: string } | null; error: string | null
+  /** CORREGIR (4 dic 2026): código del rechazo y si se puede «Corregir y volver a timbrar» (pendiente o fallida vigente). */
+  error_code?: string | null; corregible?: boolean
 }
 export const FORMAS_PAGO: Array<[string, string]> = [['04', 'Tarjeta de crédito'], ['28', 'Tarjeta de débito'], ['03', 'Transferencia'], ['01', 'Efectivo'], ['02', 'Cheque'], ['99', 'Por definir']]
 export const nombreForma = (c: string | null | undefined): string => FORMAS_PAGO.find(([k]) => k === c)?.[1] ?? (c ?? '—')

@@ -144,3 +144,48 @@ describe('migración: corregir_solicitud_cfdi', () => {
     expect(mig).not.toMatch(/alter table|drop /i)
   })
 })
+
+describe('aviso: la forma elegida no coincide con el cobro registrado', () => {
+  it('avisa (sin bloquear) cuando ningún cobro dice esa forma; no avisa si alguno la dice o si no se sabe', async () => {
+    const { avisoFormaDistinta, formasDeCobros } = await import('./facturaCorregir')
+    const tarjetas = [{ method: 'tarjeta', amount: 2500, tarjeta: 'credito' as const }, { method: 'efectivo', amount: 100 }]
+    expect(formasDeCobros(tarjetas)).toEqual(['04', '01'])
+    expect(avisoFormaDistinta('03', tarjetas)).toMatch(/el cobro registrado dice 04 · Tarjeta de crédito \/ 01 · Efectivo[\s\S]*Puedes continuar/)
+    expect(avisoFormaDistinta('01', tarjetas)).toBeNull()        // una factura en partes puede ser del cobro menor
+    expect(avisoFormaDistinta('03', [{ method: 'otro', amount: 1 }])).toBeNull()
+    expect(avisoFormaDistinta('', tarjetas)).toBeNull()
+  })
+})
+
+describe('migración 20270408830000: vendedores y partes', async () => {
+  const m = (await import('../../../../../supabase/migrations/20270408830000_corregir_factura_vendedores_partes.sql?raw')).default
+  it('causa de «no pude timbrar»: pedido_fiscalmente_listo deja pasar al vendedor de SU pedido (cfdi_preparar lo llama)', () => {
+    expect(m).toMatch(/FUNCTION public\.pedido_fiscalmente_listo\(p_order uuid\)/)
+    expect(m).toMatch(/if not \(public\.auth_role\(\) = 'pos' and public\._sec_c1_pos_ve_pedido\(p_order\)\) then\s+perform public\._pf_autorizar\(\);/)
+  })
+  it('corregir y leer: Dirección/Facturación o el vendedor del documento (_cfdi_vendedor_doc); el rol queda en la bitácora', () => {
+    expect(m).toMatch(/if not \(v_role = any \(array\['admin','billing'\]\) or public\._cfdi_vendedor_doc\(p_doc_id\)\) then\s+raise exception 'NO_AUTORIZADO/)
+    expect(m).toMatch(/if not \(public\.auth_role\(\) = any \(array\['admin','billing'\]\) or public\._cfdi_vendedor_doc\(p_doc\)\) then/)
+    expect(m).toMatch(/'rol', coalesce\(v_role, ''\)/)
+    expect(m).toMatch(/FACTURA_EN_GLOBAL/); expect(m).toMatch(/YA_TIMBRADA/); expect(m).toMatch(/CFDI_INCIERTO/); expect(m).toMatch(/CFDI_EN_PROCESO/)
+    expect(m).not.toMatch(/raise exception 'FACTURA_EN_PARTES/)
+  })
+  it('partes: forma 01/02/03/04/28 y PUE; la forma vive SOLO en parte->>forma_pago; pendiente en su lugar, fallida → misma parte nueva', () => {
+    expect(m).toMatch(/v_parte := jsonb_set\(d\.parte, '\{forma_pago\}', to_jsonb\(v_forma\), true\)/)
+    expect(m).toMatch(/update public\.fiscal_documents set receiver = v_recv, request_fingerprint = v_fp, parte = v_parte where id = d\.id/)
+    expect(m).toMatch(/insert into public\.fiscal_documents \(id, order_id, kind, status, request_fingerprint, receiver, total, currency, actor, actor_role, op_id, parte\)\s+values \(v_id, d\.order_id, 'ingreso', 'pendiente', v_fp, v_recv, d\.total/)
+    expect(m).toMatch(/_w3_fingerprint\(d\.order_id, v_recv\) \|\| ':p' \|\| v_n/)
+    expect(m).toMatch(/PARTE_REEMPLAZADA/); expect(m).toMatch(/YA_CORREGIDA/)
+    expect(m).toMatch(/v_errs := public\._cfdi_partes_errores\(d\.order_id\)/)
+    expect(m).toMatch(/PEDIDO_SIN_PAGAR: las facturas en partes/)
+    // la parte no escribe la columna forma_pago (una sola fuente)
+    const partes = m.slice(m.indexOf('-- ── FACTURA EN PARTES'), m.indexOf('-- ── FACTURA COMPLETA'))
+    expect(partes).not.toMatch(/forma_pago = v_forma/)
+  })
+  it('partes_fiscales_pedido muestra la fallida que todavía se puede corregir; solo funciones', () => {
+    expect(m).toMatch(/'corregible', f\.status = 'pendiente' or \(f\.status = 'fallido' and public\._cfdi_parte_corregible\(f\.id\)\)/)
+    expect(m).toMatch(/and \(f\.status <> 'fallido' or public\._cfdi_parte_corregible\(f\.id\)\)/)
+    expect(m).toMatch(/coalesce\(f\.error_code, ''\) <> 'descartada'/)
+    expect(m).not.toMatch(/alter table|drop /i)
+  })
+})

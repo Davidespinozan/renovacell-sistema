@@ -392,10 +392,11 @@ export function BillDetail({ order, productsById, clientName, clientEmail = '', 
   const enPartes = hayPartesVivas(partes)
   const recargarFiscal = () => { setVerPartes((n) => n + 1); void estadoFiscalPedido(order.id).then(setFis) }
   // CORREGIR Y VOLVER A TIMBRAR (4 dic 2026, Claudia): una solicitud que NO se timbró (pendiente o rechazada) se corrige
-  // —datos fiscales y forma/método de pago— y se vuelve a timbrar por el camino de siempre. Dirección/Facturación.
+  // —datos fiscales y forma/método de pago— y se vuelve a timbrar por el camino de siempre. Dirección/Facturación y el
+  // vendedor del pedido (VENDEDORES FACTURAN; el servidor lo vuelve a comprobar con _cfdi_vendedor_doc).
   const [corrigiendo, setCorrigiendo] = useState(false)
   const [corregida, setCorregida] = useState(0)   // cuántas veces se corrigió (refresca la vista previa)
-  const corregible = !esVentas && !enPartes && !emitida && !!fis.doc_id && sePuedeCorregir(fis.status)
+  const corregible = !enPartes && !emitida && !!fis.doc_id && sePuedeCorregir(fis.status)
   const falloFiscal = fis.status === 'fallido' ? explicarFallo(fis.error_code, fis.error_message) : null
   const renglonesVenta = useMemo(() => order.items.filter((it) => it.product_id).map((it) => ({
     product_id: it.product_id as string, nombre: productsById[it.product_id ?? '']?.name ?? 'Producto',

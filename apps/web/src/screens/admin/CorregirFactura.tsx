@@ -7,8 +7,9 @@ import { AlertTriangle, Save, X } from 'lucide-react'
 import { FiscalFields } from '../../app/FiscalFields'
 import { isFiscalProfileComplete, normalizeFiscalProfile, type FiscalProfile } from '../../data/ops/fiscal'
 import { newOpId } from '../../data/ops/w1Command'
+import { money } from '../../lib/format'
 import {
-  corregirSolicitud, errorPago, explicarFallo, FORMAS_PAGADO, leerSolicitudParaCorregir, nombreFormaPago, nombreMetodoPago, pagoSugerido,
+  avisoFormaDistinta, corregirSolicitud, errorPago, explicarFallo, FORMAS_PAGADO, leerSolicitudParaCorregir, nombreFormaPago, nombreMetodoPago, pagoSugerido,
   sePuedeCorregir, type SolicitudParaCorregir,
 } from '../../data/ops/facturaCorregir'
 
@@ -52,7 +53,10 @@ export function CorregirFactura({ docId, onListo, onCerrar, cliente = clientePor
     <div className="overlay" onClick={cerrar} style={{ zIndex: 60 }}>
       <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 560 }} data-testid="corregir-factura">
         <div className="mhead">
-          <div><h3>Corregir y volver a timbrar</h3>{s?.pedido?.folio && <div className="ms">{s.pedido.folio}</div>}</div>
+          <div>
+            <h3>Corregir y volver a timbrar</h3>
+            {s?.pedido?.folio && <div className="ms">{s.pedido.folio}{s.en_partes && s.parte ? ` · Factura ${s.parte.n} de la división · ${money(s.parte.total)}` : ''}</div>}
+          </div>
           <button className="mclose" type="button" onClick={cerrar} disabled={busy} aria-label="Cerrar"><X size={16} /></button>
         </div>
         <div className="mbody">{body}</div>
@@ -64,10 +68,13 @@ export function CorregirFactura({ docId, onListo, onCerrar, cliente = clientePor
   if (s === null) return marco(<div className="sysnote" data-testid="corregir-sin-datos"><span>No se pudo leer la solicitud. Cierra y vuelve a abrir el pedido.</span></div>)
   if (!sePuedeCorregir(s.status)) return marco(
     <div className="sysnote" data-testid="corregir-no-aplica"><span>Esta factura está {s.status === 'timbrado' ? 'timbrada ante el SAT' : s.status === 'cancelado' ? 'cancelada (usa «Volver a facturar»)' : 'en un estado que no se corrige aquí'}; ya no se modifica.</span></div>)
-  if (s.en_partes) return marco(
-    <div className="sysnote" data-testid="corregir-partes"><span>Es una factura en partes: se corrige en «Facturas en partes» (volver a dividir).</span></div>)
+  // FACTURA EN PARTES: solo de pedidos pagados → siempre PUE con la forma real de ESA parte.
+  const parte = s.en_partes ? s.parte ?? null : null
+  if (s.en_partes && !s.pedido.pagado) return marco(
+    <div className="sysnote" data-testid="corregir-partes-sin-pago"><span>Las facturas en partes son de pedidos pagados y este pedido ya no aparece pagado. Revisa los cobros con Facturación.</span></div>)
 
   const pagado = s.pedido.pagado
+  const aviso = pagado ? avisoFormaDistinta(forma, s.cobros) : null
   const sug = pagoSugerido({ ...s, pagado })
   const fallo = s.status === 'fallido' ? explicarFallo(s.error_code, s.error_message) : null
   const errPago = errorPago(pagado, forma)
@@ -108,11 +115,12 @@ export function CorregirFactura({ docId, onListo, onCerrar, cliente = clientePor
             <option value="">Elige cómo pagó el cliente…</option>
             {FORMAS_PAGADO.map(([k, t]) => <option key={k} value={k}>{k} · {t}</option>)}
           </select>
-          <div className="ms" style={{ marginTop: 4, color: 'var(--ink-3)' }} data-testid="corregir-forma-origen">{sug.motivo}</div>
+          <div className="ms" style={{ marginTop: 4, color: 'var(--ink-3)' }} data-testid="corregir-forma-origen">{parte ? 'Es la forma con la que se registró esta parte; cámbiala si el cliente pagó esta parte de otra forma.' : sug.motivo}</div>
+          {aviso && <div className="ms" style={{ marginTop: 4, color: 'var(--warn)' }} data-testid="corregir-forma-difiere">{aviso}</div>}
           {verErrores && errPago && <div className="ms" style={{ marginTop: 4, color: 'var(--danger)' }} data-testid="corregir-forma-error">{errPago}</div>}
           <label style={lbl}>Método de pago</label>
           <div style={{ ...fld, background: 'var(--surface-2, #f6f6f4)' }} data-testid="corregir-metodo">{nombreMetodoPago('PUE')}</div>
-          <div className="ms" style={{ marginTop: 4, color: 'var(--ink-3)' }}>El pedido ya está pagado: la factura va de contado (PUE) con la forma real del pago, aunque la venta haya sido a crédito.</div>
+          <div className="ms" style={{ marginTop: 4, color: 'var(--ink-3)' }}>El pedido ya está pagado: la factura va de contado (PUE) con la forma real del pago, aunque la venta haya sido a crédito. La forma debe ser como pagó realmente el cliente.</div>
         </>
       ) : (
         <div className="sysnote" style={{ display: 'block', marginTop: 6 }} data-testid="corregir-sin-pagar">

@@ -15,6 +15,8 @@ import { normalizeFiscalProfile, type FiscalProfile } from './fiscal'
 export interface CobroFiscal { method: string; amount: number; tarjeta?: 'credito' | 'debito' | null }
 export interface SolicitudParaCorregir {
   doc_id: string; order_id: string; status: string; en_partes: boolean
+  /** FACTURA EN PARTES: número, total, envío y forma de la parte (su forma vive en parte.forma_pago). */
+  parte?: { n: number; total: number; envio: number; forma_pago: string | null } | null
   receiver: Partial<FiscalProfile> | null; forma_pago: string | null; metodo_pago: string | null
   error_code: string | null; error_message: string | null
   pedido: { folio: string | null; pagado: boolean; payment_status: string; total: number; status: string }
@@ -50,6 +52,19 @@ export function formaDesdeCobros(cobros: CobroFiscal[]): { forma: string | null;
     case 'stripe': return { forma: null, motivo: `Se cobró en línea con tarjeta${varios}: elige si fue de crédito o débito.` }
     default: return { forma: null, motivo: `El cobro se registró como «${d.method}»${varios}, que no dice la forma de pago: elige cómo pagó el cliente.` }
   }
+}
+
+/** Formas que dicen los cobros registrados (todas, no solo la mayor: una factura en partes suele ser de un solo cobro). */
+export function formasDeCobros(cobros: CobroFiscal[]): string[] {
+  return [...new Set(cobros.filter((c) => Number(c.amount) > 0).map((c) => formaDesdeCobros([c]).forma).filter((f): f is string => !!f))]
+}
+
+/** Aviso cuando lo elegido no coincide con lo que dice ningún cobro. Se puede continuar: la factura dice cómo pagó REALMENTE
+ *  el cliente; si el cobro se registró mal, lo correcto es además corregir el cobro. `null` = no hay nada que avisar. */
+export function avisoFormaDistinta(forma: string, cobros: CobroFiscal[]): string | null {
+  const reg = formasDeCobros(cobros)
+  if (!forma || forma === '99' || !reg.length || reg.includes(forma)) return null
+  return `Elegiste ${nombreFormaPago(forma)}, pero el cobro registrado dice ${reg.map(nombreFormaPago).join(' / ')}. La factura debe decir cómo pagó realmente el cliente: si el cobro se registró mal (p. ej. como tarjeta y fue transferencia), avisa para que se corrija el cobro. Puedes continuar.`
 }
 
 /** Lo que la ventana propone de entrada: la forma ya guardada (si es válida para el estado del pedido) o la de los cobros. */
@@ -98,7 +113,8 @@ export async function leerSolicitudParaCorregir(docId: string): Promise<Solicitu
   const { data, error } = await supabase.rpc('solicitud_cfdi_para_corregir' as never, { p_doc: docId } as never)
   if (error || !data) return null
   const s = data as unknown as SolicitudParaCorregir
-  return { ...s, cobros: (s.cobros ?? []).map((c) => ({ ...c, amount: Number(c.amount) })), pedido: { ...s.pedido, total: Number(s.pedido?.total ?? 0) } }
+  return { ...s, cobros: (s.cobros ?? []).map((c) => ({ ...c, amount: Number(c.amount) })), pedido: { ...s.pedido, total: Number(s.pedido?.total ?? 0) },
+    parte: s.parte ? { ...s.parte, total: Number(s.parte.total), envio: Number(s.parte.envio ?? 0) } : null }
 }
 
 export async function corregirSolicitud(p: { docId: string; receiver: FiscalProfile; forma: string | null; metodo: 'PUE' | 'PPD' | null; motivo?: string; opId?: string }):
