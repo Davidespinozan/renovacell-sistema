@@ -72,3 +72,14 @@
   .guias-grupo button{padding:10px 2px}
   .guias-grupo--m button{padding-left:14px} .guias-grupo--d button{padding-left:28px}
 }
+
+/* ── Parte 3 · «Más ▾»: las pestañas menos usadas de un grupo (aprobado por el dueño grupo por grupo) ── */
+.pest-mas{position:relative;display:inline-flex}
+.pest-mas-flecha{font-size:10px;margin-left:2px;opacity:.7}
+.pest-mas-menu{position:fixed;z-index:1000;width:min(260px,calc(100vw - 24px));background:var(--cp-surface,#fff);border:1px solid var(--line);
+  border-radius:12px;box-shadow:0 10px 30px rgba(15,23,42,.14);padding:6px;display:grid;gap:2px}
+.pest-mas-menu button{all:unset;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:8px;
+  font-size:14px;font-weight:500;color:var(--ink-2);cursor:pointer;white-space:nowrap}
+.pest-mas-menu button:hover{background:var(--cp-slate-50,#f6f8fa);color:var(--ink)}
+.pest-mas-menu button[aria-current="true"]{background:var(--ok-bg);color:var(--green-deep);font-weight:600}
+.pest-mas-menu[hidden]{display:none}

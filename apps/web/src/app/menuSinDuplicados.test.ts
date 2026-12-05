@@ -37,7 +37,7 @@ describe('menú sin duplicados', () => {
     for (const [grupo, declaradas] of Object.entries(SUBPANTALLAS)) {
       const m = new RegExp(`\\n  ${grupo}: \\(\\) => <Pestanas grupo="${grupo}" pestanas=\\{\\[(.*?)\\]\\} />`, 's').exec(registro)
       expect(m, `grupo ${grupo} en el registro`).toBeTruthy()
-      const reales = [...m![1].matchAll(/\{ key: '([a-z_0-9]+)', label: '([^']+)'/g)].map((x) => ({ key: x[1], label: x[2] })).filter((x) => !x.key.startsWith('etapa_'))   // ETAPAS (1 dic): las etapas agrupan; las pantallas son las hojas
+      const reales = [...m![1].matchAll(/\{ key: '([a-z_0-9]+)', (?:mas: true, )?label: '([^']+)'/g)].map((x) => ({ key: x[1], label: x[2] })).filter((x) => !x.key.startsWith('etapa_'))   // ETAPAS (1 dic): las etapas agrupan; las pantallas son las hojas
       expect(reales, `pestañas de ${grupo}`).toEqual(declaradas)
     }
   })

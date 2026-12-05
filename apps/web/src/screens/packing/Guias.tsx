@@ -3,6 +3,7 @@ import React, { useMemo, useState } from 'react'
 import { Icon } from '../../app/icons'
 import { ExportButton } from '../../app/ExportButton'
 import { fmtDate } from '../../lib/format'
+import { diaNegocio, etiquetaMes, mesDe, nombreMes } from '../../data/periodo'
 import { useShipments } from '../../data/hooks/useShipments'
 import { useAllOrders } from '../../data/hooks/useOrders'
 import { driverName } from '../../data/mock/shipments'
@@ -262,16 +263,19 @@ export function agruparPorFecha<T>(lista: T[], fecha: (x: T) => string | null | 
   type Anio = { clave: string; texto: string; n: number; meses: Mes[] }
   const anios: Anio[] = []
   for (const x of lista) {
-    const iso = fecha(x); const d = iso ? new Date(iso) : null; const ok = !!d && !Number.isNaN(d.getTime())
-    const yk = ok ? `y${d!.getFullYear()}` : 'ysin'
-    const mk = ok ? `m${d!.getFullYear()}-${d!.getMonth() + 1}` : 'msin'
-    const dk = ok ? `d${d!.getFullYear()}-${d!.getMonth() + 1}-${d!.getDate()}` : 'dsin'
+    const iso = fecha(x); const dia = iso && !Number.isNaN(Date.parse(iso)) ? diaNegocio(iso) : null   // día en hora de Culiacán
+    const ok = !!dia
+    const mes = dia ? mesDe(dia) : ''
+    const yk = dia ? `y${dia.slice(0, 4)}` : 'ysin'
+    const mk = dia ? `m${dia.slice(0, 4)}-${Number(dia.slice(5, 7))}` : 'msin'
+    const dk = dia ? `d${dia}` : 'dsin'
+    const semana = dia ? new Date(`${dia}T12:00:00Z`).toLocaleDateString('es-MX', { weekday: 'long', timeZone: 'UTC' }) : ''
     let y = anios.find((a) => a.clave === yk)
-    if (!y) { y = { clave: yk, texto: ok ? String(d!.getFullYear()) : 'Sin fecha', n: 0, meses: [] }; anios.push(y) }
+    if (!y) { y = { clave: yk, texto: ok ? dia!.slice(0, 4) : 'Sin fecha', n: 0, meses: [] }; anios.push(y) }
     let m = y.meses.find((a) => a.clave === mk)
-    if (!m) { m = { clave: mk, texto: ok ? mayus(`${d!.toLocaleDateString('es-MX', { month: 'long' })} ${d!.getFullYear()}`) : 'Sin fecha', n: 0, dias: [] }; y.meses.push(m) }
+    if (!m) { m = { clave: mk, texto: ok ? mayus(etiquetaMes(mes)) : 'Sin fecha', n: 0, dias: [] }; y.meses.push(m) }
     let di = m.dias.find((a) => a.clave === dk)
-    if (!di) { di = { clave: dk, texto: ok ? mayus(`${d!.toLocaleDateString('es-MX', { weekday: 'long' })} ${d!.getDate()} de ${d!.toLocaleDateString('es-MX', { month: 'long' })}`) : 'Sin fecha', envios: [] }; m.dias.push(di) }
+    if (!di) { di = { clave: dk, texto: ok ? mayus(`${semana} ${Number(dia!.slice(8, 10))} de ${nombreMes(mes).toLowerCase()}`) : 'Sin fecha', envios: [] }; m.dias.push(di) }
     di.envios.push(x); m.n++; y.n++
   }
   return anios
