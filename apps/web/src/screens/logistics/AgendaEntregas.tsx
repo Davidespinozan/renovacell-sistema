@@ -115,7 +115,7 @@ function Reprogramar({ pedido, actual, onListo, onCancelar, reprogramar = reprog
     const r = await reprogramar(pedido.order_id, h, motivo.trim())
     setOcupado(false)
     if (!r.ok) { setError(r.error); return }
-    onListo(`${pedido.folio ?? 'Pedido'} ahora se entrega el ${fechaCorta(r.data.horario.fecha)} de ${r.data.horario.inicio} a ${r.data.horario.fin}.`)
+    onListo(`${pedido.folio ?? 'Pedido'} ahora se entrega el ${fechaCorta(r.data.horario.fecha)} a las ${r.data.horario.inicio}.`)
   }
   return (
     <div style={{ marginTop: 10, padding: 12, border: '1px solid var(--line)', borderRadius: 12, background: 'var(--surface-2, #fafafa)', display: 'grid', gap: 10 }} data-testid={`reprogramar-${pedido.order_id}`}>

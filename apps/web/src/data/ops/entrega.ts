@@ -212,10 +212,10 @@ export function textoLlevarACentral(paqueteria: string | null | undefined, ciuda
   const p = paqAutobus(paqueteria)
   return ['Llevar a central', p ? NOMBRE_PAQUETERIA[p] : 'autobús', (ciudad ?? '').trim() || null].filter(Boolean).join(' · ')
 }
-/** "jueves 22 oct · 10:30–11:00" */
+/** "jueves 22 oct · 10:30" (5 dic 2026, David: la hora, no el rango) */
 export function textoHorario(h: Pick<HorarioEntrega, 'fecha' | 'inicio' | 'fin'> | null | undefined, hoy?: string | null): string {
   if (!h) return ''
-  return `${hoy && h.fecha === hoy ? 'hoy' : fechaCorta(h.fecha)} · ${h.inicio}–${h.fin}`
+  return `${hoy && h.fecha === hoy ? 'hoy' : fechaCorta(h.fecha)} · ${h.inicio}`
 }
 /** ¿Esa opción necesita dirección de entrega? (recoger y mostrador, no). */
 export function requiereDireccion(tipo: TipoEntrega | null | undefined): boolean { return tipo === 'local' || tipo === 'foraneo' }

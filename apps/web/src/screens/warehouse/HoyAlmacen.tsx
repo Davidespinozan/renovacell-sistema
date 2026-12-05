@@ -97,11 +97,15 @@ export function HoyAlmacen() {
 
   const casos = useMemo(() => ordenarPorSalida(orders.map((o) => ({ o, accion: accionDe(o, byOrder[o.id]?.liberado ?? o.payment_status === 'paid', envioDe[o.id]) })).filter((x) => x.accion).map((x) => Object.assign(x.o, { __accion: x.accion! })) as Array<OrderWithItems & { __accion: Accion }>), [orders, byOrder, envioDe])
   const nPreparar = casos.filter((c) => c.__accion.tipo === 'preparar').length
-  const nSalir = casos.length - nPreparar   // preparados: por asignar envío o con chofer esperando salida
+  // RECOGER EN SUCURSAL (5 dic 2026, David): un pedido preparado que el cliente recoge (o de mostrador) no «sale»: se cuenta
+  // en «Para recoger» desde que está preparado, aunque falte darle «Listo para recoger».
+  const seRecogeAqui = (o: OrderWithItems) => { const t = entregaDe(o)?.tipo; return t === 'recoge' || t === 'mostrador' }
+  const porMarcarRecoger = casos.filter((c) => c.__accion.tipo !== 'preparar' && seRecogeAqui(c))
+  const nSalir = casos.length - nPreparar - porMarcarRecoger.length   // preparados: por asignar envío o con chofer esperando salida
   const recoger = useMemo(() => paraRecoger(orders, (id) => !!envioVigente(shipments, id)), [orders, shipments])
   const atrasado = (o: OrderWithItems) => grupoDeSalida(entregaDe(o), hoy, corte).cuando === 'atrasado'
   const nAtrasados = casos.filter(atrasado).length
-  const visibles = filtro === 'todos' ? casos : filtro === 'atrasados' ? casos.filter(atrasado) : filtro === 'preparar' ? casos.filter((c) => c.__accion.tipo === 'preparar') : filtro === 'salir' ? casos.filter((c) => c.__accion.tipo !== 'preparar') : []
+  const visibles = filtro === 'todos' ? casos : filtro === 'atrasados' ? casos.filter(atrasado) : filtro === 'preparar' ? casos.filter((c) => c.__accion.tipo === 'preparar') : filtro === 'salir' ? casos.filter((c) => c.__accion.tipo !== 'preparar' && !seRecogeAqui(c)) : filtro === 'recoger' ? porMarcarRecoger : []
   // Los atrasados van en UN solo grupo (antes: un grupito por cada día y paquetería); cada renglón dice cuándo debió salir.
   const grupos = agruparPorSalida(visibles, (o) => { const g = grupoDeSalida(entregaDe(o), hoy, corte); return g.cuando === 'atrasado' ? { titulo: 'Ya pasó su fecha de salida', cuando: g.cuando } : g })
   // Ya salió (En camino): el «Debió salir el …» en rojo ya no aplica (Alberto, 2 dic).
@@ -242,7 +246,7 @@ export function HoyAlmacen() {
         {kpi('preparar', 'Preparar', nPreparar, esperanCobro.length ? `${esperanCobro.length} más esperan cobro` : 'listos para empacar', nAtrasados ? ' pd-kpi--warn' : '')}
         {kpi('salir', 'Por enviar', nSalir, rec ? `Recolección ${rec.ready}–${rec.close}` : sinGuia ? `${sinGuia} sin guía` : 'listos para salir')}
         {kpi('camino', 'En camino', enCamino.length, conChofer ? (choferesCamino.length === 1 ? `${conChofer} con ${driverName(choferesCamino[0])}` : `${conChofer} con chofer`) : 'sin confirmar entrega')}
-        {kpi('recoger', 'Para recoger', recoger.length, 'se recogen en sucursal')}
+        {kpi('recoger', 'Para recoger', recoger.length + porMarcarRecoger.length, porMarcarRecoger.length ? `${porMarcarRecoger.length} por marcar «Listo para recoger»` : 'se recogen en sucursal')}
         <button type="button" className={'pd-kpi' + (porCaducar.length ? ' pd-kpi--dang' : '')} onClick={() => setScreen('caduc')} data-testid="hoy-kpi-caducar">
           <span className="pd-kpi-t">Por caducar</span><b className="pd-kpi-v">{porCaducar.length}</b>
           <span className="pd-kpi-p">{porCaducar.length ? (porCaducar[0] < 0 ? 'ya hay caducados' : porCaducar[0] === 0 ? 'el primero caduca hoy' : `el primero en ${porCaducar[0]} días`) : 'nada en 60 días'}</span>
