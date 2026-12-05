@@ -16,7 +16,10 @@ import type { ClienteChat } from '../../data/ops/chat'
 import { whatsappCon } from '../../data/ops/busqueda'
 import { capitalizarNombre, primerNombre } from '../../lib/nombres'
 
-export function NuevaCotizacion({ customer, conversationId, chat, onClose, onCreada, cliente = clientePorDefecto, acoplado = false, oculto = false, initialCart }: {
+export function NuevaCotizacion({ customer, conversationId, chat, onClose, onCreada, cliente = clientePorDefecto, acoplado = false, oculto = false, initialCart, reemplaza }: {
+  /** EDITAR COTIZACIÓN (5 dic 2026, Roberto): se arma con lo de esa cotización; al guardar sale una nueva (precios del día,
+   *  7 días más) y la anterior se cancela para que no quede la versión vieja. */
+  reemplaza?: { id: string; folio: string }
   initialCart?: Record<string, number>   // COTIZAR DESDE PUNTO DE VENTA (28 nov 2026): arranca con lo que ya se armó en la caja
   acoplado?: boolean; oculto?: boolean   // PANTALLA DIVIDIDA · ver NuevoPedido
   customer: { id: string; name: string; email?: string | null; phone?: string | null }
@@ -32,8 +35,9 @@ export function NuevaCotizacion({ customer, conversationId, chat, onClose, onCre
   const [buscar, setBuscar] = useState('')
   // BORRADOR · lo armado para este cliente se guarda mientras se escribe y se recupera al volver a abrir.
   const quien = useRoleOpcional()?.user?.email ?? 'yo'
-  const claveBorrador = `cotizacion:${quien}:${customer.id}`   // por persona del equipo y cliente
-  const [inicial] = useState(() => (initialCart && Object.values(initialCart).some((q) => q > 0) ? { cart: initialCart, notas: '' } : leerBorrador<{ cart: Record<string, number>; notas: string }>(claveBorrador)))
+  const claveBorrador = `cotizacion:${quien}:${customer.id}${reemplaza ? `:edita:${reemplaza.id}` : ''}`   // por persona del equipo y cliente (y cotización que se edita)
+  const [inicial] = useState(() => (reemplaza ? leerBorrador<{ cart: Record<string, number>; notas: string }>(claveBorrador) : null)
+    ?? (initialCart && Object.values(initialCart).some((q) => q > 0) ? { cart: initialCart, notas: '' } : leerBorrador<{ cart: Record<string, number>; notas: string }>(claveBorrador)))
   const [cart, setCart] = useState<Record<string, number>>(() => inicial?.cart ?? {})
   const infoMayoreo = useInfoMayoreo()   // MAYOREO-50 · 50 cajas del pedido
   // MAYOREO-REGLAS · piezas que cuentan para el volumen con TODO el pedido (juntar 10 / uno en mayoreo → todo a mayoreo).
@@ -48,7 +52,7 @@ export function NuevaCotizacion({ customer, conversationId, chat, onClose, onCre
   }, [vendibles, buscar, cart])
   const lineas = Object.entries(cart).filter(([, q]) => q > 0)
   useGuardarBorrador(hecha ? null : claveBorrador, { cart, notas }, lineas.length === 0 && !notas.trim())
-  const recuperado = !initialCart && !!inicial && (Object.values(inicial.cart ?? {}).some((q) => q > 0) || !!inicial.notas?.trim())
+  const recuperado = (!initialCart || !!reemplaza) && inicial?.cart !== initialCart && !!inicial && (Object.values(inicial.cart ?? {}).some((q) => q > 0) || !!inicial.notas?.trim())
   const [avisoBorrador, setAvisoBorrador] = useState(recuperado)
   const empezarDeNuevo = () => { setCart({}); setNotas(''); borrarBorrador(claveBorrador); setAvisoBorrador(false) }
   const eff = (id: string, q: number) => { const p = vendibles.find((x) => x.id === id); return p ? effectiveUnitPrice(p.price, volRules, p.id, q, vq[p.id]) ?? p.price ?? 0 : 0 }
@@ -60,6 +64,12 @@ export function NuevaCotizacion({ customer, conversationId, chat, onClose, onCre
     const r = await cliente.crear(customer.id, lineas.map(([product_id, qty]) => ({ product_id, qty })), notas, conversationId)
     setOcupado(false)
     if (!r.ok) { setMsg({ ok: false, texto: r.mensaje }); return }
+    // La versión anterior deja de contar (si no se pudo cancelar, se avisa: la nueva ya quedó).
+    if (reemplaza) {
+      const c = await cliente.cancelar(reemplaza.id)
+      setMsg(c.ok ? { ok: true, texto: `Quedó como ${r.data.folio}. La ${reemplaza.folio} se canceló para que no quede la versión vieja.` }
+        : { ok: false, texto: `La nueva quedó como ${r.data.folio}, pero no se pudo cancelar la ${reemplaza.folio}: cancélala con «No se cerró».` })
+    }
     setHecha(r.data); borrarBorrador(claveBorrador); onCreada?.(r.data)
   }
   const porChat = async () => {
@@ -89,7 +99,7 @@ export function NuevaCotizacion({ customer, conversationId, chat, onClose, onCre
     <div className={'overlay' + (acoplado ? ' overlay--acoplado' : '')} onClick={acoplado ? undefined : onClose} hidden={oculto}>
       <div className="modal cot-modal" onClick={(e) => e.stopPropagation()} data-testid="nueva-cotizacion">
         <div className="mhead">
-          <div><h3>{hecha ? `Cotización ${hecha.folio}` : 'Nueva cotización'}</h3><div className="ms">Para {capitalizarNombre(customer.name)} · vigente 7 días</div></div>
+          <div><h3>{hecha ? `Cotización ${hecha.folio}` : reemplaza ? `Editar cotización ${reemplaza.folio}` : 'Nueva cotización'}</h3><div className="ms">Para {capitalizarNombre(customer.name)} · vigente 7 días</div></div>
           <button className="mclose" type="button" onClick={onClose} aria-label="Cerrar"><X size={16} /></button>
         </div>
         <div className="mbody">
@@ -123,7 +133,7 @@ export function NuevaCotizacion({ customer, conversationId, chat, onClose, onCre
                 nombreDe={(id) => vendibles.find((x) => x.id === id)?.name ?? 'este producto'} onAgregar={(id, n) => cambiar(id, n)} />
               <div className="cot-pie barra-accion">
                 <span>{lineas.length} {lineas.length === 1 ? 'producto' : 'productos'} · <b className="mono">{money(total)}</b> <small>(el servidor confirma los precios)</small></span>
-                <button type="button" className="btn" disabled={ocupado || lineas.length === 0} onClick={() => void crear()} data-testid="cot-crear">Crear cotización</button>
+                <button type="button" className="btn" disabled={ocupado || lineas.length === 0} onClick={() => void crear()} data-testid="cot-crear">{reemplaza ? 'Guardar cambios' : 'Crear cotización'}</button>
               </div>
             </>
           ) : (

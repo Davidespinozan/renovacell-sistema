@@ -58,6 +58,7 @@ export function CotizacionesPorCerrar({ equipo = false, cliente = clientePorDefe
   const { lista, error, recargar } = useCotizacionesAbiertas(cliente)
   const [ocupado, setOcupado] = useState<string | null>(null)
   const [pedidoDe, setPedidoDe] = useState<CotizacionAbierta | null>(null)
+  const [editar, setEditar] = useState<CotizacionAbierta | null>(null)   // «Editar»: sale una nueva y la anterior se cancela
   if (!lista?.length) return error ? <div className="sysnote" role="alert" data-testid="cot-inicio-error">No se pudieron leer las cotizaciones. {error}</div> : null
 
   const accion = async (c: CotizacionAbierta, hacer: () => Promise<{ ok: boolean; mensaje?: string }>, hecho: string) => {
@@ -99,6 +100,7 @@ export function CotizacionesPorCerrar({ equipo = false, cliente = clientePorDefe
                   ? <button type="button" className="btn ghost sm" disabled={ocupado === c.id} onClick={() => void accion(c, () => cliente.extender(c.id, 7), `${c.folio}: 7 días más`)} data-testid="cot-inicio-extender">+7 días</button>
                   : null}
                 {!v.vencida && <button type="button" className="btn ghost sm" onClick={() => porWhatsApp(c)} data-testid="cot-inicio-wa">WhatsApp</button>}
+                <button type="button" className="btn ghost sm" disabled={ocupado === c.id} onClick={() => setEditar(c)} data-testid="cot-inicio-editar">Editar</button>
                 <button type="button" className="btn sm" disabled={ocupado === c.id || v.vencida} title={v.vencida ? 'Dale más días antes de volverla pedido' : undefined} onClick={() => setPedidoDe(c)} data-testid="cot-inicio-pedido">Hacer pedido</button>
               </span>
             </div>
@@ -108,11 +110,16 @@ export function CotizacionesPorCerrar({ equipo = false, cliente = clientePorDefe
       </div>
       {pedidoDe && (
         <NuevoPedido customer={{ id: pedidoDe.customer_id, name: capitalizarNombre(pedidoDe.cliente ?? ''), phone: pedidoDe.telefono }} placedBy={`${user?.name ?? 'Ventas'} (Ventas)`}
-          initialCart={carritoDeCotizacion(pedidoDe)} onClose={() => setPedidoDe(null)}
+          initialCart={carritoDeCotizacion(pedidoDe)} borradorDe={pedidoDe.id} onClose={() => setPedidoDe(null)}
           onCreado={(p) => {
             const c = pedidoDe
             if (p?.id) void cliente.convertida(c.id, p.id).then(() => { toast(`${c.folio} ya es el pedido ${p.external_ref ?? ''}`); void recargar() })
           }} />
+      )}
+      {editar && (
+        <NuevaCotizacion customer={{ id: editar.customer_id, name: capitalizarNombre(editar.cliente ?? '') }} cliente={cliente}
+          initialCart={carritoDeCotizacion(editar)} reemplaza={{ id: editar.id, folio: editar.folio }}
+          onClose={() => { setEditar(null); void recargar() }} onCreada={() => { void recargar(); avisarCotizaciones() }} />
       )}
     </Seccion>
   )

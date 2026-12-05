@@ -26,4 +26,13 @@ describe('<NuevaCotizacion> desde Punto de venta', () => {
     expect((crear.mock.calls[0] as unknown[])[0]).toBe('cu1')
     expect(((crear.mock.calls[0] as unknown[])[1] as Array<{ product_id: string; qty: number }>).sort((a, b) => a.product_id.localeCompare(b.product_id))).toEqual([{ product_id: 'p1', qty: 7 }, { product_id: 'p2', qty: 2 }])
   })
+  it('EDITAR: guarda una nueva con los cambios y cancela la anterior (5 dic, Roberto)', async () => {
+    const crear = vi.fn(async () => ({ ok: true as const, data: { id: 'c2', folio: 'C-2001', lineas: [], total: 0, vigente_hasta: new Date().toISOString(), notas: null } }))
+    const cancelar = vi.fn(async () => ({ ok: true as const, data: { idempotente: false } }))
+    render(<NuevaCotizacion customer={{ id: 'cu1', name: 'Gema Macías' }} initialCart={{ p1: 1 }} reemplaza={{ id: 'c1', folio: 'C-2000' }} cliente={{ crear, cancelar } as never} onClose={() => {}} />)
+    expect(screen.getByText('Editar cotización C-2000')).toBeTruthy()
+    fireEvent.click(screen.getByTestId('cot-crear'))
+    await waitFor(() => expect(cancelar).toHaveBeenCalledWith('c1'))
+    expect(await screen.findByTestId('cot-msg')).toHaveTextContent(/C-2001.*C-2000 se canceló/)
+  })
 })

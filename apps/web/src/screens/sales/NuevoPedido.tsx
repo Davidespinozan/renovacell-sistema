@@ -59,7 +59,10 @@ const huellaDe = (s: Solicitud) => JSON.stringify([
 
 // Levantar pedido "a nombre de" un DOCTOR (portal/legacy) o un CUSTOMER comercial (sin Auth).
 // Exactamente uno de doctor|customer. Customer-only ⇒ doctor_id NULL + customer_id + snapshot.
-export function NuevoPedido({ doctor, customer, placedBy, onClose, initialCart, onCreado, acoplado = false, oculto = false }: {
+export function NuevoPedido({ doctor, customer, placedBy, onClose, initialCart, onCreado, acoplado = false, oculto = false, borradorDe }: {
+  /** COTIZACIÓN → PEDIDO (5 dic 2026, Roberto): id de la cotización; los cambios se guardan como borrador de esa cotización
+   *  para que al cerrar y volver a abrir no regrese a lo original. */
+  borradorDe?: string
   /** PANTALLA DIVIDIDA · junto al chat: a la derecha en escritorio, sin bloquear el chat; `oculto` lo esconde sin perder lo armado. */
   acoplado?: boolean; oculto?: boolean
   doctor?: { id: string; name: string }
@@ -106,9 +109,10 @@ export function NuevoPedido({ doctor, customer, placedBy, onClose, initialCart, 
   // BORRADOR · el pedido que se arma para esta persona se guarda mientras se escribe (si viene armado de Caja o de una
   // cotización, manda lo que viene).
   const quien = usuarioSesion?.email ?? usuarioSesion?.name ?? 'yo'
-  const claveBorrador = `pedido:${quien}:${customer?.id ?? doctor?.id ?? 'sin'}`   // por persona del equipo y cliente
-  const [inicialB] = useState(() => (initialCart ? null : leerBorrador<{ cart: Record<string, number>; invoice: boolean }>(claveBorrador)))
-  const [cart, setCart] = useState<Record<string, number>>(() => initialCart ?? inicialB?.cart ?? {})
+  const claveBorrador = `pedido:${quien}:${customer?.id ?? doctor?.id ?? 'sin'}${borradorDe ? `:cot:${borradorDe}` : ''}`   // por persona del equipo y cliente (y cotización)
+  const conBorrador = !initialCart || !!borradorDe
+  const [inicialB] = useState(() => (conBorrador ? leerBorrador<{ cart: Record<string, number>; invoice: boolean }>(claveBorrador) : null))
+  const [cart, setCart] = useState<Record<string, number>>(() => (inicialB?.cart && Object.values(inicialB.cart).some((q) => q > 0) ? inicialB.cart : initialCart ?? inicialB?.cart ?? {}))
   const infoMayoreo = useInfoMayoreo()   // MAYOREO-50 · 50 cajas del pedido
   // MAYOREO-REGLAS · piezas que cuentan para el volumen con TODO el pedido (juntar 10 / uno en mayoreo → todo a mayoreo).
   const vq = useMemo(() => cantidadesVolumen(Object.entries(cart).map(([product_id, qty]) => ({ product_id, qty })), volRules, infoMayoreo), [cart, volRules, infoMayoreo])
@@ -138,7 +142,7 @@ export function NuevoPedido({ doctor, customer, placedBy, onClose, initialCart, 
   const [opsEntrega, setOpsEntrega] = useState<OpcionesEntrega | null>(null)
   const [promesa, setPromesa] = useState<{ texto: string; promesa: string; flete: number } | null>(null)
   const [folio, setFolio] = useState<string | null>(null)
-  useGuardarBorrador(folio || initialCart ? null : claveBorrador, { cart, invoice }, !Object.values(cart).some((q) => q > 0))
+  useGuardarBorrador(folio || !conBorrador ? null : claveBorrador, { cart, invoice }, !Object.values(cart).some((q) => q > 0))
   const [avisoBorrador, setAvisoBorrador] = useState(() => !!inicialB && Object.values(inicialB.cart ?? {}).some((q) => q > 0))
   const [repetido, setRepetido] = useState(false)                 // el servidor confirmó un envío anterior del mismo pedido
   const paqBus = paqAutobus(entrega?.opcion)   // AUTOBÚS SOLO CIUDAD · la opción elegida es de autobús
@@ -363,8 +367,8 @@ export function NuevoPedido({ doctor, customer, placedBy, onClose, initialCart, 
               <div className="np-main">
               {avisoBorrador && (
                 <div className="borrador-aviso" role="status" data-testid="borrador-recuperado">
-                  <span>Recuperamos tu borrador de este pedido.</span>
-                  <button type="button" className="rc-link" onClick={() => { setCart({}); setInvoice(false); borrarBorrador(claveBorrador); setAvisoBorrador(false) }}>Empezar de nuevo</button>
+                  <span>{borradorDe ? 'Recuperamos los cambios que le hiciste a la cotización.' : 'Recuperamos tu borrador de este pedido.'}</span>
+                  <button type="button" className="rc-link" onClick={() => { setCart(borradorDe && initialCart ? initialCart : {}); setInvoice(false); borrarBorrador(claveBorrador); setAvisoBorrador(false) }}>{borradorDe ? 'Volver a la cotización original' : 'Empezar de nuevo'}</button>
                 </div>
               )}
               <div hidden={paso !== 1} data-testid="np-paso-1">

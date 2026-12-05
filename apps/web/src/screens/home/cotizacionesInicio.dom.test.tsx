@@ -12,7 +12,8 @@ vi.mock('../../app/Toast', () => ({ toast: vi.fn() }))
 vi.mock('../../app/dialogos', () => ({ confirmar: vi.fn(async () => true) }))
 const nuevoPedido = vi.hoisted(() => ({ props: null as null | Record<string, unknown> }))
 vi.mock('../sales/NuevoPedido', () => ({ NuevoPedido: (p: Record<string, unknown>) => { nuevoPedido.props = p; return <div data-testid="nuevo-pedido" /> } }))
-vi.mock('../sales/NuevaCotizacion', () => ({ NuevaCotizacion: () => null }))
+const nuevaCot = vi.hoisted(() => ({ props: null as null | Record<string, unknown> }))
+vi.mock('../sales/NuevaCotizacion', () => ({ NuevaCotizacion: (p: Record<string, unknown>) => { nuevaCot.props = p; return p.reemplaza ? <div data-testid="editar-cot" /> : null } }))
 vi.mock('../pos/SelectorCliente', () => ({ SelectorClienteVentas: () => null }))
 import { CotizacionesPorCerrar } from './CotizacionesInicio'
 import { vigenciaCotizacion, carritoDeCotizacion, type CotizacionAbierta } from '../../data/ops/cotizaciones'
@@ -27,7 +28,7 @@ const clienteFalso = (lista: CotizacionAbierta[]) => ({
   cancelar: vi.fn(async () => ({ ok: true as const, data: { idempotente: false } })), convertida: vi.fn(async () => ({ ok: true as const, data: { idempotente: false } })),
   enviar: vi.fn(async () => ({ ok: true as const, data: { via: 'chat' } })),
 }) as never
-beforeEach(() => { cleanup(); nuevoPedido.props = null })
+beforeEach(() => { cleanup(); nuevoPedido.props = null; nuevaCot.props = null })
 
 describe('vigencia', () => {
   it('dice en palabras cuánto le queda o cuándo venció', () => {
@@ -59,8 +60,16 @@ describe('<CotizacionesPorCerrar>', () => {
     fireEvent.click(within(fila).getByTestId('cot-inicio-pedido'))
     expect(screen.getByTestId('nuevo-pedido')).toBeTruthy()
     expect(nuevoPedido.props?.initialCart).toEqual({ p1: 2 })
+    expect(nuevoPedido.props?.borradorDe).toBe('c1')   // lo que le cambie se guarda para esa cotización
     ;(nuevoPedido.props?.onCreado as (p: { id: string; external_ref: string }) => void)({ id: 'o9', external_ref: 'S900001' })
     await waitFor(() => expect((c as { convertida: ReturnType<typeof vi.fn> }).convertida).toHaveBeenCalledWith('c1', 'o9'))
+  })
+  it('«Editar» abre la cotización con sus productos para guardarla con cambios (reemplaza a la anterior)', async () => {
+    render(<CotizacionesPorCerrar cliente={clienteFalso([cot()])} />)
+    fireEvent.click(within(await screen.findByTestId('cot-inicio-fila')).getByTestId('cot-inicio-editar'))
+    expect(screen.getByTestId('editar-cot')).toBeTruthy()
+    expect(nuevaCot.props?.initialCart).toEqual({ p1: 2 })
+    expect(nuevaCot.props?.reemplaza).toEqual({ id: 'c1', folio: 'COT-0001' })
   })
   it('vencida: no se vuelve pedido hasta darle días; «No se cerró» la saca', async () => {
     const c = clienteFalso([cot({ vigente_hasta: new Date(Date.now() - 2 * DIA).toISOString() })])
