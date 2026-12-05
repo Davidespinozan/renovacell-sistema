@@ -404,6 +404,18 @@ describe('Levantar pedido · por pasos', () => {
     await waitFor(() => expect(screen.getByText('Pedido creado')).toBeTruthy())
     expect(h.pedidos[0].lines).toEqual([{ product_id: 'P1', qty: 10, unit_price: 100 }])
   })
+  it('borrar el número para escribir otro NO quita el producto (video 5 dic: salían 201 o 190)', () => {
+    montar(); armar()
+    const cant = () => screen.getByTestId('np-cantidad') as HTMLInputElement
+    fireEvent.change(cant(), { target: { value: '' } })          // borró el 1
+    expect(cant().value).toBe('')                                // el campo sigue ahí, vacío, esperando el número
+    fireEvent.change(cant(), { target: { value: '2' } })
+    fireEvent.change(cant(), { target: { value: '20' } })        // hay 10 en existencia → se queda en el tope
+    expect(cant().value).toBe('10')
+    fireEvent.change(cant(), { target: { value: '' } })
+    fireEvent.blur(cant())                                       // se salió sin escribir: vuelve a lo que tenía
+    expect(cant().value).toBe('10')
+  })
   it('escribir 0 quita el producto y vuelve a pedir uno', () => {
     montar(); armar()
     fireEvent.change(screen.getByTestId('np-cantidad'), { target: { value: '0' } })

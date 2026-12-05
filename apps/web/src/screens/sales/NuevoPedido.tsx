@@ -400,7 +400,7 @@ export function NuevoPedido({ doctor, customer, placedBy, onClose, initialCart, 
                       {/* CANTIDAD ESCRITA (27 nov 2026): 20 cajas eran 20 toques. En media caja se sigue con + y − (va en cajas con medios). */}
                       {qty > 0 && (esMediaCaja(p)
                         ? <span className="mono" style={{ minWidth: 18, textAlign: 'center' }}>{numeroVista(p, qty)}</span>
-                        : <input className="np-cant mono" type="number" inputMode="numeric" min={0} value={qty} aria-label={`Cantidad de ${p.name}`} onChange={(e) => ponerCantidad(p.id, e.target.value)} data-testid="np-cantidad" />)}
+                        : <CampoCantidad qty={qty} etiqueta={`Cantidad de ${p.name}`} onPoner={(t) => ponerCantidad(p.id, t)} />)}
                       <button className="btn sm" type="button" aria-label={`Agregar ${p.name}`} disabled={out} style={out ? { opacity: 0.5, cursor: 'not-allowed' } : undefined} onClick={() => add(p.id)}><Plus size={14} /></button>
                     </div>
                   )
@@ -546,5 +546,21 @@ export function NuevoPedido({ doctor, customer, placedBy, onClose, initialCart, 
         )}
       </div>
     </div>
+  )
+}
+
+// CANTIDAD QUE SE PUEDE BORRAR (5 dic 2026, video de Ventas): al borrar el número para escribir otro, el campo quedaba
+// vacío = «quitar producto» y desaparecía; había que escribir alrededor del 1 y salían 201 o 190. Ahora vacío es «estoy
+// escribiendo»: el producto se queda, al entrar se selecciona el número (escribir lo reemplaza) y al salir vacío vuelve
+// a la cantidad que tenía. Escribir 0 sigue quitándolo; el tope de existencia se ve al momento.
+function CampoCantidad({ qty, etiqueta, onPoner }: { qty: number; etiqueta: string; onPoner: (texto: string) => void }) {
+  const [texto, setTexto] = useState<string | null>(null)
+  useEffect(() => { setTexto((t) => (t === '' ? t : null)) }, [qty])
+  return (
+    <input className="np-cant mono" type="number" inputMode="numeric" min={0} value={texto ?? String(qty)} aria-label={etiqueta}
+      onFocus={(e) => e.currentTarget.select()}
+      onChange={(e) => { const v = e.target.value; setTexto(v); if (v.trim() !== '') onPoner(v) }}
+      onBlur={() => setTexto(null)}
+      data-testid="np-cantidad" />
   )
 }
