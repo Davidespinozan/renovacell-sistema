@@ -83,3 +83,10 @@
 .pest-mas-menu button:hover{background:var(--cp-slate-50,#f6f8fa);color:var(--ink)}
 .pest-mas-menu button[aria-current="true"]{background:var(--ok-bg);color:var(--green-deep);font-weight:600}
 .pest-mas-menu[hidden]{display:none}
+
+/* FILAS DESLIZABLES FIRMES (5 dic 2026, dueño: «cuando la muevo se mueve hacia arriba y hacia abajo»): la rayita de la
+   pestaña activa sobresalía 1 px y la fila también se podía arrastrar en vertical. Solo se deslizan de lado, y al
+   llegar al final no arrastran la pantalla. En el iPhone (Safari) una fila del «tamaño de su contenido» dentro de una
+   rejilla ensanchaba toda la columna (buscador y lista se salían por la derecha): ahí toma el ancho disponible. */
+.seg,.subtabs,.fchips,.rc-barra,.hoy-filtros,.dcat-cats,.switch{overflow-y:hidden !important;overscroll-behavior-x:contain}
+.grid > .seg{width:auto}
