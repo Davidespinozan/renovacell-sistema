@@ -82,7 +82,7 @@ export function usePanelCliente({ conversationId, chat, onCambio, cliente = expe
   const esDireccion = useRoleOpcional()?.role === 'admin'   // ELIMINAR CONVERSACIÓN · solo Dirección
   const [elim, setElim] = useState({ motivo: '', olvidar: true, seguro: false })
   const [cots, setCots] = useState<Cotizacion[]>([])
-  const [modal, setModal] = useState<null | 'cotizar' | 'pedido' | { convertir: Cotizacion }>(null)
+  const [modal, setModal] = useState<null | 'cotizar' | 'pedido' | { convertir: Cotizacion } | { editar: Cotizacion }>(null)   // editar: mismo flujo que Inicio (5 dic)
   const cargarCots = useCallback(async (customer?: string) => { if (!customer) { setCots([]); return } const r = await cot.deCliente(customer); setCots(r.ok ? r.data : []) }, [cot])
   // PAGO-DESDE-CONVERSACIÓN · sus pedidos: registrar el pago con la foto del comprobante y mandarle el recibo.
   const [pedidos, setPedidos] = useState<PedidoCliente[]>([])
@@ -330,17 +330,24 @@ export function usePanelCliente({ conversationId, chat, onCambio, cliente = expe
   // PANTALLA DIVIDIDA (15 nov 2026, equipo: "que se divida la pantalla entre cotización o levantar pedido y chat y se pueda
   // interactuar entre las dos"). En escritorio la ventana va a la derecha y el chat sigue usable a la izquierda; en el
   // celular, «Ver chat» la esconde SIN perder lo armado y una píldora la regresa.
-  const tituloModal = modal === 'cotizar' ? 'la cotización' : 'el pedido'
+  const tituloModal = modal === 'cotizar' || (typeof modal === 'object' && modal && 'editar' in modal) ? 'la cotización' : 'el pedido'
+  const convertir = typeof modal === 'object' && modal && 'convertir' in modal ? modal.convertir : null
+  const editarCot = typeof modal === 'object' && modal && 'editar' in modal ? modal.editar : null
   const modales = modal && typeof document !== 'undefined' ? createPortal(<>
     {modal === 'cotizar' && ficha.customer_id && (
       <NuevaCotizacion acoplado oculto={verChat} customer={{ id: ficha.customer_id, name: ficha.nombre ?? '', email: ficha.email }} conversationId={conversationId} chat={chat} cliente={cot}
         onClose={() => { setModal(null); void cargarCots(ficha.customer_id) }} />
     )}
-    {(modal === 'pedido' || (modal && typeof modal === 'object')) && ficha.customer_id && (
+    {editarCot && ficha.customer_id && (
+      <NuevaCotizacion acoplado oculto={verChat} customer={{ id: ficha.customer_id, name: ficha.nombre ?? '', email: ficha.email }} conversationId={conversationId} chat={chat} cliente={cot}
+        initialCart={Object.fromEntries(editarCot.lineas.map((l) => [l.product_id, l.qty]))} reemplaza={{ id: editarCot.id, folio: editarCot.folio }}
+        onClose={() => { setModal(null); void cargarCots(ficha.customer_id) }} onCreada={() => void cargarCots(ficha.customer_id)} />
+    )}
+    {(modal === 'pedido' || convertir) && ficha.customer_id && (
       <NuevoPedido acoplado oculto={verChat} customer={{ id: ficha.customer_id, name: ficha.nombre ?? '', phone: ficha.telefono ?? null }} placedBy={user?.name ?? 'Ventas'}
-        initialCart={typeof modal === 'object' && modal ? Object.fromEntries(modal.convertir.lineas.map((l) => [l.product_id, l.qty])) : undefined}
+        initialCart={convertir ? Object.fromEntries(convertir.lineas.map((l) => [l.product_id, l.qty])) : undefined} borradorDe={convertir?.id}
         onClose={() => { setModal(null); void cargar() }}
-        onCreado={(pedido) => { if (typeof modal === 'object' && modal && pedido) void cot.convertida(modal.convertir.id, pedido.id).then(() => cargarCots(ficha.customer_id)) }} />
+        onCreado={(pedido) => { if (convertir && pedido) void cot.convertida(convertir.id, pedido.id).then(() => cargarCots(ficha.customer_id)) }} />
     )}
     {!verChat
       ? <button type="button" className="acoplado-ver-chat" onClick={() => setVerChat(true)} data-testid="ver-chat">Ver chat</button>
@@ -621,6 +628,7 @@ export function usePanelCliente({ conversationId, chat, onCambio, cliente = expe
                 {e === 'vigente' && (
                   <span className="pc-cot-acc">
                     {chat && <button type="button" className="btn ghost sm" disabled={ocupado} onClick={() => void reenviarCot(c)}>Reenviar</button>}
+                    <button type="button" className="btn ghost sm" disabled={ocupado} onClick={() => setModal({ editar: c })} data-testid="pc-editar-cot">Editar</button>
                     <button type="button" className="btn sm" disabled={ocupado} onClick={() => setModal({ convertir: c })} data-testid="pc-convertir">Convertir en pedido</button>
                     <button type="button" className="btn ghost sm" onClick={() => void cancelarCot(c)} aria-label={`Cancelar ${c.folio}`}>Cancelar</button>
                   </span>
