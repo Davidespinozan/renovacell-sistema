@@ -14,7 +14,7 @@ import { planSurtido, canFulfill, surtirPedido, mapaEnCustodia, parcialPosible, 
 import { esComplemento, folioOriginal } from '../../data/ops/seguimiento'   // ENTREGAS PARCIALES
 import { useOpId } from '../../data/hooks/useOpId'
 import { isSurtible } from '../../data/ops/seguimiento'
-import { entregaDelPedido, esperaSalida, fechaCorta, salidaDePedido, grupoDePreparar } from '../../data/ops/entrega'
+import { entregaDelPedido, esperaSalida, fechaCorta, salidaDePedido, grupoDePreparar, medioDePreparar } from '../../data/ops/entrega'
 import { useCorteEntrega } from '../../data/hooks/useCorteEntrega'
 import { ListaDetalle } from '../../app/ListaDetalle'
 import { capitalizarNombre } from '../../lib/nombres'
@@ -50,6 +50,16 @@ export function Surtido() {
   // POR GRUPO (4 dic 2026, Alberto): DHL, Estafeta, Local… y dentro de cada uno por fecha de salida (orden estable).
   const pending = useMemo(() => { const hoy = hoyNegocio(); return ordenarPorSalida(orders.filter((o) => isSurtible(o, byOrder[o.id])))
     .map((o) => ({ o, g: grupoDePreparar(entregaDelPedido(o.shipping_meta) as never, hoy) })).sort((a, b) => (a.g.orden < b.g.orden ? -1 : a.g.orden > b.g.orden ? 1 : 0)).map((x) => x.o) }, [orders, byOrder])
+  // FILTRO POR PAQUETERÍA (4 dic 2026, Alberto): botones DHL / Estafeta / Local (y los demás medios que haya) arriba de la
+  // lista; «Todos» por omisión. El filtro también limita «Seleccionar todos» y el lote.
+  const [medio, setMedio] = useState<string>('todos')
+  const medioDe = (o: OrderWithItems) => medioDePreparar(entregaDelPedido(o.shipping_meta) as never)
+  const chipsMedio = useMemo(() => {
+    const m = new Map<string, { rango: number; n: number }>([['DHL', { rango: 0, n: 0 }], ['Estafeta', { rango: 1, n: 0 }], ['Local (chofer)', { rango: 2, n: 0 }]])
+    pending.forEach((o) => { const x = medioDe(o); const c = m.get(x.nombre); if (c) c.n += 1; else m.set(x.nombre, { rango: x.rango, n: 1 }) })
+    return [...m.entries()].sort((a, b) => a[1].rango - b[1].rango).map(([nombre, c]) => ({ nombre, n: c.n }))
+  }, [pending])
+  const visibles = medio === 'todos' ? pending : pending.filter((o) => medioDe(o).nombre === medio)
   // SALIDA PROGRAMADA · pagados que salen después de mañana: aún no se preparan (aparecen aquí un día antes).
   const manana = sumarDias(hoyNegocio(), 1)
   const programados = orders.filter((o) => (byOrder[o.id]?.liberado ?? o.payment_status === 'paid') && !['packed', 'shipped', 'delivered', 'fulfilled', 'cancelled'].includes(o.status ?? '')
@@ -69,11 +79,11 @@ export function Surtido() {
     return n
   })
 
-  const selIds = pending.filter((o) => selected.has(o.id) && fulfillable[o.id]).map((o) => o.id)
+  const selIds = visibles.filter((o) => selected.has(o.id) && fulfillable[o.id]).map((o) => o.id)
   const selUnits = pending
     .filter((o) => selIds.includes(o.id))
     .reduce((sum, o) => sum + o.items.reduce((a, it) => a + it.qty, 0), 0)
-  const allFulfillable = pending.filter((o) => fulfillable[o.id]).map((o) => o.id)
+  const allFulfillable = visibles.filter((o) => fulfillable[o.id]).map((o) => o.id)
 
   const selectAll = () => setSelected(new Set(allFulfillable))
   const clearSel = () => setSelected(new Set())
@@ -136,6 +146,13 @@ export function Surtido() {
         <Vacio icono="check" titulo="No hay pedidos por preparar." pista="Todo al día." />
       ) : (
         <>
+          <div className="hoy-filtros" role="group" aria-label="Por paquetería" data-testid="surtido-medios">
+            <button type="button" className={'fchip' + (medio === 'todos' ? ' on' : '')} aria-pressed={medio === 'todos'} onClick={() => setMedio('todos')} data-testid="surtido-medio-todos">Todos <b>{pending.length}</b></button>
+            {chipsMedio.map((c) => (
+              <button key={c.nombre} type="button" className={'fchip' + (medio === c.nombre ? ' on' : '')} aria-pressed={medio === c.nombre} onClick={() => setMedio(c.nombre)} data-testid={`surtido-medio-${c.nombre}`}>{c.nombre} <b>{c.n}</b></button>
+            ))}
+          </div>
+          {visibles.length === 0 && <Vacio icono="check" titulo={`No hay pedidos de ${medio} por preparar.`} pista="Toca «Todos» para ver los demás." />}
           {allFulfillable.length > 1 && selIds.length === 0 && (
             <button className="btn ghost sm" type="button" style={{ alignSelf: 'flex-start' }} onClick={selectAll}>
               <Icon name="check" /> Seleccionar todos los que tienen existencia ({allFulfillable.length})
@@ -145,7 +162,7 @@ export function Surtido() {
               pedidos van en renglones cortos y el elegido se abre al lado (en el celular, debajo de su renglón). La casilla
               para surtir varios de una vez sigue en cada renglón. */}
           <ListaDetalle
-            testid="surtido" items={pending} clave={(o) => o.id}
+            testid="surtido" items={visibles} clave={(o) => o.id}
             grupo={(o) => grupoDePreparar(entregaDelPedido(o.shipping_meta) as never, hoyNegocio()).titulo}
             renglon={(o) => {
               const canDo = fulfillable[o.id]; const e = entregaDelPedido(o.shipping_meta); const sal = e ? salidaDePedido(e, hoyNegocio(), corte) : null

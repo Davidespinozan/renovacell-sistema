@@ -31,6 +31,23 @@ describe('<Surtido>', () => {
     // al seleccionar aparece la acción de surtido en lote (no se confirma → no muta)
     expect(screen.getByRole('button', { name: /Preparar seleccionados/ })).toBeInTheDocument()
   })
+
+  it('FILTRO POR PAQUETERÍA · DHL, Estafeta y Local siempre; el filtro limita la lista y «Todos» la regresa', () => {
+    renderWithRole(<Surtido />)
+    const todos = screen.getByTestId('surtido-medio-todos')
+    expect(todos).toHaveAttribute('aria-pressed', 'true')
+    for (const m of ['DHL', 'Estafeta', 'Local (chofer)']) expect(screen.getByTestId(`surtido-medio-${m}`)).toBeInTheDocument()
+    const total = screen.queryAllByTestId(/^surtido-fila|^surtido-item/).length || screen.queryAllByRole('checkbox').length
+    const vacio = ['DHL', 'Estafeta', 'Local (chofer)'].find((m) => screen.getByTestId(`surtido-medio-${m}`).textContent?.endsWith(' 0'))
+    if (vacio) {
+      fireEvent.click(screen.getByTestId(`surtido-medio-${vacio}`))
+      expect(screen.getByTestId(`surtido-medio-${vacio}`)).toHaveAttribute('aria-pressed', 'true')
+      expect(screen.getByText(`No hay pedidos de ${vacio} por preparar.`)).toBeInTheDocument()
+      expect(screen.queryAllByRole('checkbox')).toHaveLength(0)
+    }
+    fireEvent.click(todos)
+    expect(screen.queryAllByTestId(/^surtido-fila|^surtido-item/).length || screen.queryAllByRole('checkbox').length).toBe(total)
+  })
 })
 
 describe('<Entradas>', () => {
