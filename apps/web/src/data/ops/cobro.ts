@@ -81,7 +81,7 @@ export function referenciaPareceComprobante(ref: string | null | undefined): boo
 /** ¿Esta forma se puede usar aquí? Devuelve el porqué si no. */
 export function formaNoDisponible(forma: FormaPago, modo: ModoCobro, tipoEntrega?: string | null): string | null {
   if (modo === 'mostrador' && (forma === 'link' || forma === 'al_recibir')) return 'En mostrador el producto sale con pago o crédito; para cobrar después usa «Enviar o recoger».'
-  if (modo === 'pedido' && forma === 'al_recibir' && tipoEntrega && tipoEntrega !== 'local' && tipoEntrega !== 'recoge') return 'La paquetería no cobra al entregar: elige otra forma.'
+  if (modo === 'pedido' && forma === 'al_recibir' && tipoEntrega && tipoEntrega !== 'local' && tipoEntrega !== 'recoge' && tipoEntrega !== 'mostrador') return 'La paquetería no cobra al entregar: elige otra forma.'
   return null
 }
 

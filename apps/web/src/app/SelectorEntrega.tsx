@@ -125,7 +125,7 @@ export function SelectorEntrega({ subtotal, cp, value, onChange, cargar = opcion
               onClick={() => elegir(o.id)}>
               <input type="radio" name="entrega-staff" checked={on} disabled={!puede} onChange={() => elegir(o.id)} />
               <span style={{ flex: 1 }}>
-                <b style={{ display: 'block', fontSize: 13 }}>{o.tipo === 'foraneo' && o.paqueteria ? NOMBRE_PAQUETERIA[o.paqueteria] ?? o.texto : o.texto} <span className="mono" style={{ fontWeight: 600, color: o.flete ? 'var(--ink-2)' : 'var(--green-deep)', marginLeft: 6 }}>{fleteTexto(o.flete, money)}</span></b>
+                <b style={{ display: 'block', fontSize: 13 }}>{o.tipo === 'foraneo' && o.paqueteria ? NOMBRE_PAQUETERIA[o.paqueteria] ?? o.texto : o.tipo === 'mostrador' ? 'Se lo lleva ahora (ya está aquí)' : o.texto} <span className="mono" style={{ fontWeight: 600, color: o.flete ? 'var(--ink-2)' : 'var(--green-deep)', marginLeft: 6 }}>{fleteTexto(o.flete, money)}</span></b>
                 <span style={{ fontSize: 12, color: 'var(--ink-3)' }}>
                   {puede ? (requiereHorario(o) ? (on && value?.horario ? promesaDe({ ...o, horario: { ...value.horario, fin: '' } }, hoy) : esAutobusConChofer(o) ? 'El chofer lo lleva a la central de autobuses en uno de sus horarios' : 'Se agenda en un horario de media hora') : o.tipo === 'foraneo' ? llegadaForanea(o) : promesaDe(o, hoy)) : !o.disponible ? 'Pendiente de integrar' : MOTIVO_ENTREGA[o.motivo ?? ''] ?? 'No aplica'}
                   {fueraZona && puede ? ' · el CP no es de Culiacán: confirma que el chofer sí llega' : ''}

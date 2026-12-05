@@ -17,6 +17,7 @@ describe('reglas de la forma de pago', () => {
     expect(formaNoDisponible('al_recibir', 'pedido', 'foraneo')).toMatch(/paquetería/)
     expect(formaNoDisponible('al_recibir', 'pedido', 'local')).toBeNull()
     expect(formaNoDisponible('al_recibir', 'pedido', 'recoge')).toBeNull()
+    expect(formaNoDisponible('al_recibir', 'pedido', 'mostrador')).toBeNull()
   })
   it('lo que falta: forma, efectivo suficiente, referencia y fecha del crédito', () => {
     const hoy = '2026-11-23'
