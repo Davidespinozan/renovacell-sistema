@@ -76,6 +76,24 @@ describe('Guías', () => {
     expect(fechas()).toEqual(['04 dic 2026', '03 dic 2026'])
   })
 
+  it('agrupa por Año → Mes → Día como Odoo; en Entregados solo abre el mes más reciente y se abren con un toque', () => {
+    h.envios = [
+      { ...DHL, id: 'C', order_id: 'O-1', status: 'delivered', delivered_at: '2026-12-03T18:00:00Z' },
+      { ...DHL, id: 'D', order_id: 'O-1', status: 'delivered', delivered_at: '2026-12-04T18:00:00Z' },
+      { ...DHL, id: 'E', order_id: 'O-1', status: 'delivered', delivered_at: '2026-11-20T18:00:00Z' },
+    ]
+    render(<Guias />)
+    fireEvent.click(screen.getByTestId('guias-vista-entregados'))
+    const textos = (n: string) => screen.getAllByTestId(`guias-grupo-${n}`).map((r) => r.textContent?.replace(/\s+/g, ' ').trim())
+    expect(textos('y')).toEqual(['▾ 2026 (3)'])
+    expect(textos('m')).toEqual(['▾ diciembre 2026 (2)', '▸ noviembre 2026 (1)'])
+    expect(textos('d')).toHaveLength(2)   // los días de diciembre; noviembre cerrado
+    fireEvent.click(screen.getByTestId('guias-grupo-m2026-11'))
+    expect(textos('d')).toHaveLength(3)
+    fireEvent.click(screen.getByTestId('guias-grupo-y2026'))
+    expect(screen.queryAllByTestId('guias-grupo-m')).toHaveLength(0)
+  })
+
   it('anular guía: exige motivo, manda el pedido y el motivo, y recarga envíos y pedidos', async () => {
     h.anular.mockResolvedValue({ ok: true, guia: '8664197986' })
     render(<Guias />)

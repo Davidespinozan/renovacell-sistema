@@ -117,7 +117,9 @@ export function Guias() {
   // GUÍAS Y ENTREGADOS (5 dic 2026, Alberto: «esos ya se mandaron, no deberían salir ahí; que diga Guías y otro
   // Entregados, y ordenado por fecha»). Guías = lo que falta entregar, por fecha estimada (lo más próximo arriba);
   // Entregados = lo ya entregado, lo más reciente arriba.
-  const [vista, setVista] = useState<'guias' | 'entregados'>('guias')
+  const [volteados, setVolteados] = useState<Set<string>>(new Set())
+  const [vista, setVistaCruda] = useState<'guias' | 'entregados'>('guias')
+  const setVista = (v: 'guias' | 'entregados') => { setVistaCruda(v); setVolteados(new Set()) }
   const { pendientes, entregados } = useMemo(() => {
     const t = (x: string | null | undefined) => (x ? Date.parse(x) : NaN)
     const pend = shipments.filter((s) => s.status !== 'delivered')
@@ -134,39 +136,8 @@ export function Guias() {
     return m
   }, [orders])
 
-  return (
-    <div className="grid" style={{ gap: 16 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-        <div className="seg" role="group" aria-label="Qué ver" data-testid="guias-vista">
-          <button type="button" className={vista === 'guias' ? 'active' : undefined} onClick={() => setVista('guias')} data-testid="guias-vista-guias">Por entregar ({pendientes.length})</button>
-          <button type="button" className={vista === 'entregados' ? 'active' : undefined} onClick={() => setVista('entregados')} data-testid="guias-vista-entregados">Entregados ({entregados.length})</button>
-        </div>
-        <ExportButton
-          name="guias"
-          style={{ marginLeft: 'auto' }}
-          rows={lista.map((s) => ({
-            pedido: folioOf[s.order_id] ?? s.order_id,
-            metodo: s.driver_id ? `Chofer propio · ${driverName(s.driver_id)}` : `${s.carrier ?? ''}${s.tracking_number ? ` · guía ${s.tracking_number}` : ''}`,
-            estimada: s.estimated_delivery_at ?? '',
-            estatus: shipPill(estadoVisible(s)).label,
-          }))}
-          columns={[
-            { key: 'pedido', label: 'Pedido' },
-            { key: 'metodo', label: 'Método' },
-            { key: 'estimada', label: 'Estimada', format: (v) => (v ? fmtDate(v as string) : '') },
-            { key: 'estatus', label: 'Estatus' },
-          ]}
-        />
-      </div>
-      {aviso && <div className="sysnote" role="alert" style={{ background: 'var(--danger-bg)', borderColor: 'var(--danger-line)', color: 'var(--danger)' }}><span>{aviso}</span></div>}
-      <div className="card" style={{ padding: 0 }}>
-        <div style={{ padding: '8px 14px 0' }}>
-          <table className="tbl-cards">
-            <thead>
-              <tr><th>Pedido</th><th>Método</th><th>{vista === 'entregados' ? 'Entregado' : 'Estimada'}</th><th>Estatus</th><th>Documentos</th></tr>
-            </thead>
-            <tbody>
-              {lista.map((s) => {
+  // Una guía = su renglón (y debajo recolección/rastreo si aplica).
+  const filaDe = (s: (typeof lista)[number]) => {
                 const sp = shipPill(estadoVisible(s))
                 return (
                   <React.Fragment key={s.id}>
@@ -215,7 +186,63 @@ export function Guias() {
                   )}
                   </React.Fragment>
                 )
-              })}
+  }
+
+  // POR FECHA COMO ODOO (5 dic 2026, Alberto: «viene año, mes y día»): la lista se agrupa en Año → Mes → Día y cada
+  // grupo se abre o se cierra. En «Por entregar» todo abierto; en «Entregados» solo el año y el mes más recientes.
+  const voltear = (k: string) => setVolteados((v) => { const n = new Set(v); if (n.has(k)) n.delete(k); else n.add(k); return n })
+  const fechaDe = (x: (typeof lista)[number]) => (vista === 'entregados' ? x.delivered_at ?? x.estimated_delivery_at : x.estimated_delivery_at) ?? null
+  const grupos = useMemo(() => agruparPorFecha(lista, fechaDe), [lista, vista])   // eslint-disable-line react-hooks/exhaustive-deps
+  const abierto = (k: string, nivel: 'y' | 'm' | 'd') => {
+    const porDefecto = vista === 'guias' || nivel === 'd' || (nivel === 'y' ? k === grupos[0]?.clave : k === grupos[0]?.meses[0]?.clave)
+    return volteados.has(k) ? !porDefecto : porDefecto
+  }
+  const cabeza = (k: string, nivel: 'y' | 'm' | 'd', texto: string, n: number) => (
+    <tr key={k} className={'guias-grupo guias-grupo--' + nivel} data-testid={`guias-grupo-${nivel}`}>
+      <td colSpan={5}>
+        <button type="button" aria-expanded={abierto(k, nivel)} onClick={() => voltear(k)} data-testid={`guias-grupo-${k}`}>
+          <span className="guias-flecha" aria-hidden>{abierto(k, nivel) ? '▾' : '▸'}</span> {texto} <span className="guias-n">({n})</span>
+        </button>
+      </td>
+    </tr>
+  )
+  const filasAgrupadas = grupos.flatMap((y) => [cabeza(y.clave, 'y', y.texto, y.n), ...(!abierto(y.clave, 'y') ? [] :
+    y.meses.flatMap((m) => [cabeza(m.clave, 'm', m.texto, m.n), ...(!abierto(m.clave, 'm') ? [] :
+      m.dias.flatMap((d) => [cabeza(d.clave, 'd', d.texto, d.envios.length), ...(!abierto(d.clave, 'd') ? [] : d.envios.map(filaDe))]))]))])
+
+  return (
+    <div className="grid" style={{ gap: 16 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+        <div className="seg" role="group" aria-label="Qué ver" data-testid="guias-vista">
+          <button type="button" className={vista === 'guias' ? 'active' : undefined} onClick={() => setVista('guias')} data-testid="guias-vista-guias">Por entregar ({pendientes.length})</button>
+          <button type="button" className={vista === 'entregados' ? 'active' : undefined} onClick={() => setVista('entregados')} data-testid="guias-vista-entregados">Entregados ({entregados.length})</button>
+        </div>
+        <ExportButton
+          name="guias"
+          style={{ marginLeft: 'auto' }}
+          rows={lista.map((s) => ({
+            pedido: folioOf[s.order_id] ?? s.order_id,
+            metodo: s.driver_id ? `Chofer propio · ${driverName(s.driver_id)}` : `${s.carrier ?? ''}${s.tracking_number ? ` · guía ${s.tracking_number}` : ''}`,
+            estimada: s.estimated_delivery_at ?? '',
+            estatus: shipPill(estadoVisible(s)).label,
+          }))}
+          columns={[
+            { key: 'pedido', label: 'Pedido' },
+            { key: 'metodo', label: 'Método' },
+            { key: 'estimada', label: 'Estimada', format: (v) => (v ? fmtDate(v as string) : '') },
+            { key: 'estatus', label: 'Estatus' },
+          ]}
+        />
+      </div>
+      {aviso && <div className="sysnote" role="alert" style={{ background: 'var(--danger-bg)', borderColor: 'var(--danger-line)', color: 'var(--danger)' }}><span>{aviso}</span></div>}
+      <div className="card" style={{ padding: 0 }}>
+        <div style={{ padding: '8px 14px 0' }}>
+          <table className="tbl-cards">
+            <thead>
+              <tr><th>Pedido</th><th>Método</th><th>{vista === 'entregados' ? 'Entregado' : 'Estimada'}</th><th>Estatus</th><th>Documentos</th></tr>
+            </thead>
+            <tbody>
+              {filasAgrupadas}
               {lista.length === 0 && (
                 <tr><td colSpan={5} style={{ color: 'var(--ink-3)' }}>Aún no hay envíos generados.</td></tr>
               )}
@@ -225,4 +252,26 @@ export function Guias() {
       </div>
     </div>
   )
+}
+
+/** Agrupa (sin cambiar el orden que ya trae) en Año → Mes → Día, con la fecha local. Sin fecha → grupo «Sin fecha». */
+export function agruparPorFecha<T>(lista: T[], fecha: (x: T) => string | null | undefined) {
+  type Dia = { clave: string; texto: string; envios: T[] }
+  type Mes = { clave: string; texto: string; n: number; dias: Dia[] }
+  type Anio = { clave: string; texto: string; n: number; meses: Mes[] }
+  const anios: Anio[] = []
+  for (const x of lista) {
+    const iso = fecha(x); const d = iso ? new Date(iso) : null; const ok = !!d && !Number.isNaN(d.getTime())
+    const yk = ok ? `y${d!.getFullYear()}` : 'ysin'
+    const mk = ok ? `m${d!.getFullYear()}-${d!.getMonth() + 1}` : 'msin'
+    const dk = ok ? `d${d!.getFullYear()}-${d!.getMonth() + 1}-${d!.getDate()}` : 'dsin'
+    let y = anios.find((a) => a.clave === yk)
+    if (!y) { y = { clave: yk, texto: ok ? String(d!.getFullYear()) : 'Sin fecha', n: 0, meses: [] }; anios.push(y) }
+    let m = y.meses.find((a) => a.clave === mk)
+    if (!m) { m = { clave: mk, texto: ok ? `${d!.toLocaleDateString('es-MX', { month: 'long' })} ${d!.getFullYear()}` : 'Sin fecha', n: 0, dias: [] }; y.meses.push(m) }
+    let di = m.dias.find((a) => a.clave === dk)
+    if (!di) { di = { clave: dk, texto: ok ? d!.toLocaleDateString('es-MX', { weekday: 'long', day: '2-digit', month: 'short', year: 'numeric' }) : 'Sin fecha', envios: [] }; m.dias.push(di) }
+    di.envios.push(x); m.n++; y.n++
+  }
+  return anios
 }
