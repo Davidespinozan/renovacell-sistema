@@ -33,6 +33,8 @@ import { capitalizarNombre } from '../../lib/nombres'
 import { orderAddress } from '../../data/ops/shippingAddress'
 import { esEnvioACentral } from '../../data/ops/autobusCentral'   // AUTOBÚS CON HORARIO · el chofer lo lleva a la central
 import { GuiaCentral } from '../driver/DejarEnCentral'
+import { BotonDeshacerEntrega } from '../packing/DeshacerEntrega'   // DESHACER ENTREGA (5 dic)
+import { deshacible } from '../../data/ops/deshacerEntrega'
 
 interface Row {
   order: OrderWithItems
@@ -418,6 +420,13 @@ function ShipmentRow({ row, prodName }: { row: Row; prodName: Record<string, str
           ) : (
             <button className="btn ghost sm" type="button" style={{ marginLeft: 'auto' }} onClick={() => setMarcando(true)} data-testid="seg-marcar-entregado" title={porChofer ? 'Márcalo si el chofer ya lo entregó y no lo marcó en su celular.' : 'Úsalo solo si la paquetería ya entregó al cliente y el sistema no lo refleja: normalmente se cierra solo con el rastreo.'}><Icon name="check" /> {porChofer ? 'Marcar entregado' : 'Cerrar entrega al cliente manualmente'}</button>
           ))}
+        </div>
+      )}
+      {/* DESHACER ENTREGA (5 dic 2026, Alberto: «le piqué a uno por error y sale como que se entregó, pero no»). */}
+      {deshacible(order, role) && (
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--line)' }} data-testid="seg-deshacer">
+          <span style={{ fontSize: 12, color: 'var(--ink-3)' }}>¿Lo marcaste entregado por error?</span>
+          <span style={{ marginLeft: 'auto' }}><BotonDeshacerEntrega orderId={order.id} folio={order.external_ref ?? 'Pedido'} /></span>
         </div>
       )}
     </div>

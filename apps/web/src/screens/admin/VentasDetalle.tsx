@@ -27,6 +27,8 @@ import { METODOS, reembolsoPagado, referenciasRepetidas, type OrderMoney, type P
 import { creditoAbierto, creditoVencido, etiquetaLiberacion } from '../../data/ops/moneyView'
 import { AMBIGUO_MSG, newOpId } from '../../data/ops/w1Command'
 import { useRole } from '../../auth/RoleContext'
+import { BotonDeshacerEntrega } from '../packing/DeshacerEntrega'   // DESHACER ENTREGA (5 dic)
+import { deshacible } from '../../data/ops/deshacerEntrega'
 import { salesSummary, topProducts, canalDeVenta, ventasPorCanal, CANALES, CANAL_TEXTO, type CanalVenta } from '../../data/metrics'
 
 const VENDIDO_EN: Record<string, string> = { hoy: 'Vendido hoy', ayer: 'Vendido ayer', semana: 'Vendido esta semana', mes: 'Vendido este mes', todo: 'Vendido en total', otro: 'Vendido en esas fechas' }
@@ -470,6 +472,13 @@ function SaleDetail({ order, productsById, clientName, channel, dinero = null, o
           )}
 
           <PagosDelPedido orderId={order.id} recargar={Number(dinero?.cobrado_neto ?? 0)} />
+          {/* DESHACER ENTREGA (5 dic 2026): si se marcó entregado por error, Almacén o Dirección lo regresan a «Pedidos listos». */}
+          {!soloLectura && deshacible(order, role) && (
+            <div className="sysnote" style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }} data-testid="vd-deshacer-entrega">
+              <span>¿Se marcó como entregado por error?</span>
+              <span style={{ marginLeft: 'auto' }}><BotonDeshacerEntrega orderId={order.id} folio={order.external_ref ?? 'Pedido'} /></span>
+            </div>
+          )}
           {dinero && role === 'admin' && order.status !== 'cancelled' && dinero.saldo > 0.0001 && (
             <CreditoAcciones order={order} dinero={dinero} />
           )}
