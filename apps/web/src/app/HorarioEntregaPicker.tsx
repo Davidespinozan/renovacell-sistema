@@ -82,14 +82,14 @@ export function HorarioEntregaPicker({ value, onChange, cargar = horariosEntrega
           return (
             <button key={s.inicio} type="button" role={soloVer ? undefined : 'radio'} aria-checked={soloVer ? undefined : on} aria-disabled={soloVer || !puede} disabled={!puede} tabIndex={soloVer ? -1 : undefined} onClick={() => elegir(s)} data-testid={`horario-${actual.fecha}-${s.inicio}`}
               style={{ minHeight: 44, padding: '6px 8px', borderRadius: 10, border: '1px solid ' + (on ? 'var(--green-deep)' : 'var(--line)'), background: on ? 'var(--ok-bg, #EAF4EC)' : puede ? 'var(--card, #fff)' : 'var(--surface-2, #f3f3f3)', color: puede ? 'inherit' : 'var(--ink-3)', fontFamily: 'inherit', cursor: soloVer ? 'default' : puede ? 'pointer' : 'not-allowed', textDecoration: !puede && !esExcluido(s) ? 'line-through' : 'none' }}>
-              <span className="mono" style={{ display: 'block', fontSize: 13, fontWeight: 700 }}>{s.inicio}–{s.fin}</span>
+              <span className="mono" style={{ display: 'block', fontSize: 13, fontWeight: 700 }}>{s.inicio}</span>
               <span style={{ display: 'block', fontSize: 10.5, color: on ? 'var(--green-deep)' : 'var(--ink-3)' }}>{on ? 'elegido' : etiqueta}</span>
             </button>
           )
         })}
       </div>
       <div className="ms" style={{ color: 'var(--ink-3)', display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }} data-testid="horario-pie">
-        <span>{soloVer ? 'Libre = se puede apartar al hacer la venta. Ocupado = ya tiene entrega.' : value ? <>Entrega <b>{value.fecha === hoy ? 'hoy' : fechaCorta(value.fecha)}</b> entre <b>{value.inicio}</b> y <b>{actual.slots.find((s) => s.inicio === value.inicio && value.fecha === actual.fecha)?.fin ?? data.dias.find((d) => d.fecha === value.fecha)?.slots.find((s) => s.inicio === value.inicio)?.fin ?? ''}</b>.</> : 'Elige el horario en que recibirá el pedido.'}</span>
+        <span>{soloVer ? 'Libre = se puede apartar al hacer la venta. Ocupado = ya tiene entrega.' : value ? <>Entrega <b>{value.fecha === hoy ? 'hoy' : fechaCorta(value.fecha)}</b> a las <b>{value.inicio}</b>.</> : 'Elige el horario en que recibirá el pedido.'}</span>
         <button type="button" className="btn ghost sm" style={{ marginLeft: 'auto' }} onClick={() => void recargar()} data-testid="horario-actualizar">Actualizar</button>
       </div>
     </div>
