@@ -86,7 +86,7 @@ describe('Guías', () => {
     fireEvent.click(screen.getByTestId('guias-vista-entregados'))
     const textos = (n: string) => screen.getAllByTestId(`guias-grupo-${n}`).map((r) => r.textContent?.replace(/\s+/g, ' ').trim())
     expect(textos('y')).toEqual(['▾ 2026 (3)'])
-    expect(textos('m')).toEqual(['▾ diciembre 2026 (2)', '▸ noviembre 2026 (1)'])
+    expect(textos('m')).toEqual(['▾ Diciembre 2026 (2)', '▸ Noviembre 2026 (1)'])
     expect(textos('d')).toHaveLength(2)   // los días de diciembre; noviembre cerrado
     fireEvent.click(screen.getByTestId('guias-grupo-m2026-11'))
     expect(textos('d')).toHaveLength(3)

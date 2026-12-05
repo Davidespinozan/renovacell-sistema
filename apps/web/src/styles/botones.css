@@ -59,11 +59,16 @@
 .pc-chip.on,.lchip.on{background:var(--ok-bg) !important;border-color:var(--ok-line) !important;color:var(--green-deep) !important;font-weight:600;box-shadow:none !important}
 /* Guías agrupadas por fecha (Año → Mes → Día), como Odoo */
 .guias-grupo td{padding:0 !important;border-bottom:1px solid var(--line)}
-.guias-grupo button{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:6px;width:100%;cursor:pointer;padding:9px 6px;font-size:13.5px;color:var(--ink);text-transform:capitalize}
+.guias-grupo button{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:6px;width:100%;cursor:pointer;padding:9px 6px;font-size:13.5px;color:var(--ink)}
 .guias-grupo button:hover{background:var(--cp-slate-50,#f6f8fa)}
 .guias-grupo--y button{font-weight:700}
 .guias-grupo--m button{padding-left:24px;font-weight:600}
 .guias-grupo--d button{padding-left:44px;font-weight:500;color:var(--ink-2)}
 .guias-flecha{width:12px;color:var(--ink-3)}
 .guias-n{color:var(--ink-3);font-weight:500}
-@media (max-width:640px){ .tbl-cards .guias-grupo td{display:block} .tbl-cards .guias-grupo td::before{display:none} }
+@media (max-width:640px){
+  .tbl-cards tr.guias-grupo{padding:0 !important;margin:0 !important;border:0 !important;box-shadow:none !important;background:transparent !important}
+  .tbl-cards .guias-grupo td{display:block;padding:0 !important} .tbl-cards .guias-grupo td::before{display:none !important}
+  .guias-grupo button{padding:10px 2px}
+  .guias-grupo--m button{padding-left:14px} .guias-grupo--d button{padding-left:28px}
+}

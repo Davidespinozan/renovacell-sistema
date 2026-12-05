@@ -254,6 +254,7 @@ export function Guias() {
   )
 }
 
+const mayus = (t: string) => t.charAt(0).toUpperCase() + t.slice(1)
 /** Agrupa (sin cambiar el orden que ya trae) en Año → Mes → Día, con la fecha local. Sin fecha → grupo «Sin fecha». */
 export function agruparPorFecha<T>(lista: T[], fecha: (x: T) => string | null | undefined) {
   type Dia = { clave: string; texto: string; envios: T[] }
@@ -268,9 +269,9 @@ export function agruparPorFecha<T>(lista: T[], fecha: (x: T) => string | null | 
     let y = anios.find((a) => a.clave === yk)
     if (!y) { y = { clave: yk, texto: ok ? String(d!.getFullYear()) : 'Sin fecha', n: 0, meses: [] }; anios.push(y) }
     let m = y.meses.find((a) => a.clave === mk)
-    if (!m) { m = { clave: mk, texto: ok ? `${d!.toLocaleDateString('es-MX', { month: 'long' })} ${d!.getFullYear()}` : 'Sin fecha', n: 0, dias: [] }; y.meses.push(m) }
+    if (!m) { m = { clave: mk, texto: ok ? mayus(`${d!.toLocaleDateString('es-MX', { month: 'long' })} ${d!.getFullYear()}`) : 'Sin fecha', n: 0, dias: [] }; y.meses.push(m) }
     let di = m.dias.find((a) => a.clave === dk)
-    if (!di) { di = { clave: dk, texto: ok ? d!.toLocaleDateString('es-MX', { weekday: 'long', day: '2-digit', month: 'short', year: 'numeric' }) : 'Sin fecha', envios: [] }; m.dias.push(di) }
+    if (!di) { di = { clave: dk, texto: ok ? mayus(`${d!.toLocaleDateString('es-MX', { weekday: 'long' })} ${d!.getDate()} de ${d!.toLocaleDateString('es-MX', { month: 'long' })}`) : 'Sin fecha', envios: [] }; m.dias.push(di) }
     di.envios.push(x); m.n++; y.n++
   }
   return anios
