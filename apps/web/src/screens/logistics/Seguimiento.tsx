@@ -178,13 +178,14 @@ export function Seguimiento({ embebido = false, soloEtapas }: { embebido?: boole
 
       {!embebido && (
         <div className="seg-filtros" data-testid="seg-filtros">
-          <div className="hoy-filtros" role="group" aria-label="Por dónde viaja">
-            <button type="button" className={'fchip' + (medio === 'todos' ? ' on' : '')} aria-pressed={medio === 'todos'} onClick={() => setMedio('todos')} data-testid="seg-medio-todos">Todos <b>{rows.length}</b></button>
-            {MEDIOS.map((m) => (
-              <button key={m} type="button" className={'fchip' + (medio === m ? ' on' : '')} aria-pressed={medio === m} onClick={() => setMedio(m)} data-testid={`seg-medio-${m}`}>{ETIQUETA_MEDIO[m]} <b>{cuenta.porMedio[m]}</b></button>
-            ))}
-          </div>
           <div className="hoy-filtros" role="group" aria-label="En qué va">
+            {/* BOTONES CON LÓGICA (5 dic 2026): una sola fila de filtros. «Por dónde viaja» es un selector compacto al inicio. */}
+            <label className={'fsel' + (medio !== 'todos' ? ' on' : '')}>
+              <select value={medio} onChange={(e) => setMedio(e.target.value as typeof medio)} data-testid="seg-medio" aria-label="Por dónde viaja">
+                <option value="todos">Viaja por: todos ({rows.length})</option>
+                {MEDIOS.map((m) => <option key={m} value={m}>{ETIQUETA_MEDIO[m]} ({cuenta.porMedio[m]})</option>)}
+              </select>
+            </label>
             {/* 4 dic 2026 (Alberto): con «Chofer local» + «Sin confirmar entrega» en 0 no veía nada y no sabía cómo quitarlo. */}
             <button type="button" className={'fchip' + (etapa === 'todas' ? ' on' : '')} aria-pressed={etapa === 'todas'} onClick={() => setEtapa('todas')} data-testid="seg-etapa-todas">Todos <b>{etapasChips.reduce((n, e) => n + (cuenta.porEtapa[e] ?? 0), 0)}</b></button>
             {etapasChips.map((e) => (

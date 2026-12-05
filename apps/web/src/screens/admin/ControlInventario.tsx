@@ -7,6 +7,7 @@
 //  · Bajas de almacén (D-06): mermas y ajustes negativos que Almacén aplica sin aprobación
 //    previa, para revisión posterior de Dirección.
 import React, { useMemo, useState } from 'react'
+import { Vistas } from '../../app/Vistas'
 import { Icon } from '../../app/icons'
 import { QueEs, QueEsParte } from '../../app/QueEs'
 import { Vacio, Cargando } from '../../app/EmptyState'
@@ -43,11 +44,7 @@ export function ControlInventario() {
     <div className="grid" style={{ gap: 16 }}>
       <QueEs id="control_inventario" sinPartes />
       {!hasSupabase && <div className="sysnote"><span>Disponible con el sistema conectado.</span></div>}
-      <div className="seg" style={{ alignSelf: 'flex-start' }}>
-        <button type="button" className={tab === 'disp' ? 'active' : undefined} onClick={() => setTab('disp')}>Devoluciones por disponer</button>
-        <button type="button" className={tab === 'conc' ? 'active' : undefined} onClick={() => setTab('conc')}>Conciliación</button>
-        <button type="button" className={tab === 'bajas' ? 'active' : undefined} onClick={() => setTab('bajas')}>Bajas de almacén</button>
-      </div>
+      <Vistas etiqueta="Control de inventario" valor={tab} onCambio={setTab} opciones={[['disp', 'Devoluciones por disponer'], ['conc', 'Conciliación'], ['bajas', 'Bajas de almacén']] as const} />
       <QueEsParte id="control_inventario" parte={tab === 'disp' ? 'Devoluciones por disponer' : tab === 'conc' ? 'Conciliación' : 'Bajas de almacén'} />
       {tab === 'disp' && <Disposicion />}
       {tab === 'conc' && <Conciliacion />}

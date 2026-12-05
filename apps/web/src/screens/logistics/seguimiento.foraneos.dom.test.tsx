@@ -65,7 +65,7 @@ describe('<Seguimiento> · Dirección ve también los foráneos', () => {
     const n = screen.getByTestId('seg-en-almacen')
     expect(n).toHaveTextContent('3 pedidos siguen en Almacén sin preparar · 1 ya pasó su fecha de salida.')
     expect(n).toHaveTextContent('2 van por paquetería y aún no tienen guía: el rastreo aparece aquí en cuanto Almacén la registra.')
-    fireEvent.click(screen.getByTestId('seg-medio-chofer'))                   // con el filtro, el aviso habla solo de ese medio
+    fireEvent.change(screen.getByTestId('seg-medio'), { target: { value: 'chofer' } })                   // con el filtro, el aviso habla solo de ese medio
     expect(screen.getByTestId('seg-en-almacen')).toHaveTextContent('1 pedido sigue en Almacén sin preparar.')
     expect(screen.getByTestId('seg-en-almacen')).not.toHaveTextContent('guía')
   })
@@ -76,16 +76,16 @@ describe('<Seguimiento> · Dirección ve también los foráneos', () => {
     h.orders = [...h.orders, ped('o9', 'S9', 'packed', meta('Dr. Nueve', FOR('dhl')))]   // preparado y sin envío: ese sí es un atorado
     render(<Seguimiento />)
     expect(screen.getByText(/^1 atrasado$/)).toBeInTheDocument()
-    fireEvent.click(screen.getByTestId('seg-medio-chofer'))                   // con filtro, el aviso habla solo de ese medio
+    fireEvent.change(screen.getByTestId('seg-medio'), { target: { value: 'chofer' } })                   // con filtro, el aviso habla solo de ese medio
     expect(screen.queryByText(/^\d+ atrasados?$/)).toBeNull()
   })
   it('las fichas cuentan por dónde viaja y filtran: Paquetería deja solo foráneos; Chofer local, solo locales', () => {
     render(<Seguimiento />)
-    expect(screen.getByTestId('seg-medio-todos')).toHaveTextContent('Todos 6')
-    expect(screen.getByTestId('seg-medio-paqueteria')).toHaveTextContent('Paquetería 3')
-    expect(screen.getByTestId('seg-medio-chofer')).toHaveTextContent('Chofer local 2')
-    expect(screen.getByTestId('seg-medio-recoge')).toHaveTextContent('Lo recogen 1')
-    fireEvent.click(screen.getByTestId('seg-medio-paqueteria'))
+    expect(screen.getByRole('option', { name: 'Viaja por: todos (6)' })).toBeInTheDocument()   // una sola fila: el medio va en un selector
+    expect(screen.getByRole('option', { name: 'Paquetería (3)' })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: 'Chofer local (2)' })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: 'Lo recogen (1)' })).toBeInTheDocument()
+    fireEvent.change(screen.getByTestId('seg-medio'), { target: { value: 'paqueteria' } })
     expect(folios()).toEqual(['S1', 'S2', 'S3'])
     expect(screen.getByTestId('seg-etapa-por_preparar')).toHaveTextContent('Por preparar 2')
     expect(screen.getByTestId('seg-etapa-en_camino')).toHaveTextContent('En camino 1')
@@ -93,7 +93,7 @@ describe('<Seguimiento> · Dirección ve también los foráneos', () => {
     expect(folios()).toEqual(['S3'])
     expect(screen.getByTestId('seg-fila-S3')).toHaveTextContent('DHL · guía 1234567890')
     fireEvent.click(screen.getByTestId('seg-etapa-en_camino'))                // tocar otra vez la quita
-    fireEvent.click(screen.getByTestId('seg-medio-chofer'))
+    fireEvent.change(screen.getByTestId('seg-medio'), { target: { value: 'chofer' } })
     expect(folios()).toEqual(['S4', 'S5'])
     expect(screen.getByTestId('seg-en-almacen')).not.toHaveTextContent('guía')   // el aviso de guías no aplica al chofer
     fireEvent.click(screen.getByTestId('seg-etapa-preparado'))

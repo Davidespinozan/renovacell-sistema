@@ -3,6 +3,7 @@
 // tiene correo y por el chat del portal a quien tiene cuenta. A una lista, a un filtro (doctores / clínicas / especialidad)
 // o a toda su cartera. Antes de mandar: a cuántos llega, vista previa del correo y una prueba a su propio correo.
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import { Vistas } from '../../app/Vistas'
 import { avisar, confirmar, pedirTexto } from '../../app/dialogos'   // CALIDAD VISUAL · diálogos del sistema
 import { Check, ImagePlus, Megaphone, Minus, Plus, Search, Send, Trash2, X } from 'lucide-react'
 import { difusiones as clientePorDefecto, type Audiencia, type ClienteDifusiones, type ClienteLista, type Contenido, type Difusion, type Lista, type Previa } from '../../data/ops/difusiones'
@@ -26,11 +27,7 @@ export function Difusiones({ cliente = clientePorDefecto, subir = (f: File) => u
   return (
     <div className="grid dif" data-testid="difusiones" style={{ gap: 14 }}>
       <div className="dif-h"><Megaphone size={20} aria-hidden /><div><h2>Difusiones</h2><p>Manda un mensaje, un enlace o una imagen a tus clientes: por WhatsApp, por correo y por su chat del portal.</p></div></div>
-      <div className="seg" style={{ alignSelf: 'flex-start' }} role="tablist">
-        {([['nueva', 'Nueva difusión'], ['listas', `Mis listas (${listas.filter((l) => l.es_mia).length})`], ['enviadas', 'Enviadas']] as const).map(([k, l]) => (
-          <button key={k} type="button" role="tab" aria-selected={vista === k} className={vista === k ? 'active' : undefined} onClick={() => setVista(k)} data-testid={`dif-vista-${k}`}>{l}</button>
-        ))}
-      </div>
+      <Vistas etiqueta="Difusiones" testid="dif-vista" valor={vista} onCambio={setVista} opciones={[['nueva', 'Nueva difusión'], ['listas', `Mis listas (${listas.filter((l) => l.es_mia).length})`], ['enviadas', 'Enviadas']] as const} />
       {vista === 'nueva' && <NuevaDifusion cliente={cliente} listas={listas} subir={subir} onEnviada={() => setVista('enviadas')} />}
       {vista === 'listas' && <MisListas cliente={cliente} listas={listas} recargar={cargarListas} />}
       {vista === 'enviadas' && <Enviadas cliente={cliente} />}

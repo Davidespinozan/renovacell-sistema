@@ -221,7 +221,7 @@ export function CommonView() {
   return (
     <div className="av">
       <Pestanas grupo="avisos_equipo" pestanas={[
-        { key: 'muro', label: 'Avisos', conteo: sinLeer.length, render: () => muro },
+        { key: 'muro', label: 'Publicaciones', conteo: sinLeer.length, render: () => muro },
         { key: 'biblioteca', label: 'Biblioteca', render: () => biblioteca },
         { key: 'solicitudes', label: 'Solicitudes', conteo: pendientes, render: () => solicitudes },
       ]} />

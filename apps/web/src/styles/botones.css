@@ -44,3 +44,16 @@
   .seg.seg--pestanas button,.seg.c360-tabs button{flex:1 0 auto;padding:10px 10px 12px !important;font-size:13.5px !important}
   .seg.seg--pestanas.seg--sub button{flex:0 0 auto;font-size:12.5px !important}
 }
+
+/* ── Parte 2 · Un segundo criterio de filtro va como selector compacto en la misma fila (Seguimiento: por dónde viaja) ── */
+.fsel{position:relative;display:inline-flex;align-items:center;flex:none}
+.fsel select{appearance:none;-webkit-appearance:none;border:1px solid var(--line);background:var(--cp-surface,#fff);color:var(--ink-2);
+  border-radius:9px;min-height:34px;padding:0 30px 0 12px;font:inherit;font-size:13px;font-weight:500;cursor:pointer}
+.fsel::after{content:"";position:absolute;right:12px;top:50%;width:7px;height:7px;border-right:1.6px solid currentColor;border-bottom:1.6px solid currentColor;transform:translateY(-70%) rotate(45deg);pointer-events:none;color:var(--ink-3)}
+.fsel.on select{background:var(--ok-bg);border-color:var(--ok-line);color:var(--green-deep);font-weight:600}
+@media (max-width:640px){ .fsel select{min-height:36px;font-size:13.5px} }
+/* Secciones dentro de una pantalla (.subtabs, componente Vistas): un poco más chicas que las de arriba */
+.subtabs button{font-size:13.5px}
+/* Opciones de elegir (Difusiones «¿A quién?», herramientas del chat): también en verde claro; verde fuerte = solo acción */
+.pc-chip{border-radius:9px}
+.pc-chip.on,.lchip.on{background:var(--ok-bg) !important;border-color:var(--ok-line) !important;color:var(--green-deep) !important;font-weight:600;box-shadow:none !important}

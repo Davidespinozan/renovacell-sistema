@@ -104,7 +104,7 @@ export function AtencionComercial({ cliente = clientePorDefecto, chat = chatPorD
         )}
       </div>
       {error && pestana !== 'cartera' && pestana !== 'horario' && <div role="alert" className="card" style={{ background: 'var(--danger-bg)', color: 'var(--danger)' }}>{error}</div>}
-      <div className={pestanas.includes('pendientes') ? 'seg' : 'subtabs'} style={pestanas.includes('pendientes') ? { alignSelf: 'flex-start', flexWrap: 'wrap' } : undefined} role="tablist" aria-label="Secciones de atención comercial">
+      <div className="subtabs" role="tablist" aria-label="Secciones de atención comercial">
         {pestanas.map((k) => (
           <button key={k} type="button" role="tab" aria-selected={pestana === k} className={pestana === k ? 'active' : undefined} onClick={() => setPestana(k)}>{ETIQUETA[k]}</button>
         ))}

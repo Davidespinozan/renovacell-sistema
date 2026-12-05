@@ -2,6 +2,7 @@
 // sala-studio: selector de período, KpiCards con delta, gráficas recharts y un
 // bloque avanzado de retención/recompra. Agrega de los stores vía data/metrics.
 import React, { useMemo, useState } from 'react'
+import { Vistas } from '../../app/Vistas'
 import {
   ArrowUp, ArrowDown, Minus, Info, TrendingUp, ShoppingBag, Receipt, Users, Repeat,
   Store, Package, AlertTriangle,
@@ -51,10 +52,7 @@ export function Ventas() {
         <div className="eyebrow crumb" style={{ marginBottom: 0 }}>Administración · Ventas</div>
       </div>
       <SolicitudesCancelacionPendientes />
-      <div className="fchips">
-        <button type="button" className={'fchip' + (tab === 'detalle' ? ' on' : '')} onClick={() => setTab('detalle')}>Detalle</button>
-        <button type="button" className={'fchip' + (tab === 'resumen' ? ' on' : '')} onClick={() => setTab('resumen')}>Resumen</button>
-      </div>
+      <Vistas etiqueta="Vista de ventas" testid="ventas-vista" valor={tab} onCambio={setTab} opciones={[['detalle', 'Detalle'], ['resumen', 'Resumen']] as const} />
       {tab === 'detalle' ? <VentasDetalle /> : <VentasResumen />}
     </div>
   )

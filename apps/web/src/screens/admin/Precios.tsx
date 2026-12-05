@@ -5,6 +5,7 @@
 // El servidor es la AUTORIDAD del cobro: precio_de(product, list, qty) = LEAST(base, volumen).
 // Aquí solo se administran los datos; toda mutación se audita. RLS admin es la autoridad de escritura.
 import React, { useMemo, useState } from 'react'
+import { Vistas } from '../../app/Vistas'
 import { confirmar } from '../../app/dialogos'   // CALIDAD VISUAL · diálogos del sistema
 import { Plus, Trash2, Pencil, Check, X, Layers, DollarSign } from 'lucide-react'
 import { PageHead } from '../../app/PageHead'
@@ -37,11 +38,7 @@ export function Precios() {
         <b> medio mayoreo</b> y el <b>mayoreo</b>, desde N piezas del mismo producto. Reglas del pedido: con 50 cajas en el pedido (juntando productos distintos) o si un producto llega a su mayoreo, todo el pedido va a mayoreo (no cuentan microagujas H24/H36/HR ni Mounjaro, Wegovy y Saxenda); los productos con medio mayoreo de 10 piezas se pueden juntar (5 + 5) para el medio mayoreo.
       </PageHead>
 
-      <div className="seg" style={{ alignSelf: 'flex-start' }}>
-        {([['general', 'General'], ['volumen', 'Descuentos por cantidad']] as const).map(([k, lbl]) => (
-          <button key={k} type="button" className={tab === k ? 'active' : undefined} onClick={() => setTab(k)}>{lbl}</button>
-        ))}
-      </div>
+      <Vistas etiqueta="Precios" valor={tab} onCambio={setTab} opciones={[['general', 'General'], ['volumen', 'Descuentos por cantidad']] as const} />
 
       {tab === 'general' && <GeneralTab skus={skus} />}
       {tab === 'volumen' && <VolumenTab skus={skus} />}

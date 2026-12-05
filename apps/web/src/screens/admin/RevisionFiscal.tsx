@@ -15,6 +15,7 @@
 //   · La autoridad vive en el servidor. Que un botón se vea no significa permiso:
 //     el comando puede negarse y aquí solo se traduce su respuesta.
 import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { Vistas } from '../../app/Vistas'
 import { AlertTriangle, BadgeCheck, Check, FileSearch, Info, Layers, Lock, Pencil, Search, Unlink, X } from 'lucide-react'
 import { QueEs, QueEsParte } from '../../app/QueEs'
 import { EnvioFiscal } from './EnvioFiscal'   // BLOQUE1 · concepto «Envío» de la factura
@@ -66,14 +67,10 @@ export function RevisionFiscal() {
 
       <Avance a={avance} loading={loading} />
 
-      <div className="seg" style={{ alignSelf: 'flex-start' }}>
-        {([['productos', `Productos (${avance.total})`],
+      <Vistas etiqueta="Revisión fiscal" valor={tab} onCambio={setTab} opciones={[['productos', `Productos (${avance.total})`],
            ['categorias', `Sugerencias por categoría (${defaults.length})`],
            ['huerfanas', `Histórico sin producto (${huerfanas.length})`],
-           ['envio', 'Envío']] as const).map(([k, lbl]) => (
-          <button key={k} type="button" className={tab === k ? 'active' : undefined} onClick={() => setTab(k)}>{lbl}</button>
-        ))}
-      </div>
+           ['envio', 'Envío']] as const} />
       <QueEsParte id="revision_fiscal" parte={tab === 'productos' ? 'Productos' : tab === 'categorias' ? 'Sugerencias por categoría' : tab === 'huerfanas' ? 'Histórico sin producto' : 'Envío'} />
 
       {tab === 'productos' && <TabProductos filas={data} categorias={categorias} loading={loading} reload={reload} />}

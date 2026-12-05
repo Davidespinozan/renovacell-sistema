@@ -276,7 +276,7 @@ describe('Ficha fiscal · producto ya listo', () => {
 describe('T15/T16 · los candidatos por categoría son propuesta, no autoridad', () => {
   it('T15 — aplicar la propuesta pre-llena y reporta explícitamente 0 validados', async () => {
     render(<RevisionFiscal />)
-    fireEvent.click(await screen.findByRole('button', { name: /Sugerencias por categoría \(/ }))
+    fireEvent.click(await screen.findByRole('tab', { name: /Sugerencias por categoría \(/ }))
     fireEvent.click(await screen.findByText('Aplicar propuesta'))
     expect(await screen.findByText(/No se validará ningún producto/)).toBeInTheDocument()
     fireEvent.click(screen.getByText('Aplicar propuesta', { selector: '.modal button' }))
@@ -286,7 +286,7 @@ describe('T15/T16 · los candidatos por categoría son propuesta, no autoridad',
 
   it('T16 — la pantalla declara que no pisa valores ni toca productos validados', async () => {
     render(<RevisionFiscal />)
-    fireEvent.click(await screen.findByRole('button', { name: /Sugerencias por categoría \(/ }))
+    fireEvent.click(await screen.findByRole('tab', { name: /Sugerencias por categoría \(/ }))
     expect(await screen.findByText(/nunca pisa un valor ya capturado/)).toBeInTheDocument()
     expect(screen.getByText(/nunca toca un producto validado/)).toBeInTheDocument()
     expect(screen.getByText(/nunca valida nada/)).toBeInTheDocument()
@@ -294,7 +294,7 @@ describe('T15/T16 · los candidatos por categoría son propuesta, no autoridad',
 
   it('T17b — no hay ningún control que valide la categoría completa', async () => {
     render(<RevisionFiscal />)
-    fireEvent.click(await screen.findByRole('button', { name: /Sugerencias por categoría \(/ }))
+    fireEvent.click(await screen.findByRole('tab', { name: /Sugerencias por categoría \(/ }))
     await screen.findByText('Aplicar propuesta')
     expect(screen.queryByText(/Validar categoría|Validar todos|Aprobar categoría/i)).toBeNull()
   })
