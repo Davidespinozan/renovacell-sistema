@@ -96,7 +96,7 @@ export function FormaDePago({ total, modo, tipoEntrega = null, value, onChange, 
               data-testid={`${testId}-${f.id}`}
               style={{ textAlign: 'left', padding: '9px 11px', borderRadius: 11, border: '1px solid ' + (on ? 'var(--green-deep)' : 'var(--line)'), background: on ? 'var(--ok-bg, #EAF4EC)' : 'var(--cp-surface, #fff)', cursor: no ? 'not-allowed' : 'pointer', opacity: no ? 0.5 : 1, fontFamily: 'inherit' }}>
               <b style={{ display: 'block', fontSize: 13 }}>{f.texto}</b>
-              <span style={{ fontSize: 11.5, color: 'var(--ink-3)' }}>{no ? 'Solo en pedidos para enviar o recoger' : f.ayuda}</span>
+              <span style={{ fontSize: 11.5, color: 'var(--ink-3)' }}>{no ? (f.id === 'al_recibir' && tipoEntrega === 'mostrador' ? 'Si paga al recoger, en Entrega elige «Recoger en sucursal»' : 'Solo en pedidos para enviar o recoger') : f.ayuda}</span>
             </button>
           )
         }))}
