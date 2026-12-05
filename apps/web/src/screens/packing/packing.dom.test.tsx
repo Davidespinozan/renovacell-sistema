@@ -17,7 +17,7 @@ describe('Empaque', () => {
   })
   it('<Guias> muestra las guías', () => {
     renderWithRole(<Guias />)
-    expect(screen.getByText('Envíos · Guías')).toBeInTheDocument()
+    expect(screen.getByTestId('guias-vista')).toBeInTheDocument()
   })
   it('la remisión se imprime desde el pedido: lleva la marca del negocio, el destinatario y el lote; nunca "Sistema operativo"', async () => {
     window.print = vi.fn()

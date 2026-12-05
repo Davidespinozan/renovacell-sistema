@@ -54,8 +54,26 @@ describe('Guías', () => {
   it('chofer propio no ofrece etiqueta; ya despachado o entregado conserva su estatus real', () => {
     h.envios = [{ ...DHL, id: 'SH-2', order_id: 'O-2', tracking_number: null, driver_id: 'D-1', status: 'assigned' }, { ...DHL, id: 'SH-3', status: 'delivered' }, { ...DHL, id: 'SH-4', dispatched_at: '2026-10-13T18:00:00Z' }]
     render(<Guias />)
-    expect(screen.getAllByTestId('descargar-etiqueta')).toHaveLength(2)
-    expect(screen.getByText('Entregado')).toBeTruthy(); expect(screen.getByText('En camino')).toBeTruthy(); expect(screen.getByText('Asignado a chofer')).toBeTruthy()
+    // 5 dic 2026 (Alberto): lo entregado ya no sale en «Guías»; va en «Entregados».
+    expect(screen.getAllByTestId('descargar-etiqueta')).toHaveLength(1)
+    expect(screen.getByText('En camino')).toBeTruthy(); expect(screen.getByText('Asignado a chofer')).toBeTruthy()
+    expect(screen.queryByText('Entregado')).toBeNull()
+    fireEvent.click(screen.getByTestId('guias-vista-entregados'))
+    expect(screen.getAllByText('Entregado').length).toBe(2); expect(screen.queryByText('Asignado a chofer')).toBeNull()   // encabezado + píldora
+  })
+
+  it('Guías por fecha estimada (la más próxima arriba); Entregados lo más reciente arriba', () => {
+    h.envios = [
+      { ...DHL, id: 'A', order_id: 'O-1', estimated_delivery_at: '2026-12-10T12:00:00Z' },
+      { ...DHL, id: 'B', order_id: 'O-1', estimated_delivery_at: '2026-12-07T12:00:00Z' },
+      { ...DHL, id: 'C', order_id: 'O-1', status: 'delivered', delivered_at: '2026-12-03T12:00:00Z' },
+      { ...DHL, id: 'D', order_id: 'O-1', status: 'delivered', delivered_at: '2026-12-04T12:00:00Z' },
+    ]
+    render(<Guias />)
+    const fechas = () => [...document.querySelectorAll('tbody td[data-label="Estimada"], tbody td[data-label="Entregado"]')].map((td) => td.textContent)
+    expect(fechas()).toEqual(['07 dic 2026', '10 dic 2026'])
+    fireEvent.click(screen.getByTestId('guias-vista-entregados'))
+    expect(fechas()).toEqual(['04 dic 2026', '03 dic 2026'])
   })
 
   it('anular guía: exige motivo, manda el pedido y el motivo, y recarga envíos y pedidos', async () => {

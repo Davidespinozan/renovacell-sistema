@@ -114,6 +114,20 @@ export function Guias() {
     setBajando(null)
   }
 
+  // GUÍAS Y ENTREGADOS (5 dic 2026, Alberto: «esos ya se mandaron, no deberían salir ahí; que diga Guías y otro
+  // Entregados, y ordenado por fecha»). Guías = lo que falta entregar, por fecha estimada (lo más próximo arriba);
+  // Entregados = lo ya entregado, lo más reciente arriba.
+  const [vista, setVista] = useState<'guias' | 'entregados'>('guias')
+  const { pendientes, entregados } = useMemo(() => {
+    const t = (x: string | null | undefined) => (x ? Date.parse(x) : NaN)
+    const pend = shipments.filter((s) => s.status !== 'delivered')
+      .sort((a, b) => Number(a.status === 'cancelado') - Number(b.status === 'cancelado') || (t(a.estimated_delivery_at) || Infinity) - (t(b.estimated_delivery_at) || Infinity))
+    const ent = shipments.filter((s) => s.status === 'delivered')
+      .sort((a, b) => (t(b.delivered_at ?? b.estimated_delivery_at) || 0) - (t(a.delivered_at ?? a.estimated_delivery_at) || 0))
+    return { pendientes: pend, entregados: ent }
+  }, [shipments])
+  const lista = vista === 'guias' ? pendientes : entregados
+
   const folioOf = useMemo(() => {
     const m: Record<string, string> = {}
     orders.forEach((o) => (m[o.id] = o.external_ref ?? o.id))
@@ -123,11 +137,14 @@ export function Guias() {
   return (
     <div className="grid" style={{ gap: 16 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-        <div className="eyebrow crumb">Envíos · Guías</div>
+        <div className="seg" role="group" aria-label="Qué ver" data-testid="guias-vista">
+          <button type="button" className={vista === 'guias' ? 'active' : undefined} onClick={() => setVista('guias')} data-testid="guias-vista-guias">Guías · por entregar ({pendientes.length})</button>
+          <button type="button" className={vista === 'entregados' ? 'active' : undefined} onClick={() => setVista('entregados')} data-testid="guias-vista-entregados">Entregados ({entregados.length})</button>
+        </div>
         <ExportButton
           name="guias"
           style={{ marginLeft: 'auto' }}
-          rows={shipments.map((s) => ({
+          rows={lista.map((s) => ({
             pedido: folioOf[s.order_id] ?? s.order_id,
             metodo: s.driver_id ? `Chofer propio · ${driverName(s.driver_id)}` : `${s.carrier ?? ''}${s.tracking_number ? ` · guía ${s.tracking_number}` : ''}`,
             estimada: s.estimated_delivery_at ?? '',
@@ -146,10 +163,10 @@ export function Guias() {
         <div style={{ padding: '8px 14px 0' }}>
           <table className="tbl-cards">
             <thead>
-              <tr><th>Pedido</th><th>Método</th><th>Estimada</th><th>Estatus</th><th>Documentos</th></tr>
+              <tr><th>Pedido</th><th>Método</th><th>{vista === 'entregados' ? 'Entregado' : 'Estimada'}</th><th>Estatus</th><th>Documentos</th></tr>
             </thead>
             <tbody>
-              {shipments.map((s) => {
+              {lista.map((s) => {
                 const sp = shipPill(estadoVisible(s))
                 return (
                   <React.Fragment key={s.id}>
@@ -176,7 +193,7 @@ export function Guias() {
                         </span>
                       )}
                     </td>
-                    <td data-label="Estimada">{s.estimated_delivery_at ? fmtDate(s.estimated_delivery_at) : '—'}</td>
+                    <td data-label={vista === 'entregados' ? 'Entregado' : 'Estimada'}>{vista === 'entregados' && s.delivered_at ? fmtDate(s.delivered_at) : s.estimated_delivery_at ? fmtDate(s.estimated_delivery_at) : '—'}</td>
                     <td data-label="Estatus"><span className={'pill ' + sp.pill}>{sp.label}</span></td>
                     <td data-label="Documentos">
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'stretch', maxWidth: 210 }}>
@@ -199,7 +216,7 @@ export function Guias() {
                   </React.Fragment>
                 )
               })}
-              {shipments.length === 0 && (
+              {lista.length === 0 && (
                 <tr><td colSpan={5} style={{ color: 'var(--ink-3)' }}>Aún no hay envíos generados.</td></tr>
               )}
             </tbody>
