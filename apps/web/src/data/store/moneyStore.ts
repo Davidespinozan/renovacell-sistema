@@ -64,6 +64,21 @@ export async function reloadMoneyDe(orderId: string): Promise<void> {
   claimsLive.setLocal(fusionar(claimsLive.current(), orderId, (c.data ?? []) as unknown as PaymentClaim[], porFecha<PaymentClaim>('declared_at')))
   entriesLive.setLocal(fusionar(entriesLive.current(), orderId, (e.data ?? []) as unknown as PaymentEntry[], porFecha<PaymentEntry>('created_at')))
 }
+// PEDIDO NUEVO SIN SU COBRO (5 dic 2026, S479529): la lista de pedidos o la agenda se pueden recargar sin que se recargue
+// el cobro. Un pedido que la pantalla no tiene en `v_order_money` se veía «sin pagar / Por confirmar» aunque en el
+// servidor ya estaba liberado (paga al recibir). Aquí se pide al servidor el cobro de los pedidos que falten.
+const pidiendoDinero = new Map<string, number>()
+let ultimaCompleta = 0
+export function asegurarDinero(ids: Iterable<string>): void {
+  if (!hasSupabase || !moneyLive.ready()) return
+  const tengo = new Set(moneyLive.current().map((m) => m.order_id))
+  const ahora = Date.now()
+  const faltan = [...new Set(ids)].filter((id) => id && !tengo.has(id) && ahora - (pidiendoDinero.get(id) ?? 0) > 60_000)
+  if (!faltan.length) return
+  faltan.forEach((id) => pidiendoDinero.set(id, ahora))
+  if (faltan.length > 10) { if (ahora - ultimaCompleta > 60_000) { ultimaCompleta = ahora; void reloadMoney() } return }
+  faltan.forEach((id) => { void reloadMoneyDe(id) })
+}
 /** Pedido de una declaración ya cargada (para releer solo ese pedido). */
 export const pedidoDeDeclaracion = (claimId: string): string | null => claimsLive.current().find((c) => c.id === claimId)?.order_id ?? null
 

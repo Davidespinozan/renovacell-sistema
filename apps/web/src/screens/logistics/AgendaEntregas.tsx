@@ -13,6 +13,8 @@ import { money } from '../../lib/format'
 import { capitalizarNombre } from '../../lib/nombres'
 import { useAllOrders } from '../../data/hooks/useOrders'
 import { useOrderMoney } from '../../data/hooks/useMoney'
+import { asegurarDinero } from '../../data/store/moneyStore'
+import { reloadOrders } from '../../data/store/ordersStore'
 import { statusView } from '../doctor/orderStatus'
 import { useShipments } from '../../data/hooks/useShipments'
 import { useProducts } from '../../data/hooks/useProducts'
@@ -23,6 +25,10 @@ import { signedProofUrl } from '../../lib/uploads'
 import { hoyNegocio, sumarDias } from '../../data/periodo'
 import { paqAutobus } from '../../data/ops/terminalAutobus'   // AUTOBÚS CON HORARIO
 import { agendaEntregasLocales, textoLlevarACentral, NOMBRE_PAQUETERIA, fechaCorta, reprogramarHorarioEntrega, type AgendaEntregas as Agenda, type DiaAgenda, type HorarioElegido, type PedidoAgendado, type SlotAgenda } from '../../data/ops/entrega'
+
+// Pedido de la agenda que aún no está en la lista de pedidos: se relee la lista (como mucho una vez por minuto).
+let pedidosPedidosEn = 0
+const pedirPedidos = () => { const t = Date.now(); if (t - pedidosPedidosEn > 60_000) { pedidosPedidosEn = t; reloadOrders() } }
 
 // Día de negocio y aritmética de fechas: SIEMPRE por data/periodo.ts (zona del negocio, nunca el reloj del dispositivo ni UTC).
 const hoyLocal = () => hoyNegocio()
@@ -135,6 +141,13 @@ function Slot({ dia, slot, puedeReprogramar, abierto, onAbrir, onCerrar, onListo
   // las mismas palabras que Preparar; y el aviso que importa: sin pago NO llega a Preparar.
   const { data: pedidos } = useAllOrders()
   const { byOrder: dinero } = useOrderMoney()
+  // PEDIDO RECIÉN HECHO (5 dic 2026, S479529): la agenda se lee aparte; si trae un pedido que la pantalla aún no tiene
+  // (ni su cobro), se piden al servidor en vez de decir «Sin pagar» (estaba liberado: paga al recibir).
+  useEffect(() => {
+    const ids = slot.pedidos.map((p) => p.order_id)
+    asegurarDinero(ids)
+    if (ids.some((id) => !pedidos.some((o) => o.id === id))) pedirPedidos()
+  }, [slot.pedidos, pedidos])
   // EVIDENCIA Y QUÉ SE ENTREGÓ (4 dic 2026): «no me sale la evidencia de entrega ni qué le entregó, solo dice 1 producto».
   const { data: envios } = useShipments()
   const { data: productos } = useProducts()

@@ -1,13 +1,13 @@
 // W2 · Lectura del dinero para las pantallas. `v_order_money` es la ÚNICA fuente:
 // ninguna pantalla suma cobros ni deduce si un pedido está pagado.
-import { useMemo, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { hasSupabase } from '../../lib/supabase'
 import {
   subscribeMoney, getMoneySnapshot, moneyReady,
   subscribeClaims, getClaimsSnapshot, claimsReady,
   subscribeEntries, getEntriesSnapshot, entriesReady,
   subscribeDemoCredits, getDemoCredits,
-  moneyIndex, reloadMoney,
+  moneyIndex, reloadMoney, asegurarDinero,
 } from '../store/moneyStore'
 import { subscribe as subOrders, getSnapshotAll as snapOrders } from '../store/ordersStore'
 import { subscribe as subRefunds, getSnapshot as snapRefunds, refundedByOrder } from '../store/refundsStore'
@@ -28,6 +28,11 @@ export function useOrderMoney(): { data: OrderMoney[]; byOrder: Record<string, O
     return orders.map((o) => moneyFromOrder(o, dev[o.id] ?? 0, credits[o.id] ?? null, hoy))
   }, [server, orders, refunds, credits])
   const byOrder = useMemo(() => moneyIndex(data), [data])
+  // Un pedido vivo que llegó en la lista sin su cobro se pide al servidor (no se adivina «sin pagar»).
+  useEffect(() => {
+    if (!hasSupabase) return
+    asegurarDinero(orders.filter((o) => o.status !== 'cancelled' && o.status !== 'draft' && !byOrder[o.id]).map((o) => o.id))
+  }, [orders, byOrder])
   return { data, byOrder, loading: hasSupabase && !moneyReady(), reload: reloadMoney }
 }
 

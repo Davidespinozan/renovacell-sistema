@@ -157,7 +157,7 @@ const MENSAJES: Array<[RegExp, string]> = [
   [/EFECTIVO_INSUFICIENTE/, 'El efectivo recibido no alcanza.'],
   [/MONTO_MAYOR/, 'El monto es mayor a lo que debe el pedido.'],
   [/YA_PAGADO|SIN_SALDO/, 'Ese pedido ya está pagado.'],
-  [/CREDITO_YA_AUTORIZADO/, 'Ese pedido ya tiene crédito.'],
+  [/CREDITO_YA_AUTORIZADO/, 'Ese pedido ya quedó como «paga al recibir» o a crédito: ya pasó a Almacén y no hace falta confirmarlo. El pago se registra cuando lo cobren. Recarga la página si aún lo ves aquí.'],
   [/PEDIDO_CANCELADO/, 'Ese pedido está cancelado.'],
   [/FORMA_PAGO_REQUERIDA/, 'Elige cómo paga el cliente.'],
   [/NO_AUTORIZADO|insufficient/i, 'No puedes cobrar este pedido: no es venta tuya ni cliente de tu cartera.'],
