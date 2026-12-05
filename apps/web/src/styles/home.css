@@ -350,3 +350,38 @@ div.pd-kpi{cursor:default}div.pd-kpi:hover{transform:none;border-color:var(--lin
 @media (max-width:1100px){.pd-kpis--5{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (max-width:640px){.pd-kpis--5{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .hoy-lotes-nota{font-weight:400;text-transform:none;letter-spacing:0;color:var(--ink-3)}
+
+/* UN SOLO DISEÑO (5 dic 2026): Inicio de Dirección y Ventas · Resumen con la misma tarjeta (.pd-kpi / .pd-card) */
+.pd-kpis--5{grid-template-columns:repeat(5,minmax(0,1fr))}
+.pd-kpi--fija{cursor:default}.pd-kpi--fija:hover{transform:none;border-color:var(--line)}
+.pd-fila--mitad{grid-template-columns:repeat(2,minmax(0,1fr))}
+.pd-tres{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.pd-barras--prom{position:relative;--pd-pie:22px}
+.pd-prom{position:absolute;left:0;right:0;border-top:1.5px dashed var(--ink-3);opacity:.55;pointer-events:none}
+.pd-mezcla{display:flex;height:10px;border-radius:99px;overflow:hidden;background:var(--line);margin:14px 0 6px}
+.pd-mezcla i{display:block;height:100%;background:var(--green-deep)}
+.pd-mezcla i.nuevo,.pd-punto.nuevo{background:#E0A23A}
+.pd-punto{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--green-deep);margin-right:6px;vertical-align:0}
+.pd-lista{display:flex;flex-direction:column;margin-top:8px}
+.pd-lista>div,.pd-lista>button{all:unset;box-sizing:border-box;display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:9px 0;font-size:14px;color:var(--ink-2);border-bottom:1px solid var(--line)}
+.pd-lista>button{cursor:pointer}.pd-lista>button:hover{color:var(--green-deep)}
+.pd-lista>div:last-child,.pd-lista>button:last-child{border-bottom:0}
+.pd-lista b{color:var(--ink);font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
+.pd-lista small,.pd-vend-t small{color:var(--ink-3);font-size:12px}
+.pd-lista strong{color:var(--danger)}
+.pd-lista-sep{border-top:1px solid var(--line);margin-top:4px}
+.pd-card>.rc-link{margin-top:8px;display:inline-block}
+.vr-tabla{margin-top:8px;overflow-x:auto}
+.vr-ok{color:var(--green-deep) !important}.vr-warn{color:var(--warn) !important}
+@media (max-width:1100px){.pd-kpis--5{grid-template-columns:repeat(2,minmax(0,1fr))}.pd-tres,.pd-fila--mitad{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:640px){.pd-barras--prom{--pd-pie:18px}.pd-lista>div,.pd-lista>button{font-size:13.5px}}
+/* «Ventas por día» llena su tarjeta en escritorio (sin hueco bajo las barras) */
+.pd-card--llena{display:flex;flex-direction:column}
+.pd-card--llena>.pd-barras{margin-top:auto;padding-top:12px}
+@media (min-width:641px){.pd-card--llena>.pd-barras--prom{height:270px;--pd-h:215px}}
+/* En el celular, 14 columnas no caben con montos y días: solo el día de por medio (hoy siempre) y sin montos */
+@media (max-width:640px){
+  .pd-barras--prom .pd-col-v{display:none}
+  .pd-barras--prom .pd-col:nth-last-child(2n) .pd-col-d{visibility:hidden}
+  .pd-barras--prom{--pd-h:100px;height:130px}
+}

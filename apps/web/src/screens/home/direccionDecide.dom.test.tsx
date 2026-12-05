@@ -191,9 +191,9 @@ describe('Inicio de Dirección · Decide hoy y Vigila', () => {
     ]
     render(<RoleHome />); await flush()
     const pasos = await screen.findByTestId('dir-pasos')
-    expect(within(pasos).getByTestId('dir-paso-por_confirmar')).toHaveTextContent('2Por confirmar')
-    expect(within(pasos).getByTestId('dir-paso-en_almacen')).toHaveTextContent('3En almacén')
-    expect(within(pasos).getByTestId('dir-paso-salio')).toHaveTextContent('1En camino o para recoger')
+    expect(within(pasos).getByTestId('dir-paso-por_confirmar')).toHaveTextContent('Esperan pago o confirmación2')
+    expect(within(pasos).getByTestId('dir-paso-en_almacen')).toHaveTextContent('En almacén3')
+    expect(within(pasos).getByTestId('dir-paso-salio')).toHaveTextContent('En camino o para recoger1')
     fireEvent.click(within(pasos).getByTestId('dir-paso-en_almacen'))
     expect(srv.setScreen).toHaveBeenCalledWith('av_ventas')
     expect(tomarFiltro('av_ventas')).toBe('paso:en_almacen')

@@ -53,7 +53,7 @@ import { fmtDate, money } from '../../lib/format'
 import { diaNegocio, hoyNegocio } from '../../data/periodo'
 import { abrirMisVentas } from '../sales/MisVentas'
 import { BotonCotizar, CotizacionesPorCerrar } from './CotizacionesInicio'   // COTIZACIONES EN INICIO
-import { PanelDireccion } from './PanelDireccion'
+import { PanelDireccion, PanelDireccionPie, type DestinoPanel } from './PanelDireccion'
 import { PanelVentas } from './PanelVentas'
 import { MiFacturaComision } from '../../app/FacturasComision'
 import { MiHistorialComisiones } from '../../app/HistorialComisiones'   // 4 dic 2026 · pagadas y por pagar   // FACTURAS DE COMISIÓN (30 nov 2026)
@@ -69,7 +69,6 @@ function BotonSinPago({ o }: { o: { id: string; external_ref: string | null; shi
 }   // PANEL DE DIRECCIÓN (28 nov 2026)
 import { entregaDelPedido, salidaDePedido } from '../../data/ops/entrega'
 import { esEnvioACentral } from '../../data/ops/autobusCentral'   // AUTOBÚS CON HORARIO
-const TableroEmbebido = React.lazy(() => import('../admin/Tablero').then((m) => ({ default: () => <m.Tablero embebido /> })))   // PORTADA ÚNICA (1 dic 2026)
 
 export function RoleHome() {
   const { role } = useRole()
@@ -388,10 +387,11 @@ export function HomeDireccion() {
   // Cada cifra abre Ventas ya filtrada por ese paso.
   const { data: pedidosDir } = useAllOrders()
   const porPaso = useMemo(() => {
-    const c = { por_confirmar: 0, en_almacen: 0, salio: 0, atrasados: 0 }
+    const c = { por_confirmar: 0, en_almacen: 0, salio: 0, atrasados: 0, entregados: 0 }
     const hoy = hoyNegocio()
     for (const o of pedidosDir) {
       if (o.status === 'cancelled' || o.status === 'draft') continue
+      if ((o.status === 'delivered' || o.status === 'fulfilled') && diaNegocio(o.created_at ?? '').startsWith(hoy.slice(0, 7))) c.entregados += 1
       const e = etapaSeguimiento({ status: o.status, payment_method: o.payment_method, shipping_meta: o.shipping_meta }).etapa
       if (e === 'por_confirmar') c.por_confirmar += 1
       else if (e === 'almacen' || e === 'empacado') c.en_almacen += 1
@@ -401,6 +401,11 @@ export function HomeDireccion() {
     return c
   }, [pedidosDir])
   const irPaso = (paso: string) => { pedirFiltro('av_ventas', 'paso:' + paso); setScreen('av_ventas') }
+  const verDesdePanel = (a: DestinoPanel) => {
+    if (a === 'cobrar') { document.querySelector('[data-testid="rh-sec-dir-esperan-pago"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return }
+    if (a === 'clientes') pedirFiltro('av_ventas_vista', 'resumen')   // abre Ventas en «Resumen»
+    setScreen(a === 'ventas' || a === 'clientes' ? 'av_ventas' : a === 'almacen' ? 'seguimiento' : 'av_comisiones')
+  }
   // DECIDIR SIN SALIR DE INICIO (27 nov 2026): los pagos por validar y las cancelaciones se resuelven aquí mismo, con
   // las MISMAS acciones de sus pantallas («Pagos por validar» y Ventas). Solo aparecen si ese pendiente ya le salía.
   const pagos = usePagosPorValidar()
@@ -417,8 +422,7 @@ export function HomeDireccion() {
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><BotonCotizar /><button type="button" className="btn ghost rh-vender" onClick={() => setScreen('caja')} data-testid="dir-punto-venta"><Icon name="store" /> Punto de venta</button></div>
       </Bienvenida>
       {/* PANEL DE DIRECCIÓN (28 nov 2026, «como Numa»): el negocio en 5 segundos, antes de las listas de acción. */}
-      <PanelDireccion enAlmacen={porPaso.en_almacen} atrasados={porPaso.atrasados}
-        onVer={(a) => { if (a === 'cobrar') document.querySelector('[data-testid="rh-sec-dir-esperan-pago"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); else setScreen(a === 'ventas' ? 'av_ventas' : a === 'almacen' ? 'seguimiento' : 'av_comisiones') }} />
+      <PanelDireccion onVer={verDesdePanel} />
       <Seccion titulo="Requiere tu intervención" nivel="atencion" conteo={interv.length} id="atencion" accion={{ label: 'Ver solicitudes', onClick: () => setScreen('av_atencion') }}>
         {est.error && <ErrorLectura texto={`No se pudo actualizar la atención comercial. ${est.error}`} onReintentar={() => void recargarAtencion()} />}
         {horario && !horario.configurado && (
@@ -445,14 +449,6 @@ export function HomeDireccion() {
             })}
           </Tarjetas>
         )}
-      </Seccion>
-      {/* MENÚ (dueño, 17 oct 2026): Inicio ES Mi bandeja: la lista completa, sin "ver toda". */}
-      <Seccion titulo="Pedidos en curso" nivel="info" id="pasos">
-        <div className="rh-pasos" data-testid="dir-pasos">
-          <button type="button" className="rh-paso" onClick={() => irPaso('por_confirmar')} data-testid="dir-paso-por_confirmar"><b>{porPaso.por_confirmar}</b><span>Por confirmar</span></button>
-          <button type="button" className="rh-paso" onClick={() => irPaso('en_almacen')} data-testid="dir-paso-en_almacen"><b>{porPaso.en_almacen}</b><span>En almacén</span></button>
-          <button type="button" className="rh-paso" onClick={() => irPaso('salio')} data-testid="dir-paso-salio"><b>{porPaso.salio}</b><span>En camino o para recoger</span></button>
-        </div>
       </Seccion>
       <PorCobrarEquipo pedidos={pedidosDir} onVerTodos={() => irPaso('por_confirmar')} />
       <CotizacionesPorCerrar equipo />
@@ -504,11 +500,9 @@ export function HomeDireccion() {
           </>
         )
       })()}
-      {/* PORTADA ÚNICA (1 dic 2026, dueño aprobó del PDF): lo que vivía en «Tablero» —gráfica del mes, alertas (envíos
-          atorados, lotes por caducar, por preparar), actividad, doctores en riesgo y Exportar— ahora está aquí abajo. */}
-      <Seccion titulo="Indicadores del negocio" nivel="info" id="indicadores">
-        <React.Suspense fallback={<Cargando filas={3} />}><TableroEmbebido /></React.Suspense>
-      </Seccion>
+      {/* UN SOLO DISEÑO (5 dic 2026): el «Tablero» viejo que vivía aquí repetía las cifras de arriba con otro diseño.
+          Lo de operación (atorados, caducidades) sigue en «Vigila»; los indicadores históricos, en Ventas · Resumen. */}
+      <PanelDireccionPie pasos={porPaso} onPaso={irPaso} onVer={verDesdePanel} />
       <AtajosMovil items={atajos} />
     </div>
   )
