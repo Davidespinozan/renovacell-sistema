@@ -3,7 +3,7 @@
 // CX-V2-B · solo se muestran las alternativas relevantes (lo que no aplica a esa dirección o no está activo no ocupa una
 // tarjeta), cada tarjeta dice una cosa y el faltante se explica UNA vez. La regla de selección es la de CX-V2-A.
 import { money } from '../../lib/format'
-import { MOTIVO_ENTREGA, NOMBRE_PAQUETERIA, faltantePara, fleteTexto, promesaDe, requiereHorario, textoLlegada, type HorarioElegido, type OpcionEntrega, type OpcionesEntrega } from '../../data/ops/entrega'
+import { MOTIVO_ENTREGA, NOMBRE_PAQUETERIA, esAutobusConChofer, faltantePara, fleteTexto, promesaDe, requiereHorario, textoLlegada, type HorarioElegido, type OpcionEntrega, type OpcionesEntrega } from '../../data/ops/entrega'
 
 // ENT-P · el faltante vive en data/ops/entrega.ts (lo comparten todas las pantallas que venden); aquí se re-exporta.
 export { faltantePara, type Faltante } from '../../data/ops/entrega'
@@ -43,7 +43,9 @@ export function tarjetaEntrega(o: OpcionEntrega, ops: Pick<OpcionesEntrega, 'reg
     if (o.tipo === 'recoge') return { id: o.id, titulo, precio: fleteTexto(o.flete, money), linea: `${promesaDe(o, ctx.hoy)} · ${ops.recoge.horario}`, bloqueada: false }
     if (o.tipo === 'mostrador') return null
     const linea = requiereHorario(o)
-      ? (ctx.seleccionada && ctx.horario ? `Llega ${ctx.horario.fecha === ctx.hoy ? 'hoy' : 'el ' + ctx.horario.fecha.slice(8, 10) + '/' + ctx.horario.fecha.slice(5, 7)} a las ${ctx.horario.inicio}` : 'Eliges un horario de media hora')
+      ? (esAutobusConChofer(o)   // AUTOBÚS CON HORARIO · lo llevamos a la central en un horario del chofer
+          ? (ctx.seleccionada && ctx.horario ? `Lo llevamos a la central ${ctx.horario.fecha === ctx.hoy ? 'hoy' : 'el ' + ctx.horario.fecha.slice(8, 10) + '/' + ctx.horario.fecha.slice(5, 7)} a las ${ctx.horario.inicio}` : 'Eliges cuándo lo llevamos a la central de autobuses')
+          : ctx.seleccionada && ctx.horario ? `Llega ${ctx.horario.fecha === ctx.hoy ? 'hoy' : 'el ' + ctx.horario.fecha.slice(8, 10) + '/' + ctx.horario.fecha.slice(5, 7)} a las ${ctx.horario.inicio}` : 'Eliges un horario de media hora')
       : o.tipo === 'foraneo' ? lineaForanea(o, ctx)   // PAQ-SIMPLE · «Llega el lunes 24 de nov» / «Llega entre el … y el …»
       : promesaDe(o, ctx.hoy)
     const f = faltantePara(ops, o)

@@ -37,7 +37,8 @@ import { useRole, useRoleOpcional } from '../../auth/RoleContext'
 import { CancelOrderModal } from '../../app/CancelOrderModal'
 import { AvisoCancelacion, SolicitarCancelacion } from '../../app/Cancelacion'
 import { solicitudDe, useSolicitudesCancelacion } from '../../data/ops/cancelacionSolicitud'
-import { NOMBRE_PAQUETERIA, estimadaDe, promesaDe, resumenPaqueteria, salidaDePedido, type EntregaPedido } from '../../data/ops/entrega'
+import { NOMBRE_PAQUETERIA, esAutobusConChofer, promesaDe, resumenPaqueteria, salidaDePedido, textoLlevarACentral, type EntregaPedido } from '../../data/ops/entrega'
+import { envioDeChofer } from '../../data/ops/autobusCentral'   // AUTOBÚS CON HORARIO · el chofer lo lleva a la central
 import { useCorteEntrega } from '../../data/hooks/useCorteEntrega'
 import { sinServiciosExcluidos } from '../../../../../supabase/functions/_shared/cotizarEnvio'   // PAQ-SIMPLE · la MISMA lista de servicios prohibidos que el servidor
 import { leerGuiaPdf, type GuiaLeida } from '../../lib/leerGuiaPdf'   // 4 dic · subir la guía en PDF y que la detecte
@@ -74,7 +75,8 @@ export function ordenarPorSalida<T extends OrderWithItems>(lista: T[]): T[] {
 }
 export function metodoSugerido(e: EntregaPedido | null): Method {
   if (!e) return 'paqueteria'
-  return e.tipo === 'recoge' || e.tipo === 'mostrador' ? 'recoge' : e.paqueteria === 'chofer' ? 'chofer' : 'paqueteria'
+  // AUTOBÚS CON HORARIO (4 dic 2026) · ETN / Unidos / Norte de Sinaloa con horario: los lleva el chofer a la central.
+  return e.tipo === 'recoge' || e.tipo === 'mostrador' ? 'recoge' : e.paqueteria === 'chofer' || (esAutobusConChofer(e) && !!e.horario) ? 'chofer' : 'paqueteria'
 }
 const hoyLocal = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mazatlan', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
 
@@ -157,7 +159,7 @@ export function Cola() {
             return {
               titulo: capitalizarNombre(clienteDePedido(o).name) || clienteDePedido(o).name,
               sub: <><span className="mono">{o.external_ref}</span> · {o.items.length} producto{o.items.length === 1 ? '' : 's'}{lugar ? ` · ${lugar}` : ''}</>,
-              nota: sal ? `${sal.etiqueta}${e?.tipo === 'foraneo' && e.paqueteria ? ` · ${NOMBRE_PAQUETERIA[e.paqueteria] ?? e.texto}` : e?.tipo === 'local' ? ' · chofer' : ''}` : undefined,
+              nota: sal ? `${sal.etiqueta}${esAutobusConChofer(e) && e?.horario ? ` · chofer · ${textoLlevarACentral(e.paqueteria, (d as { city?: string } | null)?.city)}` : e?.tipo === 'foraneo' && e.paqueteria ? ` · ${NOMBRE_PAQUETERIA[e.paqueteria] ?? e.texto}` : e?.tipo === 'local' ? ' · chofer' : ''}` : undefined,
               aviso: sal?.cuando === 'atrasado',
               pill: solicitudDe(solicitudes, o.id) ? { texto: 'Cancelación pedida', clase: 'p-dang' } : o.status === 'shipped' ? { texto: 'Falta guía extra', clase: 'p-warn' } : conChofer ? { texto: 'Falta darle salida', clase: 'p-blue' } : { texto: 'Preparado', clase: 'p-ok' },
             }
@@ -415,11 +417,8 @@ export function AsignarModal({ order, onClose, paquete = 0 }: { order: OrderWith
     if (!driverId || busy) return   // AUDITORÍA · sin doble toque (la base además exige un solo envío vivo por pedido)
     const drv = getDrivers().find((d) => d.id === driverId)
     setBusy('chofer'); setError(null)
-    const r = await createShipment({
-      order_id: order.id, carrier: null, tracking_number: null, driver_id: driverId,
-      // La estimada sale de lo que se le PROMETIÓ al cliente (horario o día de llegada); solo sin promesa, +2 días.
-      estimated_delivery_at: estimadaDe(entregaPedido) ?? new Date(Date.now() + 2 * 86_400_000).toISOString(), status: 'por_despachar',
-    })
+    // AUTOBÚS CON HORARIO · con autobús el envío lleva la paquetería y la marca «llevar a central» (envioDeChofer).
+    const r = await createShipment(envioDeChofer(order.id, entregaPedido, driverId))
     if (!r.ok) { setBusy(false); setError(`No se asignó el chofer. ${r.error}`); return }
     recordarChofer(driverId)
     // R-62: NO marcamos el pedido "En camino" aquí (sigue en el almacén, por_despachar). El
@@ -732,6 +731,12 @@ export function AsignarModal({ order, onClose, paquete = 0 }: { order: OrderWith
                 </>
               ) : (
                 <>
+                  {esAutobusConChofer(entregaPedido) && (
+                    <div className="sysnote" style={{ marginBottom: 12, alignItems: 'flex-start' }} data-testid="asignar-central">
+                      <Icon name="truck" />
+                      <span><b>{textoLlevarACentral(entregaPedido?.paqueteria, (orderAddress(order.shipping_meta, null) as { city?: string } | null)?.city)}.</b> El chofer lo deja en la central de autobuses de Culiacán y ahí marca «Lo dejé en la central» (con la guía si se la dan). Si no la trae, la capturas en Seguimiento.</span>
+                    </div>
+                  )}
                   <label style={labelStyle}>Chofer</label>
                   <select style={inputStyle} value={driverId} onChange={(e) => setDriverId(e.target.value)}>
                     <option value="">Selecciona…</option>

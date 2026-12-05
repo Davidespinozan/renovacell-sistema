@@ -22,7 +22,7 @@ import { clientOf } from '../../data/mock/profiles'
 import { DOCTOR_ID } from '../../data/mock/orders'
 import { hasSupabase, currentUserId } from '../../lib/supabase'
 import { textoProblemasCheckout, useCheckoutCanonico, type ConfigServidor, type EleccionEntrega, type LineaVista, type PedidoMin, type ResultadoPedido } from './checkoutMotor'
-import { fleteTexto, opcionDe, promesaDe, requiereDireccion, resumenPaqueteria, requiereHorario, type HorarioElegido, type OpcionEntrega, type ServicioElegido } from '../../data/ops/entrega'
+import { esAutobusConChofer, fleteTexto, opcionDe, promesaDe, requiereDireccion, resumenPaqueteria, requiereHorario, type HorarioElegido, type OpcionEntrega, type ServicioElegido } from '../../data/ops/entrega'
 import { HorarioEntregaPicker } from '../../app/HorarioEntregaPicker'
 import { usePromesaDhl } from '../../app/PromesaPaqueteria'   // PAQ-SIMPLE · DHL promete con su cotización en vivo
 import { avisoInvalidada, claveDireccion, elegirEnIntencion, intencionInicial, resumenDireccion, tarjetasDomicilio, tarjetasEntrega, tituloModalidad, type Intencion, type Tarjeta } from './entregaUx'   // CX-V2-A/B/C
@@ -234,7 +234,7 @@ export function CheckoutCanonico({ base, servidor, local, previas = [], onPay, o
   const falta = creando || cargandoInicial || obsoleto ? null
     : necesitaDireccion && !choice?.address ? 'Falta la dirección de entrega.'
     : ops && !sel ? 'Elige cómo quieres recibirlo.'
-    : necesitaHorario && !horario ? 'Elige a qué hora lo recibes.'
+    : necesitaHorario && !horario ? (esAutobusConChofer(sel) ? 'Elige cuándo lo llevamos a la central de autobuses.' : 'Elige a qué hora lo recibes.')
     : invoice && !fiscalOk ? 'Completa tus datos de factura o quita la factura.' : null
   const confirm = async () => {
     if (necesitaDireccion && !choice?.address) return // a domicilio: exige dirección de entrega (recoger no)
@@ -417,7 +417,7 @@ export function CheckoutCanonico({ base, servidor, local, previas = [], onPay, o
                       </div>
                       {necesitaHorario && (
                         <div style={{ marginTop: 10, padding: 10, border: '1px solid ' + (horario ? 'var(--line)' : 'var(--warn)'), borderRadius: 10, background: 'var(--surface-2, #fafafa)' }} data-testid="checkout-horario">
-                          <div style={{ ...SECCION, margin: '0 0 8px', fontSize: 13 }}>¿A qué hora lo recibes? {!horario && <span style={{ fontWeight: 400, color: 'var(--warn)' }}>· elige un horario</span>}</div>
+                          <div style={{ ...SECCION, margin: '0 0 8px', fontSize: 13 }}>{esAutobusConChofer(sel) ? '¿Cuándo lo llevamos a la central de autobuses?' : '¿A qué hora lo recibes?'} {!horario && <span style={{ fontWeight: 400, color: 'var(--warn)' }}>· elige un horario</span>}</div>
                           <HorarioEntregaPicker value={horario} onChange={setHorario} cargar={servidor?.cargarHorarios} compacto />
                         </div>
                       )}

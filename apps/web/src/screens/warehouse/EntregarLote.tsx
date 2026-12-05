@@ -6,7 +6,7 @@ import { useShipments } from '../../data/hooks/useShipments'
 import { markShipped } from '../../data/store/ordersStore'
 import { getDrivers } from '../../data/mock/shipments'
 import { choferSugerido, entregarLoteAlChofer, leerUltimoChofer, recordarChofer, type ResultadoLote } from '../../data/ops/entregarChofer'
-import { estimadaDe } from '../../data/ops/entrega'
+import { envioDeChofer } from '../../data/ops/autobusCentral'   // AUTOBÚS CON HORARIO · también los que van a la central
 import { entregaDe } from '../packing/Cola'
 import { capitalizarNombre } from '../../lib/nombres'
 import type { OrderWithItems } from '../../data/hooks/useOrders'
@@ -29,7 +29,7 @@ export function EntregarLote({ pedidos, salida, quien, onCerrar }: { pedidos: Or
     const r = await entregarLoteAlChofer(pedidos.map((o) => ({ id: o.id, folio: o.external_ref ?? o.id })), chofer.id, {
       asignar: async (pedidoId, id) => {
         const o = pedidos.find((x) => x.id === pedidoId)!
-        const c = await createShipment({ order_id: pedidoId, carrier: null, tracking_number: null, driver_id: id, estimated_delivery_at: estimadaDe(entregaDe(o)) ?? new Date(Date.now() + 2 * 86_400_000).toISOString(), status: 'por_despachar' })
+        const c = await createShipment(envioDeChofer(pedidoId, entregaDe(o), id))
         return c.ok ? { ok: true, envioId: c.shipment.id } : { ok: false, error: c.error }
       },
       darSalida: (envioId, folio) => dispatchShipment(envioId, quien, folio),

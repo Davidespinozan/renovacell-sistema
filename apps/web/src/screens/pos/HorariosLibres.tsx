@@ -4,6 +4,7 @@
 // hacer la venta (Punto de venta → Chofer local) o con «Cambiar entrega» en el pedido.
 import React from 'react'
 import { HorarioEntregaPicker } from '../../app/HorarioEntregaPicker'
+// AUTOBÚS CON HORARIO (4 dic 2026) · ETN / Unidos / Norte de Sinaloa usan los MISMOS horarios (el chofer los lleva a la central).
 
 export function HorariosLibres({ cargar }: { cargar?: React.ComponentProps<typeof HorarioEntregaPicker>['cargar'] }) {
   return (
@@ -11,7 +12,7 @@ export function HorariosLibres({ cargar }: { cargar?: React.ComponentProps<typeo
       <div>
         <div style={{ fontWeight: 600, fontSize: 15 }}>Horarios de entrega local</div>
         <div style={{ fontSize: 12.5, color: 'var(--ink-3)', marginTop: 2 }}>
-          Aquí ves qué horarios del chofer siguen libres cada día. Solo es para consultar: el horario se aparta al hacer la venta
+          Aquí ves qué horarios del chofer siguen libres cada día (también los usan los envíos por autobús: el chofer los lleva a la central). Solo es para consultar: el horario se aparta al hacer la venta
           (Punto de venta → «Chofer local») o con «Cambiar entrega» en un pedido.
         </div>
       </div>

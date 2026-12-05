@@ -21,7 +21,8 @@ import { SurtirModal } from '../warehouse/Surtido'   // 4 dic 2026 · Alberto: �
 import { cantidadVista } from '../../lib/cajas'
 import { signedProofUrl } from '../../lib/uploads'
 import { hoyNegocio, sumarDias } from '../../data/periodo'
-import { agendaEntregasLocales, fechaCorta, reprogramarHorarioEntrega, type AgendaEntregas as Agenda, type DiaAgenda, type HorarioElegido, type PedidoAgendado, type SlotAgenda } from '../../data/ops/entrega'
+import { paqAutobus } from '../../data/ops/terminalAutobus'   // AUTOBÚS CON HORARIO
+import { agendaEntregasLocales, textoLlevarACentral, NOMBRE_PAQUETERIA, fechaCorta, reprogramarHorarioEntrega, type AgendaEntregas as Agenda, type DiaAgenda, type HorarioElegido, type PedidoAgendado, type SlotAgenda } from '../../data/ops/entrega'
 
 // Día de negocio y aritmética de fechas: SIEMPRE por data/periodo.ts (zona del negocio, nunca el reloj del dispositivo ni UTC).
 const hoyLocal = () => hoyNegocio()
@@ -46,6 +47,11 @@ export function useAgendaEntregas(desde: string, hasta: string, cargar = agendaE
   }, [desde, hasta, cargar])
   useEffect(() => { void recargar() }, [recargar])
   return { data, error, cargando, recargar }
+}
+
+/** AUTOBÚS CON HORARIO (4 dic 2026) · paquetería de autobús del pedido (el chofer lo lleva a la central), o null. */
+export function autobusDe(p: Pick<PedidoAgendado, 'paqueteria' | 'direccion'>) {
+  return paqAutobus(p.paqueteria) ?? (p.direccion?.tipo === 'terminal' ? paqAutobus(p.direccion.paqueteria) : null)
 }
 
 function direccionCorta(p: PedidoAgendado): string {
@@ -165,6 +171,8 @@ function Slot({ dia, slot, puedeReprogramar, abierto, onAbrir, onCerrar, onListo
           const ee = p.envio_estado ? ESTADO_ENVIO[p.envio_estado] ?? p.envio_estado : null
           const mismo = ee != null && ee === ep
           const dir = direccionCorta(p)
+          const bus = autobusDe(p)   // AUTOBÚS CON HORARIO · el chofer lo lleva a la central de autobuses de Culiacán
+          const mapa = bus ? `Central de autobuses ${NOMBRE_PAQUETERIA[bus]} Culiacán` : dir
           const envio = envioVigente(envios, p.order_id)
           const lineas = (o?.items ?? []).map((it) => { const prod = productos.find((x) => x.id === it.product_id); const q = cantidadQueSale(o!, it); return q > 0 ? `${cantidadVista(prod as never, q)} ${prod?.name ?? 'Producto'}` : null }).filter(Boolean) as string[]
           return (
@@ -187,6 +195,7 @@ function Slot({ dia, slot, puedeReprogramar, abierto, onAbrir, onCerrar, onListo
                 </div>
               )}
               {errPrueba && entregado && <div className="ag-aviso" role="alert">{errPrueba}</div>}
+              {bus && <div className="ag-meta" data-testid={`agenda-central-${p.order_id}`}><b style={{ fontWeight: 600, color: 'var(--ink-2, inherit)' }}>{textoLlevarACentral(bus, p.direccion?.city)}</b>{p.direccion?.recibe ? ` · recoge ${p.direccion.recibe}` : ''}</div>}
               <div className="ag-dir"><IcoUbic /> <span>{dir}{p.direccion?.refs ? <em> · Ref.: {p.direccion.refs}</em> : null}</span></div>
               {esperaPago && (
                 <div className="ag-aviso" data-testid={`agenda-sin-pago-${p.order_id}`}>
@@ -196,7 +205,7 @@ function Slot({ dia, slot, puedeReprogramar, abierto, onAbrir, onCerrar, onListo
             </div>
             <div className="ag-acc">
               {p.telefono ? <a href={`tel:${p.telefono}`} className="btn ghost sm" aria-label={`Llamar al ${telLegible(p.telefono)}`}><IcoTel /> {telLegible(p.telefono)}</a> : <span className="ag-nadie">Sin teléfono</span>}
-              {p.direccion && <a className="btn ghost sm" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(dir)}`} target="_blank" rel="noreferrer" data-testid={`agenda-mapa-${p.order_id}`}><IcoUbic /> Mapa</a>}
+              {p.direccion && <a className="btn ghost sm" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapa)}`} target="_blank" rel="noreferrer" data-testid={`agenda-mapa-${p.order_id}`}><IcoUbic /> Mapa</a>}
               {puedePreparar && o && isSurtible(o, { liberado }) && (
                 <button type="button" className="btn sm" onClick={() => setPreparar(o)} data-testid={`agenda-preparar-${p.order_id}`}><Icon name="check" /> Preparar</button>
               )}
@@ -254,7 +263,7 @@ export function AgendaEntregas({ cargar = agendaEntregasLocales, reprogramar = r
 
   return (
     <div className="grid" style={{ gap: 14 }} data-testid="agenda-entregas">
-      {!sinTitulo && <PageHead title="Horarios de entrega">{puedeReprogramar ? 'Las entregas locales de cada día, por horario. Si hace falta, mueve una a otro horario o cambia cómo se entrega (recoger en sucursal o paquetería).' : 'Las entregas locales de cada día, por horario, tal como se le prometieron al cliente.'}</PageHead>}
+      {!sinTitulo && <PageHead title="Horarios de entrega">{puedeReprogramar ? 'Las entregas locales de cada día, por horario (también lo que el chofer lleva a la central de autobuses). Si hace falta, mueve una a otro horario o cambia cómo se entrega (recoger en sucursal o paquetería).' : 'Las entregas locales de cada día, por horario, tal como se le prometieron al cliente.'}</PageHead>}
       <div className="ag-barra">
         <button type="button" className="btn ghost sm" onClick={() => { setDesde(sumarDias(desde, -7)); setDiaSel(null) }} aria-label="Semana anterior" data-testid="agenda-prev"><Icon name="chevronLeft" /></button>
         <b>{fechaCorta(desde)} – {fechaCorta(hasta)}</b>

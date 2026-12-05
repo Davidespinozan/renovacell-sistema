@@ -122,7 +122,9 @@ export interface HorariosDisponibles {
 /** ENT-H · La agenda que ven Dirección, Almacén y Chofer. */
 export interface PedidoAgendado {
   order_id: string; folio: string | null; estado_pedido: string | null; pagado: boolean; cliente: string; telefono: string | null
-  direccion: { line1?: string; colonia?: string; cp?: string; city?: string; refs?: string; phone?: string } | null
+  direccion: { line1?: string; colonia?: string; cp?: string; city?: string; state?: string; refs?: string; phone?: string; tipo?: string; paqueteria?: string; recibe?: string } | null
+  /** AUTOBÚS CON HORARIO (4 dic 2026) · opción y paquetería del pedido (etn/tus/tns = el chofer lo lleva a la central). */
+  opcion?: string | null; paqueteria?: string | null
   flete: number; total: number | null; envio_estado: string | null; chofer: string | null; reservado_at: string
 }
 export interface SlotAgenda { inicio: string; fin: string; cupo: number; pedidos: PedidoAgendado[] }
@@ -161,6 +163,13 @@ export function promesaDe(e: PromesaInput, hoy?: string | null): string {
   if (e.tipo === 'mostrador') return 'Te lo llevas ahora'
   // ENT-H · entrega local con horario: el día y la ventana de media hora que se reservó.
   const h = e.horario ?? null
+  // AUTOBÚS CON HORARIO · el horario es cuando el chofer lo deja en la central; la llegada es la del autobús.
+  if (h && h.fecha && h.inicio && esAutobusConChofer(e)) {
+    const central = `El chofer lo lleva a la central ${esHoy(h.fecha) ? 'hoy' : 'el ' + fechaCorta(h.fecha)} ${h.fin ? `entre ${h.inicio} y ${h.fin}` : `a las ${h.inicio}`}`
+    const d = e.llega_desde, a = e.llega_hasta
+    if (!d || !a || d < h.fecha) return central
+    return `${central} · llega ${d === a ? 'el ' + fechaCorta(d) : `entre el ${fechaCorta(d)} y el ${fechaCorta(a)}`}`
+  }
   if (h && h.fecha && h.inicio) return h.fin ? `Llega ${esHoy(h.fecha) ? 'hoy' : 'el ' + fechaCorta(h.fecha)} entre ${h.inicio} y ${h.fin}` : `Llega ${esHoy(h.fecha) ? 'hoy' : 'el ' + fechaCorta(h.fecha)} a las ${h.inicio}`
   if (e.tipo === 'recoge') {
     const lugar = e.recoge ? ` en ${e.recoge.lugar}` : ''
@@ -190,8 +199,19 @@ export function estimadaDe(e: Pick<EntregaPedido, 'llega_hasta'> & Partial<Pick<
 export function tituloOpcion(o: Pick<OpcionEntrega, 'texto'>): string { return o.texto }
 /** Flete en texto: "Gratis" o el importe. */
 export function fleteTexto(flete: number | null | undefined, money: (n: number) => string): string { return !flete ? 'Gratis' : money(flete) }
-/** ENT-H · ¿Esa opción exige elegir horario? Solo la entrega local por chofer. */
-export function requiereHorario(o: Pick<OpcionEntrega, 'tipo' | 'paqueteria'> | null | undefined): boolean { return !!o && o.tipo === 'local' && o.paqueteria === 'chofer' }
+/** AUTOBÚS CON HORARIO (4 dic 2026, Roberto) · ETN / Unidos de Sinaloa / Norte de Sinaloa: el chofer local lo lleva a la
+ *  central de autobuses de Culiacán, en uno de SUS horarios (mismo cupo y reglas que la entrega local). */
+export function esAutobusConChofer(o: { tipo?: string | null; paqueteria?: string | null } | null | undefined): boolean {
+  return !!o && o.tipo === 'foraneo' && paqAutobus(o.paqueteria) != null
+}
+/** ENT-H · ¿Esa opción exige elegir horario? La entrega local por chofer y, desde el 4 dic 2026, las de autobús (el chofer
+ *  las lleva a la central). */
+export function requiereHorario(o: Pick<OpcionEntrega, 'tipo' | 'paqueteria'> | null | undefined): boolean { return !!o && ((o.tipo === 'local' && o.paqueteria === 'chofer') || esAutobusConChofer(o)) }
+/** «Llevar a central · Norte de Sinaloa · Los Mochis» (agenda, ruta del chofer, Almacén). */
+export function textoLlevarACentral(paqueteria: string | null | undefined, ciudad?: string | null): string {
+  const p = paqAutobus(paqueteria)
+  return ['Llevar a central', p ? NOMBRE_PAQUETERIA[p] : 'autobús', (ciudad ?? '').trim() || null].filter(Boolean).join(' · ')
+}
 /** "jueves 22 oct · 10:30–11:00" */
 export function textoHorario(h: Pick<HorarioEntrega, 'fecha' | 'inicio' | 'fin'> | null | undefined, hoy?: string | null): string {
   if (!h) return ''
@@ -310,7 +330,7 @@ export function textoErrorHorario(msg: string): string {
   if (/NO_AUTORIZADO/.test(msg)) return 'Solo Dirección o Almacén reprograman una entrega.'
   if (/MOTIVO_REQUERIDO/.test(msg)) return 'Escribe por qué se cambia el horario.'
   if (/PEDIDO_CERRADO/.test(msg)) return 'Ese pedido ya está cerrado y no se reprograma.'
-  if (/HORARIO_NO_APLICA/.test(msg)) return 'Solo las entregas locales por chofer llevan horario.'
+  if (/HORARIO_NO_APLICA/.test(msg)) return 'Solo las entregas por chofer (locales o a la central de autobuses) llevan horario.'
   return msg
 }
 
@@ -437,7 +457,7 @@ export function salidaDePedido(e: Pick<EntregaPedido, 'tipo' | 'salida'> & Parti
   if (!e || !e.salida || e.tipo === 'mostrador') return null
   const h = e.horario ?? null
   const dia = (h?.fecha || e.salida).slice(0, 10)
-  const hora = e.tipo === 'local' ? (h?.inicio ?? null) : e.tipo === 'foraneo' ? corte : null
+  const hora = e.tipo === 'local' || (h && esAutobusConChofer(e)) ? (h?.inicio ?? null) : e.tipo === 'foraneo' ? corte : null   // AUTOBÚS CON HORARIO · sale con el chofer
   const cuando: SalidaPedido['cuando'] = dia < hoy ? 'atrasado' : dia === hoy ? 'hoy' : 'despues'
   const ddmm = `${dia.slice(8, 10)}/${dia.slice(5, 7)}`
   const conHora = hora ? ` antes de las ${hora12(hora)}` : ''
@@ -471,7 +491,7 @@ export interface GrupoSalida { titulo: string; cuando: SalidaPedido['cuando'] | 
 export function grupoDeSalida(e: Parameters<typeof salidaDePedido>[0], hoy: string, corte: string = CORTE_POR_DEFECTO): GrupoSalida {
   const s = salidaDePedido(e, hoy, corte)
   if (!e || !s) return { titulo: e?.tipo === 'mostrador' ? 'Entrega en mostrador' : 'Sin fecha de salida', cuando: 'sin' }
-  const medio = e.tipo === 'recoge' ? null : e.tipo === 'local' ? 'chofer' : e.paqueteria ? (NOMBRE_PAQUETERIA[e.paqueteria] ?? e.paqueteria.toUpperCase()) : 'paquetería'
+  const medio = e.tipo === 'recoge' ? null : e.tipo === 'local' ? 'chofer' : e.horario && esAutobusConChofer(e) ? `chofer a la central ${NOMBRE_PAQUETERIA[e.paqueteria!] ?? ''}`.trim() : e.paqueteria ? (NOMBRE_PAQUETERIA[e.paqueteria] ?? e.paqueteria.toUpperCase()) : 'paquetería'
   return { titulo: medio ? `${s.etiqueta} · ${medio}` : s.etiqueta, cuando: s.cuando }
 }
 /** Agrupa una lista YA ordenada por salida en tramos consecutivos con el mismo título. */

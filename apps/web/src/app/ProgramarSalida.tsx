@@ -1,7 +1,7 @@
 // SALIDA PROGRAMADA (2 nov 2026) · agendar o mover la salida de un pedido ya hecho (vendedor, Dirección, Almacén), antes
 // de empacarlo. El flete no cambia; con entrega local por chofer se elige el horario a partir de la nueva fecha.
 import React, { useState } from 'react'
-import { fechaCorta, programarSalida, type EntregaPedido, type HorarioElegido } from '../data/ops/entrega'
+import { esAutobusConChofer, fechaCorta, programarSalida, type EntregaPedido, type HorarioElegido } from '../data/ops/entrega'
 import { hoyNegocio, sumarDias } from '../data/periodo'
 import { HorarioEntregaPicker } from './HorarioEntregaPicker'
 
@@ -17,7 +17,8 @@ export function ProgramarSalida({ orderId, folio, entrega, onListo, programar = 
   const [error, setError] = useState<string | null>(null)
   const [ocupado, setOcupado] = useState(false)
   if (!entrega || entrega.tipo === 'mostrador') return null
-  const chofer = entrega.tipo === 'local' && entrega.paqueteria === 'chofer'
+  // AUTOBÚS CON HORARIO (4 dic 2026) · ETN / Unidos / Norte de Sinaloa también van con un horario del chofer (a la central).
+  const chofer = (entrega.tipo === 'local' && entrega.paqueteria === 'chofer') || esAutobusConChofer(entrega)
   const listo = !!fecha && motivo.trim().length >= 3 && (!chofer || !!horario)
   const guardar = async () => {
     if (!listo || ocupado) return
@@ -43,7 +44,7 @@ export function ProgramarSalida({ orderId, folio, entrega, onListo, programar = 
             </label>
             {chofer && fecha && (
               <div style={{ marginTop: 10 }}>
-                <div className="eyebrow" style={{ margin: '0 0 6px' }}>Horario de entrega</div>
+                <div className="eyebrow" style={{ margin: '0 0 6px' }}>{esAutobusConChofer(entrega) ? 'Horario del chofer a la central' : 'Horario de entrega'}</div>
                 <HorarioEntregaPicker value={horario} onChange={setHorario} compacto desde={fecha} />
               </div>
             )}

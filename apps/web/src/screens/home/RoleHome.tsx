@@ -68,6 +68,7 @@ function BotonSinPago({ o }: { o: { id: string; external_ref: string | null; shi
   return <BotonMandarSinPago o={o} onHecho={(t) => toast(t)} />
 }   // PANEL DE DIRECCIÓN (28 nov 2026)
 import { entregaDelPedido, salidaDePedido } from '../../data/ops/entrega'
+import { esEnvioACentral } from '../../data/ops/autobusCentral'   // AUTOBÚS CON HORARIO
 const TableroEmbebido = React.lazy(() => import('../admin/Tablero').then((m) => ({ default: () => <m.Tablero embebido /> })))   // PORTADA ÚNICA (1 dic 2026)
 
 export function RoleHome() {
@@ -550,7 +551,7 @@ export function HomeChofer() {
   const { data: orders } = useAllOrders()
   const driverId = driverIdByEmail(user?.email)
   // Misma regla que "Mis entregas": solo con chofer resuelto (evita que driver_id null entre por null===null).
-  const mias = (comoDueno || driverId) ? shipments.filter((s) => (comoDueno ? !!s.driver_id : s.driver_id === driverId) && s.status !== 'delivered' && s.status !== 'cancelado') : []
+  const mias = (comoDueno || driverId) ? shipments.filter((s) => (comoDueno ? !!s.driver_id : s.driver_id === driverId) && s.status !== 'delivered' && s.status !== 'cancelado' && !(s.status === 'in_transit' && esEnvioACentral(s))) : []   // AUTOBÚS CON HORARIO · ya quedó en la central
   const incidencias = mias.filter((s) => s.incident && !s.incident.resolved)
   // Siguiente parada = el orden de ruta que el chofer eligió en "Mis entregas" (solo lectura).
   const siguiente = useMemo(() => {

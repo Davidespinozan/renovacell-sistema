@@ -31,6 +31,8 @@ import type { Shipment } from '../../data/types'
 import { cantidadVista } from '../../lib/cajas'
 import { capitalizarNombre } from '../../lib/nombres'
 import { orderAddress } from '../../data/ops/shippingAddress'
+import { esEnvioACentral } from '../../data/ops/autobusCentral'   // AUTOBÚS CON HORARIO · el chofer lo lleva a la central
+import { GuiaCentral } from '../driver/DejarEnCentral'
 
 interface Row {
   order: OrderWithItems
@@ -281,8 +283,16 @@ function ShipmentRow({ row, prodName }: { row: Row; prodName: Record<string, str
     : `${nombreProd(items[0].product_id)} y ${items.length - 1} más`
   const dOrden = orderAddress(order.shipping_meta, null)
   const destinoCorto = recoge ? 'Recoge en sucursal' : [dOrden?.city, dOrden?.state].filter(Boolean).map((x) => (x === x!.toUpperCase() ? capitalizarNombre(x!) : x)).join(', ') || 'sin dirección'
+  // AUTOBÚS CON HORARIO (4 dic 2026) · el chofer lo lleva a la central; luego viaja en autobús con su guía.
+  const central = esEnvioACentral(shipment)
+  const puedeGuiaCentral = central && (role === 'admin' || role === 'warehouse' || role === 'packing')
+    && ['despachado', 'out_for_delivery', 'incident', 'in_transit'].includes(shipment?.status ?? '')
   const method = shipment
-    ? shipment.driver_id
+    ? central
+      ? shipment.status === 'in_transit'
+        ? `${shipment.carrier ?? 'Autobús'} · en camino por autobús${shipment.tracking_number ? ` · guía ${shipment.tracking_number}` : ' · sin guía'}`
+        : `Chofer ${driverName(shipment.driver_id)} → central ${shipment.carrier ?? 'de autobuses'}`
+      : shipment.driver_id
       ? `Chofer propio · ${driverName(shipment.driver_id)}`
       : `${shipment.carrier}${shipment.tracking_number ? ` · guía ${shipment.tracking_number}` : ''}`
     : recoge ? 'Recoge en sucursal' : metodoPrometido(order)
@@ -364,6 +374,14 @@ function ShipmentRow({ row, prodName }: { row: Row; prodName: Record<string, str
 
       {tieneGuia && <RastreoEnvio rastreo={rastreo} cargando={consultando} onActualizar={actualizarRastreo} />}
 
+      {puedeGuiaCentral && shipment && (
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--line)' }} data-testid="seg-central">
+          <span style={{ fontSize: 12, color: 'var(--ink-3)' }}>{shipment.status === 'in_transit' ? 'Quedó en la central de autobuses.' : 'El chofer lo lleva a la central de autobuses.'}</span>
+          <GuiaCentral shipmentId={shipment.id} status={shipment.status} guiaActual={shipment.tracking_number} folio={order.external_ref ?? 'Pedido'}
+            onListo={(t) => { void avisar(t); reloadShipments() }} />
+        </div>
+      )}
+
       {(puedeEntregarRecoge || (recoge && recogioYa)) && (
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--line)' }} data-testid="recoge-cierre">
           {recogioYa && <span style={{ fontSize: 12, color: 'var(--ink-3)' }}>Recogió: {recogioYa}</span>}
@@ -391,7 +409,7 @@ function ShipmentRow({ row, prodName }: { row: Row; prodName: Record<string, str
           )}
           {puedeCerrarPaqueteria && (marcando ? (
             <>
-              <input value={recibio} onChange={(e) => setRecibio(e.target.value)} autoComplete="off" placeholder={porChofer ? '¿Quién recibió el pedido?' : '¿Quién recibió el paquete? (acuse de la paquetería)'}
+              <input value={recibio} onChange={(e) => setRecibio(e.target.value)} autoComplete="off" placeholder={central ? '¿Quién lo recogió en la terminal?' : porChofer ? '¿Quién recibió el pedido?' : '¿Quién recibió el paquete? (acuse de la paquetería)'}
                 style={{ flex: 1, minWidth: 200, padding: '8px 11px', border: '1px solid var(--line)', borderRadius: 14, fontFamily: 'inherit', fontSize: 13, outline: 'none', backgroundColor: 'var(--cp-surface)' }} />
               <button className="btn sm" type="button" disabled={!recibio.trim()} style={!recibio.trim() ? { opacity: 0.5, cursor: 'not-allowed' } : undefined} onClick={cerrarPaqueteria}><Icon name="check" /> Confirmar entrega</button>
               <button className="btn ghost sm" type="button" onClick={() => setMarcando(false)}>Cancelar</button>

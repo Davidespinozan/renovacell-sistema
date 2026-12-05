@@ -16,7 +16,7 @@ import { lugarCorto, orderAddress, formatAddress } from '../../data/ops/shipping
 import { recoleccionDe } from '../../data/shipping/recoleccion'
 import { AsignarModal, EntregaPill, entregaDe, metodoSugerido, ordenarPorSalida } from '../packing/Cola'
 import { textoSiguientePaso } from '../../data/ops/entregarChofer'
-import { agruparPorSalida, grupoDeSalida } from '../../data/ops/entrega'
+import { agruparPorSalida, grupoDeSalida, textoLlevarACentral } from '../../data/ops/entrega'
 import { useCorteEntrega } from '../../data/hooks/useCorteEntrega'
 import { envioVigente } from '../../data/ops/seguimiento'
 import { markShipped } from '../../data/store/ordersStore'
@@ -24,7 +24,7 @@ import { driverName } from '../../data/mock/shipments'
 import { FilaRecoger, paraRecoger } from '../logistics/ParaRecoger'
 import { SurtirModal } from './Surtido'
 import { EntregarLote } from './EntregarLote'
-import { useAgendaEntregas } from '../logistics/AgendaEntregas'
+import { autobusDe, useAgendaEntregas } from '../logistics/AgendaEntregas'
 import { useRole } from '../../auth/RoleContext'
 import type { ProductSafe, Shipment } from '../../data/types'
 import { cantidadVista, numeroVista } from '../../lib/cajas'
@@ -326,7 +326,7 @@ export function HoyAlmacen() {
                   onClick={() => setSel(visibles.some((o) => o.id === e.order_id) ? e.order_id : 'c:' + e.order_id)} data-testid={`hoy-local-${e.order_id}`}>
                   <span className="taskrow-tx">
                     <span className="taskrow-t"><b className="mono">{e.inicio}</b> · {capitalizarNombre(e.cliente) || e.cliente}</span>
-                    <span className="taskrow-d">{[e.folio, e.direccion?.cp ? `C.P. ${e.direccion.cp}` : null, e.chofer ? `chofer ${e.chofer}` : 'sin chofer'].filter(Boolean).join(' · ')}</span>
+                    <span className="taskrow-d">{[e.folio, autobusDe(e) ? textoLlevarACentral(autobusDe(e), e.direccion?.city) : null, e.direccion?.cp ? `C.P. ${e.direccion.cp}` : null, e.chofer ? `chofer ${e.chofer}` : 'sin chofer'].filter(Boolean).join(' · ')}</span>
                   </span>
                   <span className={'pill ' + est.p}>{est.t}</span>
                 </button>

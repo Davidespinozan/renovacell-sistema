@@ -18,7 +18,10 @@ import { useShipments } from '../../data/hooks/useShipments'
 import { useAllOrders } from '../../data/hooks/useOrders'
 import { useProducts } from '../../data/hooks/useProducts'
 import { entregar } from '../../data/ops/entregar'
-import { entregaDelPedido, promesaDe } from '../../data/ops/entrega'
+import { entregaDelPedido, promesaDe, textoLlevarACentral, NOMBRE_PAQUETERIA } from '../../data/ops/entrega'
+import { esEnvioACentral, paqDeEnvio } from '../../data/ops/autobusCentral'   // AUTOBÚS CON HORARIO · llevar a la central
+import { DejarEnCentral } from './DejarEnCentral'
+import { reloadShipments } from '../../data/store/shipmentsStore'
 import { hoyNegocio } from '../../data/periodo'
 import { driverIdByEmail, driverName } from '../../data/mock/shipments'
 import { clienteDePedido, deliveryOf } from '../../data/mock/profiles'
@@ -108,7 +111,8 @@ export function MisEntregas() {
   const comoDueno = vistaPrevia === 'driver'
   const myAll = comoDueno ? shipments.filter((s) => !!s.driver_id) : driverId ? shipments.filter((s) => s.driver_id === driverId) : []
   // Un envío cancelado (pedido cancelado o guía anulada) sale de la ruta: ya no se entrega.
-  const mine = myAll.filter((s) => s.status !== 'delivered' && s.status !== 'cancelado')
+  // AUTOBÚS CON HORARIO · lo que ya dejó en la central (en camino por autobús) también sale de su ruta.
+  const mine = myAll.filter((s) => s.status !== 'delivered' && s.status !== 'cancelado' && !(s.status === 'in_transit' && esEnvioACentral(s)))
   const entregadas = myAll.filter((s) => s.status === 'delivered')
   // CHOFER EN EL MAPA · en ruta = alguna entrega ya salió (despachada, en camino o con incidencia).
   const enRuta = mine.some((s) => ['despachado', 'out_for_delivery', 'incident'].includes(s.status ?? ''))
@@ -357,6 +361,11 @@ export function MisEntregas() {
           const client = clienteDePedido(order)
           const deliv = deliveryOf(order) // dirección/teléfono de ENTREGA (del pedido; respaldo al perfil)
           const items = order.items.filter((it) => it.unit_price != null)
+          // AUTOBÚS CON HORARIO (4 dic 2026) · ETN / Unidos / Norte de Sinaloa: se lleva a la central de autobuses de Culiacán.
+          const central = esEnvioACentral(s)
+          const dest = (order.shipping_meta as { address?: { city?: string; recibe?: string } | null } | null)?.address ?? null
+          const bus = central ? paqDeEnvio(s, entregaDelPedido(order.shipping_meta)) : null
+          const navegarA = central ? `Central de autobuses ${bus ? NOMBRE_PAQUETERIA[bus] : ''} Culiacán` : deliv.addr
           return (
             <div key={s.id} className="card parada-tarjeta" id={`parada-${s.id}`} data-testid="parada-tarjeta">
               {unaALaVez && orderedMine.length > 1 && <div className="parada-turno" data-testid="parada-turno">{orderedMine[0].id === s.id ? 'Siguiente parada' : 'Parada'} · {orderedMine.findIndex((x) => x.id === s.id) + 1} de {orderedMine.length}</div>}
@@ -378,18 +387,19 @@ export function MisEntregas() {
               {/* CALIDAD VISUAL (7 nov) · para usarse con una mano en la calle: quién y dónde en grande, y dos botones de 52 px
                   (Llamar · Navegar) en vez de enlaces chicos. */}
               <div className="parada">
-                <div className="parada-cliente">{capitalizarNombre(client.name) || client.name}{client.clinic ? <small>{client.clinic}</small> : null}</div>
+                {central && <div className="parada-cliente" data-testid="parada-central">{textoLlevarACentral(bus, dest?.city)}</div>}
+                <div className={central ? 'parada-dir' : 'parada-cliente'}>{central ? 'Para ' : ''}{capitalizarNombre(client.name) || client.name}{client.clinic ? <small>{client.clinic}</small> : null}</div>
                 <div className="parada-dir">{deliv.addr}</div>
                 <div className="parada-prod">{/* CAJAS-MEDIOS */}{items.map((it) => `${prodName[it.product_id ?? ''] ?? 'Producto'} ×${cantidadVista(products.find((p) => p.id === it.product_id), it.qty)}`).join(' · ')}</div>
                 {/* AUDITORÍA CHOFER · antes de tocar la puerta: ¿está pagado o hay que cobrar? */}
-                <div className={'parada-pago ' + (order.payment_status === 'paid' ? 'parada-pago--ok' : 'parada-pago--cobrar')} data-testid="parada-pago">
+                {central ? <div className="parada-pago parada-pago--ok" data-testid="parada-pago">Se deja en la central · aquí no se cobra</div> : <div className={'parada-pago ' + (order.payment_status === 'paid' ? 'parada-pago--ok' : 'parada-pago--cobrar')} data-testid="parada-pago">
                   {order.payment_status === 'paid' ? 'Pagado · solo entregar'
                     : order.payment_status === 'parcial' ? 'Pago incompleto · cobra el saldo abajo al entregar'
                     : `Por cobrar${order.total != null ? ` · ${money(order.total)}` : ''}${(() => { const c = (order.shipping_meta as { cobro_al_recibir?: string } | null)?.cobro_al_recibir; return c === 'tarjeta' ? ' con terminal' : c === 'efectivo' ? ' en efectivo' : c === 'transferencia' ? ' por transferencia' : '' })()} · regístralo abajo al entregar`}
-                </div>
+                </div>}
                 <div className="parada-botones">
                   {telParaMarcar(deliv.phone) && <a className="btn ghost" href={`tel:${telParaMarcar(deliv.phone)}`} aria-label={`Llamar al ${deliv.phone}`}><Phone size={18} /> Llamar</a>}
-                  <a className="btn ghost" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(deliv.addr)}`} target="_blank" rel="noreferrer"><Navigation size={18} /> Navegar</a>
+                  <a className="btn ghost" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(navegarA)}`} target="_blank" rel="noreferrer"><Navigation size={18} /> Navegar</a>
                 </div>
               </div>
 
@@ -434,6 +444,8 @@ export function MisEntregas() {
                     </div>
                   )}
                 </div>
+              ) : central ? (
+                <DejarEnCentral shipmentId={s.id} folio={order.external_ref ?? order.id} onListo={(ok, texto) => { avisar(ok, texto); if (ok) reloadShipments() }} />
               ) : (
               <>
               {/* UX MODERNO · Fase 3 (auditoría: "cerrar una entrega cuesta demasiado"): tres pasos en orden, botones grandes. */}

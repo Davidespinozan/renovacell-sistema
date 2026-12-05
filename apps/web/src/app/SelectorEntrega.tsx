@@ -3,7 +3,7 @@
 // (o regalarlo), lo escribe con su motivo. Nunca se inventa una fecha: todo viene de entrega_opciones.
 import React, { useEffect, useRef, useState } from 'react'
 import { money } from '../lib/format'
-import { MOTIVO_ENTREGA, NOMBRE_PAQUETERIA, fechaCorta, avisoEnvioGratis, faltantePara, fleteTexto, localBajoMinimo, opcionDe, opcionesEntrega, promesaDe, requiereHorario, textoLlegada, type EleccionEntregaServidor, type HorarioElegido, type OpcionEntrega, type OpcionesEntrega, type ServicioElegido } from '../data/ops/entrega'
+import { MOTIVO_ENTREGA, NOMBRE_PAQUETERIA, esAutobusConChofer, fechaCorta, avisoEnvioGratis, faltantePara, fleteTexto, localBajoMinimo, opcionDe, opcionesEntrega, promesaDe, requiereHorario, textoLlegada, type EleccionEntregaServidor, type HorarioElegido, type OpcionEntrega, type OpcionesEntrega, type ServicioElegido } from '../data/ops/entrega'
 import { HorarioEntregaPicker } from './HorarioEntregaPicker'
 import { AvisoEnvioGratisVista } from './AvisoEnvioGratis'
 import { usePromesaDhl } from './PromesaPaqueteria'   // PAQ-SIMPLE · solo la paquetería; DHL promete con su cotización en vivo
@@ -127,7 +127,7 @@ export function SelectorEntrega({ subtotal, cp, value, onChange, cargar = opcion
               <span style={{ flex: 1 }}>
                 <b style={{ display: 'block', fontSize: 13 }}>{o.tipo === 'foraneo' && o.paqueteria ? NOMBRE_PAQUETERIA[o.paqueteria] ?? o.texto : o.texto} <span className="mono" style={{ fontWeight: 600, color: o.flete ? 'var(--ink-2)' : 'var(--green-deep)', marginLeft: 6 }}>{fleteTexto(o.flete, money)}</span></b>
                 <span style={{ fontSize: 12, color: 'var(--ink-3)' }}>
-                  {puede ? (requiereHorario(o) ? (on && value?.horario ? promesaDe({ ...o, horario: { ...value.horario, fin: '' } }, hoy) : 'Se agenda en un horario de media hora') : o.tipo === 'foraneo' ? llegadaForanea(o) : promesaDe(o, hoy)) : !o.disponible ? 'Pendiente de integrar' : MOTIVO_ENTREGA[o.motivo ?? ''] ?? 'No aplica'}
+                  {puede ? (requiereHorario(o) ? (on && value?.horario ? promesaDe({ ...o, horario: { ...value.horario, fin: '' } }, hoy) : esAutobusConChofer(o) ? 'El chofer lo lleva a la central de autobuses en uno de sus horarios' : 'Se agenda en un horario de media hora') : o.tipo === 'foraneo' ? llegadaForanea(o) : promesaDe(o, hoy)) : !o.disponible ? 'Pendiente de integrar' : MOTIVO_ENTREGA[o.motivo ?? ''] ?? 'No aplica'}
                   {fueraZona && puede ? ' · el CP no es de Culiacán: confirma que el chofer sí llega' : ''}
                 </span>
                 {puede && !on && (() => {
@@ -157,7 +157,7 @@ export function SelectorEntrega({ subtotal, cp, value, onChange, cargar = opcion
       {sel && esDhl && promesaDhl.aviso && <div className="ms" style={{ marginTop: 8, color: 'var(--ink-3)' }} data-testid="entrega-dhl-regla">{promesaDhl.aviso}</div>}
       {sel && necesitaHorario && (
         <div style={{ marginTop: 10, padding: 10, border: '1px solid ' + (value?.horario ? 'var(--line)' : 'var(--warn)'), borderRadius: 10, background: 'var(--surface-2, #fafafa)' }} data-testid="entrega-horario">
-          <div className="eyebrow" style={{ margin: '0 0 8px' }}>Horario de entrega {!value?.horario && <span style={{ fontWeight: 400, color: 'var(--warn)' }}>· elige uno para continuar</span>}</div>
+          <div className="eyebrow" style={{ margin: '0 0 8px' }}>{esAutobusConChofer(sel) ? 'Horario del chofer a la central de autobuses' : 'Horario de entrega'} {!value?.horario && <span style={{ fontWeight: 400, color: 'var(--warn)' }}>· elige uno para continuar</span>}</div>
           <HorarioEntregaPicker value={value?.horario ?? null} onChange={elegirHorario} cargar={cargarHorarios} compacto desde={value?.salida_programada ?? null} />
         </div>
       )}
