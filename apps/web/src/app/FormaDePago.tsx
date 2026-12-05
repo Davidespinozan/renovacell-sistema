@@ -35,7 +35,7 @@ export function FormaDePago({ total, modo, tipoEntrega = null, value, onChange, 
   // COBRO-ENTREGA (24 nov 2026) · en un pedido con chofer o para recoger, «Efectivo» de «Ya pagó» se confundía con «paga en
   // efectivo al recibir» y el pedido quedaba pagado sin que el chofer supiera que debía cobrar: se pregunta antes.
   const [preguntaEfectivo, setPreguntaEfectivo] = React.useState(false)
-  const cobraAlRecibir = modo === 'pedido' && (tipoEntrega === 'local' || tipoEntrega === 'recoge')
+  const cobraAlRecibir = modo === 'pedido' && (tipoEntrega === 'local' || tipoEntrega === 'recoge' || tipoEntrega === 'mostrador')
   const grupoDe = (f: FormaPago) => FORMAS.find((x) => x.id === f)?.grupo ?? 'ya'
   const [respuesta, setRespuesta] = React.useState<'ya' | 'despues' | null>(null)
   // Si ya hay una forma elegida, manda ella (p. ej. «No, lo cobra el chofer» pasa de «ya pagó» a «todavía no»).
@@ -96,7 +96,7 @@ export function FormaDePago({ total, modo, tipoEntrega = null, value, onChange, 
               data-testid={`${testId}-${f.id}`}
               style={{ textAlign: 'left', padding: '9px 11px', borderRadius: 11, border: '1px solid ' + (on ? 'var(--green-deep)' : 'var(--line)'), background: on ? 'var(--ok-bg, #EAF4EC)' : 'var(--cp-surface, #fff)', cursor: no ? 'not-allowed' : 'pointer', opacity: no ? 0.5 : 1, fontFamily: 'inherit' }}>
               <b style={{ display: 'block', fontSize: 13 }}>{f.texto}</b>
-              <span style={{ fontSize: 11.5, color: 'var(--ink-3)' }}>{no ? (f.id === 'al_recibir' && tipoEntrega === 'mostrador' ? 'Si paga al recoger, en Entrega elige «Recoger en sucursal»' : 'Solo en pedidos para enviar o recoger') : f.ayuda}</span>
+              <span style={{ fontSize: 11.5, color: 'var(--ink-3)' }}>{no ? 'Solo con chofer o si lo recoge en sucursal' : f.ayuda}</span>
             </button>
           )
         }))}
@@ -108,7 +108,7 @@ export function FormaDePago({ total, modo, tipoEntrega = null, value, onChange, 
         <div role="group" aria-label="¿Ya pagó en efectivo?" data-testid={`${testId}-pregunta-efectivo`} style={{ marginTop: 10, padding: '10px 12px', border: '1px solid var(--warn, #b45309)', borderRadius: 12, background: 'var(--warn-bg, #fff7ed)' }}>
           <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>¿Ya tienes el efectivo en la mano?</div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button type="button" className="btn sm" data-testid={`${testId}-efectivo-al-recibir`} onClick={() => { setPreguntaEfectivo(false); onChange({ forma: 'al_recibir', con: 'efectivo' }) }}>No, {tipoEntrega === 'recoge' ? 'paga al recoger' : 'lo cobra el chofer'}</button>
+            <button type="button" className="btn sm" data-testid={`${testId}-efectivo-al-recibir`} onClick={() => { setPreguntaEfectivo(false); onChange({ forma: 'al_recibir', con: 'efectivo' }) }}>No, {tipoEntrega === 'recoge' || tipoEntrega === 'mostrador' ? 'paga al recoger' : 'lo cobra el chofer'}</button>
             <button type="button" className="btn ghost sm" data-testid={`${testId}-efectivo-ya`} onClick={() => { setPreguntaEfectivo(false); onChange({ forma: 'efectivo' }) }}>Sí, ya me lo dio</button>
           </div>
         </div>
