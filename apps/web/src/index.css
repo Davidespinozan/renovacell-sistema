@@ -14,6 +14,7 @@
 @import './styles/ux-moderno.css';   /* UX MODERNO · Fase 0 (15 nov 2026): capa final, se puede quitar de un golpe */
 @import './styles/tactil.css';   /* CAPA TÁCTIL (27 nov 2026): iPad y tablets; solo pantallas táctiles, se quita de un golpe */
 @import './styles/escala.css';   /* ESCALA DE ESCRITORIO (28 nov 2026): todo más grande en pantallas anchas */
+@import './styles/botones.css';   /* BOTONES CON LÓGICA (5 dic 2026): sección = rayita, filtro = etiqueta clara; se quita de un golpe */
 
 @tailwind base;
 @tailwind components;

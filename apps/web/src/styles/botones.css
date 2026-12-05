@@ -1,0 +1,46 @@
+/* BOTONES CON LÓGICA (5 dic 2026, dueño: «demasiados botones que se ven iguales… como Instagram o WhatsApp»).
+   Cada trabajo tiene su propia forma, para que se entienda sin leer:
+     1) SECCIONES (Pestanas, ficha del cliente): texto con rayita verde abajo, nunca píldora.
+     2) ETAPAS (segunda fila de Pedidos): pestaña secundaria, texto más chico con rayita delgada.
+     3) FILTROS y elecciones (.fchip, .seg): etiqueta chica con contorno; la elegida en verde claro.
+     4) El verde fuerte queda solo para la acción principal (.btn).
+   Solo apariencia: no cambia permisos, nombres ni pantallas. Capa final: se quita de un golpe borrando su @import. */
+
+/* ── 3) Filtros y elecciones ─────────────────────────────────────────────────────────────────────────── */
+.seg{gap:6px !important}
+.seg button,.fchip{
+  border:1px solid var(--line) !important;background:var(--cp-surface,#fff) !important;color:var(--ink-2) !important;
+  border-radius:9px !important;min-height:34px;padding:0 12px !important;font-size:13px !important;font-weight:500 !important;
+  box-shadow:none !important;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.seg button:hover,.fchip:hover{border-color:var(--green-soft,#9cc9a5) !important;color:var(--ink) !important}
+.seg button.active,.seg button.on,.seg button[aria-pressed="true"],.seg button[aria-selected="true"],.fchip.on{
+  background:var(--ok-bg) !important;border-color:var(--ok-line) !important;color:var(--green-deep) !important;font-weight:600 !important;box-shadow:none !important}
+.seg-conteo{background:var(--cp-slate-100,#eef1f4) !important;color:var(--ink-2) !important}
+.seg button.active .seg-conteo,.seg button[aria-selected="true"] .seg-conteo,.seg button[aria-pressed="true"] .seg-conteo{background:var(--green-deep) !important;color:#fff !important}
+@media (max-width:640px){ .seg button,.fchip{min-height:36px;font-size:13.5px !important} }
+
+/* ── 1) Secciones: texto con rayita ──────────────────────────────────────────────────────────────────── */
+.seg.seg--pestanas,.seg.c360-tabs{
+  gap:2px !important;background:transparent !important;border:0 !important;border-bottom:1px solid var(--line) !important;
+  border-radius:0 !important;padding:0 !important;box-shadow:none !important;width:100% !important;max-width:100%;align-self:stretch;justify-self:stretch}
+.seg.seg--pestanas button,.seg.c360-tabs button{
+  border:0 !important;background:transparent !important;border-radius:0 !important;color:var(--ink-3) !important;
+  font-size:14px !important;font-weight:600 !important;padding:10px 14px 12px !important;min-height:44px;margin-bottom:-1px;
+  box-shadow:none !important;justify-content:center}
+.seg.seg--pestanas button:hover,.seg.c360-tabs button:hover{color:var(--ink) !important;border:0 !important}
+.seg.seg--pestanas button.active,.seg.seg--pestanas button[aria-selected="true"],
+.seg.c360-tabs button.active,.seg.c360-tabs button[aria-selected="true"]{
+  background:transparent !important;color:var(--green-deep) !important;box-shadow:inset 0 -3px 0 var(--green) !important}
+.seg.seg--pestanas button.active .seg-conteo,.seg.seg--pestanas button[aria-selected="true"] .seg-conteo{background:var(--green) !important;color:#fff !important}
+
+/* ── 2) Etapas: pestaña secundaria (más chica, rayita delgada, sin línea de fondo) ─────────────────────── */
+.seg.seg--pestanas.seg--sub{border-bottom:0 !important;margin-top:-8px;gap:0 !important}
+.seg.seg--pestanas.seg--sub button{font-size:13px !important;font-weight:500 !important;padding:6px 12px 8px !important;min-height:36px;margin-bottom:0}
+.seg.seg--pestanas.seg--sub button.active,.seg.seg--pestanas.seg--sub button[aria-selected="true"]{
+  background:transparent !important;border:0 !important;color:var(--green-deep) !important;font-weight:700 !important;box-shadow:inset 0 -2px 0 var(--green) !important}
+
+/* En el teléfono las secciones reparten el ancho (como WhatsApp); si no caben, se deslizan. */
+@media (max-width:640px){
+  .seg.seg--pestanas button,.seg.c360-tabs button{flex:1 0 auto;padding:10px 10px 12px !important;font-size:13.5px !important}
+  .seg.seg--pestanas.seg--sub button{flex:0 0 auto;font-size:12.5px !important}
+}

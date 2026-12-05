@@ -136,9 +136,9 @@ export function Guias() {
 
   return (
     <div className="grid" style={{ gap: 16 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
         <div className="seg" role="group" aria-label="Qué ver" data-testid="guias-vista">
-          <button type="button" className={vista === 'guias' ? 'active' : undefined} onClick={() => setVista('guias')} data-testid="guias-vista-guias">Guías · por entregar ({pendientes.length})</button>
+          <button type="button" className={vista === 'guias' ? 'active' : undefined} onClick={() => setVista('guias')} data-testid="guias-vista-guias">Por entregar ({pendientes.length})</button>
           <button type="button" className={vista === 'entregados' ? 'active' : undefined} onClick={() => setVista('entregados')} data-testid="guias-vista-entregados">Entregados ({entregados.length})</button>
         </div>
         <ExportButton
