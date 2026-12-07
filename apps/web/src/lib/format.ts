@@ -11,6 +11,13 @@ const MXN = new Intl.NumberFormat('es-MX', {
 const MXN2 = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', minimumFractionDigits: 2, maximumFractionDigits: 2 })
 export function money2(n: number | null | undefined): string { return n == null ? '—' : MXN2.format(n) }
 
+// Saldos y cobros: sin centavos si es cerrado, con centavos si no ($7,400 · $0.02). Así «falta» nunca se ve $0 cuando faltan
+// centavos (7 dic 2026, S336089: un producto de $0.01 dejó el total en $7,400.02 y la pantalla decía «falta $0»).
+export function moneyExacto(n: number | null | undefined): string {
+  if (n == null) return '—'
+  return Math.abs(n - Math.round(n)) > 0.004 ? MXN2.format(n) : MXN.format(n)
+}
+
 // Precio en MXN; null/undefined = "a consultar" (productos profesionales).
 export function money(n: number | null | undefined): string {
   if (n == null) return 'a consultar'

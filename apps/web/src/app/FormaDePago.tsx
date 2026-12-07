@@ -1,7 +1,7 @@
 // COBRO-U (23 nov 2026) · «Forma de pago», el MISMO paso en todos los puntos de venta: Caja (se lo lleva ahora y eventos),
 // Levantar pedido / Enviar o recoger (ficha, directorio, chat, Doctores) y Cobrar pedidos. Mismas formas, mismos textos.
 import React from 'react'
-import { money } from '../lib/format'
+import { money, moneyExacto } from '../lib/format'
 import { useBankAccounts } from '../data/hooks/useBankAccounts'
 import { hoyNegocio } from '../data/periodo'
 import { CON_AL_RECIBIR, FORMAS, TIPOS_TARJETA, pideTipoTarjeta, MAX_DIAS_CREDITO, faltaEnCobro, formaNoDisponible, sumarDiasISO, type CobroElegido, type FormaPago, type ModoCobro } from '../data/ops/cobro'
@@ -122,7 +122,7 @@ export function FormaDePago({ total, modo, tipoEntrega = null, value, onChange, 
           </div>
           {cambio != null && (
             <div className="tket-total" style={{ marginTop: 8, color: cambio < 0 ? 'var(--danger)' : 'var(--green-deep)' }}>
-              <span>{cambio < 0 ? 'Falta' : 'Cambio'}</span><b>{money(Math.abs(cambio))}</b>
+              <span>{cambio < 0 ? 'Falta' : 'Cambio'}</span><b>{moneyExacto(Math.abs(cambio))}</b>
             </div>
           )}
         </div>
@@ -132,11 +132,11 @@ export function FormaDePago({ total, modo, tipoEntrega = null, value, onChange, 
         <div style={{ marginTop: 10 }} data-testid={`${testId}-monto-box`}>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             <span style={{ fontSize: 12.5, color: 'var(--ink-3)', minWidth: 72 }}>¿Cuánto pagó?</span>
-            <input type="number" min={0} step="0.01" inputMode="decimal" value={value.monto ?? ''} placeholder={`${money(total)} (todo lo que debe)`} style={input} data-testid={`${testId}-monto`}
+            <input type="number" min={0} step="0.01" inputMode="decimal" value={value.monto ?? ''} placeholder={`${moneyExacto(total)} (todo lo que debe)`} style={input} data-testid={`${testId}-monto`}
               onChange={(e) => onChange({ ...value, monto: e.target.value === '' ? null : Math.max(0, Number(e.target.value) || 0) })} />
           </div>
           {value.monto != null && value.monto > 0 && value.monto + 0.009 < total && (
-            <div style={{ marginTop: 4, fontSize: 12, color: 'var(--warn)' }} data-testid={`${testId}-abono`}>Queda como <b>abono</b>: faltan <b>{money(total - value.monto)}</b>. El pedido pasa a Almacén cuando quede pagado completo.</div>
+            <div style={{ marginTop: 4, fontSize: 12, color: 'var(--warn)' }} data-testid={`${testId}-abono`}>Queda como <b>abono</b>: faltan <b>{moneyExacto(total - value.monto)}</b>. El pedido pasa a Almacén cuando quede pagado completo.</div>
           )}
         </div>
       )}

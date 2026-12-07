@@ -10,7 +10,7 @@ import { reloadOrders } from '../../data/store/ordersStore'
 import { Check, CreditCard, Send, X } from 'lucide-react'
 import { linksPago as clientePorDefecto, dominioDe, esBanBajio, type ClienteLinksPago, type LinkPago } from '../../data/ops/linksPago'
 import { useRoleOpcional } from '../../auth/RoleContext'
-import { money } from '../../lib/format'
+import { money, moneyExacto } from '../../lib/format'
 import { capitalizarNombre } from '../../lib/nombres'
 import { Vacio } from '../../app/EmptyState'
 import { useAllOrders } from '../../data/hooks/useOrders'
@@ -50,7 +50,7 @@ export function LinksPago({ cliente = clientePorDefecto }: { cliente?: ClienteLi
   const porConfirmar = porCobrar.filter((o) => idsPorConfirmar.has(o.id))
   const yaSalieron = porCobrar.filter((o) => !idsPorConfirmar.has(o.id))
   // ABONOS (28 nov 2026): cuánto ha pagado y cuánto falta, a la vista.
-  const abonoDe = (id: string) => { const d = dinero[id]; const c = Number(d?.cobrado_neto ?? 0); const ls = linksAbiertos(id); return (c > 0.009 ? ` · abonado ${money(c)} · falta ${money(Number(d?.saldo ?? 0))}` : '') + (ls.length ? ` · ${ls.length} link${ls.length === 1 ? '' : 's'} abierto${ls.length === 1 ? '' : 's'} por ${money(ls.reduce((t, l) => t + Number(l.monto), 0))}` : '') }
+  const abonoDe = (id: string) => { const d = dinero[id]; const c = Number(d?.cobrado_neto ?? 0); const ls = linksAbiertos(id); return (c > 0.009 ? ` · abonado ${moneyExacto(c)} · falta ${moneyExacto(Number(d?.saldo ?? 0))}` : '') + (ls.length ? ` · ${ls.length} link${ls.length === 1 ? '' : 's'} abierto${ls.length === 1 ? '' : 's'} por ${money(ls.reduce((t, l) => t + Number(l.monto), 0))}` : '') }
   const clienteDe = (o: { shipping_meta?: unknown }) => capitalizarNombre(((o.shipping_meta as { customer?: { name?: string } } | null)?.customer?.name) ?? '') || 'Cliente'
   const [pidiendo, setPidiendo] = useState<string | null>(null)
   const [cobrando, setCobrando] = useState<{ id: string; external_ref: string | null; total: number | null; shipping_meta?: unknown } | null>(null)
@@ -207,7 +207,7 @@ export function CobrarPedido({ pedido, onClose, onHecho }: { pedido: { id: strin
   return (
     <div className="overlay" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()} data-testid="cobrar-pedido">
-        <div className="mhead"><h3>Confirmar pago de {folio} · {Number(pedido.total ?? 0) > total + 0.009 ? `falta ${money(total)} de ${money(Number(pedido.total ?? 0))}` : money(total)}</h3></div>
+        <div className="mhead"><h3>Confirmar pago de {folio} · {Number(pedido.total ?? 0) > total + 0.009 ? `falta ${moneyExacto(total)} de ${moneyExacto(Number(pedido.total ?? 0))}` : moneyExacto(total)}</h3></div>
         <div className="mbody">
           {registrados.length > 0 && (
             <div className="sysnote" style={{ marginBottom: 10, fontSize: 12.5 }} data-testid="cobrar-registrados">
@@ -221,7 +221,7 @@ export function CobrarPedido({ pedido, onClose, onHecho }: { pedido: { id: strin
         <div className="mfoot" style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', padding: 14 }}>
           {/* Un botón apagado dice qué falta. */}
           {!cobro && <span style={{ marginRight: 'auto', alignSelf: 'center', fontSize: 12.5, color: 'var(--ink-3)' }} data-testid="cobrar-falta">Elige cómo pagó el cliente.</span>}
-          <button type="button" className="btn ghost" onClick={registrados.length ? () => onHecho(`${folio}: pagos registrados (${registrados.join(' + ')}); falta ${money(total)}.`) : onClose}>{registrados.length ? 'Listo' : 'Cancelar'}</button>
+          <button type="button" className="btn ghost" onClick={registrados.length ? () => onHecho(`${folio}: pagos registrados (${registrados.join(' + ')}); falta ${moneyExacto(total)}.`) : onClose}>{registrados.length ? 'Listo' : 'Cancelar'}</button>
           <button type="button" className="btn" disabled={!cobro || !!falta || enviando} onClick={() => void cobrar()} data-testid="cobrar-confirmar">{enviando ? 'Registrando…' : 'Confirmar pago'}</button>
         </div>
       </div>
