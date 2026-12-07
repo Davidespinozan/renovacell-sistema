@@ -25,9 +25,9 @@ describe('Admin Precios — 2 conceptos separados', () => {
 })
 
 describe('Seguridad / precio general', () => {
-  it('setBasePrice valida vendible y precio>0, y audita valor anterior→nuevo', () => {
+  it('setBasePrice valida vendible y precio ≥ 0 ($0 = sin costo desde 7 dic 2026), y audita valor anterior→nuevo', () => {
     expect(productsStoreSrc).toMatch(/sellable === false/)
-    expect(productsStoreSrc).toMatch(/price > 0/)
+    expect(productsStoreSrc).toMatch(/price >= 0/)
     expect(productsStoreSrc).toMatch(/Precio general actualizado/)
   })
   it('las mutaciones de volumen se auditan y validan', () => {

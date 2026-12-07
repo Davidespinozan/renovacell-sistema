@@ -123,3 +123,21 @@ describe('factura en partes', () => {
     expect(a.ok && a.formaPago).toBe('04')
   })
 })
+
+describe('Renglón sin costo (7 dic 2026, conectores RapidFill a $0)', () => {
+  it('un producto en $0 no va en la factura y el resto se timbra igual', () => {
+    const a = armarConceptos(base({ order: { id: 'o1', folio: 'S1', status: 'paid', payment_status: 'paid', total: 2320, shipping_cost: 0, currency: 'MXN' },
+      lineas: [{ product_id: 'p1', sku: 'BTX100', nombre: 'Botox 100', qty: 2, unit_price: 1160, ...f16 }, { product_id: 'c1', sku: 'SKU-1', nombre: 'CONECTORES RAPIDFILL', qty: 2, unit_price: 0, ...f16, validado: false }] }))
+    expect(a.ok).toBe(true)
+    if (!a.ok) return
+    expect(a.items).toHaveLength(1)
+    expect(a.total).toBe(2320)
+  })
+  it('si todo el pedido es sin costo, dice que no hay nada que facturar', () => {
+    const a = armarConceptos(base({ order: { id: 'o1', folio: 'S1', status: 'paid', payment_status: 'paid', total: 0, shipping_cost: 0, currency: 'MXN' },
+      lineas: [{ product_id: 'c1', sku: 'SKU-1', nombre: 'CONECTORES RAPIDFILL', qty: 2, unit_price: 0, ...f16 }], cobros: [] }))
+    expect(a.ok).toBe(false)
+    if (a.ok) return
+    expect(a.faltantes.join(' ')).toContain('No hay nada que facturar')
+  })
+})

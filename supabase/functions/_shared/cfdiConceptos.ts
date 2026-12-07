@@ -63,6 +63,12 @@ export function cantidadFiscal(qty: number, claveUnidad: string | null | undefin
   return claveUnidad === 'XBX' && /^media caja/i.test(unidadVenta ?? '') ? qty / 2 : qty
 }
 
+/** Renglón regalado: precio $0 (o importe $0). No se factura. */
+export function esSinCosto(l: { qty: number | string; unit_price: number | string | null; importe?: number | string | null }): boolean {
+  const imp = l.importe != null ? Number(l.importe) : Number(l.qty) * Number(l.unit_price ?? 0)
+  return Number(l.qty) > 0 && Math.abs(imp) < 0.005
+}
+
 /** Un concepto de Facturama desde un total final y su configuración fiscal validada. */
 export function concepto(nombre: string, sku: string | null, qty: number, totalLinea: number, f: ConceptoFiscal): { ok: true; item: ItemFacturama; base: number; iva: number } | { ok: false; error: string } {
   if (!f.validado || !f.clave_prod_serv || !f.clave_unidad || !f.objeto_imp || !f.tratamiento_iva || !f.descripcion_fiscal) return { ok: false, error: `${nombre}: su configuración fiscal no está validada.` }
@@ -110,7 +116,9 @@ export function armarConceptos(p: Preparado, formaElegida?: string | null): Arma
   const falta: string[] = [...(p.faltantes ?? [])]
   if (GENERICO.test(p.receiver?.rfc ?? '')) falta.push('Factura a público en general aún no soportada: captura el RFC del cliente.')
   const items: ItemFacturama[] = []; let base = 0; let iva = 0
-  for (const l of p.lineas) {
+  // SIN COSTO (7 dic 2026, conectores RapidFill): un renglón en $0 es un regalo; el SAT no acepta conceptos en $0, así que no
+  // va en la factura (sí va en el pedido y se empaca). Antes se les ponía $0.01 y dejaba centavos en el total.
+  for (const l of p.lineas.filter((x) => !esSinCosto(x))) {
     const c = concepto(l.nombre, l.sku, cantidadFiscal(Number(l.qty), l.clave_unidad, l.unidad_venta), l.importe != null ? Number(l.importe) : Number(l.qty) * Number(l.unit_price), l)
     if (c.ok) { items.push(c.item); base += c.base; iva += c.iva } else falta.push(c.error)
   }
@@ -118,6 +126,7 @@ export function armarConceptos(p: Preparado, formaElegida?: string | null): Arma
     if (!p.envio) falta.push('Envío: configura y valida su clave SAT en Revisión fiscal.')
     else { const c = concepto('Envío', null, 1, Number(p.order.shipping_cost), p.envio); if (c.ok) { items.push(c.item); base += c.base; iva += c.iva } else falta.push(c.error) }
   }
+  if (items.length === 0) falta.push('No hay nada que facturar: todo el pedido es sin costo.')
   const fp = formaDePago(p.cobros, formaElegida || p.forma_pago || p.parte?.forma_pago)
   if (!fp.ok) falta.push(fp.error)
   // PUE/PPD (4 dic 2026): solo se timbra lo PAGADO, y se timbra de contado (PUE) con la forma REAL. «99 · Por definir» es
@@ -166,7 +175,7 @@ export function armarGlobal(p: PreparadoGlobal, formaElegida?: string | null): A
       g.base += b; g.iva += v; grupos.set(k, g)
     }
     let okPedido = true
-    for (const l of o.lineas) {
+    for (const l of o.lineas.filter((x) => !esSinCosto(x))) {
       const c = concepto(l.nombre, l.sku, Number(l.qty), Number(l.qty) * Number(l.unit_price), l)
       if (c.ok) sumar(c.item, c.base, c.iva); else { falta.push(c.error); okPedido = false }
     }

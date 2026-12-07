@@ -105,7 +105,8 @@ export async function setBasePrice(id: string, price: number, name?: string): Pr
   const before = live.current().find((p) => p.id === id)
   if (!before) return { ok: false, error: 'Producto no encontrado.' }
   if (before.sellable === false) return { ok: false, error: 'Este producto no es vendible (variante/tarjeta visual); no tiene precio comercial editable.' }
-  if (!(price > 0)) return { ok: false, error: 'El precio debe ser mayor que 0.' }
+  // $0 = SIN COSTO (7 dic 2026, conectores RapidFill): se regala con el pedido y no va en la factura. Negativo, nunca.
+  if (!(price >= 0) || !Number.isFinite(price)) return { ok: false, error: 'El precio debe ser 0 o más.' }
   // El precio es lo que se cobra: "Guardado" solo se dice con el servidor confirmado.
   if (hasSupabase) {
     const r = await confirmar(`cambiar el precio de "${name ?? before.name}"`, supabase.from('products').update({ price }).eq('id', id))
