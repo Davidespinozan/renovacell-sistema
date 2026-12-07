@@ -38,6 +38,8 @@ import { Seccion } from '../home/primitives'
 import { entregar } from '../../data/ops/entregar'
 import { nombreSugerido } from '../../data/ops/rutaChofer'
 import { fmtDate } from '../../lib/format'
+import { useNotasAbiertas } from '../../data/ops/notasPedido'
+import { MarcaNota, NotasDelPedido } from '../../app/NotasDelPedido'
 
 const hoyLocal = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mazatlan', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
 const diaLocal = (iso: string | null | undefined) => (iso ? new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mazatlan', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso)) : '')
@@ -73,6 +75,7 @@ export function HoyAlmacen() {
   const hoy = hoyLocal()
   const { setScreen, user, role } = useRole()
   const corte = useCorteEntrega()
+  const notas = useNotasAbiertas()   // NOTAS DEL PEDIDO (7 dic 2026): «No darle salida» detiene el botón hasta que se resuelva
   // FILA DEL DÍA (27 nov 2026) · el Inicio muestra TODO lo que le toca a Almacén, agrupado por cuándo sale: también lo
   // que ya tiene chofer y espera salida (antes desaparecía de aquí) y lo que espera a que el cliente lo recoja.
   const [filtro, setFiltro] = useState<'todos' | 'atrasados' | 'preparar' | 'salir' | 'recoger' | 'camino'>('todos')
@@ -159,6 +162,7 @@ export function HoyAlmacen() {
   const boton = (o: Caso) => {
     const ent = entregaDe(o); const envio = envioDe[o.id]
     if (leTocaAAlmacen(o)) return <span className="hoy-le-toca" data-testid={`hoy-le-toca-${o.id}`}>Le toca a Alberto: generar la guía. Déjalo empacado y listo.</span>
+    if (notas[o.id]?.esperar) return <span className="hoy-le-toca hoy-le-toca--esperar" data-testid={`hoy-esperar-${o.id}`}>Ventas pidió <b>no darle salida</b> todavía. Lee la nota; cuando se pueda, toca «Ya se puede dar salida».</span>
     return o.__accion.tipo === 'preparar'
       ? <button className="btn hoy-accion" type="button" onClick={() => accion(o, 'preparar')} data-testid={`hoy-preparar-${o.id}`}><Icon name="layers" /> Preparar pedido</button>
       : o.__accion.tipo === 'despacho' && envio
@@ -175,6 +179,7 @@ export function HoyAlmacen() {
           <div className="hoy-detalle-nombre">{nombreDe(o)}</div>
           <div className="hoy-detalle-sub"><span className="mono">{o.external_ref}</span><span className={'pill ' + paso.pill}>{o.__accion.tipo === 'despacho' ? `Con ${driverName(envio?.driver_id ?? null)} · falta darle salida` : paso.texto}</span></div>
         </div>
+        <NotasDelPedido orderId={o.id} />
         <EntregaPill e={ent} />
         <div>
           <h4>Productos a empacar</h4>
@@ -210,6 +215,7 @@ export function HoyAlmacen() {
         <span className="taskrow-d"><span className="mono">{o.external_ref}</span> · {cajasTexto(o)} · {lugarDe(o)}</span>
         {debioSalir(o) && <span className="taskrow-d hoy-renglon-atraso">{debioSalir(o)}</span>}
       </span>
+      <MarcaNota r={notas[o.id]} />
       <span className={'pill ' + paso.pill} data-testid="hoy-paso">{paso.texto}</span>
     </button>
   )
@@ -228,6 +234,7 @@ export function HoyAlmacen() {
           <div className="hoy-detalle-nombre">{nombreDe(o)}</div>
           <div className="hoy-detalle-sub"><span className="mono">{o.external_ref}</span><span className={'pill ' + (espera ? 'p-neu' : 'p-blue')}>{espera ? 'Espera cobro' : envio?.driver_id ? `En camino con ${driverName(envio.driver_id)}` : 'En camino'}</span></div>
         </div>
+        <NotasDelPedido orderId={o.id} />
         {espera ? <EntregaPill e={entregaDe(o)} /> : envio && <div className="hoy-detalle-prod" data-testid="hoy-salio">Salió el {fmtDate(envio.created_at)}{envio.driver_id ? ` con ${driverName(envio.driver_id)}` : envio.carrier ? ` por ${envio.carrier.replace(/\s*\(T1\)/i, '')}` : ''}{envio.tracking_number ? <> · guía <span className="mono">{envio.tracking_number}</span>{rastreoUrl(envio) && <> · <a href={rastreoUrl(envio)!} target="_blank" rel="noopener noreferrer" data-testid="hoy-rastrear">rastrear</a></>}</> : null}</div>}
         <div><h4>Productos</h4>{o.items.filter((it) => cantidadQueSale(o, it) > 0).map((it) => <div key={it.id} className="hoy-detalle-prod"><b>{cantidadVista(byId[it.product_id ?? ''], cantidadQueSale(o, it))}</b> × {byId[it.product_id ?? '']?.name ?? 'Producto'}</div>)}<AvisoParcial o={o} nombre={(id) => byId[id]?.name ?? 'Producto'} /></div>
         {espera
@@ -277,7 +284,7 @@ export function HoyAlmacen() {
               <React.Fragment key={g.titulo + g.items[0].id}>
                 <div className="hoy-grupo" data-testid="hoy-grupo"><Icon name="clock" /> {g.titulo} <span>({g.items.length})</span>{(() => {
                   // Los que ya están preparados y se vendieron con chofer, todavía sin asignar. Con dos o más, un solo botón.
-                  const listos = g.items.filter((o) => o.__accion.tipo === 'enviar' && metodoSugerido(entregaDe(o)) === 'chofer')
+                  const listos = g.items.filter((o) => o.__accion.tipo === 'enviar' && metodoSugerido(entregaDe(o)) === 'chofer' && !notas[o.id]?.esperar)
                   return listos.length >= 2 ? <button type="button" className="btn sm hoy-lote" onClick={() => setLote({ pedidos: listos, salida: g.titulo })} data-testid="hoy-lote">Entregar los {listos.length} al chofer</button> : null
                 })()}</div>
                 {g.items.map((o) => renglon(o.id, o, pasoDe(o)))}

@@ -26,6 +26,8 @@ import { creditoAbierto, creditoVencido } from '../../data/ops/moneyView'
 import type { ProductSafe } from '../../data/types'
 import { cantidadVista, esMediaCaja } from '../../lib/cajas'
 import { clienteDePedido } from '../../data/mock/profiles'   // el nombre del cliente junto al folio (Almacén lo pidió)
+import { useNotasAbiertas } from '../../data/ops/notasPedido'
+import { MarcaNota, NotasDelPedido } from '../../app/NotasDelPedido'
 import { EntregaPill, ordenarPorSalida } from '../packing/Cola'   // HORA DE SALIDA (26 nov 2026): cuándo sale cada pedido, lo primero arriba
 // SOBRE PEDIDO (26 nov 2026): el pedido se vendió sin existencia y espera mercancía.
 const esSobrePedido = (o: { shipping_meta?: unknown }) => (((o.shipping_meta as { sobre_pedido?: unknown[] } | null)?.sobre_pedido) ?? []).length > 0
@@ -40,6 +42,7 @@ export function Surtido() {
   const [batchResult, setBatchResult] = useState<{ ok: number; fail: number; errors: string[] } | null>(null)
   const [batchBusy, setBatchBusy] = useState(false)
   const corte = useCorteEntrega()
+  const notas = useNotasAbiertas()   // NOTAS DEL PEDIDO (7 dic 2026): con «No darle salida» no se prepara ni entra al lote
 
   const byId = useMemo(() => {
     const m: Record<string, ProductSafe | undefined> = {}
@@ -79,11 +82,12 @@ export function Surtido() {
     return n
   })
 
-  const selIds = visibles.filter((o) => selected.has(o.id) && fulfillable[o.id]).map((o) => o.id)
+  const enLote = (o: OrderWithItems) => fulfillable[o.id] && !notas[o.id]?.esperar   // con «No darle salida» no entra al lote
+  const selIds = visibles.filter((o) => selected.has(o.id) && enLote(o)).map((o) => o.id)
   const selUnits = pending
     .filter((o) => selIds.includes(o.id))
     .reduce((sum, o) => sum + o.items.reduce((a, it) => a + it.qty, 0), 0)
-  const allFulfillable = visibles.filter((o) => fulfillable[o.id]).map((o) => o.id)
+  const allFulfillable = visibles.filter(enLote).map((o) => o.id)
 
   const selectAll = () => setSelected(new Set(allFulfillable))
   const clearSel = () => setSelected(new Set())
@@ -170,11 +174,11 @@ export function Surtido() {
               const lugar = e?.tipo === 'recoge' || e?.tipo === 'mostrador' ? 'Recoge en sucursal' : lugarCorto(d)
               return {
                 titulo: capitalizarNombre(clienteDePedido(o).name) || clienteDePedido(o).name,
-                sub: <><span className="mono">{o.external_ref}</span> · {o.items.length} producto{o.items.length === 1 ? '' : 's'}{lugar ? ` · ${lugar}` : ''}</>,
+                sub: <>{notas[o.id] && !notas[o.id].esperar && <><MarcaNota r={notas[o.id]} />{' '}</>}<span className="mono">{o.external_ref}</span> · {o.items.length} producto{o.items.length === 1 ? '' : 's'}{lugar ? ` · ${lugar}` : ''}</>,
                 nota: sal ? `${sal.etiqueta}${e?.paqueteria && e.tipo === 'foraneo' ? ` · ${e.texto}` : e?.tipo === 'local' ? ' · chofer' : ''}` : undefined,
                 aviso: sal?.cuando === 'atrasado',
-                pill: !canDo ? (esSobrePedido(o) ? { texto: 'Espera mercancía', clase: 'p-warn' } : { texto: 'Sin stock', clase: 'p-dang' }) : { texto: 'Por preparar', clase: 'p-warn' },
-                antes: canDo ? <input type="checkbox" checked={selected.has(o.id)} onChange={() => toggle(o.id)} aria-label={`Seleccionar ${o.external_ref}`} className="md-casilla" /> : <span className="md-casilla md-casilla--no" aria-hidden />,
+                pill: notas[o.id]?.esperar ? { texto: 'No darle salida', clase: 'p-dang' } : !canDo ? (esSobrePedido(o) ? { texto: 'Espera mercancía', clase: 'p-warn' } : { texto: 'Sin stock', clase: 'p-dang' }) : { texto: 'Por preparar', clase: 'p-warn' },
+                antes: canDo && !notas[o.id]?.esperar ? <input type="checkbox" checked={selected.has(o.id)} onChange={() => toggle(o.id)} aria-label={`Seleccionar ${o.external_ref}`} className="md-casilla" /> : <span className="md-casilla md-casilla--no" aria-hidden />,
               }
             }}
             detalle={(o) => {
@@ -199,6 +203,7 @@ export function Surtido() {
                       <span>Pedido el {fmtDate(o.created_at)}</span>
                     </div>
                   </div>
+                  <NotasDelPedido orderId={o.id} />
                   <EntregaPill e={entregaDelPedido(o.shipping_meta)} />
                   <div>
                     <h4>Productos a empacar</h4>
@@ -212,9 +217,11 @@ export function Surtido() {
                     ))}
                   </div>
                   <div className="hoy-detalle-accion">
-                    <button className="btn" type="button" onClick={() => setActive(o)} data-testid={`surtido-preparar-${o.id}`}>
+                    {notas[o.id]?.esperar
+                      ? <span className="hoy-le-toca hoy-le-toca--esperar" data-testid={`surtido-esperar-${o.id}`}>Ventas pidió <b>no darle salida</b> todavía. Lee la nota; cuando se pueda, toca «Ya se puede dar salida».</span>
+                      : <button className="btn" type="button" onClick={() => setActive(o)} data-testid={`surtido-preparar-${o.id}`}>
                       <Icon name="layers" /> Preparar este pedido
-                    </button>
+                    </button>}
                   </div>
                 </div>
               )
@@ -320,6 +327,7 @@ export function SurtirModal({
               <button className="mclose" type="button" onClick={onClose}><Icon name="x" /></button>
             </div>
             <div className="mbody">
+              <NotasDelPedido orderId={order.id} />
               {plans.map((p) => (
                 <ItemPlanRow key={p.item.id} plan={p} name={productsById[p.item.product_id ?? '']?.name ?? 'Producto'} producto={productsById[p.item.product_id ?? '']}
                   entrega={menos ? { valor: menos[p.item.id] ?? planBase.find((b) => b.item.id === p.item.id)!.allocations.reduce((n, a) => n + a.qty, 0), max: planBase.find((b) => b.item.id === p.item.id)!.allocations.reduce((n, a) => n + a.qty, 0), cambiar: (n) => { setConfirmaParcial(false); setErr(null); setMenos((m) => ({ ...(m ?? {}), [p.item.id]: n })) } } : undefined} />

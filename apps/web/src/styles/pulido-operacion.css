@@ -387,3 +387,4 @@
 .pv-campo{display:grid;gap:4px;font-size:13px}
 .pv-2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 @media (max-width:700px){.pv-sum{grid-template-columns:minmax(0,1fr) auto !important}.pv-sum .pv-num:nth-of-type(3),.pv-sum .pv-num:nth-of-type(4){display:none}.pv-det,.pv-2{grid-template-columns:1fr}}
+.hoy-le-toca--esperar{background:var(--ds-danger-bg);color:var(--ds-danger)}
