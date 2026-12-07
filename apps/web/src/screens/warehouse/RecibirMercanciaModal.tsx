@@ -35,19 +35,26 @@ export function RecibirMercanciaModal({ po, isAdmin, onClose, onDone }: {
   const pend = pendingQty(po)
   const abierta = isOpen(po)
   const [mode, setMode] = useState<'recibir' | 'excedente' | 'cerrar'>(abierta ? 'recibir' : 'excedente')
-  const [lotCode, setLotCode] = useState('')
-  const [expiry, setExpiry] = useState('')
-  const [qty, setQty] = useState(String(abierta ? aVista(prod, pend) : 1))
+  // VARIOS LOTES (7 dic 2026, Alberto: «no me deja recibir más de un lote en un producto»): un renglón por lote; cada
+  // renglón lleva su propio op_id (reintentar no duplica) y se registra por separado.
+  type Renglon = { key: string; lotCode: string; expiry: string; qty: string; opId: string }
+  const nuevoId = () => globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2) + Date.now().toString(36)
+  const [rows, setRows] = useState<Renglon[]>(() => [{ key: nuevoId(), lotCode: '', expiry: '', qty: String(abierta ? aVista(prod, pend) : 1), opId: '' }])
+  const setRow = (i: number, patch: Partial<Renglon>) => setRows((rs) => rs.map((x, j) => (j === i ? { ...x, ...patch } : x)))
+  const lotCode = rows[0]?.lotCode ?? ''; const expiry = rows[0]?.expiry ?? ''
   const [reason, setReason] = useState('')
   const [evidence, setEvidence] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const { opId } = useOpId()   // una intención = un op_id (reintentar NO duplica)
-  const n = mc ? aInterno(prod, Number(qty) || 0) : Math.max(0, parseInt(qty, 10) || 0)
+  const nDe = (q: string) => (mc ? aInterno(prod, Number(q) || 0) : Math.max(0, parseInt(q, 10) || 0))
+  const activos = mode === 'recibir' ? rows : rows.slice(0, 1)
+  const n = activos.reduce((a, x) => a + nDe(x.qty), 0)
   const needsReason = mode !== 'recibir'
   const valid = mode === 'cerrar'
     ? reason.trim().length >= 3
-    : lotCode.trim() !== '' && !!expiry && n > 0 && (mode !== 'recibir' || n <= pend) && (!needsReason || reason.trim().length >= 3)
+    : activos.every((x) => x.lotCode.trim() !== '' && !!x.expiry && nDe(x.qty) > 0) && (mode !== 'recibir' || n <= pend) && (!needsReason || reason.trim().length >= 3)
+  const agregarLote = () => setRows((rs) => [...rs, { key: nuevoId(), lotCode: '', expiry: '', qty: String(aVista(prod, Math.max(0, pend - n))), opId: '' }])
 
   const submit = async () => {
     if (!valid || busy) return
@@ -59,14 +66,27 @@ export function RecibirMercanciaModal({ po, isAdmin, onClose, onDone }: {
       onDone(`Orden cerrada incompleta (faltaron ${u(pend)}). Si se necesitan, genera una compra nueva.`)
       return
     }
-    const r = await recibirLote({
-      product_id: po.product_id, lot_code: lotCode.trim(), expiry_date: expiry, quantity: n, location: null,
-      unit_cost: po.unit_cost, replenishment_id: po.id, kind: mode === 'excedente' ? 'excedente' : 'orden',
-      reason: mode === 'excedente' ? reason : undefined, evidence: evidence.trim() || null, op_id: opId,
-    })
+    let r: Awaited<ReturnType<typeof recibirLote>> | null = null
+    const lista = activos.map((x, i) => ({ ...x, opId: x.opId || (i === 0 && activos.length === 1 ? opId : nuevoId()) }))
+    setRows((rs) => rs.map((x) => ({ ...x, opId: lista.find((y) => y.key === x.key)?.opId ?? x.opId })))
+    for (const x of lista) {
+      const q = nDe(x.qty)
+      r = await recibirLote({
+        product_id: po.product_id, lot_code: x.lotCode.trim(), expiry_date: x.expiry, quantity: q, location: null,
+        unit_cost: po.unit_cost, replenishment_id: po.id, kind: mode === 'excedente' ? 'excedente' : 'orden',
+        reason: mode === 'excedente' ? reason : undefined, evidence: evidence.trim() || null, op_id: x.opId,
+      })
+      if (!r.ok) {
+        setBusy(false)
+        const hechos = lista.slice(0, lista.indexOf(x)).map((y) => y.key)
+        if (hechos.length) setRows((rs) => rs.filter((y) => !hechos.includes(y.key)))   // los que ya entraron no se repiten
+        setErr(`${hechos.length ? `Entraron ${hechos.length} lote${hechos.length === 1 ? '' : 's'}; el lote ${x.lotCode.trim()} no: ` : ''}${r.error ?? 'No se pudo recibir la mercancía.'}`)
+        return
+      }
+      if (!hasSupabase && mode === 'recibir') markReceivedLocal(po.id, q)
+    }
     setBusy(false)
-    if (!r.ok) { setErr(r.error ?? 'No se pudo recibir la mercancía.'); return }
-    if (!hasSupabase && mode === 'recibir') markReceivedLocal(po.id, n)
+    if (!r) return
     onDone(mode === 'excedente'
       ? 'Excedente registrado como entrada separada (no suma a la compra).'
       : r.replenishment_status === 'parcial' ? `Recepción parcial registrada. Pendiente de recibir: ${u(r.pending_qty ?? pend - n)}.` : 'Mercancía recibida. Compra completa: ya está en inventario.')
@@ -94,13 +114,23 @@ export function RecibirMercanciaModal({ po, isAdmin, onClose, onDone }: {
           )}
           {mode !== 'cerrar' && (
             <>
-              <label style={{ ...lbl, marginTop: 0 }}>Código de lote</label>
-              <input style={fld} value={lotCode} onChange={(e) => setLotCode(e.target.value)} placeholder="p. ej. LT-2026-014" autoFocus aria-label="Código de lote" />
-              <label style={lbl}>Caducidad (obligatoria)</label>
-              <input type="date" style={fld} value={expiry} onChange={(e) => setExpiry(e.target.value)} aria-label="Caducidad" />
-              <label style={lbl}>{mode === 'excedente' ? 'Cantidad excedente' : `Cantidad que llegó${mc ? ' (cajas)' : ''} (máx. ${numeroVista(prod, pend)})`}</label>
-              <input type="number" min={mc ? 0.5 : 1} step={mc ? 0.5 : 1} max={mode === 'recibir' ? aVista(prod, pend) : undefined} style={fld} value={qty} onChange={(e) => setQty(e.target.value)} aria-label="Cantidad recibida" />
-              {mode === 'recibir' && n > pend && <div style={{ fontSize: 12, color: 'var(--danger)', marginTop: 6 }}>Supera lo pendiente ({u(pend)}). El excedente lo registra Dirección aparte.</div>}
+              {activos.map((x, i) => (
+                <div key={x.key} data-testid={`recibir-lote-${i}`} style={activos.length > 1 ? { padding: '10px 12px', border: '1px solid var(--line)', borderRadius: 12, marginTop: i ? 10 : 0 } : undefined}>
+                  {activos.length > 1 && <div style={{ display: 'flex', alignItems: 'center', fontSize: 12.5, fontWeight: 700 }}>Lote {i + 1}{<button type="button" className="btn ghost sm" style={{ marginLeft: 'auto' }} onClick={() => setRows((rs) => rs.filter((y) => y.key !== x.key))} data-testid={`recibir-quitar-${i}`}>Quitar</button>}</div>}
+                  <label style={{ ...lbl, marginTop: activos.length > 1 ? 6 : 0 }}>Código de lote</label>
+                  <input style={fld} value={x.lotCode} onChange={(e) => setRow(i, { lotCode: e.target.value })} placeholder="p. ej. LT-2026-014" autoFocus={i === activos.length - 1} aria-label="Código de lote" />
+                  <label style={lbl}>Caducidad (obligatoria)</label>
+                  <input type="date" style={fld} value={x.expiry} onChange={(e) => setRow(i, { expiry: e.target.value })} aria-label="Caducidad" />
+                  <label style={lbl}>{mode === 'excedente' ? 'Cantidad excedente' : `Cantidad de este lote${mc ? ' (cajas)' : ''}`}</label>
+                  <input type="number" min={mc ? 0.5 : 1} step={mc ? 0.5 : 1} max={mode === 'recibir' ? aVista(prod, pend) : undefined} style={fld} value={x.qty} onChange={(e) => setRow(i, { qty: e.target.value })} aria-label="Cantidad recibida" />
+                </div>
+              ))}
+              {mode === 'recibir' && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 10, flexWrap: 'wrap' }}>
+                  <button type="button" className="btn ghost sm" onClick={agregarLote} data-testid="recibir-agregar-lote">+ Agregar otro lote</button>
+                  <span style={{ fontSize: 12.5, color: n > pend ? 'var(--danger)' : 'var(--ink-3)' }} data-testid="recibir-suma">Llegaron {u(n)} de {u(pend)} pendientes{n > pend ? ' · supera lo pendiente; el excedente lo registra Dirección aparte' : ''}.</span>
+                </div>
+              )}
               {mode === 'recibir' && <div style={{ fontSize: 12, color: 'var(--ink-3)', marginTop: 8 }}>{mc ? 'Costo por caja' : 'Costo unitario'}: el de la compra (<b className="mono">${precioVista(prod, po.unit_cost).toLocaleString('es-MX')}</b>); se hereda al lote.</div>}
             </>
           )}
