@@ -3,6 +3,7 @@
 // decisión" con cada pedido: productos a empacar, dirección, cómo se vendió (ENT) y el botón de lo que toca ahora
 // (Preparar → Asignar envío), sin cambiar de pestaña. Las pestañas de detalle (Preparar pedidos, Por enviar, Guías,
 // Despacho, Seguimiento) siguen para consultar; esta es la de trabajar.
+import { ContactoCliente } from '../../app/ContactoCliente'
 import React, { useMemo, useState } from 'react'
 import { Icon } from '../../app/icons'
 import { Vacio } from '../../app/EmptyState'
@@ -102,7 +103,7 @@ export function HoyAlmacen() {
   const nPreparar = casos.filter((c) => c.__accion.tipo === 'preparar').length
   // RECOGER EN SUCURSAL (5 dic 2026, David): un pedido preparado que el cliente recoge (o de mostrador) no «sale»: se cuenta
   // en «Para recoger» desde que está preparado, aunque falte darle «Listo para recoger».
-  const seRecogeAqui = (o: OrderWithItems) => { const t = entregaDe(o)?.tipo; return t === 'recoge' || t === 'mostrador' }
+  const seRecogeAqui = (o: OrderWithItems) => { const e = entregaDe(o); return e?.tipo === 'recoge' || e?.tipo === 'mostrador' || !!e?.lleva_asesor }
   const porMarcarRecoger = casos.filter((c) => c.__accion.tipo !== 'preparar' && seRecogeAqui(c))
   const nSalir = casos.length - nPreparar - porMarcarRecoger.length   // preparados: por asignar envío o con chofer esperando salida
   const recoger = useMemo(() => paraRecoger(orders, (id) => !!envioVigente(shipments, id)), [orders, shipments])
@@ -150,6 +151,7 @@ export function HoyAlmacen() {
   const cajasTexto = (o: OrderWithItems) => { const n = cajasDe(o); return `${n} caja${n === 1 ? '' : 's'}` }
   const lugarDe = (o: OrderWithItems) => {
     const ent = entregaDe(o)
+    if (ent?.lleva_asesor) return `Lo lleva ${ent.lleva_asesor.nombre ?? 'el asesor'}`
     if (ent?.tipo === 'recoge' || ent?.tipo === 'mostrador') return 'Recoge en sucursal'
     const d = orderAddress(o.shipping_meta, null)
     return lugarCorto(d) || 'Sin dirección'
@@ -202,6 +204,7 @@ export function HoyAlmacen() {
           <h4>{recoge ? 'Entrega' : 'Dirección'}</h4>
           <div className="hoy-detalle-dir">{recoge ? ent?.texto : dir ? formatAddress(dir) : <span style={{ color: 'var(--warn)' }}>Sin dirección en el pedido</span>}{dir?.refs ? `\nRef.: ${dir.refs}` : ''}{dir?.phone ? `\nTel: ${dir.phone}` : ''}</div>
         </div>
+        <ContactoCliente orderId={o.id} />
         {errDespacho[o.id] && <div role="alert" style={{ fontSize: 12.5, color: 'var(--danger)' }}>{errDespacho[o.id]}</div>}
       </div>
     )

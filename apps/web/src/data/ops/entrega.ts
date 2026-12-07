@@ -33,9 +33,14 @@ export interface EntregaPedido {
   servicio?: ServicioPedido | null
   /** SALIDA PROGRAMADA · la salida la agendó el personal (no es la del día). */
   programada?: boolean
+  /** LO LLEVA UN ASESOR (7 dic 2026, Alejandra): el chofer está lleno y el asesor lo lleva (a la central o al cliente). Sin horario;
+   *  Almacén lo prepara y se lo entrega al asesor como «para recoger». */
+  lleva_asesor?: { id: string | null; nombre: string | null } | null
 }
 /** Lo que manda quien pide: la opción, el horario (entrega local) y, SOLO el personal, un flete distinto con su motivo. */
 export interface EleccionEntregaServidor { opcion: string; flete?: number; motivo?: string; horario?: HorarioElegido | null; servicio?: ServicioElegido | null; salida_programada?: string | null   // SALIDA PROGRAMADA · AAAA-MM-DD, solo personal
+  /** LO LLEVA UN ASESOR · solo personal; quita el horario del chofer. */
+  lleva_asesor?: boolean
   /** AUTOBÚS SOLO CIUDAD · solo al CAMBIAR la entrega de un pedido (pedido_cambiar_entrega): la terminal nueva. */
   terminal?: DireccionTerminal | null }
 

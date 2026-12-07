@@ -1,6 +1,7 @@
 // Cola de empaque: pedidos en estado "Empacado" (surtidos por Almacén), listos
 // para enviar. Asignar envío por paquetería (carrier+guía) o chofer propio.
 // Al asignar se crea el shipment y el pedido pasa a "En camino".
+import { ContactoCliente } from '../../app/ContactoCliente'
 import { clienteDePedido } from '../../data/mock/profiles'   // nombre del cliente junto al folio
 import { choferSugerido, leerUltimoChofer, recordarChofer, textoSiguientePaso } from '../../data/ops/entregarChofer'   // ALMACÉN · entregar al chofer en un paso
 import { Vacio } from '../../app/EmptyState'
@@ -75,6 +76,7 @@ export function ordenarPorSalida<T extends OrderWithItems>(lista: T[]): T[] {
 }
 export function metodoSugerido(e: EntregaPedido | null): Method {
   if (!e) return 'paqueteria'
+  if (e.lleva_asesor) return 'recoge'   // LO LLEVA UN ASESOR: Almacén se lo entrega en sucursal
   // AUTOBÚS CON HORARIO (4 dic 2026) · ETN / Unidos / Norte de Sinaloa con horario: los lleva el chofer a la central.
   return e.tipo === 'recoge' || e.tipo === 'mostrador' ? 'recoge' : e.paqueteria === 'chofer' || (esAutobusConChofer(e) && !!e.horario) ? 'chofer' : 'paqueteria'
 }
@@ -154,7 +156,7 @@ export function Cola() {
           renglon={(o) => {
             const e = entregaDe(o); const sal = e ? salidaDePedido(e, hoyLocal(), corte) : null; const env = envioVigente(shipments, o.id)
             const d = orderAddress(o.shipping_meta, null)
-            const lugar = e?.tipo === 'recoge' || e?.tipo === 'mostrador' ? 'Recoge en sucursal' : lugarCorto(d)
+            const lugar = e?.lleva_asesor ? `Lo lleva ${e.lleva_asesor.nombre ?? 'el asesor'} · ${lugarCorto(d)}` : e?.tipo === 'recoge' || e?.tipo === 'mostrador' ? 'Recoge en sucursal' : lugarCorto(d)
             const conChofer = o.status === 'packed' && env && env.status === 'por_despachar' && env.driver_id
             return {
               titulo: capitalizarNombre(clienteDePedido(o).name) || clienteDePedido(o).name,
@@ -185,6 +187,7 @@ export function Cola() {
             ))}
             </div>
             <AvisoParcial o={o} nombre={(id) => byId[id]?.name ?? 'Producto'} />
+            <ContactoCliente orderId={o.id} />
             {extrasDe(o).length > 0 && (
               <div data-testid="cola-extras" style={{ marginTop: 10, padding: '10px 12px', border: '1px solid var(--line)', borderRadius: 12, display: 'grid', gap: 8 }}>
                 <div style={{ fontSize: 12.5, fontWeight: 700 }}>{extrasDe(o).length === 1 ? '1 envío extra' : `${extrasDe(o).length} envíos extra`} · una guía por cada uno{o.status !== 'shipped' ? ' (el principal lleva lo demás)' : ''}</div>
@@ -543,7 +546,7 @@ export function AsignarModal({ order, onClose, paquete = 0 }: { order: OrderWith
 
               {method === 'recoge' ? (
                 <>
-                  <p style={{ fontSize: 13.5 }}>El cliente pasa por su pedido: no se genera guía ni se asigna chofer. Al marcarlo queda <b>listo para recoger</b>.</p>
+                  <p style={{ fontSize: 13.5 }}>{entregaPedido?.lleva_asesor ? <>Lo lleva <b>{entregaPedido.lleva_asesor.nombre ?? 'el asesor'}</b>: empácalo con los datos del destino y entrégaselo en sucursal. No se genera guía ni se asigna chofer.</> : 'El cliente pasa por su pedido: no se genera guía ni se asigna chofer.'} Al marcarlo queda <b>listo para recoger</b>.</p>
                   {error && <div style={{ fontSize: 12.5, color: 'var(--dang, #dc2626)', marginTop: 10 }}>{error}</div>}
                   <div style={{ display: 'flex', gap: 10, marginTop: 18, justifyContent: 'flex-end' }}>
                     <button className="btn ghost" type="button" onClick={onClose}>Cancelar</button>

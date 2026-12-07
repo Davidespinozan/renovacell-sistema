@@ -25,7 +25,7 @@ describe('alarma del equipo', () => {
     expect(textoAlarma('cliente_escribe')).toMatch(/escribiendo/)
   })
   it('push urgente: la Edge lo marca y el service worker no lo deja ir solo', () => {
-    expect(pushSrc).toMatch(/p\?\.action === 'aviso'/); expect(pushSrc).toMatch(/urgente: true/)
+    expect(pushSrc).toMatch(/p\?\.action === 'aviso'/); expect(pushSrc).toMatch(/urgente: c\.urgente !== false/)
     expect(pushShared).toMatch(/o\.para === 'personal' \? \{ urgente: true \}/)
     expect(sw).toMatch(/d\.urgente \? \{ requireInteraction: true, vibrate:/)
   })

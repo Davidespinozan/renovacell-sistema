@@ -1,6 +1,7 @@
 // Surtido (FEFO): toma un pedido pendiente del store compartido y lo surte
 // asignando lotes por caducidad ascendente. Al confirmar, descuenta lotes,
 // registra movimientos y mueve el pedido a Empacado (se ve en el Portal).
+import { ContactoCliente } from '../../app/ContactoCliente'
 import { Vacio } from '../../app/EmptyState'
 import { recargarInventario } from '../../data/store/lotsStore'
 import React, { useMemo, useState } from 'react'
@@ -234,6 +235,7 @@ export function Surtido() {
                       </div>
                     )
                   })()}
+                  <ContactoCliente orderId={o.id} />
                   <div className="hoy-detalle-accion">
                     {notas[o.id]?.esperar
                       ? <span className="hoy-le-toca hoy-le-toca--esperar" data-testid={`surtido-esperar-${o.id}`}>Ventas pidió <b>no darle salida</b> todavía. Lee la nota; cuando se pueda, toca «Ya se puede dar salida».</span>
