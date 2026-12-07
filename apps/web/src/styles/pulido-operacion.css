@@ -105,7 +105,9 @@
 .hoy-renglon{min-height:60px;cursor:pointer}
 .hoy-renglon .taskrow-d .mono{font-size:12.5px}
 .hoy-renglon--sel,button.hoy-renglon--sel:hover{background:var(--ds-brand-soft)}
-.hoy-detalle{position:sticky;top:88px;display:grid;gap:16px;padding:22px;max-height:calc(calc(100vh / var(--zoom-app, 1)) - 108px);overflow:auto;box-shadow:var(--ds-shadow)}
+/* 7 dic (Alberto: «si está largo el pedido no me deja bajar más»): el panel se pega arriba del área que se desplaza
+   (bajo la barra verde) y cabe entero en la pantalla; antes top 88 + alto se pasaba ~40 px y el final nunca se veía. */
+.hoy-detalle{position:sticky;top:16px;display:grid;gap:16px;padding:22px;max-height:calc(calc(100vh / var(--zoom-app, 1)) - 120px);max-height:calc(calc(100dvh / var(--zoom-app, 1)) - 120px);overflow-y:auto;overscroll-behavior:contain;box-shadow:var(--ds-shadow)}
 .hoy-detalle-cuerpo{display:grid;gap:16px;min-width:0}
 .hoy-detalle-cab{display:grid;gap:6px}
 .hoy-detalle-nombre{font-size:var(--ds-fs-xl);font-weight:600;line-height:1.25;color:var(--ink)}
