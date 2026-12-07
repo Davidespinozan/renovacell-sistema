@@ -1,7 +1,8 @@
 // SEGUIMIENTO (admin + staff de logística): todos los envíos —propios y
 // paquetería— con su estatus, y DETECCIÓN DE ATORADOS (vencidos o surtidos sin
 // salir). Es la vista para cazar el pedido que se atoró (caso S12840).
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
+import { escucharFiltro, tomarFiltro } from '../../data/store/filtroInicial'
 import { avisar, pedirTexto } from '../../app/dialogos'   // CALIDAD VISUAL · diálogos del sistema
 import { useRastreo } from '../../data/hooks/useRastreo'
 import { RastreoEnvio } from '../../app/RastreoEnvio'
@@ -74,6 +75,9 @@ export function Seguimiento({ embebido = false, soloEtapas }: { embebido?: boole
   const [medio, setMedio] = useState<MedioEnvio | 'todos'>('todos')
   const [etapa, setEtapa] = useState<EtapaEnvio | 'todas'>(soloEtapas?.[0] ?? 'todas')
   const etapasChips = soloEtapas ?? ETAPAS
+  // BUSCADOR (7 dic 2026, Alberto): un pedido encontrado arriba llega como «pedido:<id>» y se muestra SOLO ese.
+  const [solo, setSolo] = useState<string | null>(() => { if (embebido) return null; const f = tomarFiltro('seguimiento'); return f?.startsWith('pedido:') ? f.slice(7) : null })
+  useEffect(() => (embebido ? undefined : escucharFiltro('seguimiento', (f) => { tomarFiltro('seguimiento'); if (f.startsWith('pedido:')) setSolo(f.slice(7)) })), [embebido])
   const soloEtapasClave = soloEtapas?.join(',') ?? ''
   const etiquetaEtapa = (e: EtapaEnvio) => (soloEtapas ? ETIQUETA_DENTRO_CAMINO[e] : undefined) ?? ETIQUETA_ETAPA[e]
   // BLOQUE1 · el pedido regresó (rechazado, no estaba…): vuelve a Surtido para asignar otro chofer.
@@ -135,7 +139,8 @@ export function Seguimiento({ embebido = false, soloEtapas }: { embebido?: boole
       .sort((a, b) => Number(b.stuck) - Number(a.stuck) || (a.order.created_at < b.order.created_at ? 1 : -1))
   }, [orders, shipments, role, user, ownerByDoctor, byOrder, hoy, corte, embebido, soloEtapasClave])
   const cuenta = useMemo(() => contar(rows, medio), [rows, medio])
-  const visibles = embebido ? rows : rows.filter((r) => (medio === 'todos' || r.medio === medio) && (etapa === 'todas' || r.etapa === etapa))
+  const visibles = embebido ? rows : solo ? rows.filter((r) => r.order.id === solo) : rows.filter((r) => (medio === 'todos' || r.medio === medio) && (etapa === 'todas' || r.etapa === etapa))
+  const pedidoSolo = solo ? orders.find((o) => o.id === solo) ?? null : null
   // Lo que sigue en Almacén se avisa aparte de los «atorados»: así el número de atorados es el MISMO que ven en Inicio y en
   // el Tablero (preparados sin salir o con entrega vencida), y lo que Almacén no ha preparado tiene su propio aviso.
   const delMedio = rows.filter((r) => medio === 'todos' || r.medio === medio)
@@ -253,7 +258,17 @@ export function Seguimiento({ embebido = false, soloEtapas }: { embebido?: boole
         <div className="op-vacio"><Vacio plano icono="truck" titulo="Sin pedidos en camino" data-testid="seguimiento-vacio" /></div>
       )}
 
-      {!embebido && rows.length > 0 && visibles.length === 0 && (
+      {solo && (
+        <div className="sysnote" style={{ alignItems: 'center' }} data-testid="seg-solo">
+          <Icon name="search" />
+          <span>{visibles.length ? <>Mostrando solo el pedido <b>{pedidoSolo?.external_ref ?? ''}</b>.</> : pedidoSolo
+            ? <>El pedido <b>{pedidoSolo.external_ref}</b> {pedidoSolo.status === 'cancelled' ? 'está cancelado' : 'todavía no le toca a Almacén (espera pago o autorización de Ventas)'}.</>
+            : 'No encontré ese pedido.'}</span>
+          <button type="button" className="btn ghost sm" style={{ marginLeft: 'auto' }} onClick={() => setSolo(null)} data-testid="seg-solo-todos">Ver todos</button>
+        </div>
+      )}
+
+      {!solo && !embebido && rows.length > 0 && visibles.length === 0 && (
         <div className="op-vacio"><Vacio plano icono="truck" titulo="Nada con ese filtro" data-testid="seg-filtro-vacio"
           pista={etapa !== 'todas' ? `No hay pedidos en «${etiquetaEtapa(etapa)}»${medio !== 'todos' ? ` de ${ETIQUETA_MEDIO[medio].toLowerCase()}` : ''}.` : undefined}
           accion={<button type="button" className="btn sm" onClick={() => setEtapa('todas')} data-testid="seg-ver-todos">Ver todos{medio !== 'todos' ? ` los de ${ETIQUETA_MEDIO[medio].toLowerCase()}` : ''}</button>} /></div>
