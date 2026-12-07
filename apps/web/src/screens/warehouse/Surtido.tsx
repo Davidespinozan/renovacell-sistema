@@ -6,7 +6,7 @@ import { recargarInventario } from '../../data/store/lotsStore'
 import React, { useMemo, useState } from 'react'
 import { Icon } from '../../app/icons'
 import { PageHead } from '../../app/PageHead'
-import { fmtDate, money } from '../../lib/format'
+import { fmtDate } from '../../lib/format'
 import { useAllOrders, type OrderWithItems } from '../../data/hooks/useOrders'
 import { useLots } from '../../data/hooks/useLots'
 import { useProducts } from '../../data/hooks/useProducts'
@@ -18,13 +18,13 @@ import { entregaDelPedido, esperaSalida, fechaCorta, salidaDePedido, grupoDePrep
 import { useCorteEntrega } from '../../data/hooks/useCorteEntrega'
 import { ListaDetalle } from '../../app/ListaDetalle'
 import { capitalizarNombre } from '../../lib/nombres'
-import { lugarCorto, orderAddress } from '../../data/ops/shippingAddress'
+import { formatAddress, lugarCorto, orderAddress } from '../../data/ops/shippingAddress'
 import { hoyNegocio, sumarDias } from '../../data/periodo'
 import { ProgramarSalida } from '../../app/ProgramarSalida'
 import { useOrderMoney } from '../../data/hooks/useMoney'
 import { creditoAbierto, creditoVencido } from '../../data/ops/moneyView'
 import type { ProductSafe } from '../../data/types'
-import { cantidadVista, esMediaCaja } from '../../lib/cajas'
+import { cantidadVista, esMediaCaja, numeroVista } from '../../lib/cajas'
 import { clienteDePedido } from '../../data/mock/profiles'   // el nombre del cliente junto al folio (Almacén lo pidió)
 import { useNotasAbiertas } from '../../data/ops/notasPedido'
 import { MarcaNota, NotasDelPedido } from '../../app/NotasDelPedido'
@@ -207,15 +207,31 @@ export function Surtido() {
                   <EntregaPill e={entregaDelPedido(o.shipping_meta)} />
                   <div>
                     <h4>Productos a empacar</h4>
-                    {o.items.map((it) => (
-                      <div key={it.id} className="coitem">
-                        <span>
-                          {byId[it.product_id ?? '']?.name ?? 'Producto'} <span style={{ color: 'var(--ink-3)' }}>×{cantidadVista(byId[it.product_id ?? ''], it.qty)}</span>{/* CAJAS-MEDIOS */}
-                        </span>
-                        <span className="mono">{money((it.unit_price ?? 0) * it.qty)}</span>
-                      </div>
-                    ))}
+                    {/* MISMO DETALLE QUE INICIO (7 dic 2026, Alberto): sin precios, con lotes y dirección. */}
+                    {o.items.map((it) => <div key={it.id} className="hoy-detalle-prod"><b>{cantidadVista(byId[it.product_id ?? ''], it.qty)}</b> × {byId[it.product_id ?? '']?.name ?? 'Producto'}</div>)}
                   </div>
+                  {(() => {
+                    const planes = planSurtido(o, lots, mapaEnCustodia())
+                    return (
+                      <div data-testid={`surtido-lotes-${o.id}`}>
+                        <h4>Lotes que se descuentan <span className="hoy-lotes-nota">· sale primero el que caduca primero</span></h4>
+                        {planes.flatMap((pl) => pl.allocations.map((a) => (
+                          <div key={pl.item.id + a.lot.id} className="hoy-detalle-prod"><b>{numeroVista(byId[pl.item.product_id ?? ''], a.qty)}</b> × {byId[pl.item.product_id ?? '']?.name ?? 'Producto'} · lote <span className="mono">{a.lot.lot_code}</span></div>
+                        )))}
+                        {planes.filter((pl) => pl.shortfall > 0).map((pl) => <div key={'f' + pl.item.id} className="hoy-detalle-prod" role="alert" style={{ color: 'var(--danger)' }}>Falta existencia: {numeroVista(byId[pl.item.product_id ?? ''], pl.shortfall)} × {byId[pl.item.product_id ?? '']?.name ?? 'producto'}</div>)}
+                      </div>
+                    )
+                  })()}
+                  {(() => {
+                    const ent = entregaDelPedido(o.shipping_meta); const dir = orderAddress(o.shipping_meta, null)
+                    const recoge = ent?.tipo === 'recoge' || ent?.tipo === 'mostrador'
+                    return (
+                      <div>
+                        <h4>{recoge ? 'Entrega' : 'Dirección'}</h4>
+                        <div className="hoy-detalle-dir">{recoge ? ent?.texto : dir ? formatAddress(dir) : <span style={{ color: 'var(--warn)' }}>Sin dirección en el pedido</span>}{dir?.refs ? `\nRef.: ${dir.refs}` : ''}{dir?.phone ? `\nTel: ${dir.phone}` : ''}</div>
+                      </div>
+                    )
+                  })()}
                   <div className="hoy-detalle-accion">
                     {notas[o.id]?.esperar
                       ? <span className="hoy-le-toca hoy-le-toca--esperar" data-testid={`surtido-esperar-${o.id}`}>Ventas pidió <b>no darle salida</b> todavía. Lee la nota; cuando se pueda, toca «Ya se puede dar salida».</span>
