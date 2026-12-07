@@ -44,6 +44,7 @@ import { envioDeChofer } from '../../data/ops/autobusCentral'   // AUTOBÚS CON 
 import { useCorteEntrega } from '../../data/hooks/useCorteEntrega'
 import { sinServiciosExcluidos } from '../../../../../supabase/functions/_shared/cotizarEnvio'   // PAQ-SIMPLE · la MISMA lista de servicios prohibidos que el servidor
 import { leerGuiaPdf, type GuiaLeida } from '../../lib/leerGuiaPdf'   // 4 dic · subir la guía en PDF y que la detecte
+import { imprimirPdf } from '../../lib/imprimirPdf'   // 7 dic · al subirla sale para imprimir
 import { PAQ_MANUALES, esPaqManual, guardarEtiquetaSubida, registrarGuiaManual, urlRastreoEstafeta, validarCostoGuia, validarGuiaManual, type PaqManual, NOMBRE_CON_API, registrarGuiaFuera, validarGuiaFuera, type ProveedorConApi } from '../../data/shipping/estafeta'
 import { listarEmpaques, medidasTexto, type Empaque } from '../../data/ops/empaques'
 import { cantidadVista } from '../../lib/cajas'
@@ -301,6 +302,7 @@ export function AsignarModal({ order, onClose, paquete = 0 }: { order: OrderWith
   const [leyendo, setLeyendo] = useState(false)
   const subirGuia = async (archivo: File | null | undefined) => {
     if (!archivo) return
+    imprimirPdf(archivo)   // 7 dic · Alberto: «al subir la guía, que me salga para imprimir»
     setLeyendo(true); setError(null)
     const leida = await leerGuiaPdf(archivo)
     setLeyendo(false)
@@ -496,7 +498,7 @@ export function AsignarModal({ order, onClose, paquete = 0 }: { order: OrderWith
               <div style={{ display: 'flex', gap: 10, justifyContent: 'center', marginTop: 16, flexWrap: 'wrap' }}>
                 {/* GUÍA HECHA FUERA (28 nov 2026, dueño: «ese botón no me lleva a nada») · sin etiqueta del sistema no se ofrece imprimir */}
                 {(esPaqManual(result.provider) && result.provider !== 'estafeta') || (!result.labelUrl && result.provider !== 'estafeta')
-                  ? <span className="pill p-green" data-testid="guia-manual-ok"><span className="d" /> Guía {result.carrier} registrada</span>
+                  ? <>{subida && <button type="button" className="btn" onClick={() => imprimirPdf(subida.archivo)} data-testid="guia-imprimir-final"><Icon name="download" /> Imprimir guía</button>}<span className="pill p-green" data-testid="guia-manual-ok"><span className="d" /> Guía {result.carrier} registrada</span></>
                   : result.provider === 'estafeta' && !result.labelUrl
                   ? <a className="btn" href={urlRastreoEstafeta(result.tracking)} target="_blank" rel="noreferrer" data-testid="estafeta-rastreo"><Icon name="truck" /> Ver rastreo en Estafeta</a>
                   : <a className="btn" href={result.labelUrl} target="_blank" rel="noreferrer"><Icon name="download" /> Imprimir etiqueta</a>}
@@ -624,6 +626,7 @@ export function AsignarModal({ order, onClose, paquete = 0 }: { order: OrderWith
                         <Icon name="receipt" /> {leyendo ? 'Leyendo la guía…' : subida ? 'Subir otra guía (PDF)' : 'Subir la guía en PDF'}
                         <input type="file" accept="application/pdf,.pdf" hidden onChange={(e) => { void subirGuia(e.target.files?.[0]); e.target.value = '' }} data-testid="guia-subir-input" />
                       </label>
+                      {subida && <button type="button" className="btn ghost sm" style={{ justifySelf: 'start' }} onClick={() => imprimirPdf(subida.archivo)} data-testid="guia-imprimir"><Icon name="download" /> Imprimir la guía otra vez</button>}
                       {subida?.leida && (() => {
                         const l = subida.leida
                         const cpPedido = receiver.address.cp
