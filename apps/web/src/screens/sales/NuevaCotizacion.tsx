@@ -1,5 +1,6 @@
 // COTIZACIONES · el vendedor arma la cotización de su cliente (mismo buscador y mismos precios previstos que "Levantar
 // pedido") y la manda por la conversación o por correo. El servidor pone y congela los precios; vigente 7 días.
+import { CampoCantidad } from '../../app/CampoCantidad'
 import { useRoleOpcional } from '../../auth/RoleContext'
 import React, { useMemo, useState } from 'react'
 import { borrarBorrador, leerBorrador, useGuardarBorrador } from '../../data/store/borradores'
@@ -57,6 +58,7 @@ export function NuevaCotizacion({ customer, conversationId, chat, onClose, onCre
   const empezarDeNuevo = () => { setCart({}); setNotas(''); borrarBorrador(claveBorrador); setAvisoBorrador(false) }
   const eff = (id: string, q: number) => { const p = vendibles.find((x) => x.id === id); return p ? effectiveUnitPrice(p.price, volRules, p.id, q, vq[p.id]) ?? p.price ?? 0 : 0 }
   const total = lineas.reduce((s, [id, q]) => s + eff(id, q) * q, 0)
+  const poner = (id: string, texto: string) => { const n = Math.floor(Number(texto)); if (Number.isFinite(n)) setCart((c) => ({ ...c, [id]: Math.max(0, Math.min(999, n)) })) }
   const cambiar = (id: string, d: number) => setCart((c) => ({ ...c, [id]: Math.max(0, Math.min(999, (c[id] ?? 0) + d)) }))
 
   const crear = async () => {
@@ -121,7 +123,9 @@ export function NuevaCotizacion({ customer, conversationId, chat, onClose, onCre
                       <span className="cot-prod-tx"><b>{p.name}</b><small>{money(precioVista(p, q ? eff(p.id, q) : p.price ?? 0))}{esMediaCaja(p) ? ' por caja' : ''}{promo ? ` · ${promo}` : ''}</small></span>
                       <span className="cot-qty">
                         {q > 0 && <button type="button" className="rc-mini" onClick={() => cambiar(p.id, -1)} aria-label={`Quitar ${p.name}`}><Minus size={14} /></button>}
-                        {q > 0 && <span className="mono">{numeroVista(p, q)}</span>}{/* CAJAS-MEDIOS */}
+                        {/* CANTIDAD ESCRITA (7 dic 2026, Roberto: en cotizaciones solo se podía con clics). Medias cajas siguen con +/−. */}
+                        {q > 0 && (esMediaCaja(p) ? <span className="mono">{numeroVista(p, q)}</span>
+                          : <CampoCantidad qty={q} etiqueta={`Cantidad de ${p.name}`} testid="cot-cantidad" onPoner={(t) => poner(p.id, t)} />)}{/* CAJAS-MEDIOS */}
                         <button type="button" className="rc-mini" onClick={() => cambiar(p.id, 1)} aria-label={`Agregar ${p.name}`}><Plus size={14} /></button>
                       </span>
                     </li>

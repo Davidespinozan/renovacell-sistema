@@ -35,4 +35,17 @@ describe('<NuevaCotizacion> desde Punto de venta', () => {
     await waitFor(() => expect(cancelar).toHaveBeenCalledWith('c1'))
     expect(await screen.findByTestId('cot-msg')).toHaveTextContent(/C-2001.*C-2000 se canceló/)
   })
+  it('la cantidad se escribe con número, no solo con clics (7 dic, Roberto)', async () => {
+    const crear = vi.fn(async () => ({ ok: true as const, data: { id: 'c3', folio: 'C-2002', lineas: [], total: 0, vigente_hasta: new Date().toISOString(), notas: null } }))
+    render(<NuevaCotizacion customer={{ id: 'cu1', name: 'Roberto' }} initialCart={{ p1: 1 }} cliente={{ crear } as never} onClose={() => {}} />)
+    const campo = screen.getByLabelText('Cantidad de INNOTOX 100 UI') as HTMLInputElement
+    fireEvent.change(campo, { target: { value: '' } })          // borrar para escribir: no desaparece
+    expect(screen.getByLabelText('Cantidad de INNOTOX 100 UI')).toBeTruthy()
+    fireEvent.change(campo, { target: { value: '50' } })
+    fireEvent.blur(campo)
+    expect((screen.getByLabelText('Cantidad de INNOTOX 100 UI') as HTMLInputElement).value).toBe('50')
+    fireEvent.click(screen.getByTestId('cot-crear'))
+    await waitFor(() => expect(crear).toHaveBeenCalled())
+    expect((crear.mock.calls[0] as unknown[])[1]).toEqual([{ product_id: 'p1', qty: 50 }])
+  })
 })
