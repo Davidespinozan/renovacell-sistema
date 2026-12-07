@@ -13,7 +13,8 @@ import { useProducts } from '../../data/hooks/useProducts'
 import { planSurtido, canFulfill, surtirPedido, mapaEnCustodia, parcialPosible, recortarPlan, piezasQueSalen, piezasQueFaltan, surtirParcial, type ItemPlan } from '../../data/ops/surtir'
 import { esComplemento, folioOriginal } from '../../data/ops/seguimiento'   // ENTREGAS PARCIALES
 import { useOpId } from '../../data/hooks/useOpId'
-import { isSurtible } from '../../data/ops/seguimiento'
+import { isSurtible, cantidadQueSale } from '../../data/ops/seguimiento'
+import { AvisoParcial } from '../../app/AvisoParcial'
 import { entregaDelPedido, esperaSalida, fechaCorta, salidaDePedido, grupoDePreparar, medioDePreparar } from '../../data/ops/entrega'
 import { useCorteEntrega } from '../../data/hooks/useCorteEntrega'
 import { ListaDetalle } from '../../app/ListaDetalle'
@@ -208,7 +209,8 @@ export function Surtido() {
                   <div>
                     <h4>Productos a empacar</h4>
                     {/* MISMO DETALLE QUE INICIO (7 dic 2026, Alberto): sin precios, con lotes y dirección. */}
-                    {o.items.map((it) => <div key={it.id} className="hoy-detalle-prod"><b>{cantidadVista(byId[it.product_id ?? ''], it.qty)}</b> × {byId[it.product_id ?? '']?.name ?? 'Producto'}</div>)}
+                    {o.items.filter((it) => cantidadQueSale(o, it) > 0).map((it) => <div key={it.id} className="hoy-detalle-prod"><b>{cantidadVista(byId[it.product_id ?? ''], cantidadQueSale(o, it))}</b> × {byId[it.product_id ?? '']?.name ?? 'Producto'}</div>)}
+                    <AvisoParcial o={o} nombre={(id) => byId[id]?.name ?? 'Producto'} />
                   </div>
                   {(() => {
                     const planes = planSurtido(o, lots, mapaEnCustodia())
