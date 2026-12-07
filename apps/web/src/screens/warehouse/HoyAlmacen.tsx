@@ -15,7 +15,7 @@ import { isSurtible, cantidadQueSale } from '../../data/ops/seguimiento'
 import { AvisoParcial } from '../../app/AvisoParcial'   // ENTREGAS PARCIALES
 import { lugarCorto, orderAddress, formatAddress } from '../../data/ops/shippingAddress'
 import { recoleccionDe } from '../../data/shipping/recoleccion'
-import { AsignarModal, EntregaPill, entregaDe, metodoSugerido, ordenarPorSalida } from '../packing/Cola'
+import { AsignarModal, EntregaPill, conGuiaSinSalida, entregaDe, metodoSugerido, ordenarPorSalida } from '../packing/Cola'
 import { textoSiguientePaso } from '../../data/ops/entregarChofer'
 import { agruparPorSalida, grupoDeSalida, textoLlevarACentral } from '../../data/ops/entrega'
 import { useCorteEntrega } from '../../data/hooks/useCorteEntrega'
@@ -45,9 +45,9 @@ import { MarcaNota, NotasDelPedido } from '../../app/NotasDelPedido'
 const hoyLocal = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mazatlan', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
 const diaLocal = (iso: string | null | undefined) => (iso ? new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mazatlan', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso)) : '')
 
-type Accion = { tipo: 'preparar' } | { tipo: 'enviar' } | { tipo: 'despacho' } | { tipo: 'pago' }
+type Accion = { tipo: 'preparar' } | { tipo: 'enviar' } | { tipo: 'despacho' } | { tipo: 'salida_guia' } | { tipo: 'pago' }
 export function accionDe(o: OrderWithItems, liberado: boolean, envio: Shipment | undefined): Accion | null {
-  if (o.status === 'packed') return envio && envio.status === 'por_despachar' ? { tipo: 'despacho' } : { tipo: 'enviar' }
+  if (o.status === 'packed') return envio && envio.status === 'por_despachar' ? { tipo: 'despacho' } : conGuiaSinSalida(o, envio) ? { tipo: 'salida_guia' } : { tipo: 'enviar' }
   if (isSurtible(o, { liberado })) return { tipo: 'preparar' }
   if (!liberado && ['pending_payment', 'draft', 'paid'].includes(o.status ?? '')) return null   // espera pago: no es decisión de Almacén
   return null
@@ -89,6 +89,14 @@ export function HoyAlmacen() {
     const e = d.ok ? await markShipped(o.id, { method: 'chofer', driver: driverName(envio.driver_id), driver_id: envio.driver_id }) : d
     setDespachando(null)
     if (!e.ok) setErrDespacho((m) => ({ ...m, [o.id]: d.ok ? `La carga salió, pero el pedido NO pasó a En camino. ${e.error}` : `NO se despachó. ${e.error}` }))
+  }
+  // GUÍA SIN SALIDA (7 dic 2026, Alberto): la guía ya está; la salida se da cuando la paquetería se lo lleva.
+  const darSalidaGuia = async (o: OrderWithItems, envio: Shipment) => {
+    if (despachando) return
+    setDespachando(o.id); setErrDespacho((m) => ({ ...m, [o.id]: '' }))
+    const e = await markShipped(o.id, { method: 'paqueteria', carrier: envio.carrier ?? null, tracking: envio.tracking_number ?? null })
+    setDespachando(null)
+    if (!e.ok) setErrDespacho((m) => ({ ...m, [o.id]: `NO se le dio salida. ${e.error}` }))
   }
   // ENT-H · entregas locales de hoy con su horario (agenda del servidor).
   const agenda = useAgendaEntregas(hoy, hoy)
@@ -158,7 +166,7 @@ export function HoyAlmacen() {
   }
   // AUXILIAR (Blanca): la guía de paquetería la genera Almacén. En vez de un botón que la lleva a un aviso, lo dice aquí.
   const leTocaAAlmacen = (o: Caso) => role === 'packing' && o.__accion.tipo === 'enviar' && metodoSugerido(entregaDe(o)) === 'paqueteria'
-  const pasoDe = (o: Caso) => (leTocaAAlmacen(o) ? { texto: 'Espera la guía', pill: 'p-neu' } : o.__accion.tipo === 'preparar' ? { texto: 'Por preparar', pill: 'p-warn' } : o.__accion.tipo === 'despacho' ? { texto: 'Falta darle salida', pill: 'p-blue' } : { texto: 'Preparado', pill: 'p-ok' })
+  const pasoDe = (o: Caso) => (leTocaAAlmacen(o) ? { texto: 'Espera la guía', pill: 'p-neu' } : o.__accion.tipo === 'preparar' ? { texto: 'Por preparar', pill: 'p-warn' } : o.__accion.tipo === 'despacho' ? { texto: 'Falta darle salida', pill: 'p-blue' } : o.__accion.tipo === 'salida_guia' ? { texto: 'Con guía · falta salida', pill: 'p-blue' } : { texto: 'Preparado', pill: 'p-ok' })
   // En el celular el detalle es una hoja: se cierra antes de abrir la ventana de la acción (no se enciman dos capas).
   const accion = (o: Caso, que: 'preparar' | 'enviar') => { if (!ancho) setSel(null); if (que === 'preparar') setPreparar(o); else setEnviar(o) }
   const boton = (o: Caso) => {
@@ -167,6 +175,8 @@ export function HoyAlmacen() {
     if (notas[o.id]?.esperar) return <span className="hoy-le-toca hoy-le-toca--esperar" data-testid={`hoy-esperar-${o.id}`}>Ventas pidió <b>no darle salida</b> todavía. Lee la nota; cuando se pueda, toca «Ya se puede dar salida».</span>
     return o.__accion.tipo === 'preparar'
       ? <button className="btn hoy-accion" type="button" onClick={() => accion(o, 'preparar')} data-testid={`hoy-preparar-${o.id}`}><Icon name="layers" /> Preparar pedido</button>
+      : o.__accion.tipo === 'salida_guia' && envio
+      ? <button className="btn hoy-accion" type="button" disabled={despachando === o.id} onClick={() => void darSalidaGuia(o, envio)} data-testid={`hoy-salida-guia-${o.id}`}><Icon name="truck" /> {despachando === o.id ? 'Dando salida…' : `Ya se lo llevó ${envio.carrier ?? 'la paquetería'}: dar salida`}</button>
       : o.__accion.tipo === 'despacho' && envio
       ? <button className="btn hoy-accion" type="button" disabled={despachando === o.id} onClick={() => void despachar(o, envio)} data-testid={`hoy-despachar-${o.id}`}><Icon name="truck" /> {despachando === o.id ? 'Despachando…' : 'Ya le entregué la carga: despachar'}</button>
       : <button className="btn hoy-accion" type="button" onClick={() => accion(o, 'enviar')} data-testid={`hoy-enviar-${o.id}`}><Icon name="truck" /> {textoSiguientePaso(ent ? metodoSugerido(ent) : null)}</button>
