@@ -521,8 +521,13 @@ export function NuevoPedido({ doctor, customer, placedBy, onClose, initialCart, 
                     <div data-testid="np-lado-productos"><dt>Productos</dt>
                       {lines.length === 0 ? <dd className="np-lado-falta">Todavía ninguno</dd> : (
                         <dd>
-                          {lines.slice(0, 5).map((l) => <span key={l.p!.id} className="np-lado-linea">{cantidadVista(l.p!, l.qty)} × {l.p!.name}</span>)}
-                          {lines.length > 5 && <span className="np-lado-linea np-lado-falta">y {lines.length - 5} más</span>}
+                          {/* TODO EL PEDIDO (7 dic 2026, Roberto: «que aparezca todo el pedido para validarlo con el cliente»):
+                              cada producto con su precio e importe, sin cortar en 5. */}
+                          {lines.map((l) => { const pu = effOf(l.p!, l.qty) ?? l.p!.price ?? 0; return (
+                            <span key={l.p!.id} className="np-lado-linea np-lado-linea--precio" data-testid="np-lado-linea">
+                              <span>{cantidadVista(l.p!, l.qty)} × {l.p!.name}<small>{money(pu)} c/u</small></span>
+                              <span className="mono">{money(pu * l.qty)}</span>
+                            </span>) })}
                         </dd>
                       )}
                     </div>

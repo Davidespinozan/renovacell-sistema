@@ -570,3 +570,7 @@ input.interruptor:focus-visible{outline:2px solid var(--green-deep);outline-offs
 .c360-tl-f{font-size:12.5px;color:var(--ink-3);white-space:nowrap;padding-top:2px}
 @media (max-width:1100px){.c360 .pd-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:900px){.c360-cuerpo{grid-template-columns:minmax(0,1fr)}.c360-ficha{position:static}}
+.np-lado-linea--precio{display:flex;justify-content:space-between;gap:10px;padding:4px 0;border-bottom:1px solid var(--line)}
+.np-lado-linea--precio:last-child{border-bottom:0}
+.np-lado-linea--precio small{display:block;color:var(--ink-3);font-weight:400;font-size:var(--ds-fs-xs)}
+.np-lado-linea--precio .mono{white-space:nowrap}

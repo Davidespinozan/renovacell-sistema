@@ -441,6 +441,7 @@ describe('Levantar pedido · resumen al lado (computadora)', () => {
     expect(screen.getByTestId('np-lado-productos')).toHaveTextContent('Todavía ninguno')
     armar()
     expect(screen.getByTestId('np-lado-productos')).toHaveTextContent('Producto Uno')
+    expect(screen.getByTestId('np-lado-linea')).toHaveTextContent('$100 c/u')         // todo el pedido con precio, para leérselo al cliente
     expect(screen.getByTestId('np-lado-entrega')).toHaveTextContent('DHL')        // la que propone el servidor
     expect(screen.getByTestId('np-lado-pago')).toHaveTextContent('Efectivo')
     expect(lado).toHaveTextContent('$700')                                        // 100 + flete 600
