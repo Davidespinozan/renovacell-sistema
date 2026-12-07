@@ -176,7 +176,7 @@ export function promesaDe(e: PromesaInput, hoy?: string | null): string {
     return `Listo para recoger ${esHoy(e.llega_desde) ? 'hoy' : 'el ' + fechaCorta(e.llega_desde)}${lugar}`
   }
   const sale = `Sale ${dia(e.salida)}`
-  if (e.servicio?.llega_fecha) return `${sale} · llega el ${llegadaServicio(e.servicio, hoy)}`   // ENTREGA-SERVICIO · la fecha exacta del servicio elegido
+  if (e.servicio?.llega_fecha) { const l = llegadaServicio(e.servicio, hoy); return `${sale} · llega ${l.startsWith('hoy') ? '' : 'el '}${l}` }   // ENTREGA-SERVICIO · la fecha exacta del servicio elegido
   if (e.llega_desde === e.llega_hasta) return `${sale} · llega ${esHoy(e.llega_desde) ? 'hoy mismo' : 'el ' + fechaCorta(e.llega_desde)}`
   return `${sale} · llega entre el ${fechaCorta(e.llega_desde)} y el ${fechaCorta(e.llega_hasta)}`
 }
