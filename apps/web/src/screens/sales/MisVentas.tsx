@@ -12,6 +12,7 @@ import { vendedorDe } from '../../data/comisiones'
 import { currentUserId } from '../../lib/supabase'
 import { BotonNotaVenta } from '../../app/NotaVenta'
 import { NotasDelPedido } from '../../app/NotasDelPedido'
+import { ResumenVenta } from '../../app/ResumenVenta'
 import { AvisosDelPedido } from '../../app/AvisosDelPedido'
 import { BotonModificarPedido } from '../../app/ModificarPedido'
 import { BotonCambiarEntrega } from '../../app/CambiarEntrega'
@@ -190,8 +191,10 @@ function TablaVentas({ lista, seg, nombreProducto, abierto, setAbierto, capturad
                           <div style={{ display: 'grid', gap: 4, padding: '4px 0 8px', fontSize: 13 }}>
                             {/* NOTA DE VENTA: el comprobante para el cliente, con el QR para pedir su factura */}
                             <div style={{ justifySelf: 'start', marginBottom: 4, display: 'flex', gap: 8, flexWrap: 'wrap' }}><BotonModificarPedido order={o} /><BotonCambiarEntrega order={o} /><BotonNotaVenta order={o} /></div>
+                            <ResumenVenta o={o} />
                             <NotasDelPedido orderId={o.id} />
                             <AvisosDelPedido orderId={o.id} />
+                            <div className="resumen-venta-tit">Productos</div>
                             {o.items.map((it) => (
                               <div key={it.id} style={{ display: 'flex', gap: 8 }}>
                                 <span style={{ flex: 1 }}>{(it.product_id && nombreProducto[it.product_id]) || 'Producto'}</span>
