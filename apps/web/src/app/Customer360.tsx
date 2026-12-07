@@ -8,9 +8,10 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { ChevronLeft, Mail, Phone, MapPin, UserCheck, UserX, IdCard, Building2, ShoppingBag, Receipt, FileText, Clock, MessageCircle, ShieldCheck } from 'lucide-react'
 import { initials, avatarColor, money, fmtDate } from '../lib/format'
 import { useCustomer360 } from '../data/hooks/useCustomer360'
+import { downloadCfdi } from '../data/ops/cfdiDownload'
 import {
   cliente360 as clientePorDefecto, pestanasDe, ETIQUETA_PESTANA, ETIQUETA_EVENTO, telefonoPrincipal, domicilioPredeterminado, perfilFiscalPredeterminado,
-  estadoVerificacion, lineaDomicilio, type Cliente360, type ClienteC360, type Pestana,
+  estadoVerificacion, lineaDomicilio, type Cliente360, type ClienteC360, type Pestana, type Factura360,
 } from '../data/ops/customer360'
 import { atencion as atencionPorDefecto, type ClienteAtencion, type Vendedor } from '../data/ops/atencion'
 import { chat as chatPorDefecto, ETIQUETA_MODO, type ModoConversacion } from '../data/ops/chat'
@@ -460,9 +461,22 @@ const Pagos = ({ d }: { d: Cliente360 }) => (
     )}
   </>
 )
+// VER LA FACTURA (7 dic 2026, Claudia: «se ven las facturas pero direccionar para poder verlas»): cada factura
+// timbrada o cancelada abre su PDF; también el XML. Las que no se timbraron no tienen documento.
+function AbrirFactura({ f }: { f: Factura360 }) {
+  const [bajando, setBajando] = useState<'pdf' | 'xml' | null>(null)
+  if (!f.order_id || !f.uuid || (f.estado !== 'timbrado' && f.estado !== 'cancelado')) return <span className="c360-sin-doc">—</span>
+  const bajar = async (fmt: 'pdf' | 'xml') => { setBajando(fmt); try { await downloadCfdi(f.order_id!, fmt, f.doc_id ?? undefined) } finally { setBajando(null) } }
+  return (
+    <span className="c360-factura-docs">
+      <button type="button" className="btn ghost sm" disabled={!!bajando} onClick={() => void bajar('pdf')} data-testid="c360-factura-pdf">{bajando === 'pdf' ? 'Abriendo…' : 'Ver PDF'}</button>
+      <button type="button" className="btn ghost sm" disabled={!!bajando} onClick={() => void bajar('xml')}>{bajando === 'xml' ? '…' : 'XML'}</button>
+    </span>
+  )
+}
 const Facturas = ({ d }: { d: Cliente360 }) => (
   <Section icon={<FileText size={15} />} title="Facturas">
-    <Tabla cols={['Factura', 'Pedido', 'Estado', 'Total', 'Fecha']} valor={3} estado={2} vacio="Sin facturas." filas={d.facturas.map((f) => [<span key="f" className="mono">{[f.serie, f.folio].filter(Boolean).join('-') || '—'}</span>, f.pedido ?? '—', <span key="e" className={'pill ' + (f.estado === 'timbrado' ? 'p-ok' : f.estado === 'cancelado' ? 'p-dang' : 'p-neu')}>{ESTADO_FACTURA[f.estado] ?? f.estado}</span>, f.total != null ? money(f.total) : '—', fmtDate(f.fecha)])} />
+    <Tabla cols={['Factura', 'Pedido', 'Estado', 'Total', 'Fecha', '']} valor={3} estado={2} vacio="Sin facturas." filas={d.facturas.map((f) => [<span key="f" className="mono">{[f.serie, f.folio].filter(Boolean).join('-') || '—'}</span>, f.pedido ?? '—', <span key="e" className={'pill ' + (f.estado === 'timbrado' ? 'p-ok' : f.estado === 'cancelado' ? 'p-dang' : 'p-neu')}>{ESTADO_FACTURA[f.estado] ?? f.estado}</span>, f.total != null ? money(f.total) : '—', fmtDate(f.fecha), <AbrirFactura key="a" f={f} />])} />
   </Section>
 )
 function Conversacion({ d, onAsesorias, lector }: { d: Cliente360; onAsesorias?: () => void; lector: LectorSesiones }) {

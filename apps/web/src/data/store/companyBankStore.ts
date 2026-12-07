@@ -16,19 +16,21 @@ export interface BankAccount {
   active: boolean
   is_default: boolean
   display_order: number
+  /** 'cuenta' = a la que transfiere el cliente; 'tarjeta_credito' = solo para pagar compras (7 dic 2026, Claudia). */
+  tipo?: 'cuenta' | 'tarjeta_credito'
 }
 
 // Mock: vacío (sin backend no hay cuentas capturadas; el modal cae a "contáctanos").
 const MOCK: BankAccount[] = []
 
-const SELECT = 'id, bank_name, beneficiary_name, clabe, account_number, active, is_default, display_order'
+const SELECT = 'id, bank_name, beneficiary_name, clabe, account_number, active, is_default, display_order, tipo'
 const order = (a: BankAccount, b: BankAccount) =>
   a.display_order - b.display_order || a.bank_name.localeCompare(b.bank_name)
 
 const live = makeLive<BankAccount>(async () => {
   const { data, error } = await supabase.from('company_bank_accounts').select(SELECT)
   if (error) throw error
-  return (data as BankAccount[]).slice().sort(order)
+  return (data as unknown as BankAccount[]).slice().sort(order)
 }, MOCK)
 
 export const subscribe = live.subscribe
@@ -39,8 +41,9 @@ export const bankReady = live.ready
 export const clabeValida = (clabe: string): boolean => clabe.trim() === '' || /^\d{18}$/.test(clabe.trim())
 
 // Cuentas ACTIVAS, principal primero, para mostrar al doctor.
+export const esTarjeta = (a: Pick<BankAccount, 'tipo'>): boolean => a.tipo === 'tarjeta_credito'
 export function activeBankAccounts(): BankAccount[] {
-  return live.current().filter((a) => a.active).sort((a, b) => Number(b.is_default) - Number(a.is_default) || order(a, b))
+  return live.current().filter((a) => a.active && !esTarjeta(a)).sort((a, b) => Number(b.is_default) - Number(a.is_default) || order(a, b))
 }
 export function allBankAccounts(): BankAccount[] { return live.current().slice().sort(order) }
 export function defaultBankAccount(): BankAccount | null {
@@ -57,6 +60,7 @@ export interface BankAccountInput {
   active?: boolean
   is_default?: boolean
   display_order?: number
+  tipo?: 'cuenta' | 'tarjeta_credito'
 }
 
 // W4: a estas cuentas transfiere el cliente. Una cuenta que Dirección cree haber
@@ -67,7 +71,7 @@ export async function addBankAccount(input: BankAccountInput): Promise<Escritura
     id: uuid(), bank_name: input.bank_name.trim(), beneficiary_name: input.beneficiary_name.trim(),
     clabe: (input.clabe ?? '').trim() || null, account_number: (input.account_number ?? '').trim() || null,
     active: input.active ?? true, is_default: input.is_default ?? list.length === 0,
-    display_order: input.display_order ?? list.length,
+    display_order: input.display_order ?? list.length, tipo: input.tipo ?? 'cuenta',
   }
   if (hasSupabase) {
     if (row.is_default) {
@@ -78,8 +82,8 @@ export async function addBankAccount(input: BankAccountInput): Promise<Escritura
     const r = await confirmar(`agregar la cuenta de ${row.bank_name}`,
       supabase.from('company_bank_accounts').insert({
         id: row.id, bank_name: row.bank_name, beneficiary_name: row.beneficiary_name, clabe: row.clabe,
-        account_number: row.account_number, active: row.active, is_default: row.is_default, display_order: row.display_order,
-      }))
+        account_number: row.account_number, active: row.active, is_default: row.is_default, display_order: row.display_order, tipo: row.tipo,
+      } as never))
     // Pase lo que pase se relee: si la inserción falló tras quitar la principal
     // anterior, la pantalla debe mostrar el estado REAL, no el que se quería.
     await live.reload()

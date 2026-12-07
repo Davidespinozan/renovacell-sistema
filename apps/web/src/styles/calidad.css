@@ -574,3 +574,6 @@ input.interruptor:focus-visible{outline:2px solid var(--green-deep);outline-offs
 .np-lado-linea--precio:last-child{border-bottom:0}
 .np-lado-linea--precio small{display:block;color:var(--ink-3);font-weight:400;font-size:var(--ds-fs-xs)}
 .np-lado-linea--precio .mono{white-space:nowrap}
+.c360-factura-docs{display:inline-flex;gap:6px;flex-wrap:wrap}
+.c360-sin-doc{color:var(--ink-3)}
+.fact-folio-motivo{margin-top:4px;font-size:12px;color:var(--ink-3);max-width:340px}

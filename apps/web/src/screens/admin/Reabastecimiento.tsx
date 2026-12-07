@@ -18,6 +18,7 @@ import { stockByProduct, nivelDe, sugeridoDeCompra, errorDeNivel, REORDER_THRESH
 import { useNivelesStock, guardarNivel } from '../../data/store/nivelesStockStore'
 import { FORMAS_PAGO_PROVEEDOR, faltaEnPago, leerPagosProveedor, pideCuenta, pideReferencia, registrarPagoProveedor, resumenPago, leerCabecerasCompra, registrarPagoFactura, type CabeceraFactura, type CapturaPago, type PagoProveedor } from '../../data/ops/pagosProveedor'   // PAGO A PROVEEDOR CON DATOS (27 nov 2026)
 import { useBankAccounts } from '../../data/hooks/useBankAccounts'
+import { esTarjeta } from '../../data/store/companyBankStore'
 import { hoyNegocio } from '../../data/periodo'
 import { costOf } from '../../data/mock/costs'
 import { hasSupabase } from '../../lib/supabase'
@@ -544,8 +545,9 @@ function PagoProveedorModal({ compra, producto, factura, onClose, onHecho }: { c
   const subtotalRenglones = factura ? Math.round(factura.renglones.reduce((s, x) => s + x.qty * x.unit_cost, 0) * 100) / 100 : 0
   const totalSugerido = factura ? (factura.total ?? subtotalRenglones) : 0
   const [montoTxt, setMontoTxt] = useState(factura ? totalSugerido.toFixed(2) : '')
-  const { data: cuentas } = useBankAccounts()
-  const activas = cuentas.filter((c) => c.active)
+  const { data: cuentasBanco, tarjetas } = useBankAccounts()
+  // TARJETAS DE CRÉDITO (7 dic 2026, Claudia): Invex y Banorte también sirven para pagar compras; con «Tarjeta» van primero.
+  const activas = [...cuentasBanco, ...tarjetas].filter((c) => c.active)
   const hoy = hoyNegocio()
   const [c, setC] = useState<CapturaPago>({ forma: '', cuentaId: activas.find((x) => x.is_default)?.id ?? '', fecha: hoy, referencia: '', bancoProveedor: '', notas: '' })
   const [busy, setBusy] = useState(false)
@@ -597,7 +599,7 @@ function PagoProveedorModal({ compra, producto, factura, onClose, onHecho }: { c
             <label style={lbl}>¿De qué cuenta de la empresa salió?{pideCuenta(c.forma) ? '' : ' (opcional)'}</label>
             <select style={fld} value={c.cuentaId} onChange={(e) => set({ cuentaId: e.target.value })} aria-label="Cuenta de la empresa" data-testid="pago-cuenta">
               <option value="">Elige la cuenta…</option>
-              {activas.map((x) => <option key={x.id} value={x.id}>{x.bank_name} · terminación {ult(x)}{x.is_default ? ' (principal)' : ''}</option>)}
+              {(c.forma === 'tarjeta' ? [...activas].sort((x, y) => Number(esTarjeta(y)) - Number(esTarjeta(x))) : activas).map((x) => <option key={x.id} value={x.id}>{x.bank_name}{ult(x) ? ` · terminación ${ult(x)}` : ''}{x.is_default ? ' (principal)' : ''}</option>)}
             </select>
             {activas.length === 0 && <div className="ms" style={{ color: 'var(--warn)', marginTop: 4 }}>No hay cuentas bancarias registradas: agrégalas en Configuración.</div>}
           </>}

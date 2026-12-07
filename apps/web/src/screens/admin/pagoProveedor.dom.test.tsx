@@ -13,7 +13,7 @@ vi.mock('../../data/hooks/useLots', () => ({ useLots: () => ({ data: [] }) }))
 vi.mock('../../data/hooks/useBankAccounts', () => ({ useBankAccounts: () => ({ data: [
   { id: 'c1', bank_name: 'Scotiabank', clabe: '044180001234569474', account_number: null, active: true, is_default: true },
   { id: 'c2', bank_name: 'Banbajio', clabe: null, account_number: '1236813', active: true, is_default: false },
-] }) }))
+], tarjetas: [{ id: 't1', bank_name: 'Tarjeta de crédito Invex', clabe: null, account_number: null, active: true, is_default: false, tipo: 'tarjeta_credito' }] }) }))
 vi.mock('../../data/hooks/useCompras', () => ({ useCompras: () => ({ data: [
   { id: 'r1', product_id: 'p1', product_name: 'Golden Serum', qty: 10, unit_cost: 450, kind: 'compra', supplier: 'Laboratorio Uno', status: 'pendiente', paid: false, created_at: '2026-11-26T10:00:00Z', received_qty: 0 },
   { id: 'r2', product_id: 'p1', product_name: 'Golden Serum', qty: 5, unit_cost: 400, kind: 'compra', supplier: 'Laboratorio Dos', status: 'recibida', paid: true, created_at: '2026-11-20T10:00:00Z', received_qty: 5 },
@@ -66,6 +66,15 @@ describe('<Reabastecimiento> · registrar el pago', () => {
     const llamada = h.rpc.mock.calls.find((c) => c[0] === 'compra_registrar_pago')!
     expect(llamada[1]).toMatchObject({ p_compra: 'r1', p_forma: 'transferencia', p_cuenta: 'c1', p_referencia: 'SPEI 123456', p_banco_proveedor: 'BBVA' })
     expect(h.recargar).toHaveBeenCalled()
+  })
+  it('con «Tarjeta» ofrece primero las tarjetas de crédito de la empresa (7 dic, Claudia)', () => {
+    render(<Reabastecimiento />)
+    fireEvent.click(within(fila('Laboratorio Uno')).getByTestId('btn-pagado'))
+    const m = screen.getByTestId('pago-modal')
+    fireEvent.click(within(m).getByTestId('pago-forma-tarjeta'))
+    const ops = [...(within(m).getByTestId('pago-cuenta') as HTMLSelectElement).options].map((o) => o.textContent)
+    expect(ops[1]).toBe('Tarjeta de crédito Invex')
+    expect(ops).toContain('Scotiabank · terminación 9474 (principal)')
   })
   it('si el servidor lo rechaza, lo dice y la ventana sigue abierta', async () => {
     h.rpc.mockImplementation(async (fn: string) => fn === 'compra_registrar_pago' ? { data: null, error: { message: 'COMPRA_YA_PAGADA: esta compra ya está registrada como pagada' } } : { data: [], error: null })

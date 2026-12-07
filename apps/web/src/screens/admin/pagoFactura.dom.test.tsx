@@ -16,7 +16,7 @@ vi.mock('../../lib/supabase', () => ({ hasSupabase: true, supabase: {
 vi.mock('../../auth/RoleContext', () => ({ useRole: () => ({ role: 'admin', user: { name: 'Claudia' } }), useRoleOpcional: () => ({ role: 'admin', screen: 'compras', capabilities: [] }) }))
 vi.mock('../../data/hooks/useProducts', () => ({ useProducts: () => ({ data: [{ id: 'p1', name: 'NABOTA 200u', price: 1500, unit: null }] }) }))
 vi.mock('../../data/hooks/useLots', () => ({ useLots: () => ({ data: [] }) }))
-vi.mock('../../data/hooks/useBankAccounts', () => ({ useBankAccounts: () => ({ data: [{ id: 'c1', bank_name: 'Scotiabank', clabe: '044180001234569474', account_number: null, active: true, is_default: true }] }) }))
+vi.mock('../../data/hooks/useBankAccounts', () => ({ useBankAccounts: () => ({ data: [{ id: 'c1', bank_name: 'Scotiabank', clabe: '044180001234569474', account_number: null, active: true, is_default: true }], tarjetas: [] }) }))
 vi.mock('../../data/hooks/useCompras', () => ({ useCompras: () => ({ data: [
   { id: 'r1', product_id: 'p1', product_name: 'NABOTA 200u', qty: 30, unit_cost: 948.28, kind: 'compra', supplier: 'JUAN CARLOS GALLARDO RODRIGUEZ', status: 'pendiente', paid: false, created_at: '2026-11-28T10:00:00Z', received_qty: 0, compra_id: 'cmp1' },
 ], createReplenishment: vi.fn(), reloadCompras: h.recargar }) }))

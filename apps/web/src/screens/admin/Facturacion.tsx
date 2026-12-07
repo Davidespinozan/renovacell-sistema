@@ -49,11 +49,13 @@ import { creditoAbierto, etiquetaPago, etiquetaLiberacion } from '../../data/ops
 import { AMBIGUO_MSG } from '../../data/ops/w1Command'
 import { useBankAccounts } from '../../data/hooks/useBankAccounts'
 import { ExportButton } from '../../app/ExportButton'
+import { coincide, estadoFolio, folioFactura, porFolio, resumenFolios, useDocumentosFiscales, esTimbrada, esCancelada, type DocFiscal } from '../../data/ops/facturasEmitidas'   // FOLIOS (7 dic 2026, Claudia)
+import { Search } from 'lucide-react'
 import type { ProductSafe, Profile } from '../../data/types'
 
 const last4 = (s?: string | null): string => { const d = (s ?? '').replace(/\D/g, ''); return d ? d.slice(-4) : '' }
 
-type Filter = 'todos' | 'por_emitir' | 'emitidos' | 'por_cobrar' | 'transfer'
+type Filter = 'todos' | 'por_emitir' | 'emitidos' | 'por_cobrar' | 'transfer' | 'folios'
 
 // Reconoce CFDI emitido (simulado 'emitida' Y timbre real 'timbrada') vía la fuente única
 // tieneCfdi → un CFDI ya timbrado no puede volver a timbrarse (fix doble timbrado).
@@ -110,13 +112,26 @@ export function Facturacion() {
   }
 
   const valid = useMemo(() => orders.filter(notCancelled), [orders])
+  // FOLIOS (7 dic 2026, Claudia): facturas una por folio (también las que no se timbraron) y buscador.
+  const claveDocs = useMemo(() => orders.map((o) => `${o.id}:${(o.invoice_meta as { status?: string } | null)?.status ?? ''}`).join('|'), [orders])
+  const docs = useDocumentosFiscales(hasSupabase && !esVentas, claveDocs)
+  const docsByOrder = useMemo(() => {
+    const m: Record<string, DocFiscal[]> = {}
+    porFolio(docs).forEach((d) => { (m[d.order_id] ??= []).push(d) })
+    return m
+  }, [docs])
+  const facturasDe = (o: OrderWithItems) => (docsByOrder[o.id] ?? []).filter((d) => esTimbrada(d) || esCancelada(d))
+  const folioFacturaDe = (o: OrderWithItems) => facturasDe(o).map((d) => folioFactura(d)!).join(', ')
+  const resFolios = useMemo(() => resumenFolios(docs), [docs])
+  const [buscar, setBuscar] = useState('')
   // Cobrado y por cobrar: las MISMAS cifras de cabecera que Tablero y Finanzas (servidor).
   const pTodo = useMemo(() => todoElHistorico(), [])
   const kTodo = useKpiVentas(pTodo)
   const kCxc = useKpiPorCobrar()
   const solicitados = valid.filter((o) => o.invoice_requested).length
   const porEmitir = valid.filter((o) => o.invoice_requested && !isEmitida(o)).length
-  const emitidos = valid.filter(isEmitida).length
+  // Se cuentan FACTURAS timbradas (un pedido en partes cuenta cada factura), no pedidos.
+  const emitidos = docs.length ? resFolios.timbradas : valid.filter(isEmitida).length
   // Comprobante ABIERTO por pedido (payment_claims): a lo más uno por pedido.
   const claimByOrder = useMemo(() => {
     const m: Record<string, PaymentClaim | undefined> = {}
@@ -132,9 +147,12 @@ export function Facturacion() {
       if (filter === 'por_cobrar') return (byOrder[o.id]?.saldo ?? (o.payment_status === 'paid' ? 0 : o.total ?? 0)) > 0.0001
       if (filter === 'transfer') return !!claimByOrder[o.id]
       return true
-    })
+    }).filter((o) => coincide(buscar, [o.external_ref, clientName(o), (o.invoice_meta as { receiver?: { rfc?: string; razon_social?: string } } | null)?.receiver?.rfc,
+      (o.invoice_meta as { receiver?: { razon_social?: string } } | null)?.receiver?.razon_social, ...(docsByOrder[o.id] ?? []).map((d) => folioFactura(d))]))
     return base.slice().sort((a, b) => (a.created_at < b.created_at ? 1 : -1))
-  }, [valid, filter, byOrder, claimByOrder])
+  }, [valid, filter, byOrder, claimByOrder, buscar, docsByOrder, doctorsById])
+  const ordenPorId = useMemo(() => Object.fromEntries(orders.map((o) => [o.id, o])) as Record<string, OrderWithItems | undefined>, [orders])
+  const filasFolio = useMemo(() => porFolio(docs).filter((d) => coincide(buscar, [folioFactura(d), d.razon_social, d.rfc, ordenPorId[d.order_id]?.external_ref])), [docs, buscar, ordenPorId])
 
   // Cuentas por cobrar agregadas por cliente (Sección B: alertas de adeudo).
   const debt = useMemo(() => {
@@ -163,6 +181,7 @@ export function Facturacion() {
     { k: 'todos', label: 'Todos' },
     { k: 'por_emitir', label: `Por emitir${porEmitir ? ` · ${porEmitir}` : ''}` },
     { k: 'emitidos', label: 'Emitidos' },
+    ...(docs.length ? [{ k: 'folios' as Filter, label: 'Por folio' }] : []),
     { k: 'por_cobrar', label: 'Por cobrar' },
     { k: 'transfer', label: `Pagos por validar${transferPend ? ` · ${transferPend}` : ''}` },
   ].filter((c): c is { k: Filter; label: string } => !esVentas || c.k !== 'transfer')
@@ -178,14 +197,18 @@ export function Facturacion() {
       <div className="card vd-resumen" data-testid="fact-resumen">
         <div className="vd-resumen-cifras">
           <div><b className={'mono' + (porEmitir > 0 ? ' vd-warn' : '')} data-testid="fact-por-emitir">{porEmitir}</b><span>Por emitir · solicitados sin CFDI</span></div>
-          <div><b className="mono" data-testid="fact-emitidos">{emitidos}</b><span>Emitidos</span></div>
+          <div><b className="mono" data-testid="fact-emitidos">{emitidos}</b><span>{docs.length ? `Facturas timbradas${resFolios.ultimo ? ` · último folio ${resFolios.ultimo}` : ''}` : 'Emitidos'}</span></div>
           {!esVentas && <div><b className="mono" data-testid="fact-por-cobrar">{cifra(kCxc, (c) => money(c.total))}</b><span>{kCxc.data ? `Por cobrar · saldo a hoy · ${kCxc.data.pedidos} ${kCxc.data.pedidos === 1 ? 'pedido' : 'pedidos'}` : 'Por cobrar · saldo a hoy'}</span></div>}
         </div>
         {!esVentas && <div className="vd-resumen-extra">
+          {docs.length > 0 && (resFolios.sinTimbrar > 0 || resFolios.canceladas > 0) && <span>Folios que no se timbraron <b>{resFolios.sinTimbrar}</b>{resFolios.canceladas ? <> · canceladas <b>{resFolios.canceladas}</b></> : null} <button type="button" className="rc-link" onClick={() => setFilter('folios')} data-testid="fact-ver-folios">Ver por folio</button></span>}
           <span>CFDI solicitados por el cliente <b>{solicitados}</b></span>
           <span>Cobrado histórico <b>{cifra(kTodo, (k) => money(k.cobrado_neto))}</b> (lo que entró menos lo que salió)</span>
         </div>}
       </div>
+
+      {/* BUSCADOR (7 dic 2026, Claudia): pedido, cliente, RFC o folio de factura (REN-12). */}
+      <span className="searchbox op-search"><Search size={15} aria-hidden /><input value={buscar} onChange={(e) => setBuscar(e.target.value)} placeholder="Buscar por cliente, RFC, pedido o folio de factura (REN-12)" aria-label="Buscar en facturación" data-testid="fact-buscar" /></span>
 
       {/* Filtros */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
@@ -195,7 +218,8 @@ export function Facturacion() {
           ))}
         </div>
         <ExportButton name="facturacion" label="Por factura" rows={rows} style={{ marginLeft: 'auto' }} columns={[
-          { key: 'external_ref', label: 'Folio' },
+          { key: 'external_ref', label: 'Pedido' },
+          { key: 'id', label: 'Folio de factura', format: (_v, o) => folioFacturaDe(o) },
           { key: 'created_at', label: 'Fecha', format: (v) => (v ? fmtDate(v as string) : '') },
           { key: 'id', label: 'Cliente', format: (_v, o) => clientName(o) },
           { key: 'id', label: 'RFC', format: (_v, o) => fiscalOf(o).rfc },
@@ -239,32 +263,35 @@ export function Facturacion() {
       {/* FACTURA GLOBAL · lo que nadie facturó en el mes, a público en general */}
       {hasSupabase && !esVentas && <FacturaGlobal />}
 
+      {filter === 'folios' ? <TablaFolios filas={filasFolio} ordenPorId={ordenPorId} onAbrir={(id) => setSelected(id)} /> : <>
       {/* Tabla */}
       <div className="card" style={{ padding: 0 }}>
         <div style={{ padding: '8px 14px 0' }}>
           <table className="tbl-cards">
             <thead>
-              <tr><th>Folio</th><th>Fecha</th><th>Cliente</th><th>Monto</th><th>Cobro</th><th>CFDI</th></tr>
+              <tr><th>Pedido</th><th>Fecha</th><th>Cliente</th><th>Monto</th><th>Cobro</th><th>CFDI</th>{docs.length > 0 && <th>Factura</th>}</tr>
             </thead>
             <tbody>
               {rows.map((o) => {
                 const cob = cobroTag(o); const cf = cfdiTag(o); const pos = isPosOrder(o)
                 return (
                   <tr key={o.id} className="clickrow" tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.click() } }} onClick={() => setSelected(o.id)}>
-                    <td data-label="Folio" className="mono">{o.external_ref}</td>
+                    <td data-label="Pedido" className="mono">{o.external_ref}</td>
                     <td data-label="Fecha" style={{ whiteSpace: 'nowrap' }}>{fmtDate(o.created_at)}</td>
                     <td data-label="Cliente">{capitalizarNombre(clientName(o)) || clientName(o)}{pos ? ' ' : ''}</td>
                     <td data-label="Monto" data-rol="valor" className="mono">{money(o.total)}</td>
                     <td data-label="Cobro"><span className={'pill ' + cob.pill}>{cob.label}</span></td>
                     <td data-label="CFDI"><span className={'pill ' + cf.pill}>{cf.label}</span></td>
+                    {docs.length > 0 && <td data-label="Factura" className="mono" data-testid="fact-folio-factura">{folioFacturaDe(o) || '—'}</td>}
                   </tr>
                 )
               })}
-              {rows.length === 0 && <tr><td colSpan={6} style={{ color: 'var(--ink-3)' }}>Sin ventas en este filtro.</td></tr>}
+              {rows.length === 0 && <tr><td colSpan={7} style={{ color: 'var(--ink-3)' }}>{buscar.trim() ? 'Nada coincide con la búsqueda.' : 'Sin ventas en este filtro.'}</td></tr>}
             </tbody>
           </table>
         </div>
       </div>
+      </>}
 
       {/* Cuentas por cobrar por cliente (alertas de adeudo) */}
       <div className="card" style={{ padding: 0 }}>
@@ -834,6 +861,55 @@ function CobroModal({ order, saldo, onClose }: { order: OrderWithItems; saldo: n
             </button>
           </div>
         </div>
+      </div>
+    </div>
+  )
+}
+
+// POR FOLIO (7 dic 2026, Claudia): cada folio REN en orden de elaboración, también los que Facturama rechazó, con
+// el motivo. Un folio rechazado no existe ante el SAT ni gastó timbre; la venta se volvió a timbrar con otro folio.
+function TablaFolios({ filas, ordenPorId, onAbrir }: { filas: DocFiscal[]; ordenPorId: Record<string, OrderWithItems | undefined>; onAbrir: (orderId: string) => void }) {
+  return (
+    <div className="card" style={{ padding: 0 }} data-testid="fact-folios">
+      <div className="ms" style={{ padding: '12px 16px 0' }}>
+        Cada folio en el orden en que se hizo. Los que dicen <b>«No se timbró»</b> los rechazó Facturama: no existen ante el SAT,
+        no gastaron timbre y no hay que cancelarlos; esa venta se timbró después con otro folio.
+      </div>
+      <div style={{ padding: '8px 14px 0' }}>
+        <table className="tbl-cards">
+          <thead><tr><th>Folio</th><th>Fecha</th><th>Cliente</th><th>RFC</th><th>Pedido</th><th>Total</th><th>Estado</th></tr></thead>
+          <tbody>
+            {filas.map((d) => {
+              const e = estadoFolio(d); const o = ordenPorId[d.order_id]
+              return (
+                <tr key={d.id} className={o ? 'clickrow' : undefined} tabIndex={o ? 0 : undefined} onClick={o ? () => onAbrir(d.order_id) : undefined}
+                  onKeyDown={o ? (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); onAbrir(d.order_id) } } : undefined} data-testid="fact-folio-fila">
+                  <td data-label="Folio" className="mono"><b>{folioFactura(d)}</b>{d.parte ? <small> · parte {d.parte}</small> : null}</td>
+                  <td data-label="Fecha" style={{ whiteSpace: 'nowrap' }}>{fmtDate(d.timbrada_at ?? d.created_at)}</td>
+                  <td data-label="Cliente">{d.razon_social ?? '—'}</td>
+                  <td data-label="RFC" className="mono">{d.rfc ?? '—'}</td>
+                  <td data-label="Pedido" className="mono">{o?.external_ref ?? '—'}</td>
+                  <td data-label="Total" data-rol="valor" className="mono">{d.total != null ? money(d.total) : '—'}</td>
+                  <td data-label="Estado"><span className={'pill ' + e.pill}>{e.label}</span>{e.detalle ? <div className="ms fact-folio-motivo">{e.detalle}</div> : null}</td>
+                </tr>
+              )
+            })}
+            {filas.length === 0 && <tr><td colSpan={7} style={{ color: 'var(--ink-3)' }}>Nada coincide con la búsqueda.</td></tr>}
+          </tbody>
+        </table>
+      </div>
+      <div style={{ padding: '8px 16px 14px', display: 'flex', justifyContent: 'flex-end' }}>
+        <ExportButton name="facturas-por-folio" label="Descargar" rows={filas} columns={[
+          { key: 'folio', label: 'Folio', format: (_v, d) => folioFactura(d) ?? '' },
+          { key: 'created_at', label: 'Fecha', format: (_v, d) => fmtDate(d.timbrada_at ?? d.created_at) },
+          { key: 'razon_social', label: 'Cliente' },
+          { key: 'rfc', label: 'RFC' },
+          { key: 'order_id', label: 'Pedido', format: (v) => ordenPorId[v as string]?.external_ref ?? '' },
+          { key: 'total', label: 'Total', format: (v) => (v != null ? money(v as number) : '') },
+          { key: 'status', label: 'Estado', format: (_v, d) => estadoFolio(d).label },
+          { key: 'uuid', label: 'UUID' },
+          { key: 'error_message', label: 'Motivo', format: (_v, d) => estadoFolio(d).detalle ?? '' },
+        ]} />
       </div>
     </div>
   )

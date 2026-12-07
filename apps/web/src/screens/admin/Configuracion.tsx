@@ -210,11 +210,47 @@ export function Configuracion() {
 
       {hasSupabase && <PagosEnLineaEditor />}   {/* PAGOS EN LÍNEA · tarjeta en el portal: apagada hasta tener BanBajío */}
       <BankAccountsEditor />
+      <TarjetasEditor />
       {hasSupabase && <DiagnosticoT1Temporal />}   {/* TEMPORAL · diagnóstico T1 sandbox; se retira después */}
       {hasSupabase && <AvisoIAEditor />}   {/* AVISO-IA · p. ej. «sucursal en remodelación»: manda sobre dirección y horario */}
       {hasSupabase && <EntregaConfigEditor />}   {/* ENT-CFG · corte, fletes, C.P. locales, días, tránsito y sucursal (autoridad del servidor) */}
       <EmpaquesEditor />
       {hasSupabase && <HorarioYAlertas />}   {/* CC-7 · horario de atención comercial + CHV2-A umbrales (autoridad del servidor) */}
+    </div>
+  )
+}
+
+// TARJETAS DE CRÉDITO DE LA EMPRESA (7 dic 2026, Claudia: «agregar tarjeta de crédito Invex y Banorte» en compras).
+// Solo sirven para registrar con qué se pagó una compra a proveedor; nunca se le muestran al cliente.
+function TarjetasEditor() {
+  const { tarjetas, addBankAccount, updateBankAccount, setBankActive } = useBankAccounts()
+  const nueva = () => addBankAccount({ bank_name: 'Tarjeta de crédito', beneficiary_name: 'RENOVACELL', tipo: 'tarjeta_credito', is_default: false })
+  return (
+    <div className="card" data-testid="cfg-tarjetas">
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        <h4 style={{ margin: 0, fontSize: 14, fontWeight: 700 }}>Tarjetas de crédito de la empresa</h4>
+        <button className="btn sm" type="button" style={{ marginLeft: 'auto' }} onClick={nueva}><Plus size={14} /> Agregar tarjeta</button>
+      </div>
+      <p style={{ fontSize: 12.5, color: 'var(--ink-3)', marginTop: 4 }}>
+        Se eligen al registrar el <b>pago de una compra a proveedor</b> con «Tarjeta». <b>No</b> se le muestran al cliente.
+      </p>
+      {tarjetas.length === 0 ? <div style={{ fontSize: 13, color: 'var(--ink-3)', padding: '10px 0' }}>Sin tarjetas.</div> : (
+        <div style={{ display: 'grid', gap: 8, marginTop: 8 }}>
+          {tarjetas.map((t) => <TarjetaRow key={t.id} t={t} onUpdate={updateBankAccount} onActive={setBankActive} />)}
+        </div>
+      )}
+    </div>
+  )
+}
+function TarjetaRow({ t, onUpdate, onActive }: { t: BankAccount; onUpdate: (id: string, patch: { bank_name?: string; account_number?: string | null }) => Promise<{ ok: boolean }>; onActive: (id: string, active: boolean) => Promise<{ ok: boolean }> }) {
+  const [nombre, setNombre] = useState(t.bank_name)
+  const [ult, setUlt] = useState(t.account_number ?? '')
+  useEffect(() => { setNombre(t.bank_name); setUlt(t.account_number ?? '') }, [t.id, t.bank_name, t.account_number])
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,2fr) minmax(0,1fr) auto', gap: 10, alignItems: 'end', opacity: t.active ? 1 : 0.6 }}>
+      <div><label style={label}>Nombre</label><input style={input} value={nombre} onChange={(e) => setNombre(e.target.value)} onBlur={() => { if (nombre.trim() && nombre.trim() !== t.bank_name) void onUpdate(t.id, { bank_name: nombre.trim() }) }} aria-label="Nombre de la tarjeta" /></div>
+      <div><label style={label}>Últimos 4 dígitos (opcional)</label><input style={input} value={ult} maxLength={4} inputMode="numeric" onChange={(e) => setUlt(e.target.value.replace(/\D/g, ''))} onBlur={() => { if (ult !== (t.account_number ?? '')) void onUpdate(t.id, { account_number: ult || null }) }} aria-label="Últimos 4 dígitos" /></div>
+      <button className="btn ghost sm" type="button" onClick={() => onActive(t.id, !t.active)}>{t.active ? <><Trash2 size={13} /> Desactivar</> : 'Reactivar'}</button>
     </div>
   )
 }

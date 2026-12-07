@@ -25,7 +25,7 @@ export interface Nota { id: number; texto: string; autor_rol: string | null; aut
 export interface Pedido360 { id: string; folio: string | null; fecha: string; estado: string | null; total: number | null; estado_pago: string | null; cobrado?: number | null; saldo: number | null; factura_solicitada: boolean | null }
 export interface Pago360 { pedido: string | null; fecha: string | null; direccion: string; metodo: string | null; monto: number; moneda: string | null }
 export interface PagoReportado { pedido: string | null; fecha: string | null; metodo: string | null; monto: number; estado: string }
-export interface Factura360 { pedido: string | null; tipo: string; estado: string; uuid: string | null; serie: string | null; folio: string | null; total: number | null; fecha: string; receptor_rfc?: string | null }
+export interface Factura360 { order_id?: string | null; doc_id?: string | null; pedido: string | null; tipo: string; estado: string; uuid: string | null; serie: string | null; folio: string | null; total: number | null; fecha: string; receptor_rfc?: string | null }
 export interface Evento360 { at: string; tipo: string; actor_rol: string | null; actor: string | null }
 export interface Cliente360 {
   customer_id: string
