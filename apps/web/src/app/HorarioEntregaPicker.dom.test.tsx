@@ -82,6 +82,21 @@ describe('ENT-H · HorarioEntregaPicker', () => {
     await waitFor(() => expect(screen.getByTestId('horario-2026-10-21-16:30')).toBeDisabled())
     expect(screen.getByTestId('horario-2026-10-21-16:30')).toHaveTextContent(/actual/)
   })
+  it('VARIOS A LA CENTRAL (7 dic, Toño): un envío a la central se suma al horario que ya va a la central; a domicilio sigue ocupado', async () => {
+    const conCentral = { ...DISP, dias: DISP.dias.map((d) => ({ ...d, slots: d.slots.map((s) => s.inicio === '16:00' ? { ...s, central: true } : s) })) }
+    const cargar = vi.fn(async () => ({ ok: true as const, data: conCentral }))
+    const { unmount } = render(<Arnes cargar={cargar} />)
+    await waitFor(() => expect(screen.getByTestId('horario-picker')).toBeInTheDocument())
+    expect(screen.getByTestId('horario-2026-10-21-16:00')).toBeDisabled()
+    unmount()
+    const Central = () => { const [v, setV] = useState<HorarioElegido | null>(null); return <div><HorarioEntregaPicker value={v} onChange={setV} cargar={cargar} central /><pre data-testid="valor">{JSON.stringify(v)}</pre></div> }
+    render(<Central />)
+    await waitFor(() => expect(screen.getByTestId('horario-picker')).toBeInTheDocument())
+    const b = screen.getByTestId('horario-2026-10-21-16:00')
+    expect(b).not.toBeDisabled(); expect(b).toHaveTextContent(/ya va a la central/)
+    fireEvent.click(b)
+    expect(screen.getByTestId('valor')).toHaveTextContent('"inicio":"16:00"')
+  })
   it('si el servidor falla, lo dice', async () => {
     render(<Arnes cargar={async () => ({ ok: false, error: 'sin red' })} />)
     await waitFor(() => expect(screen.getByTestId('horario-error')).toHaveTextContent(/sin red/))

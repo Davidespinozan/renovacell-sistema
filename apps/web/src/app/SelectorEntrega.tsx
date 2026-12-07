@@ -173,7 +173,7 @@ export function SelectorEntrega({ subtotal, cp, value, onChange, cargar = opcion
       {sel && necesitaHorario && !value?.lleva_asesor && (
         <div style={{ marginTop: 10, padding: 10, border: '1px solid ' + (value?.horario ? 'var(--line)' : 'var(--warn)'), borderRadius: 10, background: 'var(--surface-2, #fafafa)' }} data-testid="entrega-horario">
           <div className="eyebrow" style={{ margin: '0 0 8px' }}>{esAutobusConChofer(sel) ? 'Horario del chofer a la central de autobuses' : 'Horario de entrega'} {!value?.horario && <span style={{ fontWeight: 400, color: 'var(--warn)' }}>· elige uno para continuar</span>}</div>
-          <HorarioEntregaPicker value={value?.horario ?? null} onChange={elegirHorario} cargar={cargarHorarios} compacto desde={value?.salida_programada ?? null} />
+          <HorarioEntregaPicker value={value?.horario ?? null} onChange={elegirHorario} cargar={cargarHorarios} compacto desde={value?.salida_programada ?? null} central={esAutobusConChofer(sel)} />
         </div>
       )}
       {sel && sel.tipo !== 'mostrador' && (

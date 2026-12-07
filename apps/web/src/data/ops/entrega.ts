@@ -120,7 +120,9 @@ export function mensajeServicio(msg: string): string | null {
 }
 
 /** ENT-H · Lo que el servidor ofrece para elegir horario: días desde la salida del chofer y, por día, cada horario con su estado. */
-export interface SlotHorario { inicio: string; fin: string; ocupados: number; cupo: number; disponible: boolean; motivo?: 'OCUPADO' | 'PASADO' | null }
+export interface SlotHorario { inicio: string; fin: string; ocupados: number; cupo: number; disponible: boolean; motivo?: 'OCUPADO' | 'PASADO' | null
+  /** VARIOS A LA CENTRAL (7 dic 2026, Toño): ese horario ya lleva un paquete a la central de autobuses; otro envío a la central se suma. */
+  central?: boolean }
 export interface DiaHorarios { fecha: string; dia_semana: number; slots: SlotHorario[]; disponibles: number }
 export interface HorariosDisponibles {
   zona: string; hoy: string; ahora: string; salida: string; antes_de_corte: boolean; corte: string
