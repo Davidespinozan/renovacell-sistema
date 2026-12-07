@@ -6,6 +6,9 @@ import { Icon } from './icons'
 import { fmtDate, money } from '../lib/format'
 import { ROL_SOLICITA, resolverSolicitud, solicitarCancelacion, useSolicitudesCancelacion, type SolicitudCancelacion } from '../data/ops/cancelacionSolicitud'
 import { useAllOrders } from '../data/hooks/useOrders'
+import { useProducts } from '../data/hooks/useProducts'
+import { clienteDePedido } from '../data/mock/profiles'
+import { capitalizarNombre } from '../lib/nombres'
 
 const campo: React.CSSProperties = { width: '100%', padding: '10px 12px', border: '1px solid var(--line)', borderRadius: 14, fontFamily: 'inherit', fontSize: 14, outline: 'none', backgroundColor: 'var(--cp-surface)', marginTop: 6 }
 const MOTIVOS = ['El cliente ya no lo quiere', 'Pedido duplicado', 'Producto dañado o faltante', 'Error de captura']
@@ -65,8 +68,8 @@ export function AvisoCancelacion({ solicitud, esDireccion }: { solicitud: Solici
   }
   return (
     <div className="sysnote" role="status" data-testid="aviso-cancelacion" style={{ display: 'block', background: 'var(--danger-bg)', borderColor: 'transparent', color: 'var(--ink)', marginTop: 10 }}>
-      <div><b>Cancelación solicitada por {ROL_SOLICITA[solicitud.requester_role] ?? solicitud.requester_role}</b> · {fmtDate(solicitud.created_at)}</div>
-      <div style={{ fontSize: 13, color: 'var(--ink-2)', marginTop: 2 }}>{solicitud.reason}</div>
+      <div><b>Cancelación solicitada por {solicitud.solicitante_nombre ? `${solicitud.solicitante_nombre} (${ROL_SOLICITA[solicitud.requester_role] ?? solicitud.requester_role})` : ROL_SOLICITA[solicitud.requester_role] ?? solicitud.requester_role}</b> · {fmtDate(solicitud.created_at)}</div>
+      <div style={{ fontSize: 13, color: 'var(--ink-2)', marginTop: 2 }}><b>Motivo:</b> {solicitud.reason}</div>
       {esDireccion ? (
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: 10 }}>
           <button type="button" className="btn sm" style={{ background: 'var(--danger)' }} disabled={ocupado} onClick={() => void resolver(true)} data-testid="aprobar-cancelacion">Aprobar y cancelar</button>
@@ -85,6 +88,8 @@ export function AvisoCancelacion({ solicitud, esDireccion }: { solicitud: Solici
 export function SolicitudesCancelacionPendientes() {
   const lista = useSolicitudesCancelacion()
   const { data: orders } = useAllOrders()
+  const { data: products } = useProducts()
+  const nombreProd = (id: string | null) => products.find((p) => p.id === id)?.name ?? 'Producto'
   if (lista.length === 0) return null
   return (
     <div className="card" data-testid="solicitudes-cancelacion">
@@ -95,7 +100,13 @@ export function SolicitudesCancelacionPendientes() {
         const o = orders.find((x) => x.id === s.order_id)
         return (
           <div key={s.id} style={{ borderTop: '1px solid var(--line)', paddingTop: 10, marginTop: 10 }}>
-            <div style={{ fontSize: 13.5 }}><span className="mono">{o?.external_ref ?? 'Pedido'}</span>{o?.total != null ? <span style={{ color: 'var(--ink-3)' }}> · {money(Number(o.total))}</span> : null}</div>
+            {/* DE QUIÉN ES (7 dic 2026, Toño: «no me aparece información de esa cancelación, de quién es o por qué»). */}
+            <div style={{ fontSize: 13.5 }} data-testid="cancelacion-pedido">
+              <span className="mono"><b>{o?.external_ref ?? 'Pedido'}</b></span>
+              {o ? <> · {capitalizarNombre(clienteDePedido(o).name) || clienteDePedido(o).name}</> : null}
+              {o?.total != null ? <span style={{ color: 'var(--ink-3)' }}> · {money(Number(o.total))} · {o.payment_status === 'paid' ? 'ya pagado (hay que devolverle el dinero)' : o.payment_status === 'parcial' ? 'con abono (hay que devolverlo)' : 'sin pagar'} · pedido el {fmtDate(o.created_at)}</span> : null}
+            </div>
+            {o && o.items.length > 0 && <div style={{ fontSize: 12.5, color: 'var(--ink-3)', marginTop: 2 }} data-testid="cancelacion-productos">{o.items.map((it) => `${it.qty} × ${nombreProd(it.product_id)}`).join(' · ')}</div>}
             <AvisoCancelacion solicitud={s} esDireccion />
           </div>
         )

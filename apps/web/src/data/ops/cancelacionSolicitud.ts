@@ -6,7 +6,7 @@ import { hasSupabase, supabase } from '../../lib/supabase'
 import { reloadOrders } from '../store/ordersStore'
 import { alLlegarAviso } from '../store/notificationsStore'
 
-export interface SolicitudCancelacion { id: string; order_id: string; requester_role: string; reason: string; created_at: string }
+export interface SolicitudCancelacion { id: string; order_id: string; requester_role: string; reason: string; created_at: string; solicitante_nombre?: string | null }
 export type Resultado = { ok: true } | { ok: false; mensaje: string }
 
 export const ROL_SOLICITA: Record<string, string> = { pos: 'Ventas', warehouse: 'Almacén', packing: 'Empaque', billing: 'Facturación' }
@@ -20,9 +20,9 @@ const avisar = () => oyentes.forEach((f) => f())
 
 export async function recargarSolicitudes(): Promise<void> {
   if (!hasSupabase) return
-  const { data, error } = await supabase.from('order_cancel_requests').select('id, order_id, requester_role, reason, created_at').eq('status', 'pendiente').order('created_at', { ascending: false })
+  const { data, error } = await supabase.from('order_cancel_requests').select('id, order_id, requester_role, reason, created_at, solicitante_nombre').eq('status', 'pendiente').order('created_at', { ascending: false })
   if (error) return
-  pendientes = (data ?? []) as SolicitudCancelacion[]
+  pendientes = (data ?? []) as unknown as SolicitudCancelacion[]
   avisar()
 }
 
