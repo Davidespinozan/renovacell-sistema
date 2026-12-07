@@ -10,7 +10,7 @@ import { usePromesaDhl } from './PromesaPaqueteria'   // PAQ-SIMPLE · solo la p
 import { diasEntre, sumarDias } from '../data/periodo'   // SALIDA PROGRAMADA · fechas del negocio
 
 /** ENT-H · el horario elegido viaja solo cuando existe (sin la llave en null). */
-const hor = (v: EleccionEntregaServidor | null | undefined): { horario?: HorarioElegido; servicio?: ServicioElegido; salida_programada?: string } => ({ ...(v?.horario ? { horario: v.horario } : {}), ...(v?.servicio ? { servicio: v.servicio } : {}), ...(v?.salida_programada ? { salida_programada: v.salida_programada } : {}) })   // SALIDA PROGRAMADA · también se conserva   // ENTREGA-SERVICIO · el servicio elegido también se conserva
+const hor = (v: EleccionEntregaServidor | null | undefined): { horario?: HorarioElegido; servicio?: ServicioElegido; salida_programada?: string; lleva_asesor?: boolean } => ({ ...(v?.lleva_asesor ? { lleva_asesor: true } : {}), ...(v?.horario ? { horario: v.horario } : {}), ...(v?.servicio ? { servicio: v.servicio } : {}), ...(v?.salida_programada ? { salida_programada: v.salida_programada } : {}) })   // SALIDA PROGRAMADA · también se conserva   // ENTREGA-SERVICIO · el servicio elegido también se conserva
 
 export function SelectorEntrega({ subtotal, cp, value, onChange, cargar = opcionesEntrega, cargarHorarios, piezas = 0, destino, cargarServicios, preferida = null }: {
   /** ENTREGA PREFERIDA (26 nov 2026) · opción que el cliente ya tiene establecida: se elige sola si está disponible. */
@@ -156,6 +156,13 @@ export function SelectorEntrega({ subtotal, cp, value, onChange, cargar = opcion
       )}
       {sel && esDhl && promesaDhl.aviso && <div className="ms" style={{ marginTop: 8, color: 'var(--ink-3)' }} data-testid="entrega-dhl-regla">{promesaDhl.aviso}</div>}
       {sel && necesitaHorario && (
+        <label style={{ marginTop: 10, padding: '8px 10px', border: '1px solid ' + (value?.lleva_asesor ? 'var(--green-deep)' : 'var(--line)'), borderRadius: 10, fontSize: 12.5, display: 'flex', alignItems: 'center', gap: 8 }} data-testid="entrega-lleva-asesor">
+          <input type="checkbox" checked={!!value?.lleva_asesor} data-testid="entrega-lleva-asesor-activar"
+            onChange={(e) => { const { horario: _h, lleva_asesor: _l, ...resto } = value ?? { opcion: sel.id }; void _h; void _l; onChange(e.target.checked ? { ...resto, opcion: sel.id, lleva_asesor: true } : { ...resto, opcion: sel.id }, ops) }} />
+          <span><b>Lo llevo yo</b> (sin chofer){esAutobusConChofer(sel) ? ' a la central' : ''}: Almacén lo prepara y te lo entrega en sucursal.</span>
+        </label>
+      )}
+      {sel && necesitaHorario && !value?.lleva_asesor && (
         <div style={{ marginTop: 10, padding: 10, border: '1px solid ' + (value?.horario ? 'var(--line)' : 'var(--warn)'), borderRadius: 10, background: 'var(--surface-2, #fafafa)' }} data-testid="entrega-horario">
           <div className="eyebrow" style={{ margin: '0 0 8px' }}>{esAutobusConChofer(sel) ? 'Horario del chofer a la central de autobuses' : 'Horario de entrega'} {!value?.horario && <span style={{ fontWeight: 400, color: 'var(--warn)' }}>· elige uno para continuar</span>}</div>
           <HorarioEntregaPicker value={value?.horario ?? null} onChange={elegirHorario} cargar={cargarHorarios} compacto desde={value?.salida_programada ?? null} />
@@ -215,7 +222,7 @@ export function eleccionCompleta(value: EleccionEntregaServidor | null, ops: Opc
   const o = opcionDe(ops, value.opcion)
   if (!o || !o.permitido || !o.disponible) return false
   if (value.flete != null && value.flete !== o.flete && !(value.motivo && value.motivo.trim().length >= 3)) return false
-  if (requiereHorario(o) && !(value.horario && value.horario.fecha && value.horario.inicio)) return false   // ENT-H · la entrega local exige horario
+  if (requiereHorario(o) && !value.lleva_asesor && !(value.horario && value.horario.fecha && value.horario.inicio)) return false   // ENT-H · la entrega local exige horario
   if (localBajoMinimo(ops, o) && !(value.motivo && value.motivo.trim().length >= 3)) return false   // ENT-P · cortesía abajo del mínimo: con motivo
   return true
 }
