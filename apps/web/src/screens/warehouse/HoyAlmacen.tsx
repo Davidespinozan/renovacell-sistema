@@ -159,7 +159,7 @@ export function HoyAlmacen() {
   const cajasTexto = (o: OrderWithItems) => { const n = cajasDe(o); return `${n} caja${n === 1 ? '' : 's'}` }
   const lugarDe = (o: OrderWithItems) => {
     const ent = entregaDe(o)
-    if (ent?.lleva_asesor) return `Lo lleva ${ent.lleva_asesor.nombre ?? 'el asesor'}`
+    if (ent?.lleva_asesor) return `Lo lleva ${ent.lleva_asesor.nombre ?? 'el asesor'}${ent.lleva_asesor.hora ? ` · pasa a las ${ent.lleva_asesor.hora}` : ''}`
     if (ent?.tipo === 'recoge' || ent?.tipo === 'mostrador') return 'Recoge en sucursal'
     const d = orderAddress(o.shipping_meta, null)
     return lugarCorto(d) || 'Sin dirección'

@@ -10,7 +10,7 @@ import { usePromesaDhl } from './PromesaPaqueteria'   // PAQ-SIMPLE · solo la p
 import { diasEntre, sumarDias } from '../data/periodo'   // SALIDA PROGRAMADA · fechas del negocio
 
 /** ENT-H · el horario elegido viaja solo cuando existe (sin la llave en null). */
-const hor = (v: EleccionEntregaServidor | null | undefined): { horario?: HorarioElegido; servicio?: ServicioElegido; salida_programada?: string; lleva_asesor?: boolean } => ({ ...(v?.lleva_asesor ? { lleva_asesor: true } : {}), ...(v?.horario ? { horario: v.horario } : {}), ...(v?.servicio ? { servicio: v.servicio } : {}), ...(v?.salida_programada ? { salida_programada: v.salida_programada } : {}) })   // SALIDA PROGRAMADA · también se conserva   // ENTREGA-SERVICIO · el servicio elegido también se conserva
+const hor = (v: EleccionEntregaServidor | null | undefined): { horario?: HorarioElegido; servicio?: ServicioElegido; salida_programada?: string; lleva_asesor?: boolean; lleva_asesor_hora?: string } => ({ ...(v?.lleva_asesor ? { lleva_asesor: true, ...(v.lleva_asesor_hora ? { lleva_asesor_hora: v.lleva_asesor_hora } : {}) } : {}), ...(v?.horario ? { horario: v.horario } : {}), ...(v?.servicio ? { servicio: v.servicio } : {}), ...(v?.salida_programada ? { salida_programada: v.salida_programada } : {}) })   // SALIDA PROGRAMADA · también se conserva   // ENTREGA-SERVICIO · el servicio elegido también se conserva
 
 export function SelectorEntrega({ subtotal, cp, value, onChange, cargar = opcionesEntrega, cargarHorarios, piezas = 0, destino, cargarServicios, preferida = null }: {
   /** ENTREGA PREFERIDA (26 nov 2026) · opción que el cliente ya tiene establecida: se elige sola si está disponible. */
@@ -158,8 +158,16 @@ export function SelectorEntrega({ subtotal, cp, value, onChange, cargar = opcion
       {sel && necesitaHorario && (
         <label style={{ marginTop: 10, padding: '8px 10px', border: '1px solid ' + (value?.lleva_asesor ? 'var(--green-deep)' : 'var(--line)'), borderRadius: 10, fontSize: 12.5, display: 'flex', alignItems: 'center', gap: 8 }} data-testid="entrega-lleva-asesor">
           <input type="checkbox" checked={!!value?.lleva_asesor} data-testid="entrega-lleva-asesor-activar"
-            onChange={(e) => { const { horario: _h, lleva_asesor: _l, ...resto } = value ?? { opcion: sel.id }; void _h; void _l; onChange(e.target.checked ? { ...resto, opcion: sel.id, lleva_asesor: true } : { ...resto, opcion: sel.id }, ops) }} />
+            onChange={(e) => { const { horario: _h, lleva_asesor: _l, lleva_asesor_hora: _lh, ...resto } = value ?? { opcion: sel.id }; void _h; void _l; void _lh; onChange(e.target.checked ? { ...resto, opcion: sel.id, lleva_asesor: true } : { ...resto, opcion: sel.id }, ops) }} />
           <span><b>Lo llevo yo</b> (sin chofer){esAutobusConChofer(sel) ? ' a la central' : ''}: Almacén lo prepara y te lo entrega en sucursal.</span>
+        </label>
+      )}
+      {/* CON HORA (7 dic 2026, Alejandra: «para que Almacén sepa a qué hora bajaré por él»). Opcional. */}
+      {sel && necesitaHorario && value?.lleva_asesor && (
+        <label className="lleva-asesor-hora" data-testid="entrega-lleva-asesor-hora">
+          <span>¿A qué hora pasas por él? <small>(opcional)</small></span>
+          <input type="time" step={900} value={value.lleva_asesor_hora ?? ''} aria-label="Hora en que pasas por el paquete"
+            onChange={(e) => { const h = e.target.value; const { lleva_asesor_hora: _x, ...resto } = value; void _x; onChange(h ? { ...resto, lleva_asesor_hora: h } : resto, ops) }} />
         </label>
       )}
       {sel && necesitaHorario && !value?.lleva_asesor && (

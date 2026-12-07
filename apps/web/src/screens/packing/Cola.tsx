@@ -168,7 +168,7 @@ export function Cola() {
           renglon={(o) => {
             const e = entregaDe(o); const sal = e ? salidaDePedido(e, hoyLocal(), corte) : null; const env = envioVigente(shipments, o.id)
             const d = orderAddress(o.shipping_meta, null)
-            const lugar = e?.lleva_asesor ? `Lo lleva ${e.lleva_asesor.nombre ?? 'el asesor'} · ${lugarCorto(d)}` : e?.tipo === 'recoge' || e?.tipo === 'mostrador' ? 'Recoge en sucursal' : lugarCorto(d)
+            const lugar = e?.lleva_asesor ? `Lo lleva ${e.lleva_asesor.nombre ?? 'el asesor'}${e.lleva_asesor.hora ? ` (pasa a las ${e.lleva_asesor.hora})` : ''} · ${lugarCorto(d)}` : e?.tipo === 'recoge' || e?.tipo === 'mostrador' ? 'Recoge en sucursal' : lugarCorto(d)
             const conChofer = o.status === 'packed' && env && env.status === 'por_despachar' && env.driver_id
             const conGuia = conGuiaSinSalida(o, env)
             return {
@@ -567,7 +567,7 @@ export function AsignarModal({ order, onClose, paquete = 0 }: { order: OrderWith
 
               {method === 'recoge' ? (
                 <>
-                  <p style={{ fontSize: 13.5 }}>{entregaPedido?.lleva_asesor ? <>Lo lleva <b>{entregaPedido.lleva_asesor.nombre ?? 'el asesor'}</b>: empácalo con los datos del destino y entrégaselo en sucursal. No se genera guía ni se asigna chofer.</> : 'El cliente pasa por su pedido: no se genera guía ni se asigna chofer.'} Al marcarlo queda <b>listo para recoger</b>.</p>
+                  <p style={{ fontSize: 13.5 }}>{entregaPedido?.lleva_asesor ? <>Lo lleva <b>{entregaPedido.lleva_asesor.nombre ?? 'el asesor'}</b>{entregaPedido.lleva_asesor.hora ? <> y pasa por él a las <b>{entregaPedido.lleva_asesor.hora}</b></> : null}: empácalo con los datos del destino y entrégaselo en sucursal. No se genera guía ni se asigna chofer.</> : 'El cliente pasa por su pedido: no se genera guía ni se asigna chofer.'} Al marcarlo queda <b>listo para recoger</b>.</p>
                   {error && <div style={{ fontSize: 12.5, color: 'var(--dang, #dc2626)', marginTop: 10 }}>{error}</div>}
                   <div style={{ display: 'flex', gap: 10, marginTop: 18, justifyContent: 'flex-end' }}>
                     <button className="btn ghost" type="button" onClick={onClose}>Cancelar</button>
