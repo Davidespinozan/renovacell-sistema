@@ -1,6 +1,8 @@
 // Cola de empaque: pedidos en estado "Empacado" (surtidos por Almacén), listos
 // para enviar. Asignar envío por paquetería (carrier+guía) o chofer propio.
 // Al asignar se crea el shipment y el pedido pasa a "En camino".
+import type { Shipment } from '../../data/types'
+import { ContactoCliente } from '../../app/ContactoCliente'
 import { clienteDePedido } from '../../data/mock/profiles'   // nombre del cliente junto al folio
 import { choferSugerido, leerUltimoChofer, recordarChofer, textoSiguientePaso } from '../../data/ops/entregarChofer'   // ALMACÉN · entregar al chofer en un paso
 import { Vacio } from '../../app/EmptyState'
@@ -73,8 +75,13 @@ export function ordenarPorSalida<T extends OrderWithItems>(lista: T[]): T[] {
     return ea < eb ? -1 : ea > eb ? 1 : (a.created_at ?? '') < (b.created_at ?? '') ? -1 : 1
   })
 }
+/** GUÍA SIN SALIDA (7 dic 2026, Alberto): empacado, con guía de paquetería guardada y todavía sin salida. */
+export function conGuiaSinSalida(o: { status?: string | null }, env: Shipment | undefined | null): boolean {
+  return o.status === 'packed' && !!env && !env.driver_id && !!env.tracking_number && env.status !== 'cancelado' && env.status !== 'por_despachar'
+}
 export function metodoSugerido(e: EntregaPedido | null): Method {
   if (!e) return 'paqueteria'
+  if (e.lleva_asesor) return 'recoge'   // LO LLEVA UN ASESOR: Almacén se lo entrega en sucursal
   // AUTOBÚS CON HORARIO (4 dic 2026) · ETN / Unidos / Norte de Sinaloa con horario: los lleva el chofer a la central.
   return e.tipo === 'recoge' || e.tipo === 'mostrador' ? 'recoge' : e.paqueteria === 'chofer' || (esAutobusConChofer(e) && !!e.horario) ? 'chofer' : 'paqueteria'
 }
@@ -124,6 +131,13 @@ export function Cola() {
     setDespachando(null)
     if (!e.ok) setErrDespacho((m) => ({ ...m, [o.id]: d.ok ? `La carga salió, pero el pedido NO pasó a En camino. ${e.error}` : `NO se despachó. ${e.error}` }))
   }
+  // GUÍA SIN SALIDA · la paquetería ya se lo llevó: el pedido pasa a «En camino» con su guía.
+  const darSalidaGuia = async (o: OrderWithItems, env: Shipment) => {
+    setDespachando(o.id); setErrDespacho((m) => ({ ...m, [o.id]: '' }))
+    const e = await markShipped(o.id, { method: 'paqueteria', carrier: env.carrier ?? null, tracking: env.tracking_number ?? null })
+    setDespachando(null)
+    if (!e.ok) setErrDespacho((m) => ({ ...m, [o.id]: `NO se le dio salida. ${e.error}` }))
+  }
   const esDireccion = role === 'admin'
   const solicitudes = useSolicitudesCancelacion()
   const [cancelando, setCancelando] = useState<OrderWithItems | null>(null)
@@ -154,14 +168,15 @@ export function Cola() {
           renglon={(o) => {
             const e = entregaDe(o); const sal = e ? salidaDePedido(e, hoyLocal(), corte) : null; const env = envioVigente(shipments, o.id)
             const d = orderAddress(o.shipping_meta, null)
-            const lugar = e?.tipo === 'recoge' || e?.tipo === 'mostrador' ? 'Recoge en sucursal' : lugarCorto(d)
+            const lugar = e?.lleva_asesor ? `Lo lleva ${e.lleva_asesor.nombre ?? 'el asesor'} · ${lugarCorto(d)}` : e?.tipo === 'recoge' || e?.tipo === 'mostrador' ? 'Recoge en sucursal' : lugarCorto(d)
             const conChofer = o.status === 'packed' && env && env.status === 'por_despachar' && env.driver_id
+            const conGuia = conGuiaSinSalida(o, env)
             return {
               titulo: capitalizarNombre(clienteDePedido(o).name) || clienteDePedido(o).name,
               sub: <><span className="mono">{o.external_ref}</span> · {o.items.length} producto{o.items.length === 1 ? '' : 's'}{lugar ? ` · ${lugar}` : ''}</>,
               nota: sal ? `${sal.etiqueta}${esAutobusConChofer(e) && e?.horario ? ` · chofer · ${textoLlevarACentral(e.paqueteria, (d as { city?: string } | null)?.city)}` : e?.tipo === 'foraneo' && e.paqueteria ? ` · ${NOMBRE_PAQUETERIA[e.paqueteria] ?? e.texto}` : e?.tipo === 'local' ? ' · chofer' : ''}` : undefined,
               aviso: sal?.cuando === 'atrasado',
-              pill: solicitudDe(solicitudes, o.id) ? { texto: 'Cancelación pedida', clase: 'p-dang' } : o.status === 'shipped' ? { texto: 'Falta guía extra', clase: 'p-warn' } : conChofer ? { texto: 'Falta darle salida', clase: 'p-blue' } : { texto: 'Preparado', clase: 'p-ok' },
+              pill: solicitudDe(solicitudes, o.id) ? { texto: 'Cancelación pedida', clase: 'p-dang' } : o.status === 'shipped' ? { texto: 'Falta guía extra', clase: 'p-warn' } : conChofer ? { texto: 'Falta darle salida', clase: 'p-blue' } : conGuia ? { texto: 'Con guía · falta salida', clase: 'p-blue' } : { texto: 'Preparado', clase: 'p-ok' },
             }
           }}
           detalle={(o) => { const sol = solicitudDe(solicitudes, o.id); return (
@@ -185,6 +200,7 @@ export function Cola() {
             ))}
             </div>
             <AvisoParcial o={o} nombre={(id) => byId[id]?.name ?? 'Producto'} />
+            <ContactoCliente orderId={o.id} />
             {extrasDe(o).length > 0 && (
               <div data-testid="cola-extras" style={{ marginTop: 10, padding: '10px 12px', border: '1px solid var(--line)', borderRadius: 12, display: 'grid', gap: 8 }}>
                 <div style={{ fontSize: 12.5, fontWeight: 700 }}>{extrasDe(o).length === 1 ? '1 envío extra' : `${extrasDe(o).length} envíos extra`} · una guía por cada uno{o.status !== 'shipped' ? ' (el principal lleva lo demás)' : ''}</div>
@@ -206,9 +222,18 @@ export function Cola() {
                 <Icon name="truck" /><span>Asignado a <b>{driverName(env.driver_id)}</b> · por despachar. Cuando le entregues la carga, despáchala.</span>
               </div>
             ) : null })()}
+            {(() => { const env = envioVigente(shipments, o.id); return conGuiaSinSalida(o, env) ? (
+              <div className="sysnote" style={{ marginTop: 10 }} data-testid="cola-con-guia">
+                <Icon name="check" /><span>Ya tiene guía <b>{env!.carrier}</b> <span className="mono">{env!.tracking_number}</span>. Cuando se lo lleve la paquetería, dale salida.</span>
+              </div>
+            ) : null })()}
             {errDespacho[o.id] && <div style={{ fontSize: 12.5, color: 'var(--danger)', marginTop: 8 }}>{errDespacho[o.id]}</div>}
             {o.status === 'packed' && <div className="md-detalle-botones">
-              {(() => { const env = envioVigente(shipments, o.id); return env && env.status === 'por_despachar' && env.driver_id ? (
+              {(() => { const env = envioVigente(shipments, o.id); return conGuiaSinSalida(o, env) ? (
+                <button className="btn" type="button" disabled={!!sol || despachando === o.id} onClick={() => void darSalidaGuia(o, env!)} data-testid="cola-salida-guia">
+                  <Icon name="truck" /> {despachando === o.id ? 'Dando salida…' : 'Ya se lo llevó: dar salida'}
+                </button>
+              ) : env && env.status === 'por_despachar' && env.driver_id ? (
                 <button className="btn" type="button" disabled={!!sol || despachando === o.id} onClick={() => void despachar(o, env.id, env.driver_id!)} data-testid="cola-despachar">
                   <Icon name="truck" /> {despachando === o.id ? 'Despachando…' : 'Ya le entregué la carga: despachar'}
                 </button>
@@ -317,7 +342,7 @@ export function AsignarModal({ order, onClose, paquete = 0 }: { order: OrderWith
   // Estafeta (guía manual): número de guía, costo opcional y fecha estimada (de inicio, la prometida).
   const [guiaManual, setGuiaManual] = useState({ guia: '', costo: '', fecha: entregaPedido?.llega_hasta ?? '' })
   const [busy, setBusy] = useState<false | 'quote' | 'label' | 'chofer'>(false)
-  const [result, setResult] = useState<LabelResult | null>(null)
+  const [result, setResult] = useState<(LabelResult & { sinSalida?: boolean }) | null>(null)
   // Chofer asignado: el envío queda "por despachar". Si la carga se le entrega en este momento, se despacha aquí
   // mismo (mismo paso que Despacho); si no, queda en el manifiesto. Antes el modal cerraba y el despacho se olvidaba:
   // el chofer veía "Esperando que Almacén te despache" con la carga ya en la mano.
@@ -403,11 +428,10 @@ export function AsignarModal({ order, onClose, paquete = 0 }: { order: OrderWith
     const nombre = r.ok ? (r.shipment.carrier ?? nombreAMano) : nombreAMano
     if (!r.ok) { setBusy(false); setError(`No se guardó la guía de ${nombreAMano}. ${r.error}`); return }
     if (subida) void guardarEtiquetaSubida(r.shipment.id, order.id, subida.archivo, paquete)
-    const label: LabelResult = { provider: (manual ?? fuera) as LabelResult['provider'], carrier: nombre, service: 'guía manual', tracking: g.guia, labelUrl: '', amount: c.costo ?? 0, etaDays: 0, estimatedDeliveryAt: r.shipment.estimated_delivery_at ?? '' }
-    if (paquete > 0) { setResult(label); setBusy(false); return }   // ENVÍOS EXTRA · el pedido no cambia
-    const enviado = await markShipped(order.id, { method: 'paqueteria', carrier: nombre, tracking: g.guia })
-    setResult(label)
-    if (!enviado.ok) setError(`La guía ${g.guia} sí quedó registrada, pero el pedido NO se marcó como enviado. ${enviado.error}`)
+    const label: LabelResult & { sinSalida?: boolean } = { provider: (manual ?? fuera) as LabelResult['provider'], carrier: nombre, service: 'guía manual', tracking: g.guia, labelUrl: '', amount: c.costo ?? 0, etaDays: 0, estimatedDeliveryAt: r.shipment.estimated_delivery_at ?? '' }
+    // GUÍA SIN SALIDA (7 dic 2026, Alberto): guardar la guía NO le da salida. El pedido queda «Con guía» y la salida se da
+    // aparte, con «Ya se lo llevó: dar salida», cuando la paquetería se lo lleva.
+    setResult(paquete > 0 ? label : { ...label, sinSalida: true })   // ENVÍOS EXTRA · el pedido no cambia
     setBusy(false)
   }
 
@@ -466,7 +490,7 @@ export function AsignarModal({ order, onClose, paquete = 0 }: { order: OrderWith
               <p>
                 <b>{order.external_ref}</b> va por <b>{result.carrier} · {result.service}</b>.{result.ambiente === 'test' && <> <span className="pill p-warn" data-testid="guia-sandbox">{result.carrier} · ambiente de pruebas: no es un envío real</span></>}
                 Guía <b className="mono">{result.tracking}</b>{result.estimatedDeliveryAt ? <> · entrega estimada {fmtDate(result.estimatedDeliveryAt)}</> : null}.
-                {!error && result.ambiente !== 'test' && <> El doctor ya la ve en su seguimiento.</>}
+                {!error && result.ambiente !== 'test' && (result.sinSalida ? <> Quedó <b>con guía</b>; cuando se lo lleve la paquetería, dale salida con «Ya se lo llevó: dar salida».</> : <> El doctor ya la ve en su seguimiento.</>)}
               </p>
               {error && <div className="sysnote" style={{ marginTop: 10, background: 'var(--warn-bg)', borderColor: '#EEDDB6', color: 'var(--warn)' }} data-testid="guia-aviso">{error}</div>}
               <div style={{ display: 'flex', gap: 10, justifyContent: 'center', marginTop: 16, flexWrap: 'wrap' }}>
@@ -543,7 +567,7 @@ export function AsignarModal({ order, onClose, paquete = 0 }: { order: OrderWith
 
               {method === 'recoge' ? (
                 <>
-                  <p style={{ fontSize: 13.5 }}>El cliente pasa por su pedido: no se genera guía ni se asigna chofer. Al marcarlo queda <b>listo para recoger</b>.</p>
+                  <p style={{ fontSize: 13.5 }}>{entregaPedido?.lleva_asesor ? <>Lo lleva <b>{entregaPedido.lleva_asesor.nombre ?? 'el asesor'}</b>: empácalo con los datos del destino y entrégaselo en sucursal. No se genera guía ni se asigna chofer.</> : 'El cliente pasa por su pedido: no se genera guía ni se asigna chofer.'} Al marcarlo queda <b>listo para recoger</b>.</p>
                   {error && <div style={{ fontSize: 12.5, color: 'var(--dang, #dc2626)', marginTop: 10 }}>{error}</div>}
                   <div style={{ display: 'flex', gap: 10, marginTop: 18, justifyContent: 'flex-end' }}>
                     <button className="btn ghost" type="button" onClick={onClose}>Cancelar</button>

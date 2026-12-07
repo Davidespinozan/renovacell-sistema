@@ -14,6 +14,7 @@ import { useShipments } from './useShipments'
 import { useLots } from './useLots'
 import { driverIdByEmail } from '../mock/shipments'
 import { money, fmtDate } from '../../lib/format'
+import { orderClientName } from '../ops/orderClient'
 
 export interface SearchResult { id: string; type: string; label: string; sub: string; screen: string }
 
@@ -54,13 +55,15 @@ export function useGlobalSearch() {
     }
 
     if (role === 'warehouse' || role === 'packing') {   // AUXILIAR · productos, lotes y pedidos (todo abre pantallas de su menú)
+      // BUSCADOR DE ALMACÉN (7 dic 2026, Alberto: «busco un pedido y me manda a unos que no son»): los pedidos van primero,
+      // se encuentran por folio O por nombre del cliente, y abren ESE pedido en Seguimiento (antes: la lista de listos).
+      allOrders.filter((o) => o.status !== 'cancelled' && hit(o.external_ref, orderClientName(o, (id) => doctors.find((d) => d.id === id)?.full_name, ''))).slice(0, 8)
+        .forEach((o) => out.push({ id: o.id, type: 'Pedido', label: o.external_ref ?? o.id, sub: `${orderClientName(o, (id) => doctors.find((d) => d.id === id)?.full_name, 'Cliente')} · ${money(o.total)}`, screen: 'seguimiento' }))
       products.filter((p) => hit(p.name, p.category)).slice(0, 5)
         .forEach((p) => out.push({ id: p.id, type: 'Producto', label: p.name, sub: p.category ?? '', screen: 'stock' }))
       // Lote por código (trazabilidad / dónde está / cuándo caduca).
       lots.filter((l) => hit(l.lot_code)).slice(0, 5)
         .forEach((l) => out.push({ id: l.id, type: 'Lote', label: l.lot_code ?? l.id, sub: `${prodName(l.product_id)} · caduca ${fmtDate(l.expiry_date ?? '')}`, screen: 'stock' }))
-      allOrders.filter((o) => hit(o.external_ref)).slice(0, 5)
-        .forEach((o) => out.push({ id: o.id, type: 'Pedido', label: o.external_ref ?? o.id, sub: money(o.total), screen: 'cola' }))
       return [...screenHits, ...out]
     }
 

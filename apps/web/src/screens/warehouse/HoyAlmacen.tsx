@@ -3,6 +3,7 @@
 // decisión" con cada pedido: productos a empacar, dirección, cómo se vendió (ENT) y el botón de lo que toca ahora
 // (Preparar → Asignar envío), sin cambiar de pestaña. Las pestañas de detalle (Preparar pedidos, Por enviar, Guías,
 // Despacho, Seguimiento) siguen para consultar; esta es la de trabajar.
+import { ContactoCliente } from '../../app/ContactoCliente'
 import React, { useMemo, useState } from 'react'
 import { Icon } from '../../app/icons'
 import { Vacio } from '../../app/EmptyState'
@@ -14,7 +15,7 @@ import { isSurtible, cantidadQueSale } from '../../data/ops/seguimiento'
 import { AvisoParcial } from '../../app/AvisoParcial'   // ENTREGAS PARCIALES
 import { lugarCorto, orderAddress, formatAddress } from '../../data/ops/shippingAddress'
 import { recoleccionDe } from '../../data/shipping/recoleccion'
-import { AsignarModal, EntregaPill, entregaDe, metodoSugerido, ordenarPorSalida } from '../packing/Cola'
+import { AsignarModal, EntregaPill, conGuiaSinSalida, entregaDe, metodoSugerido, ordenarPorSalida } from '../packing/Cola'
 import { textoSiguientePaso } from '../../data/ops/entregarChofer'
 import { agruparPorSalida, grupoDeSalida, textoLlevarACentral } from '../../data/ops/entrega'
 import { useCorteEntrega } from '../../data/hooks/useCorteEntrega'
@@ -44,9 +45,9 @@ import { MarcaNota, NotasDelPedido } from '../../app/NotasDelPedido'
 const hoyLocal = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mazatlan', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
 const diaLocal = (iso: string | null | undefined) => (iso ? new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mazatlan', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso)) : '')
 
-type Accion = { tipo: 'preparar' } | { tipo: 'enviar' } | { tipo: 'despacho' } | { tipo: 'pago' }
+type Accion = { tipo: 'preparar' } | { tipo: 'enviar' } | { tipo: 'despacho' } | { tipo: 'salida_guia' } | { tipo: 'pago' }
 export function accionDe(o: OrderWithItems, liberado: boolean, envio: Shipment | undefined): Accion | null {
-  if (o.status === 'packed') return envio && envio.status === 'por_despachar' ? { tipo: 'despacho' } : { tipo: 'enviar' }
+  if (o.status === 'packed') return envio && envio.status === 'por_despachar' ? { tipo: 'despacho' } : conGuiaSinSalida(o, envio) ? { tipo: 'salida_guia' } : { tipo: 'enviar' }
   if (isSurtible(o, { liberado })) return { tipo: 'preparar' }
   if (!liberado && ['pending_payment', 'draft', 'paid'].includes(o.status ?? '')) return null   // espera pago: no es decisión de Almacén
   return null
@@ -89,6 +90,14 @@ export function HoyAlmacen() {
     setDespachando(null)
     if (!e.ok) setErrDespacho((m) => ({ ...m, [o.id]: d.ok ? `La carga salió, pero el pedido NO pasó a En camino. ${e.error}` : `NO se despachó. ${e.error}` }))
   }
+  // GUÍA SIN SALIDA (7 dic 2026, Alberto): la guía ya está; la salida se da cuando la paquetería se lo lleva.
+  const darSalidaGuia = async (o: OrderWithItems, envio: Shipment) => {
+    if (despachando) return
+    setDespachando(o.id); setErrDespacho((m) => ({ ...m, [o.id]: '' }))
+    const e = await markShipped(o.id, { method: 'paqueteria', carrier: envio.carrier ?? null, tracking: envio.tracking_number ?? null })
+    setDespachando(null)
+    if (!e.ok) setErrDespacho((m) => ({ ...m, [o.id]: `NO se le dio salida. ${e.error}` }))
+  }
   // ENT-H · entregas locales de hoy con su horario (agenda del servidor).
   const agenda = useAgendaEntregas(hoy, hoy)
   const diaHoy = agenda.data?.dias.find((d) => d.fecha === hoy) ?? null
@@ -102,7 +111,7 @@ export function HoyAlmacen() {
   const nPreparar = casos.filter((c) => c.__accion.tipo === 'preparar').length
   // RECOGER EN SUCURSAL (5 dic 2026, David): un pedido preparado que el cliente recoge (o de mostrador) no «sale»: se cuenta
   // en «Para recoger» desde que está preparado, aunque falte darle «Listo para recoger».
-  const seRecogeAqui = (o: OrderWithItems) => { const t = entregaDe(o)?.tipo; return t === 'recoge' || t === 'mostrador' }
+  const seRecogeAqui = (o: OrderWithItems) => { const e = entregaDe(o); return e?.tipo === 'recoge' || e?.tipo === 'mostrador' || !!e?.lleva_asesor }
   const porMarcarRecoger = casos.filter((c) => c.__accion.tipo !== 'preparar' && seRecogeAqui(c))
   const nSalir = casos.length - nPreparar - porMarcarRecoger.length   // preparados: por asignar envío o con chofer esperando salida
   const recoger = useMemo(() => paraRecoger(orders, (id) => !!envioVigente(shipments, id)), [orders, shipments])
@@ -150,13 +159,14 @@ export function HoyAlmacen() {
   const cajasTexto = (o: OrderWithItems) => { const n = cajasDe(o); return `${n} caja${n === 1 ? '' : 's'}` }
   const lugarDe = (o: OrderWithItems) => {
     const ent = entregaDe(o)
+    if (ent?.lleva_asesor) return `Lo lleva ${ent.lleva_asesor.nombre ?? 'el asesor'}`
     if (ent?.tipo === 'recoge' || ent?.tipo === 'mostrador') return 'Recoge en sucursal'
     const d = orderAddress(o.shipping_meta, null)
     return lugarCorto(d) || 'Sin dirección'
   }
   // AUXILIAR (Blanca): la guía de paquetería la genera Almacén. En vez de un botón que la lleva a un aviso, lo dice aquí.
   const leTocaAAlmacen = (o: Caso) => role === 'packing' && o.__accion.tipo === 'enviar' && metodoSugerido(entregaDe(o)) === 'paqueteria'
-  const pasoDe = (o: Caso) => (leTocaAAlmacen(o) ? { texto: 'Espera la guía', pill: 'p-neu' } : o.__accion.tipo === 'preparar' ? { texto: 'Por preparar', pill: 'p-warn' } : o.__accion.tipo === 'despacho' ? { texto: 'Falta darle salida', pill: 'p-blue' } : { texto: 'Preparado', pill: 'p-ok' })
+  const pasoDe = (o: Caso) => (leTocaAAlmacen(o) ? { texto: 'Espera la guía', pill: 'p-neu' } : o.__accion.tipo === 'preparar' ? { texto: 'Por preparar', pill: 'p-warn' } : o.__accion.tipo === 'despacho' ? { texto: 'Falta darle salida', pill: 'p-blue' } : o.__accion.tipo === 'salida_guia' ? { texto: 'Con guía · falta salida', pill: 'p-blue' } : { texto: 'Preparado', pill: 'p-ok' })
   // En el celular el detalle es una hoja: se cierra antes de abrir la ventana de la acción (no se enciman dos capas).
   const accion = (o: Caso, que: 'preparar' | 'enviar') => { if (!ancho) setSel(null); if (que === 'preparar') setPreparar(o); else setEnviar(o) }
   const boton = (o: Caso) => {
@@ -165,6 +175,8 @@ export function HoyAlmacen() {
     if (notas[o.id]?.esperar) return <span className="hoy-le-toca hoy-le-toca--esperar" data-testid={`hoy-esperar-${o.id}`}>Ventas pidió <b>no darle salida</b> todavía. Lee la nota; cuando se pueda, toca «Ya se puede dar salida».</span>
     return o.__accion.tipo === 'preparar'
       ? <button className="btn hoy-accion" type="button" onClick={() => accion(o, 'preparar')} data-testid={`hoy-preparar-${o.id}`}><Icon name="layers" /> Preparar pedido</button>
+      : o.__accion.tipo === 'salida_guia' && envio
+      ? <button className="btn hoy-accion" type="button" disabled={despachando === o.id} onClick={() => void darSalidaGuia(o, envio)} data-testid={`hoy-salida-guia-${o.id}`}><Icon name="truck" /> {despachando === o.id ? 'Dando salida…' : `Ya se lo llevó ${envio.carrier ?? 'la paquetería'}: dar salida`}</button>
       : o.__accion.tipo === 'despacho' && envio
       ? <button className="btn hoy-accion" type="button" disabled={despachando === o.id} onClick={() => void despachar(o, envio)} data-testid={`hoy-despachar-${o.id}`}><Icon name="truck" /> {despachando === o.id ? 'Despachando…' : 'Ya le entregué la carga: despachar'}</button>
       : <button className="btn hoy-accion" type="button" onClick={() => accion(o, 'enviar')} data-testid={`hoy-enviar-${o.id}`}><Icon name="truck" /> {textoSiguientePaso(ent ? metodoSugerido(ent) : null)}</button>
@@ -202,6 +214,7 @@ export function HoyAlmacen() {
           <h4>{recoge ? 'Entrega' : 'Dirección'}</h4>
           <div className="hoy-detalle-dir">{recoge ? ent?.texto : dir ? formatAddress(dir) : <span style={{ color: 'var(--warn)' }}>Sin dirección en el pedido</span>}{dir?.refs ? `\nRef.: ${dir.refs}` : ''}{dir?.phone ? `\nTel: ${dir.phone}` : ''}</div>
         </div>
+        <ContactoCliente orderId={o.id} />
         {errDespacho[o.id] && <div role="alert" style={{ fontSize: 12.5, color: 'var(--danger)' }}>{errDespacho[o.id]}</div>}
       </div>
     )

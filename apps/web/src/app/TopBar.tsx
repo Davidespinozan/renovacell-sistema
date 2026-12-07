@@ -52,7 +52,7 @@ export function TopBar({ onMenu }: { onMenu: () => void }) {
   const [buscando, setBuscando] = useState(false)
   const go = (toScreen: string) => { setScreen(toScreen); setQ(''); setOpen(false); setBuscando(false); inputRef.current?.blur() }
   // Un pedido encontrado abre ESE pedido (antes dejaba en la lista de Ventas, sin decir cuál era).
-  const abrir = (r: { type: string; id: string; screen: string }) => { if (r.type === 'Pedido' && r.screen === 'av_ventas') pedirFiltro('av_ventas', 'pedido:' + r.id); go(r.screen) }
+  const abrir = (r: { type: string; id: string; screen: string }) => { if (r.type === 'Pedido' && (r.screen === 'av_ventas' || r.screen === 'seguimiento')) pedirFiltro(r.screen, 'pedido:' + r.id); go(r.screen) }
 
   // Atajo global ⌘K / Ctrl+K: enfoca el buscador desde cualquier pantalla.
   useEffect(() => {

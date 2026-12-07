@@ -51,7 +51,7 @@ describe('PAQ-SIMPLE · Almacén elige el servicio', () => {
     expect(args.rate.serviceCode).toBe('1'); expect(args).not.toHaveProperty('cambio_motivo')
     await waitFor(() => expect(srv.markShipped).toHaveBeenCalledWith('o1', expect.objectContaining({ method: 'paqueteria', carrier: 'DHL', tracking: '123' })))
   })
-  it('Estafeta vendido: preseleccionada, guía MANUAL validada; se registra con provider estafeta y el pedido pasa a enviado', async () => {
+  it('Estafeta vendido: preseleccionada, guía MANUAL validada; se registra con provider estafeta y el pedido queda con guía (sin salida)', async () => {
     srv.createShipment.mockResolvedValue({ ok: true, shipment: { id: 's1', estimated_delivery_at: '2026-11-28T01:00:00.000Z' } })
     render(<AsignarModal order={pedido('estafeta')} onClose={() => {}} />)
     expect(screen.getByTestId('proveedor-estafeta').className).toBe('active')
@@ -67,7 +67,8 @@ describe('PAQ-SIMPLE · Almacén elige el servicio', () => {
     fireEvent.click(screen.getByTestId('estafeta-guardar'))
     await waitFor(() => expect(srv.createShipment).toHaveBeenCalledTimes(1))
     expect(srv.createShipment.mock.calls[0][0]).toMatchObject({ order_id: 'o1', carrier: 'Estafeta', tracking_number: '8055241450123456789012', provider: 'estafeta', provider_cost: 185.5, status: 'in_transit', estimated_delivery_at: '2026-11-28T01:00:00.000Z' })
-    await waitFor(() => expect(srv.markShipped).toHaveBeenCalledWith('o1', { method: 'paqueteria', carrier: 'Estafeta', tracking: '8055241450123456789012' }))
+    // GUÍA SIN SALIDA (7 dic 2026, Alberto): guardar la guía NO le da salida; queda «con guía».
+    expect(srv.markShipped).not.toHaveBeenCalled()
     expect(await screen.findByTestId('estafeta-rastreo')).toHaveAttribute('href', expect.stringContaining('estafeta.com'))
   })
   it('DHL vendido, Almacén cambia a Estafeta: aviso y guía manual', () => {
