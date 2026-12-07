@@ -149,8 +149,11 @@ export function Facturacion() {
       return true
     }).filter((o) => coincide(buscar, [o.external_ref, clientName(o), (o.invoice_meta as { receiver?: { rfc?: string; razon_social?: string } } | null)?.receiver?.rfc,
       (o.invoice_meta as { receiver?: { razon_social?: string } } | null)?.receiver?.razon_social, ...(docsByOrder[o.id] ?? []).map((d) => folioFactura(d))]))
+    // EMITIDOS POR ORDEN DE ELABORACIÓN (7 dic 2026, Claudia): del folio REN más bajo al más alto.
+    const folioMin = (o: OrderWithItems) => Math.min(...(docsByOrder[o.id] ?? []).filter((d) => esTimbrada(d) || esCancelada(d)).map((d) => Number(d.folio) || Number.MAX_SAFE_INTEGER), Number.MAX_SAFE_INTEGER)
+    if (filter === 'emitidos' && docs.length) return base.slice().sort((a, b) => folioMin(a) - folioMin(b) || (a.created_at < b.created_at ? -1 : 1))
     return base.slice().sort((a, b) => (a.created_at < b.created_at ? 1 : -1))
-  }, [valid, filter, byOrder, claimByOrder, buscar, docsByOrder, doctorsById])
+  }, [valid, filter, byOrder, claimByOrder, buscar, docsByOrder, doctorsById, docs.length])
   const ordenPorId = useMemo(() => Object.fromEntries(orders.map((o) => [o.id, o])) as Record<string, OrderWithItems | undefined>, [orders])
   const filasFolio = useMemo(() => porFolio(docs).filter((d) => coincide(buscar, [folioFactura(d), d.razon_social, d.rfc, ordenPorId[d.order_id]?.external_ref])), [docs, buscar, ordenPorId])
 
