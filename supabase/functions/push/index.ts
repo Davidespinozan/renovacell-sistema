@@ -63,14 +63,14 @@ Deno.serve(conCors(async (req) => {
     if (!id) return json(400, { error: 'datos_invalidos' })
     if (!cfg) return json(200, { enviados: 0, configurado: false })
     const { data: carga } = await admin.rpc('aviso_push_carga', { p_id: id })
-    const c = carga as { perfiles?: string[]; title: string; body: string; conversation_id: string | null; kind: string } | null
+    const c = carga as { perfiles?: string[]; title: string; body: string; conversation_id: string | null; kind: string; urgente?: boolean } | null
     if (!c?.perfiles?.length) return json(200, { enviados: 0 })
     const { data: destinos } = await admin.rpc('push_destinos', { p_profiles: c.perfiles, p_visitors: [] })
     const lista = (destinos ?? []) as Array<{ id: string; endpoint: string; p256dh: string; auth: string }>
     if (!lista.length) return json(200, { enviados: 0 })
     webpush.setVapidDetails(cfg.sujeto, cfg.publica, cfg.privada)
     const enviados = await enviarAvisos(admin, (sub, carga) => webpush.sendNotification(sub, carga, { TTL: 3600, urgency: 'high' }), lista,
-      { title: c.title, body: c.body, url: 'https://sistema.renovacell.mx/sistema', tag: `rc-aviso-${c.conversation_id ?? id}`, urgente: true })
+      { title: c.title, body: c.body, url: 'https://sistema.renovacell.mx/sistema', tag: `rc-aviso-${c.conversation_id ?? id}`, urgente: c.urgente !== false })
     return json(200, { enviados })
   }
   if (p?.action === 'ia_proactivo') {
