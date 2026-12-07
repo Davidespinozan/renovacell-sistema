@@ -130,6 +130,9 @@ export function VentasDetalle({ fuente, soloLectura = false }: { fuente?: { orde
   // «en_almacen» junta por preparar y preparado: es el paso que cuenta el Inicio de Dirección.
   const [etapa, setEtapa] = useState<'todos' | 'en_almacen' | EtapaSeguimiento>(() => (llegada?.startsWith('paso:') ? (llegada.slice(5) as 'en_almacen' | EtapaSeguimiento) : 'todos'))
   const [q, setQ] = useState('')
+  // DINERO POR RESOLVER (7 dic 2026, Toño: «le pico a Reembolsos por resolver y se me va a todas las ventas»): llegando
+  // desde ese pendiente se ven SOLO esos pedidos (y lo mismo con «Pagos de más»).
+  const [dineroFil, setDineroFil] = useState<'reembolso' | 'sobrepago' | null>(() => (llegada === 'reembolso' || llegada === 'sobrepago' ? llegada : null))
   // MÁS FILTROS (27 nov 2026): a la vista quedan el buscador y los periodos; lo demás se abre con un botón que dice cuántos
   // hay puestos. Llegando desde una cifra de Inicio («paso:…») se abre solo, para que se vea por qué la lista viene filtrada.
   const [masFiltros, setMasFiltros] = useState(() => !!llegada?.startsWith('paso:'))
@@ -138,7 +141,7 @@ export function VentasDetalle({ fuente, soloLectura = false }: { fuente?: { orde
   const ancho = useAnchoMinimo(1100)
   const [selected, setSelected] = useState<string | null>(() => (llegada?.startsWith('pedido:') ? llegada.slice(7) : null))
   // Si Ventas ya está abierta y se busca otro pedido, llega aquí al momento.
-  useEffect(() => (fuente ? undefined : escucharFiltro('av_ventas', (f) => { elegirPeriodo('todo'); if (f.startsWith('pedido:')) setSelected(f.slice(7)); if (f.startsWith('paso:')) { setEtapa(f.slice(5) as 'en_almacen' | EtapaSeguimiento); setMasFiltros(true) } })), [])   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => (fuente ? undefined : escucharFiltro('av_ventas', (f) => { elegirPeriodo('todo'); if (f.startsWith('pedido:')) setSelected(f.slice(7)); if (f.startsWith('paso:')) { setEtapa(f.slice(5) as 'en_almacen' | EtapaSeguimiento); setMasFiltros(true) } setDineroFil(f === 'reembolso' || f === 'sobrepago' ? f : null) })), [])   // eslint-disable-line react-hooks/exhaustive-deps
   // PAY-EXP-01A-3 · "Abrir pedido en Ventas" desde Revisión económica: abre su detalle (reembolsos canónicos) si el
   // pedido está en la lista de este usuario; se consume una sola vez.
   const intento = useIntentoVentas()
@@ -159,6 +162,8 @@ export function VentasDetalle({ fuente, soloLectura = false }: { fuente?: { orde
         if (pay !== 'todos' && payInfo(o, byOrder[o.id]).key !== pay) return false
         if (entrega !== 'todos' && entregaDeVenta(o).tipo !== entrega) return false
         if (vendedor !== 'todos' && vendedorDeVenta(o).clave !== vendedor) return false
+        if (dineroFil === 'reembolso' && !((byOrder[o.id]?.reembolso_pendiente ?? 0) > 0.0001)) return false
+        if (dineroFil === 'sobrepago' && !byOrder[o.id]?.sobrepago) return false
         if (conSeguimiento && etapa !== 'todos') { const e = etapaSeguimiento(o).etapa; if (etapa === 'en_almacen' ? !(e === 'almacen' || e === 'empacado') : e !== etapa) return false }
         if (query) {
           const hay = `${o.external_ref ?? ''} ${clientName(o)}`.toLowerCase()
@@ -168,7 +173,7 @@ export function VentasDetalle({ fuente, soloLectura = false }: { fuente?: { orde
       })
       .sort((a, b) => (a.created_at < b.created_at ? 1 : -1))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [orders, from, to, channel, pay, entrega, vendedor, etapa, vendedores, q, doctorsById])
+  }, [orders, from, to, channel, pay, entrega, vendedor, etapa, vendedores, q, doctorsById, dineroFil, byOrder])
 
   const sum = salesSummary(rows)
   // Vendedores con ventas (cualquier periodo) para el filtro, del que más vende al que menos; «Sin vendedor» al final.
@@ -316,6 +321,12 @@ export function VentasDetalle({ fuente, soloLectura = false }: { fuente?: { orde
         />
       </div>
 
+      {dineroFil && (
+        <div className="sysnote" role="status" data-testid="vd-filtro-dinero" style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <span>{dineroFil === 'reembolso' ? <>Solo los pedidos con <b>reembolso por resolver</b> ({rows.length}). Ábrelo para registrar que ya se le devolvió el dinero.</> : <>Solo los pedidos con <b>pago de más</b> ({rows.length}).</>}</span>
+          <button type="button" className="rc-link" onClick={() => setDineroFil(null)}>Ver todas las ventas</button>
+        </div>
+      )}
       {/* Tabla */}
       <div className="card" style={{ padding: 0 }}>
         <div style={{ padding: '8px 14px 0' }}>
