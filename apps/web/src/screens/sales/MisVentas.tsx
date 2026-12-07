@@ -16,6 +16,8 @@ import { ResumenVenta } from '../../app/ResumenVenta'
 import { AvisosDelPedido } from '../../app/AvisosDelPedido'
 import { BotonModificarPedido } from '../../app/ModificarPedido'
 import { BotonCambiarEntrega } from '../../app/CambiarEntrega'
+import { SolicitarCancelacion } from '../../app/Cancelacion'
+import { solicitudDe, useSolicitudesCancelacion } from '../../data/ops/cancelacionSolicitud'
 import { capitalizarNombre } from '../../lib/nombres'
 import { useAllOrders, type OrderWithItems } from '../../data/hooks/useOrders'
 import { useProducts } from '../../data/hooks/useProducts'
@@ -190,7 +192,7 @@ function TablaVentas({ lista, seg, nombreProducto, abierto, setAbierto, capturad
                         <td colSpan={6} data-label="">
                           <div style={{ display: 'grid', gap: 4, padding: '4px 0 8px', fontSize: 13 }}>
                             {/* NOTA DE VENTA: el comprobante para el cliente, con el QR para pedir su factura */}
-                            <div style={{ justifySelf: 'start', marginBottom: 4, display: 'flex', gap: 8, flexWrap: 'wrap' }}><BotonModificarPedido order={o} /><BotonCambiarEntrega order={o} /><BotonNotaVenta order={o} /></div>
+                            <div style={{ justifySelf: 'start', marginBottom: 4, display: 'flex', gap: 8, flexWrap: 'wrap' }}><BotonModificarPedido order={o} /><BotonCambiarEntrega order={o} /><BotonNotaVenta order={o} /><CancelarDesdeMisVentas o={o} /></div>
                             <ResumenVenta o={o} />
                             <NotasDelPedido orderId={o.id} />
                             <AvisosDelPedido orderId={o.id} />
@@ -226,4 +228,14 @@ function TablaVentas({ lista, seg, nombreProducto, abierto, setAbierto, capturad
           </table>
         </div>
   )
+}
+
+// CANCELAR DESDE MIS VENTAS (7 dic 2026, Roberto: «¿de dónde puedo cancelar un pedido?»). Antes solo estaba en la ficha
+// del cliente. Mismas reglas: solo pedidos que aún no salen; Ventas la solicita y la decide Dirección.
+const CANCELABLE = new Set(['draft', 'pending_payment', 'paid', 'picking', 'packed'])
+function CancelarDesdeMisVentas({ o }: { o: OrderWithItems }) {
+  const solicitudes = useSolicitudesCancelacion()
+  if (!CANCELABLE.has(o.status ?? '')) return null
+  if (solicitudDe(solicitudes, o.id)) return <span className="pill p-dang" data-testid="mv-cancelacion-solicitada">Cancelación solicitada</span>
+  return <SolicitarCancelacion orderId={o.id} folio={o.external_ref ?? o.id} className="btn ghost sm" />
 }
