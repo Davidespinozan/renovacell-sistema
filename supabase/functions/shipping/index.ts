@@ -29,7 +29,7 @@ import {
 } from './dhl.ts'
 import { SERVICIOS_DHL_EXCLUIDOS, servicioDhlPermitido, sinServiciosExcluidos } from '../_shared/cotizarEnvio.ts'   // PAQ-SIMPLE · servicios de DHL prohibidos (ECONOMY SELECT)
 import { conCors } from '../_shared/cors.ts'   // CC-0B.2 · lista blanca de orígenes (antes '*')
-import { resumenDhl, resumenEstafeta, recibioSegunPaqueteria, debeConsultar } from './rastreo.ts'   // PAQ-A · rastreo neutral
+import { resumenDhl, resumenEstafeta, recibioSegunPaqueteria, debeConsultar, urlBusquedaPublicaEstafeta, leerPaginaEstafeta, eventosHistorialEstafeta, resumenEstafetaPublico, ESTAFETA_PUBLICO } from './rastreo.ts'   // PAQ-A · rastreo neutral
 import { errorRecoleccion, limpiarRecoleccion, ahoraLocalOrigen, type RecoleccionSolicitada } from './recoleccion.ts'   // PAQ-B · recolección
 import { estafetaConfig, cabecerasEstafeta, olvidarTokenEstafeta, buildGuiaEstafeta, parseGuiaEstafeta, errorHttpEstafeta, faltantesEstafeta, faltantesPaquete, estafetaRastreoConfig, buildRastreoEstafeta, urlCotizadorEstafeta, urlRecoleccionEstafeta, urlEstadoRecoleccionEstafeta, buildRecoleccionEstafeta, parseRecoleccionEstafeta, faltantesRecoleccionEstafeta, buildEstadoRecoleccionEstafeta, parseEstadoRecoleccionEstafeta, RUTA_RECOLECCION_ESTAFETA, RUTA_ESTADO_RECOLECCION_ESTAFETA, TIMEOUT_RECOLECCION_ESTAFETA_MS, cabecerasCotizadorEstafeta, buildCotizacionEstafeta, parseCotizacionEstafeta, RUTA_COTIZAR_ESTAFETA, TIMEOUT_COTIZAR_ESTAFETA_MS, RUTA_RASTREO_ESTAFETA, TIMEOUT_RASTREO_ESTAFETA_MS, describirEstafeta, urlRastreoPublicoEstafeta, RUTA_GUIA_ESTAFETA, TIMEOUT_ESTAFETA_MS, CONTRATO_ESTAFETA, type DireccionEstafeta } from './estafeta.ts'   // EST-1 · Estafeta API EstafetaLabel v2.0
 import { partirCalle, t1Config, cabecerasAutenticadasT1, olvidarTokenT1, rutaT1, urlT1, RUTAS_T1, CONTRATO_T1, buildQuoteT1, faltantesCotizacion, valorMercancia, parseQuoteT1, datosOrigenT1, datosDestinoT1, faltantesGuia, PISTA_ORIGEN_T1, buildGuideT1, parseGuideT1, errorT1, diagnosticoT1, reintentableCotizacion, esperaReintentoMs, TIMEOUT_MS, describirT1, cabecerasWalletT1, resumenWalletT1, type TarifaT1, type OrigenEnvios } from './t1.ts'   // T1 Envíos API v2.0 (X-Api-Key en sandbox · Keycloak Bearer en el host productivo, T1-LIVE-02)
@@ -142,7 +142,25 @@ async function consultarPaqueteria(admin: any, sh: { id: string; tracking_number
     // EST-2 · Estafeta (WS Pull Tracking). Sirve también para las guías registradas a mano. Sin llaves: se informa, sin red.
     const rc = estafetaRastreoConfig(Deno.env.get)
     const cuerpo = buildRastreoEstafeta(guia)
-    if (!rc.ok || !cuerpo) return { consultado: false, aviso: !rc.ok ? 'El rastreo automático de Estafeta aún no está conectado; consulta la guía en estafeta.com.' : 'El número de guía no tiene el formato de Estafeta (22 caracteres o 10 dígitos).', res: null, con }
+    if (!cuerpo) return { consultado: false, aviso: 'El número de guía no tiene el formato de Estafeta (22 caracteres o 10 dígitos).', res: null, con }
+    if (!rc.ok) {
+      // 8 dic 2026 · sin llaves del WS: la página pública de rastreo de Estafeta (la misma que ve el cliente).
+      const url = urlBusquedaPublicaEstafeta(guia)!
+      try {
+        const cab = { 'User-Agent': 'Mozilla/5.0 (Renovacell rastreo)', 'Accept-Language': 'es-MX' }
+        const r = await fetchConTimeout(fetch, url, { headers: cab }, TIMEOUT_CONSULTA_MS)
+        if (!r.ok) return await fallo(r.status, 'Estafeta')
+        const pagina = leerPaginaEstafeta(await r.text())
+        let historial: ReturnType<typeof eventosHistorialEstafeta> = []
+        if (pagina.waybill) {
+          try {
+            const h = await fetchConTimeout(fetch, `${ESTAFETA_PUBLICO}/es/Tracking/GetTrackingItemHistory`, { method: 'POST', headers: { ...cab, 'Content-Type': 'application/x-www-form-urlencoded' }, body: `waybill=${encodeURIComponent(pagina.waybill)}` }, TIMEOUT_CONSULTA_MS)
+            if (h.ok) historial = eventosHistorialEstafeta(await h.text())
+          } catch (_e) { /* sin historial: basta el estado actual */ }
+        }
+        return await guardar(resumenEstafetaPublico(pagina, historial))
+      } catch (_e) { return await fallo('red', 'Estafeta') }
+    }
     try {
       const auth = await cabecerasEstafeta({ ...rc.cfg, suscriberId: '', customerNumber: '', salesOrganization: '', servicios: [], contenido: '' }, fetch)
       if (!auth.ok) throw new Error('auth')
@@ -201,10 +219,10 @@ Deno.serve(conCors(async (req) => {
     // deno-lint-ignore no-explicit-any
     // 4 dic 2026: sin llaves de Estafeta, sus guías (32) llenaban los 30 lugares de cada corrida como «fallas» y las de
     // DHL ya no se revisaban. Hasta que Estafeta esté conectada, el cron no las intenta.
-    const estafetaLista = estafetaRastreoConfig(Deno.env.get).ok
+    // 8 dic 2026: Estafeta ya se rastrea sin llaves (página pública), así que vuelve a entrar.
     const toca = (envios ?? []).filter((e: any) => {
       const con = rastreaCon(s(e.provider) || 'dhl', s(e.carrier))
-      if (!con || (con === 'estafeta' && !estafetaLista)) return false
+      if (!con) return false
       const t = Array.isArray(e.shipment_tracking) ? e.shipment_tracking[0] : e.shipment_tracking
       if (t?.estado === 'entregado') return true   // ya lo reportó entregado pero quedó sin cerrar: se intenta cerrar otra vez
       const ult = t?.synced_at ? Date.parse(t.synced_at) : NaN

@@ -129,7 +129,8 @@ const EST_POR_CODIGO: Record<string, EstadoRastreo> = { '1': 'recolectado', '01'
 function estadoEstafeta(code: string, nombre: string): EstadoRastreo {
   const n = nombre.toLowerCase()
   if (/^entregad/.test(n)) return 'entregado'
-  if (/devuel|devoluci|excepci|incidenc|no entregad|rechaz|cancel|siniestr|extravi|direcci[oó]n incorrecta/.test(n)) return 'incidencia'
+  // 8 dic 2026: + motivos que Estafeta escribe en su página pública (ausente, domicilio cerrado, dirección incompleta…).
+  if (/devuel|devoluci|excepci|incidenc|no entregad|rechaz|cancel|siniestr|extravi|direcci[oó]n (incorrecta|incompleta)|ausente|domicilio cerrado|no se localiz|no localizad|retenid|da[ñn]ad/.test(n)) return 'incidencia'
   if (EST_POR_CODIGO[code]) return EST_POR_CODIGO[code]
   if (/en ruta de entrega|en reparto|en proceso de entrega/.test(n)) return 'en_reparto'
   if (/recibido por estafeta|recolect/.test(n)) return 'recolectado'
@@ -162,6 +163,81 @@ export function resumenEstafeta(data: any): ResumenRastreo {
   return {
     estado: ref.estado, descripcion: ref.description || null,
     firmadoPor: entrega ? (recibio || null) : null, entregadoAt: entrega ? entrega.at : null,
+    eventos: eventos.map(({ at, code, description, location }) => ({ at, code, description, ...(location ? { location } : {}) })),
+  }
+}
+
+// ── Estafeta · PÁGINA PÚBLICA DE RASTREO (8 dic 2026) ───────────────────────────────────────────────────
+// David: «nosotros podemos hacerlo». Sin llaves del WS de Estafeta, se lee la misma página que ve cualquier persona en
+// estafeta.com → cs.estafeta.com (sin sesión ni captcha): 1) la búsqueda da el estado actual, quién recibió y el número
+// largo de la guía; 2) con ese número, el historial da todos los movimientos. Si Estafeta cambia su página, esto deja de
+// reconocer el estado y se queda en «sin eventos» (nunca inventa un entregado).
+export const ESTAFETA_PUBLICO = 'https://cs.estafeta.com'
+export function urlBusquedaPublicaEstafeta(numero: string): string | null {
+  const g = txt(numero).toUpperCase().replace(/[\s-]/g, '')
+  const tipo = /^\d{10}$/.test(g) ? 1 : /^[A-Z0-9]{22}$/.test(g) ? 0 : null
+  return tipo === null ? null : `${ESTAFETA_PUBLICO}/es/Tracking/searchByGet?wayBill=${encodeURIComponent(g)}&wayBillType=${tipo}&isShipmentDetail=False`
+}
+const limpiaHtml = (h: string) => h.replace(/<[^>]+>/g, ' ').replace(/&#(\d+);/g, (_m, n) => String.fromCharCode(Number(n)))
+  .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+  .replace(/\s+/g, ' ').trim()
+/** «24/11/2026» + «14:04» (hora de México) → ISO. */
+function fechaPublicaEstafeta(dia: string, hora: string): string {
+  const d = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(txt(dia)), h = /^(\d{1,2}):(\d{2})/.exec(txt(hora))
+  if (!d || !h) return ''
+  return fechaEstafeta(`${d[3]}-${d[2]}-${d[1]}T${h[1].padStart(2, '0')}:${h[2]}`)
+}
+export interface PaginaEstafeta { waybill: string | null; recibio: string | null; actual: { nombre: string; at: string; lugar: string } | null }
+/** Lee la página de resultado de una búsqueda (una guía). */
+export function leerPaginaEstafeta(html: string): PaginaEstafeta {
+  const s = txt(html)
+  const wb = /data-shipment-index="([0-9A-Z]{22})"/.exec(s)?.[1] ?? null
+  const rec = /Recibió:\s*<span[^>]*>([\s\S]*?)<\/span>/.exec(s)
+  const recibio = rec ? limpiaHtml(rec[1]).replace(/^[A-Z0-9]{2,5}:\s*/, '').slice(0, 120) || null : null
+  const nom = /class="stateDescription [^"]*fontColorCurrentProcess"\s*>([\s\S]*?)<\/p>/.exec(s)
+  const msg = /fontColorCurrentProcessMessage"[^>]*>([\s\S]*?)<\/p>/.exec(s)
+  let actual: PaginaEstafeta['actual'] = null
+  if (nom) {
+    const nombre = limpiaHtml(nom[1]).replace(/\s*Ver Dirección$/i, '')
+    const m = /^(\d{1,2}:\d{2})\s+(\d{2}\/\d{2}\/\d{4})\s*(.*)$/.exec(msg ? limpiaHtml(msg[1]) : '')
+    if (nombre) actual = { nombre, at: m ? fechaPublicaEstafeta(m[2], m[1]) : '', lugar: m ? m[3].slice(0, 160) : '' }
+  }
+  return { waybill: wb, recibio, actual }
+}
+/** Lee el historial (GetTrackingItemHistory): días con sus movimientos (hora · lugar · qué pasó). */
+export function eventosHistorialEstafeta(html: string): { at: string; description: string; location?: string }[] {
+  const out: { at: string; description: string; location?: string }[] = []
+  let dia = ''
+  const re = /<div class="historyEventBottom\s*">\s*(\d{2}\/\d{2}\/\d{4})\s*<\/div>|<div class="row eventInfo">([\s\S]*?<\/div>)\s*<\/div>/g
+  const h = txt(html)
+  for (let m = re.exec(h); m; m = re.exec(h)) {
+    if (m[1]) { dia = m[1]; continue }
+    const cols = [...m[2].matchAll(/<div class="col-[^"]*">([\s\S]*?)<\/div>/g)].map((c) => limpiaHtml(c[1]))
+    if (cols.length < 3 || !dia) continue
+    const at = fechaPublicaEstafeta(dia, cols[0])
+    if (at && cols[2]) out.push({ at, description: cols[2].slice(0, 300), ...(cols[1] ? { location: cols[1].slice(0, 160) } : {}) })
+  }
+  return out
+}
+/** Junta la búsqueda y el historial en el resumen neutral. Sin estado reconocible → «sin eventos». */
+export function resumenEstafetaPublico(pagina: PaginaEstafeta, historial: { at: string; description: string; location?: string }[]): ResumenRastreo {
+  const vistos = new Set<string>()
+  const eventos = [...historial, ...(pagina.actual?.at ? [{ at: pagina.actual.at, description: pagina.actual.nombre, location: pagina.actual.lugar || undefined }] : [])]
+    .map((e) => ({ ...e, code: 'WEB', estado: estadoEstafeta('', e.description) }))
+    .filter((e) => { const k = `${e.at}|${e.description.toLowerCase()}`; if (vistos.has(k)) return false; vistos.add(k); return true })
+    .sort((a, b) => a.at.localeCompare(b.at))
+  const estadoActual = pagina.actual ? estadoEstafeta('', pagina.actual.nombre) : null
+  if (!eventos.length && !estadoActual) return { estado: 'sin_eventos', descripcion: null, firmadoPor: null, entregadoAt: null, eventos: [] }
+  const entrega = [...eventos].reverse().find((e) => e.estado === 'entregado')
+  // El estado lo manda la barra de Estafeta (lo que ve el cliente); el historial solo lo detalla.
+  const estado: EstadoRastreo = estadoActual ?? eventos[eventos.length - 1].estado
+  const ultimo = eventos[eventos.length - 1]
+  const esEntregado = estado === 'entregado'
+  return {
+    estado,
+    descripcion: (esEntregado ? (entrega?.description ?? pagina.actual?.nombre) : (ultimo?.description ?? pagina.actual?.nombre)) || null,
+    firmadoPor: esEntregado ? pagina.recibio : null,
+    entregadoAt: esEntregado ? (entrega?.at ?? pagina.actual?.at ?? null) || null : null,
     eventos: eventos.map(({ at, code, description, location }) => ({ at, code, description, ...(location ? { location } : {}) })),
   }
 }
