@@ -16,6 +16,7 @@ import { esComplemento, folioOriginal } from '../../data/ops/seguimiento'   // E
 import { useOpId } from '../../data/hooks/useOpId'
 import { isSurtible, cantidadQueSale } from '../../data/ops/seguimiento'
 import { AvisoParcial } from '../../app/AvisoParcial'
+import { FiltroPaqueteria } from '../../app/FiltroPaqueteria'   // 8 dic · mismo filtro en todas las listas
 import { entregaDelPedido, esperaSalida, fechaCorta, salidaDePedido, grupoDePreparar, medioDePreparar } from '../../data/ops/entrega'
 import { useCorteEntrega } from '../../data/hooks/useCorteEntrega'
 import { ListaDetalle } from '../../app/ListaDetalle'
@@ -59,11 +60,6 @@ export function Surtido() {
   // lista; «Todos» por omisión. El filtro también limita «Seleccionar todos» y el lote.
   const [medio, setMedio] = useState<string>('todos')
   const medioDe = (o: OrderWithItems) => medioDePreparar(entregaDelPedido(o.shipping_meta) as never)
-  const chipsMedio = useMemo(() => {
-    const m = new Map<string, { rango: number; n: number }>([['DHL', { rango: 0, n: 0 }], ['Estafeta', { rango: 1, n: 0 }], ['Local (chofer)', { rango: 2, n: 0 }]])
-    pending.forEach((o) => { const x = medioDe(o); const c = m.get(x.nombre); if (c) c.n += 1; else m.set(x.nombre, { rango: x.rango, n: 1 }) })
-    return [...m.entries()].sort((a, b) => a[1].rango - b[1].rango).map(([nombre, c]) => ({ nombre, n: c.n }))
-  }, [pending])
   const visibles = medio === 'todos' ? pending : pending.filter((o) => medioDe(o).nombre === medio)
   // SALIDA PROGRAMADA · pagados que salen después de mañana: aún no se preparan (aparecen aquí un día antes).
   const manana = sumarDias(hoyNegocio(), 1)
@@ -152,12 +148,7 @@ export function Surtido() {
         <Vacio icono="check" titulo="No hay pedidos por preparar." pista="Todo al día." />
       ) : (
         <>
-          <div className="hoy-filtros" role="group" aria-label="Por paquetería" data-testid="surtido-medios">
-            <button type="button" className={'fchip' + (medio === 'todos' ? ' on' : '')} aria-pressed={medio === 'todos'} onClick={() => setMedio('todos')} data-testid="surtido-medio-todos">Todos <b>{pending.length}</b></button>
-            {chipsMedio.map((c) => (
-              <button key={c.nombre} type="button" className={'fchip' + (medio === c.nombre ? ' on' : '')} aria-pressed={medio === c.nombre} onClick={() => setMedio(c.nombre)} data-testid={`surtido-medio-${c.nombre}`}>{c.nombre} <b>{c.n}</b></button>
-            ))}
-          </div>
+          <FiltroPaqueteria items={pending} medioDe={medioDe} valor={medio} onCambio={setMedio} testid="surtido-medio" />
           {visibles.length === 0 && <Vacio icono="check" titulo={`No hay pedidos de ${medio} por preparar.`} pista="Toca «Todos» para ver los demás." />}
           {allFulfillable.length > 1 && selIds.length === 0 && (
             <button className="btn ghost sm" type="button" style={{ alignSelf: 'flex-start' }} onClick={selectAll}>

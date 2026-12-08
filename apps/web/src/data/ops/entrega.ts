@@ -528,7 +528,7 @@ export function diaCorto(dia: string, hoy: string): string {
   return `${DIAS_CORTOS[f.getUTCDay()]} ${dia.slice(8, 10)}/${dia.slice(5, 7)}`
 }
 export interface GrupoDia extends GrupoSalida { orden: string }
-export function grupoDelDia(e: Parameters<typeof salidaDePedido>[0] & { lleva_asesor?: unknown }, hoy: string, corte: string = CORTE_POR_DEFECTO): GrupoDia {
+export function grupoDelDia(e: (NonNullable<Parameters<typeof salidaDePedido>[0]> & { lleva_asesor?: unknown }) | null | undefined, hoy: string, corte: string = CORTE_POR_DEFECTO): GrupoDia {
   const s = salidaDePedido(e, hoy, corte)
   if (!e || !s) return { titulo: e?.tipo === 'mostrador' ? 'Entrega en mostrador' : 'Sin fecha de salida', cuando: 'sin', orden: '9|' }
   if (s.cuando === 'atrasado') return { titulo: 'Ya pasó su fecha de salida', cuando: 'atrasado', orden: '0|' }
@@ -542,7 +542,7 @@ export function grupoDelDia(e: Parameters<typeof salidaDePedido>[0] & { lleva_as
   return { titulo: `${cuando} · ${nombre}${s.hora ? ` (antes de las ${hora12(s.hora)})` : ''}`, cuando: s.cuando, orden: `1|${dia}|${rango}|${nombre}` }
 }
 /** Hora que se ve en cada pedido del chofer: «11:00 a.m.» o «10:30 a.m. · central ETN». */
-export function horaDelRenglon(e: Parameters<typeof salidaDePedido>[0] & { lleva_asesor?: unknown }, hoy: string): string | null {
+export function horaDelRenglon(e: (NonNullable<Parameters<typeof salidaDePedido>[0]> & { lleva_asesor?: unknown }) | null | undefined, hoy: string): string | null {
   const s = salidaDePedido(e, hoy)
   if (!e || !s || !s.hora || e.tipo === 'foraneo' && !(e.horario && esAutobusConChofer(e))) return null
   const central = e.horario && esAutobusConChofer(e) ? ` · central ${NOMBRE_PAQUETERIA[e.paqueteria!] ?? ''}`.trimEnd() : ''

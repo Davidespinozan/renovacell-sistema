@@ -17,7 +17,9 @@ import { lugarCorto, orderAddress, formatAddress } from '../../data/ops/shipping
 import { recoleccionDe } from '../../data/shipping/recoleccion'
 import { AsignarModal, EntregaPill, conGuiaSinSalida, entregaDe, metodoSugerido, ordenarPorSalida } from '../packing/Cola'
 import { textoSiguientePaso } from '../../data/ops/entregarChofer'
-import { agruparPorDia, grupoDeSalida, grupoDelDia, horaDelRenglon, textoLlevarACentral } from '../../data/ops/entrega'
+import { AnularGuia, CORREGIR_GUIA_EMPACADO } from '../packing/Guias'
+import { FiltroPaqueteria } from '../../app/FiltroPaqueteria'   // 8 dic · corregir guía equivocada antes de la salida
+import { agruparPorDia, grupoDeSalida, grupoDelDia, horaDelRenglon, medioDePreparar, textoLlevarACentral } from '../../data/ops/entrega'
 import { useCorteEntrega } from '../../data/hooks/useCorteEntrega'
 import { envioVigente } from '../../data/ops/seguimiento'
 import { markShipped } from '../../data/store/ordersStore'
@@ -80,6 +82,7 @@ export function HoyAlmacen() {
   // FILA DEL DÍA (27 nov 2026) · el Inicio muestra TODO lo que le toca a Almacén, agrupado por cuándo sale: también lo
   // que ya tiene chofer y espera salida (antes desaparecía de aquí) y lo que espera a que el cliente lo recoja.
   const [filtro, setFiltro] = useState<'todos' | 'atrasados' | 'preparar' | 'salir' | 'recoger' | 'camino'>('todos')
+  const [paqFiltro, setPaqFiltro] = useState('todos')
   const [despachando, setDespachando] = useState<string | null>(null)
   const [errDespacho, setErrDespacho] = useState<Record<string, string>>({})
   const despachar = async (o: OrderWithItems, envio: Shipment) => {
@@ -120,7 +123,10 @@ export function HoyAlmacen() {
   const visibles = filtro === 'todos' ? casos : filtro === 'atrasados' ? casos.filter(atrasado) : filtro === 'preparar' ? casos.filter((c) => c.__accion.tipo === 'preparar') : filtro === 'salir' ? casos.filter((c) => c.__accion.tipo !== 'preparar' && !seRecogeAqui(c)) : filtro === 'recoger' ? porMarcarRecoger : []
   // Los atrasados van en UN solo grupo; cada renglón dice cuándo debió salir. 8 dic 2026 (David: «muy confuso, son locales y
   // salen separados»): un grupo por DÍA y POR CÓMO SALE (todo lo del chofer junto); la hora va en cada pedido.
-  const grupos = agruparPorDia(visibles, (o) => grupoDelDia(entregaDe(o), hoy, corte))
+  // 8 dic 2026 · botones por paquetería (como Preparar): Todos · DHL · Estafeta · Local (chofer) · ETN…
+  const medioHoy = (o: OrderWithItems) => medioDePreparar(entregaDe(o) as never)
+  const visiblesPaq = paqFiltro === 'todos' ? visibles : visibles.filter((o) => medioHoy(o).nombre === paqFiltro)
+  const grupos = agruparPorDia(visiblesPaq, (o) => grupoDelDia(entregaDe(o), hoy, corte))
   // Ya salió (En camino): el «Debió salir el …» en rojo ya no aplica (Alberto, 2 dic).
   const debioSalir = (o: OrderWithItems) => { if (o.status === 'shipped') return null; const g = grupoDeSalida(entregaDe(o), hoy, corte); return g.cuando === 'atrasado' ? g.titulo.replace(/ antes de las [^·]+/, ' ').replace(/\s+/g, ' ').trim() : null }
   const verRecoger = (filtro === 'todos' || filtro === 'recoger') && recoger.length > 0
@@ -150,7 +156,7 @@ export function HoyAlmacen() {
   type Caso = (typeof casos)[number]
   const ancho = useAnchoMinimo(1000)
   const [sel, setSel] = useState<string | null>(null)
-  const claves = [...visibles.map((o) => o.id), ...(verEspera ? esperanCobro.map((o) => 'e:' + o.id) : []), ...(verRecoger ? recoger.map((o) => 'r:' + o.id) : []), ...(verCamino ? enCamino.map((o) => 'c:' + o.id) : [])]
+  const claves = [...visiblesPaq.map((o) => o.id), ...(verEspera ? esperanCobro.map((o) => 'e:' + o.id) : []), ...(verRecoger ? recoger.map((o) => 'r:' + o.id) : []), ...(verCamino ? enCamino.map((o) => 'c:' + o.id) : [])]
   const elegido = sel && claves.includes(sel) ? sel : ancho ? claves[0] ?? null : null   // en computadora siempre hay uno abierto
   const pedido = elegido && !/^[rec]:/.test(elegido) ? visibles.find((o) => o.id === elegido) ?? null : null
   const otro = elegido && /^[ec]:/.test(elegido) ? orders.find((o) => o.id === elegido.slice(2)) ?? null : null
@@ -177,7 +183,10 @@ export function HoyAlmacen() {
     return o.__accion.tipo === 'preparar'
       ? <button className="btn hoy-accion" type="button" onClick={() => accion(o, 'preparar')} data-testid={`hoy-preparar-${o.id}`}><Icon name="layers" /> Preparar pedido</button>
       : o.__accion.tipo === 'salida_guia' && envio
-      ? <button className="btn hoy-accion" type="button" disabled={despachando === o.id} onClick={() => void darSalidaGuia(o, envio)} data-testid={`hoy-salida-guia-${o.id}`}><Icon name="truck" /> {despachando === o.id ? 'Dando salida…' : `Ya se lo llevó ${envio.carrier ?? 'la paquetería'}: dar salida`}</button>
+      ? <>
+          <button className="btn hoy-accion" type="button" disabled={despachando === o.id} onClick={() => void darSalidaGuia(o, envio)} data-testid={`hoy-salida-guia-${o.id}`}><Icon name="truck" /> {despachando === o.id ? 'Dando salida…' : `Ya se lo llevó ${envio.carrier ?? 'la paquetería'}: dar salida`}</button>
+          {CORREGIR_GUIA_EMPACADO && (envio.paquete ?? 0) === 0 && <AnularGuia orderId={o.id} guia={envio.tracking_number ?? ''} folio={o.external_ref ?? ''} etiqueta="¿Te equivocaste de guía? Corregirla" />}
+        </>
       : o.__accion.tipo === 'despacho' && envio
       ? <button className="btn hoy-accion" type="button" disabled={despachando === o.id} onClick={() => void despachar(o, envio)} data-testid={`hoy-despachar-${o.id}`}><Icon name="truck" /> {despachando === o.id ? 'Despachando…' : 'Ya le entregué la carga: despachar'}</button>
       : <button className="btn hoy-accion" type="button" onClick={() => accion(o, 'enviar')} data-testid={`hoy-enviar-${o.id}`}><Icon name="truck" /> {textoSiguientePaso(ent ? metodoSugerido(ent) : null)}</button>
@@ -290,6 +299,7 @@ export function HoyAlmacen() {
           <button type="button" className="btn ghost sm" onClick={() => setFiltro('atrasados')} data-testid="hoy-atraso-ver">Ver solo esos</button>
         </div>
       )}
+      {visibles.length > 0 && <FiltroPaqueteria items={visibles} medioDe={medioHoy} valor={paqFiltro} onCambio={setPaqFiltro} testid="hoy-paq" />}
       {claves.length === 0 ? (
         <Vacio icono="check" titulo={filtro === 'todos' ? 'Nada pendiente por ahora.' : 'Nada en esta parte de la fila.'} pista={filtro === 'todos' ? 'Los pedidos pagados aparecen aquí para prepararlos y enviarlos.' : 'Toca «Todos» para ver la fila completa.'} />
       ) : (

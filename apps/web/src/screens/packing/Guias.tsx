@@ -50,7 +50,10 @@ const guiaAnulada = (s: { provider_meta?: Record<string, unknown> | null }): str
 
 // Anular la guía de un pedido que aún no sale del local: pide el motivo y, al confirmar el servidor, el pedido vuelve
 // a "Por enviar" para generar una guía nueva.
-export function AnularGuia({ orderId, guia, folio, anular = anularGuia }: { orderId: string; guia: string; folio: string; anular?: typeof anularGuia }) {
+/** 8 dic 2026 · «Corregir guía» antes de la salida: se enciende cuando esté aplicada la migración anular_guia_empacado. */
+export const CORREGIR_GUIA_EMPACADO = false
+
+export function AnularGuia({ orderId, guia, folio, anular = anularGuia, etiqueta = 'Anular guía' }: { orderId: string; guia: string; folio: string; anular?: typeof anularGuia; etiqueta?: string }) {
   const [abierto, setAbierto] = useState(false)
   const [motivo, setMotivo] = useState('')
   const [ocupado, setOcupado] = useState(false)
@@ -66,11 +69,11 @@ export function AnularGuia({ orderId, guia, folio, anular = anularGuia }: { orde
     else { setError(r.error); if (!r.ambiguo) renew() }   // resultado desconocido: se reintenta con la MISMA operación
   }
   if (!abierto) {
-    return <div style={{ marginTop: 8 }}><button className="btn ghost sm" type="button" style={{ color: 'var(--danger)' }} onClick={() => { setAbierto(true); setError(null) }} data-testid="anular-abrir">Anular guía</button></div>
+    return <div style={{ marginTop: 8 }}><button className="btn ghost sm" type="button" style={{ color: 'var(--danger)' }} onClick={() => { setAbierto(true); setError(null) }} data-testid="anular-abrir">{etiqueta}</button></div>
   }
   return (
     <div style={{ marginTop: 8, padding: '10px 12px', border: '1px solid var(--danger-line, #f3c7c7)', borderRadius: 12 }} data-testid="anular-form">
-      <div style={{ fontSize: 12.5 }}>Anular la guía <b className="mono">{guia}</b>{folio ? <> del pedido <b>{folio}</b></> : null}. El pedido volverá a <b>Por enviar</b> para generar una guía nueva. Úsalo solo si el paquete sigue en el local.</div>
+      <div style={{ fontSize: 12.5 }}>Anular la guía <b className="mono">{guia}</b>{folio ? <> del pedido <b>{folio}</b></> : null}. El pedido volverá a <b>Por enviar</b> para registrar o generar la guía correcta. Úsalo solo si el paquete sigue en el local.</div>
       <input value={motivo} onChange={(e) => setMotivo(e.target.value)} maxLength={200} aria-label="Motivo de la anulación" placeholder="Motivo (dirección equivocada, paquete mal medido…)"
         style={{ width: '100%', marginTop: 8, padding: '8px 10px', border: '1px solid var(--line)', borderRadius: 11, fontFamily: 'inherit', fontSize: 13.5, outline: 'none', backgroundColor: 'var(--cp-surface)' }} />
       {error && <div role="alert" style={{ fontSize: 12.5, color: 'var(--danger)', marginTop: 6 }}>{error}</div>}

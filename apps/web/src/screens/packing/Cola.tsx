@@ -39,12 +39,14 @@ import { useRole, useRoleOpcional } from '../../auth/RoleContext'
 import { CancelOrderModal } from '../../app/CancelOrderModal'
 import { AvisoCancelacion, SolicitarCancelacion } from '../../app/Cancelacion'
 import { solicitudDe, useSolicitudesCancelacion } from '../../data/ops/cancelacionSolicitud'
-import { NOMBRE_PAQUETERIA, esAutobusConChofer, promesaDe, resumenPaqueteria, salidaDePedido, textoLlevarACentral, type EntregaPedido } from '../../data/ops/entrega'
+import { NOMBRE_PAQUETERIA, esAutobusConChofer, medioDePreparar, promesaDe, resumenPaqueteria, salidaDePedido, textoLlevarACentral, type EntregaPedido } from '../../data/ops/entrega'
 import { envioDeChofer } from '../../data/ops/autobusCentral'   // AUTOBÚS CON HORARIO · el chofer lo lleva a la central
 import { useCorteEntrega } from '../../data/hooks/useCorteEntrega'
 import { sinServiciosExcluidos } from '../../../../../supabase/functions/_shared/cotizarEnvio'   // PAQ-SIMPLE · la MISMA lista de servicios prohibidos que el servidor
 import { leerGuiaPdf, type GuiaLeida } from '../../lib/leerGuiaPdf'   // 4 dic · subir la guía en PDF y que la detecte
 import { imprimirPdf } from '../../lib/imprimirPdf'   // 7 dic · al subirla sale para imprimir
+import { AnularGuia, CORREGIR_GUIA_EMPACADO } from './Guias'
+import { FiltroPaqueteria } from '../../app/FiltroPaqueteria'   // 8 dic · corregir una guía equivocada antes de la salida
 import { PAQ_MANUALES, esPaqManual, guardarEtiquetaSubida, registrarGuiaManual, urlRastreoEstafeta, validarCostoGuia, validarGuiaManual, type PaqManual, NOMBRE_CON_API, registrarGuiaFuera, validarGuiaFuera, type ProveedorConApi } from '../../data/shipping/estafeta'
 import { listarEmpaques, medidasTexto, type Empaque } from '../../data/ops/empaques'
 import { cantidadVista } from '../../lib/cajas'
@@ -155,6 +157,10 @@ export function Cola() {
   // ENVÍOS EXTRA · también se queda el pedido cuyo principal ya salió pero tiene envíos extra sin guía
   const queue = ordenarPorSalida(orders.filter((o) => o.status === 'packed' || (o.status === 'shipped' && extrasSinGuia(o, shipments).length > 0)))   // ENT-3 · primero lo que debe salir antes
   const [extraActivo, setExtraActivo] = useState<{ order: OrderWithItems; extra: EnvioExtra } | null>(null)
+  // 8 dic 2026 · mismo filtro por paquetería que Preparar (David: «en donde aplique pon así también»).
+  const [medioFiltro, setMedioFiltro] = useState('todos')
+  const medioCola = (o: OrderWithItems) => medioDePreparar(entregaDe(o) as never)
+  const filtrada = medioFiltro === 'todos' ? queue : queue.filter((o) => medioCola(o).nombre === medioFiltro)
 
   return (
     <div className="grid" style={{ gap: 16 }}>
@@ -166,8 +172,11 @@ export function Cola() {
         /* LISTA + DETALLE (27 nov 2026): antes era una tarjeta grande por pedido con tres botones cada una. Ahora los
            pedidos van en renglones cortos y el elegido se abre al lado (en el celular, debajo de su renglón), con los
            mismos botones de siempre. */
+        <>
+        <FiltroPaqueteria items={queue} medioDe={medioCola} valor={medioFiltro} onCambio={setMedioFiltro} testid="cola-medios" />
+        {filtrada.length === 0 && <Vacio icono="check" titulo={`No hay pedidos de ${medioFiltro} por enviar.`} pista="Toca «Todos» para ver los demás." />}
         <ListaDetalle
-          testid="cola" items={queue} clave={(o) => o.id}
+          testid="cola" items={filtrada} clave={(o) => o.id}
           renglon={(o) => {
             const e = entregaDe(o); const sal = e ? salidaDePedido(e, hoyLocal(), corte) : null; const env = envioVigente(shipments, o.id)
             const d = orderAddress(o.shipping_meta, null)
@@ -230,6 +239,10 @@ export function Cola() {
                 <Icon name="check" /><span>Ya tiene guía <b>{env!.carrier}</b> <span className="mono">{env!.tracking_number}</span>. Cuando se lo lleve la paquetería, dale salida.</span>
               </div>
             ) : null })()}
+            {/* 8 dic 2026 · Alberto: «me equivoqué de guía y no me deja editarla». Se anula y se registra la correcta. */}
+            {(() => { const env = envioVigente(shipments, o.id); return CORREGIR_GUIA_EMPACADO && conGuiaSinSalida(o, env) && (env!.paquete ?? 0) === 0 ? (
+              <AnularGuia orderId={o.id} guia={env!.tracking_number ?? ''} folio={o.external_ref ?? ''} etiqueta="¿Te equivocaste de guía? Corregirla" />
+            ) : null })()}
             {errDespacho[o.id] && <div style={{ fontSize: 12.5, color: 'var(--danger)', marginTop: 8 }}>{errDespacho[o.id]}</div>}
             {o.status === 'packed' && <div className="md-detalle-botones">
               {(() => { const env = envioVigente(shipments, o.id); return conGuiaSinSalida(o, env) ? (
@@ -255,6 +268,7 @@ export function Cola() {
           </div>
           ) }}
         />
+        </>
       )}
       {cancelando && <CancelOrderModal orderId={cancelando.id} folio={cancelando.external_ref ?? cancelando.id} requireReason actor="Administración" onClose={() => setCancelando(null)} />}
 

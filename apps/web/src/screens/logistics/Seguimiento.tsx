@@ -36,7 +36,8 @@ import { esEnvioACentral } from '../../data/ops/autobusCentral'   // AUTOBÚS CO
 import { GuiaCentral } from '../driver/DejarEnCentral'
 import { BotonDeshacerEntrega } from '../packing/DeshacerEntrega'   // DESHACER ENTREGA (5 dic)
 import { deshacible } from '../../data/ops/deshacerEntrega'
-import { BotonCobertura } from '../../app/CoberturaCP'   // COBERTURA POR C.P. (8 dic)
+import { BotonCobertura } from '../../app/CoberturaCP'
+import { FiltroPaqueteria } from '../../app/FiltroPaqueteria'   // COBERTURA POR C.P. (8 dic)
 
 interface Row {
   order: OrderWithItems
@@ -140,7 +141,12 @@ export function Seguimiento({ embebido = false, soloEtapas }: { embebido?: boole
       .sort((a, b) => Number(b.stuck) - Number(a.stuck) || (a.order.created_at < b.order.created_at ? 1 : -1))
   }, [orders, shipments, role, user, ownerByDoctor, byOrder, hoy, corte, embebido, soloEtapasClave])
   const cuenta = useMemo(() => contar(rows, medio), [rows, medio])
-  const visibles = embebido ? rows : solo ? rows.filter((r) => r.order.id === solo) : rows.filter((r) => (medio === 'todos' || r.medio === medio) && (etapa === 'todas' || r.etapa === etapa))
+  const visiblesBase = embebido ? rows : solo ? rows.filter((r) => r.order.id === solo) : rows.filter((r) => (medio === 'todos' || r.medio === medio) && (etapa === 'todas' || r.etapa === etapa))
+  // 8 dic 2026 · botones por paquetería (como Preparar): Todos · DHL · Estafeta · Chofer propio · ETN…
+  const [paqFiltro, setPaqFiltro] = useState('todos')
+  const rangoGrupo = (n: string) => n === 'DHL' ? 0 : n === 'Estafeta' ? 1 : n === 'Chofer propio' ? 2 : n === 'Lo recogen' ? 8 : n === 'Sin paquetería todavía' ? 9 : 3
+  const medioFila = (r: Row) => { const nombre = grupoPaqueteria(r.order, r.shipment, r.medio); return { nombre, rango: rangoGrupo(nombre) } }
+  const visibles = paqFiltro === 'todos' || solo ? visiblesBase : visiblesBase.filter((r) => medioFila(r).nombre === paqFiltro)
   const pedidoSolo = solo ? orders.find((o) => o.id === solo) ?? null : null
   // Lo que sigue en Almacén se avisa aparte de los «atorados»: así el número de atorados es el MISMO que ven en Inicio y en
   // el Tablero (preparados sin salir o con entrega vencida), y lo que Almacén no ha preparado tiene su propio aviso.
@@ -276,6 +282,8 @@ export function Seguimiento({ embebido = false, soloEtapas }: { embebido?: boole
           accion={<button type="button" className="btn sm" onClick={() => setEtapa('todas')} data-testid="seg-ver-todos">Ver todos{medio !== 'todos' ? ` los de ${ETIQUETA_MEDIO[medio].toLowerCase()}` : ''}</button>} /></div>
       )}
 
+      {!solo && !embebido && visiblesBase.length > 0 && <FiltroPaqueteria items={visiblesBase} medioDe={medioFila} valor={paqFiltro} onCambio={setPaqFiltro} testid="seg-paq"
+        fijos={[{ nombre: 'DHL', rango: 0 }, { nombre: 'Estafeta', rango: 1 }, { nombre: 'Chofer propio', rango: 2 }]} />}
       {/* 8 dic 2026 · David: organizados por paquetería (DHL, Estafeta, ETN, autobús, chofer propio…). */}
       {(solo ? [{ titulo: '', filas: visibles }] : agruparPorPaqueteria(visibles, (r) => grupoPaqueteria(r.order, r.shipment, r.medio))).map((g) => (
         <React.Fragment key={g.titulo || 'solo'}>
