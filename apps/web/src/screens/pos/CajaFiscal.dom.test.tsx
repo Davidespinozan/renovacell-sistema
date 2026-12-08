@@ -20,7 +20,7 @@ const h = vi.hoisted(() => ({
 vi.mock('../../auth/RoleContext', () => ({ useRole: () => ({ role: h.role, user: { name: 'Lucía', email: 'lucia@ventas.test' }, logout: () => {} }) }))
 vi.mock('../../lib/supabase', () => {
   const cadena = (t: string) => { const c: Record<string, unknown> = {}; for (const k of ['select', 'eq']) c[k] = () => c; c.maybeSingle = async () => ({ data: t === 'customers' ? { meta: { fiscal: h.maestro } } : null, error: null }); return c }
-  return { hasSupabase: true, currentUserId: () => 'U-1', supabase: { from: (t: string) => { h.tablas.push(t); return cadena(t) }, rpc: async (fn: string) => { h.rpcs.push(fn); return { data: fn === 'cliente_perfiles_fiscales' ? h.expediente : fn === 'solicitar_cfdi' ? { status: 'applied' } : null, error: null } } } }
+  return { hasSupabase: true, currentUserId: () => 'U-1', supabase: { from: (t: string) => { h.tablas.push(t); return cadena(t) }, rpc: async (fn: string) => { if (fn !== 'descuentos_cliente') h.rpcs.push(fn);   /* DESCUENTOS: no es lectura fiscal */ return { data: fn === 'cliente_perfiles_fiscales' ? h.expediente : fn === 'solicitar_cfdi' ? { status: 'applied' } : null, error: null } } } }
 })
 vi.mock('../../data/store/customersStore', () => ({
   listCustomers: async () => [{ id: ID, full_name: 'Cliente Directorio', phone: null, city: null, profile_id: null }],
@@ -235,7 +235,7 @@ describe('SEC-C4-B5b · guardas de fuente', () => {
   it('la huella de idempotencia no cambió', () => {
     // 27 nov 2026 · la huella lleva lo que DE VERDAD se manda: con «usar los datos del expediente» la venta viaja sin factura
     // (la factura se pide enseguida, aparte), así que su huella es la de una venta sin factura.
-    expect(c).toContain("const fp = JSON.stringify({ posLines, total, method, cobro: cobro ? cobroParaServidor(cobro) : null, client: client?.id ?? null, invoiceReq: invoiceReq && !conExpediente, invoiceMeta })")   // COBRO-U · la forma de pago también es parte de la venta
+    expect(c).toContain("const fp = JSON.stringify({ posLines, total, method, descuento: pideDescuento, cobro: cobro ? cobroParaServidor(cobro) : null, client: client?.id ?? null, invoiceReq: invoiceReq && !conExpediente, invoiceMeta })")   // COBRO-U · la forma de pago también es parte de la venta
     expect(c).toContain("invoiceRequested: invoiceReq && !conExpediente, invoiceMeta, op,")
     expect(c).toContain('const op = posOpRef.current?.op ?? newPosOp()')
   })

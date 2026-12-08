@@ -39,6 +39,8 @@ import { avisarCotizaciones } from '../home/CotizacionesInicio'
 import { stockByProduct, stockInfoFor, LOW_STOCK, type StockInfo } from '../../data/ops/stock'
 import { venderPOS, newPosOp, type PosOp, type PosResult } from '../../data/ops/pos'
 import { FormaDePago } from '../../app/FormaDePago'
+import { DescuentoVenta } from '../../app/DescuentoVenta'   // DESCUENTOS (8 dic 2026)
+import { seAplicaAlCrear, totalConDescuento, faltaEnDescuento, type PeticionDescuento } from '../../data/ops/descuentos'
 import { cobroParaServidor, faltaEnCobro, type CobroElegido } from '../../data/ops/cobro'
 import { hoyNegocio } from '../../data/periodo'
 import { textoMetodoPago } from '../../data/ops/money'
@@ -200,14 +202,21 @@ export function Caja() {
         .filter((l): l is Line => Boolean(l.product)),
     [cart, sellable],
   )
-  const total = lines.reduce((s, l) => s + effOf(l.product, l.qty) * l.qty, 0)
+  const totalLista = lines.reduce((s, l) => s + effOf(l.product, l.qty) * l.qty, 0)
+  // DESCUENTOS (8 dic 2026) · el mismo apartado que en Nuevo pedido. El especial de Ventas deja la venta por cobrar
+  // hasta que Dirección lo apruebe (el producto sí sale); empleado, cortesía y lo que pone Dirección se aplican al momento.
+  const [descuento, setDescuento] = useState<PeticionDescuento | null>(null)
+  const pideDescuento = descuento && descuento.pct > 0 ? descuento : null
+  const totalDesc = pideDescuento ? totalConDescuento(lines.map((l) => ({ precio: effOf(l.product, l.qty), qty: l.qty })), pideDescuento.pct) : totalLista
+  const descPendiente = !!pideDescuento && !seAplicaAlCrear(pideDescuento, role)
+  const total = descPendiente ? totalLista : totalDesc
   const unidades = lines.reduce((s, l) => s + l.qty, 0)
   const ticketRef = useRef<HTMLDivElement>(null)
   const savings = lines.reduce((s, l) => s + volumeSavings(l.product.price, volRules, l.product.id, l.qty, vq[l.product.id]), 0)
   const recibidoN = cobro?.forma === 'efectivo' && cobro.recibido != null ? cobro.recibido : null
   const cambio = recibidoN != null ? recibidoN - total : 0
   // Efectivo que alcance, transferencia con referencia, crédito con fecha: lo mismo que valida el servidor.
-  const efectivoOk = faltaEnCobro(cobro, total, 'mostrador', null, hoyNegocio()) == null
+  const efectivoOk = descPendiente ? !faltaEnDescuento(pideDescuento) : faltaEnCobro(cobro, total, 'mostrador', null, hoyNegocio()) == null && !faltaEnDescuento(pideDescuento)
 
   // No vender más de lo disponible en inventario.
   const add = (id: string) => setCart((c) => {
@@ -244,7 +253,7 @@ export function Caja() {
         }
         invoiceMeta = { receiver: normalizeFiscalProfile(fiscal) }
       }
-      const fp = JSON.stringify({ posLines, total, method, cobro: cobro ? cobroParaServidor(cobro) : null, client: client?.id ?? null, invoiceReq: invoiceReq && !conExpediente, invoiceMeta })
+      const fp = JSON.stringify({ posLines, total, method, descuento: pideDescuento, cobro: cobro ? cobroParaServidor(cobro) : null, client: client?.id ?? null, invoiceReq: invoiceReq && !conExpediente, invoiceMeta })
       if (posOpRef.current && posOpRef.current.fp !== fp) {
         // La venta anterior quedó AMBIGUA y el carrito cambió: antes de cobrar otra, verifica.
         const prev = await estadoOperacion(posOpRef.current.op.orderId)
@@ -269,6 +278,7 @@ export function Caja() {
         efectivoRecibido: recibidoN,
         cobro: cobro ? cobroParaServidor(cobro) : null,
         avisoCliente: client ? { canales: canalesDe(avisoMedio) } : null,   // AVISO AL CLIENTE (30 nov 2026)
+        descuento: pideDescuento as Record<string, unknown> | null,
       })
       if (!(res as { ambiguous?: boolean }).ambiguous) posOpRef.current = null
     }
@@ -288,6 +298,8 @@ export function Caja() {
       setCart({})
       setClient(null)
       setCobro({ forma: 'efectivo' })
+      setDescuento(null)
+      if (descPendiente) void avisar(`La venta ${order.external_ref ?? ''} quedó POR COBRAR: el descuento espera la aprobación de Dirección. Cuando lo aprueben te llega aviso y la cobras en «Cobrar pedidos» con el total ya rebajado.`)
       setInvoiceReq(false)
       setFiscal(emptyFiscalProfile())
       setShowFiscalErr(false)
@@ -458,7 +470,12 @@ export function Caja() {
               </div>
             ) : (<>
             <div style={{ fontSize: 10.5, letterSpacing: '.1em', textTransform: 'uppercase', color: 'var(--ink-3)', fontWeight: 700, margin: '14px 0 6px' }}>Forma de pago</div>
-            <FormaDePago total={total} modo="mostrador" value={cobro} onChange={setCobro} testId="caja-forma-pago" />
+            {hasSupabase && (role === 'admin' || role === 'pos') && lines.length > 0 && (
+              <DescuentoVenta customerId={client?.id ?? null} rol={role} subtotal={totalLista} totalConDesc={totalDesc} value={descuento} onChange={setDescuento} />
+            )}
+            {descPendiente
+              ? <div className="ms" style={{ color: 'var(--warn)' }} data-testid="caja-desc-pendiente">Con el descuento por aprobar, el producto sale ahora y la venta queda por cobrar hasta que Dirección lo apruebe.</div>
+              : <FormaDePago total={total} modo="mostrador" value={cobro} onChange={setCobro} testId="caja-forma-pago" />}
 
             {!custodyId && (
               <div style={{ marginTop: 12 }}>
@@ -488,7 +505,7 @@ export function Caja() {
               const puede = !cobrando && efectivoOk && cfdiOk
               return (<>
             <button className="btn" type="button" style={{ width: '100%', marginTop: 14, ...(puede ? {} : { opacity: 0.6, cursor: cobrando ? 'wait' : 'not-allowed' }) }} onClick={cobrar} disabled={!puede}>
-              <Icon name="check" /> {cobrando ? 'Cobrando…' : `Cobrar ${money(total)}`}
+              <Icon name="check" /> {cobrando ? 'Cobrando…' : descPendiente ? `Registrar venta por cobrar ${money(total)}` : `Cobrar ${money(total)}`}
             </button>
             <div style={{ fontSize: 11, color: 'var(--ink-3)', marginTop: 8 }}>Sale con pago o crédito · descuenta del inventario de Almacén por lote (FEFO). Para vender lo que traes en consignación, usa Clientes → Venta directa.</div>
               </>)
