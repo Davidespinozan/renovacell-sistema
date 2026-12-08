@@ -415,7 +415,13 @@ export function HomeDireccion() {
   }, [pedidosDir])
   const irPaso = (paso: string) => { pedirFiltro('av_ventas', 'paso:' + paso); setScreen('av_ventas') }
   const verDesdePanel = (a: DestinoPanel) => {
-    if (a === 'cobrar') { document.querySelector('[data-testid="rh-sec-dir-esperan-pago"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return }
+    // 8 dic · Claudia: «Ver a quién cobrar» no hacía nada cuando no había pedidos esperando pago (solo «ya surtidos»).
+    // Ahora baja a la primera lista que exista; si no hay ninguna en Inicio, abre «Cobrar pedidos».
+    if (a === 'cobrar') {
+      const sec = document.querySelector('[data-testid="rh-sec-dir-esperan-pago"]') ?? document.querySelector('[data-testid="rh-sec-dir-por-cobrar"]')
+      if (sec) { sec.scrollIntoView({ behavior: 'smooth', block: 'start' }); return }
+      setScreen('av_links'); return
+    }
     if (a === 'clientes') pedirFiltro('av_ventas_vista', 'resumen')   // abre Ventas en «Resumen»
     setScreen(a === 'ventas' || a === 'clientes' ? 'av_ventas' : a === 'almacen' ? 'seguimiento' : 'av_comisiones')
   }
