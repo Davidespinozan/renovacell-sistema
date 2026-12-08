@@ -63,8 +63,9 @@ describe('Pagos en línea · portal del doctor', () => {
     for (const s of [edgeCs, edgeStripe]) expect(s).toMatch(/if \(!\(await tarjetaEnLineaActiva\(/)
     expect(edgePago).toMatch(/accion === 'pagar' && !\(await tarjetaEnLineaActiva\(admin, q\.quien\.uid\)\)/)
   })
-  it('pruebas del banco: solo cuenta interna y solo con llaves de PRUEBA; stripe nunca', () => {
-    expect(compartido).toMatch(/if \(!uid \|\| !esAmbientePrueba\(env\)\) return false/)
+  it('pruebas del banco: solo cuenta interna, en PRUEBA o con el permiso explícito de producción; stripe nunca', () => {
+    expect(compartido).toMatch(/if \(!uid \|\| !\(esAmbientePrueba\(env\) \|\| pruebasLiveActivas\(env\)\)\) return false/)
+    expect(compartido).toMatch(/CS_LIVE_PRUEBAS'\) \?\? ''\)\.trim\(\)\.toLowerCase\(\) === 'on'/)
     expect(compartido).toMatch(/select\('interna'\)/)
     expect(edgeStripe).not.toMatch(/tarjetaEnLineaActiva\([^)]*uid/)
   })

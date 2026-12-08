@@ -27,8 +27,10 @@ export type MetodoCS = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
 /** Hosts oficiales; el de producción solo se usa cuando PRODUCCION_CS_HABILITADA sea true (bloque posterior autorizado). */
 export const HOSTS_CS: Record<AmbienteCS, string> = { test: 'apitest.cybersource.com', production: 'api.cybersource.com' }
-/** CS-1A.2 · producción apagada por código: ni con secretos CS_LIVE_* cargados se firma contra api.cybersource.com. */
-export const PRODUCCION_CS_HABILITADA = false as boolean
+/** CS-LIVE (8 dic 2026) · BanBajío entregó las credenciales productivas (afiliación 7265678, organización bb_farm_renov) y
+ *  pide transacciones reales antes de liberar la afiliación al público. Producción queda habilitada por código; quien
+ *  decide si un doctor ve la tarjeta sigue siendo el interruptor «Pagos en línea» de Dirección (pagos_config). */
+export const PRODUCCION_CS_HABILITADA = true as boolean
 
 export const CS_SECRETOS = ['CS_API_ENV', 'CS_MERCHANT_ID', 'CS_KEY_ID', 'CS_SHARED_SECRET'] as const              // sandbox
 export const CS_SECRETOS_LIVE = ['CS_API_ENV', 'CS_LIVE_MERCHANT_ID', 'CS_LIVE_KEY_ID', 'CS_LIVE_SHARED_SECRET'] as const   // producción

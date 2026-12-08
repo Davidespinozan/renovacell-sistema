@@ -25,15 +25,16 @@ const hmac = async (cadena: string) => {
 }
 
 describe('CS-1A.2 · configuración y ambientes', () => {
-  it('sandbox: host del registro, nunca de una variable; producción deshabilitada por código', () => {
+  it('host del registro, nunca de una variable; producción habilitada (CS-LIVE) pero con SUS propios secretos', () => {
     const c = csConfig(env(OK)); expect(c.ok).toBe(true); if (!c.ok) return
     expect(c.cfg).toEqual({ ambiente: 'test', host: 'apitest.cybersource.com', merchantId: 'renovacell_mx', keyId: OK.CS_KEY_ID, sharedSecret: SECRET })
     expect(HOSTS_CS).toEqual({ test: 'apitest.cybersource.com', production: 'api.cybersource.com' })
-    expect(PRODUCCION_CS_HABILITADA).toBe(false)
+    expect(PRODUCCION_CS_HABILITADA).toBe(true)   // CS-LIVE · 8 dic 2026: credenciales productivas de BanBajío
     expect(CS_SECRETOS).toEqual(['CS_API_ENV', 'CS_MERCHANT_ID', 'CS_KEY_ID', 'CS_SHARED_SECRET'])
     expect(CS_SECRETOS_LIVE).toEqual(['CS_API_ENV', 'CS_LIVE_MERCHANT_ID', 'CS_LIVE_KEY_ID', 'CS_LIVE_SHARED_SECRET'])
-    expect(csConfig(env({ CS_API_ENV: 'production', CS_LIVE_MERCHANT_ID: 'm', CS_LIVE_KEY_ID: 'k', CS_LIVE_SHARED_SECRET: SECRET }))).toMatchObject({ ok: false, motivo: 'produccion_deshabilitada' })
-    // aun habilitada, producción exige SUS secretos (los de sandbox no sirven) y usa su host
+    // el candado por código sigue existiendo: con produccionHabilitada=false nadie firma contra api.cybersource.com
+    expect(csConfig(env({ CS_API_ENV: 'production', CS_LIVE_MERCHANT_ID: 'm', CS_LIVE_KEY_ID: 'k', CS_LIVE_SHARED_SECRET: SECRET }), false)).toMatchObject({ ok: false, motivo: 'produccion_deshabilitada' })
+    // producción exige SUS secretos (los de sandbox no sirven) y usa su host
     expect(csConfig(env({ ...OK, CS_API_ENV: 'production' }), true)).toMatchObject({ ok: false, motivo: 'sin_configurar', detalle: 'Faltan CS_LIVE_MERCHANT_ID, CS_LIVE_KEY_ID, CS_LIVE_SHARED_SECRET.' })
     const live = csConfig(env({ CS_API_ENV: 'production', CS_LIVE_MERCHANT_ID: 'renovacell_live', CS_LIVE_KEY_ID: 'kid-live-0001', CS_LIVE_SHARED_SECRET: SECRET }), true)
     expect(live.ok && live.cfg.host).toBe('api.cybersource.com')
@@ -168,11 +169,11 @@ describe('CS-1A.2 · transporte', () => {
 
 describe('CS-1A.2 · guardas de fuente', () => {
   const sinComentarios = src.split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*\*)/.test(l)).join('\n')
-  it('sin Deno.env, sin console, sin bucles de reintento, sin desactivar la firma, producción apagada', () => {
+  it('sin Deno.env, sin console, sin bucles de reintento, sin desactivar la firma; hosts del registro', () => {
     expect(sinComentarios).not.toMatch(/Deno\.env|console\.(log|warn|error)/)
     expect(sinComentarios).not.toMatch(/reintent|retry|for \(let i = 0; i < (2|3)/i)
     expect(sinComentarios).not.toMatch(/sinFirma|skipSignature|verificarFirma\s*=\s*false|insecure/i)
-    expect(sinComentarios).toMatch(/PRODUCCION_CS_HABILITADA = false/)
+    expect(sinComentarios).toMatch(/PRODUCCION_CS_HABILITADA = true/)
     expect(sinComentarios).toMatch(/HOSTS_CS: Record<AmbienteCS, string> = \{ test: 'apitest\.cybersource\.com', production: 'api\.cybersource\.com' \}/)
   })
   it('Accept por ruta: hal+json para pagos/3DS/consultas; json para Flex y Microform (probado contra apitest)', async () => {
