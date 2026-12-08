@@ -114,7 +114,9 @@ export function LinksPago({ cliente = clientePorDefecto }: { cliente?: ClienteLi
             <li key={o.id} className="sgs-item">
               <div className="sgs-tx"><b>{o.external_ref ?? 'Pedido'} · {clienteDe(o)}</b><span>{money(o.total ?? 0)}{abonoDe(o.id)}</span></div>
               {loCobraChofer(o)
-                ? <span className="pill p-neu" data-testid="pedido-lo-cobra-chofer">Paga al recibir · lo cobra el chofer</span>
+                ? <><span className="pill p-neu" data-testid="pedido-lo-cobra-chofer">Paga al recibir · lo cobra el chofer</span>
+                  {/* 8 dic · Roberto «¿cómo cambio el método de pago?»: si el cliente pagó ANTES por otro medio, Ventas lo registra aquí y el chofer ya no cobra. */}
+                  {cobra && <button type="button" className="btn ghost sm" onClick={() => setCobrando(o)} data-testid="pedido-pago-otro-medio">Ya pagó de otra forma</button>}</>
                 : <>{cobra && <button type="button" className="btn sm" onClick={() => setCobrando(o)} data-testid="pedido-cobrar">Confirmar pago</button>}
               {botonLink(o)}</>}
             </li>))}</ul>
