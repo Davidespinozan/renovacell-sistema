@@ -243,6 +243,22 @@ export function NuevoPedido({ doctor, customer, placedBy, onClose, initialCart, 
 
   const lines = Object.entries(cart).map(([id, qty]) => ({ p: sellable.find((x) => x.id === id), qty })).filter((l) => l.p)
   const total = lines.reduce((s, l) => s + (effOf(l.p!, l.qty) ?? l.p!.price ?? 0) * l.qty, 0)
+  // AVISO DE EXISTENCIA ANTES DE CONFIRMAR (7 dic 2026, Toño: «Roberto vendió 10 HArmonyCa y solo había 3; que antes de
+  // confirmar le avise que no hay y cuántas hay para entrega inmediata, para preguntarle al cliente si quiere el total y
+  // esperar el resto o solo la existencia»). El vendedor elige: dejar solo lo que hay o mantener todo (lo demás sobre pedido).
+  const faltasExistencia = lines.flatMap((l) => {
+    const i = stockInfoFor(stockMap, l.p!.id)
+    const hay = i.tracked ? Math.max(0, i.qty) : 0
+    return l.qty > hay ? [{ p: l.p!, qty: l.qty, hay, faltan: l.qty - hay }] : []
+  })
+  const firmaFaltas = faltasExistencia.map((x) => `${x.p.id}:${x.qty}`).join('|')
+  const [faltasAceptadas, setFaltasAceptadas] = useState('')
+  const faltasPendientes = faltasExistencia.length > 0 && faltasAceptadas !== firmaFaltas
+  const dejarSoloExistencia = () => setCart((c) => {
+    const n = { ...c }
+    for (const x of faltasExistencia) { if (x.hay > 0) n[x.p.id] = x.hay; else delete n[x.p.id] }
+    return n
+  })
   const savings = lines.reduce((s, l) => s + volumeSavings(l.p!.price, volRules, l.p!.id, l.qty, vq[l.p!.id]), 0)
 
   const solicitudActual = (): Solicitud => ({
@@ -321,7 +337,7 @@ export function NuevoPedido({ doctor, customer, placedBy, onClose, initialCart, 
   // entrega, pago y factura. Ahora es una pregunta por pantalla. Las tres partes siguen MONTADAS (lo capturado no se
   // pierde al ir y volver; la lógica y lo que se manda no cambian): solo se muestra una. Un botón apagado dice qué falta.
   const faltaPaso: Record<1 | 2 | 3, string | null> = {
-    1: lines.length === 0 ? 'Agrega al menos un producto.' : null,
+    1: lines.length === 0 ? 'Agrega al menos un producto.' : faltasPendientes ? 'No hay existencia suficiente: pregúntale al cliente y elige abajo.' : null,
     2: paqBus && !shipping ? `Falta para la terminal: ${faltantesTerminal(terminal).join(', ')}.` : entregaNecesitaDireccion && !shipping ? 'Falta la dirección de entrega.' : !entregaLista ? 'Falta elegir cómo se entrega.' : faltaExtras ? 'Revisa los envíos extra.' : null,
     3: !cobroListo ? (cobro ? 'Completa la forma de pago.' : 'Elige cómo paga el cliente.') : invoice && !conExpediente && !fiscalOk ? 'Completa los datos fiscales o quita la factura.' : null,
   }
@@ -398,7 +414,7 @@ export function NuevoPedido({ doctor, customer, placedBy, onClose, initialCart, 
                           {/* CAJAS-MEDIOS: precio por caja y existencias en cajas para la media caja */}
                           {qty > 0 && (effOf(p, qty) ?? 0) < (p.price ?? 0) ? <b style={{ color: 'var(--green-deep)' }}>{money(precioVista(p, effOf(p, qty) ?? 0))}</b> : money(p.price == null ? p.price : precioVista(p, p.price))}{esMediaCaja(p) ? ' por caja' : ''}{out ? ' · Agotado' : sp && sinStock ? ' · Sin existencia: se vende sobre pedido' : stock.status === 'low' ? ` · Quedan ${cantidadVista(p, stock.qty)}` : ''}
                         </div>
-                        {faltanSP > 0 && <div style={{ fontSize: 11, color: 'var(--warn)', fontWeight: 600 }} data-testid="np-sobre-pedido">Sobre pedido: {numeroVista(p, faltanSP)} sin existencia · se envía cuando llegue y se factura hasta surtir</div>}
+                        {faltanSP > 0 && <div style={{ fontSize: 11, color: 'var(--warn)', fontWeight: 600 }} data-testid="np-sobre-pedido">{stock.tracked && stock.qty > 0 ? `Hay ${numeroVista(p, stock.qty)} para entrega inmediata · ` : 'No hay para entrega inmediata · '}{numeroVista(p, faltanSP)} sobre pedido (se envían cuando lleguen y se facturan al surtir)</div>}
                         {(() => { const promo = etiquetaNivel(p.price, volRules, p.id, qty, vq[p.id]) ?? volumePromoLabel(p.price, volRules, p.id); return promo ? <div style={{ fontSize: 11, color: 'var(--green-deep)', fontWeight: 600 }}>{promo}</div> : null })()}
                       </div>
                       {qty > 0 && <button className="btn ghost sm" type="button" aria-label={`Quitar uno de ${p.name}`} onClick={() => dec(p.id)}><Minus size={14} /></button>}
@@ -541,6 +557,26 @@ export function NuevoPedido({ doctor, customer, placedBy, onClose, initialCart, 
               )}
               {/* CALIDAD VISUAL · el total y «Crear pedido» siempre a la vista (pie fijo del modal) */}
               {/* Un botón apagado dice qué falta (antes «Crear pedido» se apagaba sin explicar). */}
+              {faltasExistencia.length > 0 && (faltasPendientes ? (
+                <div className="sysnote" role="alert" style={{ display: 'grid', gap: 8, background: 'var(--warn-bg, #fff7ed)', borderColor: 'var(--warn, #b45309)', margin: '0 0 8px' }} data-testid="np-existencia-aviso">
+                  <b>No hay existencia suficiente. Pregúntale al cliente antes de confirmar:</b>
+                  {faltasExistencia.map((x) => (
+                    <span key={x.p.id} data-testid="np-existencia-linea">
+                      {x.p.name}: pidió <b>{numeroVista(x.p, x.qty)}</b>, hay <b>{numeroVista(x.p, x.hay)}</b> para entrega inmediata y <b>{numeroVista(x.p, x.faltan)}</b> serían sobre pedido (se envían cuando lleguen).
+                    </span>
+                  ))}
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    {faltasExistencia.some((x) => x.hay > 0) || faltasExistencia.length < lines.length
+                      ? <button type="button" className="btn sm" onClick={dejarSoloExistencia} data-testid="np-existencia-solo">Solo lo que hay</button>
+                      : null}
+                    <button type="button" className="btn ghost sm" onClick={() => setFaltasAceptadas(firmaFaltas)} data-testid="np-existencia-todo">El cliente espera: mantener todo</button>
+                  </div>
+                </div>
+              ) : (
+                <div className="np-falta" role="status" data-testid="np-existencia-ok">
+                  Sobre pedido: {faltasExistencia.map((x) => `${numeroVista(x.p, x.faltan)} ${x.p.name}`).join(', ')} (el cliente acepta esperar).
+                </div>
+              ))}
               {faltaAhora && <div className="np-falta" role="status" data-testid="np-falta">{faltaAhora}</div>}
               <div className="barra-accion np-pie">
                 <span className="np-pie-total">Total <b className="mono">{money(total + flete + costoExtras)}</b></span>
