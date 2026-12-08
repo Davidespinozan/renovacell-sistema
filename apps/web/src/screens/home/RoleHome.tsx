@@ -31,7 +31,7 @@ import { SelectorClienteVentas } from '../pos/SelectorCliente'
 import { BuscadorClientes } from '../../data/ops/buscarClientes'
 import { NuevoPedido } from '../sales/NuevoPedido'
 import { CobrarPedido } from '../cobros/LinksPago'
-import { pedidosPorConfirmar, pedidosPorCobrarSinConfirmar } from '../../data/ops/porConfirmar'
+import { pedidosPorConfirmar, pedidosPorCobrarSinConfirmar, loCobraChofer } from '../../data/ops/porConfirmar'
 import { etapaSeguimiento, useSeguimiento } from '../../data/ops/seguimientoVenta'
 import { seSurteSinPago, statusView } from '../doctor/orderStatus'
 import { esRecoge } from '../../data/ops/seguimiento'
@@ -342,7 +342,9 @@ function PorCobrarEquipo({ pedidos, onVerTodos }: { pedidos: ReturnType<typeof u
         <span className="taskrow-t">{capitalizarNombre(meta(o).customer?.name ?? '') || 'Cliente'} · {money(saldo(o))}</span>
         <span className="taskrow-d"><span className="mono">{o.external_ref}</span> · {quien(o)} · pedido el {fmtDate(o.created_at)}{extra ? ` · ${extra}` : ''}</span>
       </span>
-      <span style={{ display: 'inline-flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>{testid === 'dir-espera-pago' && <BotonSinPago o={o} />}<button type="button" className="btn sm" onClick={() => setCobrando(o)} data-testid={testid + '-cobrar'}>Cobrar</button></span>
+      <span style={{ display: 'inline-flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>{testid === 'dir-espera-pago' && <BotonSinPago o={o} />}{loCobraChofer(o)
+        ? <span className="pill p-neu" data-testid={testid + '-chofer'}>Lo cobra el chofer</span>
+        : <button type="button" className="btn sm" onClick={() => setCobrando(o)} data-testid={testid + '-cobrar'}>Cobrar</button>}</span>
     </div>
   )
   const suma = (xs: typeof pedidos) => xs.reduce((s, o) => s + saldo(o), 0)
@@ -360,7 +362,7 @@ function PorCobrarEquipo({ pedidos, onVerTodos }: { pedidos: ReturnType<typeof u
           {/* 7 dic · Toño: «quiero picarle a ver los 7 más y no se puede; habilítalo y un scroll». Se abren todos con scroll. */}
           <div className="tasklist" style={verTodosCobrar ? { maxHeight: 480, overflowY: 'auto', overscrollBehavior: 'contain' } : undefined} data-testid="dir-por-cobrar-lista">{(verTodosCobrar ? despues : despues.slice(0, 6)).map((o) => {
             const d = dinero[o.id]
-            const extra = d?.credito_autorizado ? (d.due_date ? `crédito ${d.vencido ? 'VENCIDO el' : 'vence el'} ${fmtDate(d.due_date)}` : 'crédito') : 'paga al recibir'
+            const extra = loCobraChofer(o) ? 'paga al recibir' : d?.credito_autorizado ? (d.due_date ? `crédito ${d.vencido ? 'VENCIDO el' : 'vence el'} ${fmtDate(d.due_date)}` : 'crédito') : 'paga al recibir'
             return fila(o, extra, 'dir-por-cobrar')
           })}
           {despues.length > 6 && (

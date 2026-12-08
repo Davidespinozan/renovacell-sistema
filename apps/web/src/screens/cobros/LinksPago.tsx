@@ -15,7 +15,7 @@ import { capitalizarNombre } from '../../lib/nombres'
 import { Vacio } from '../../app/EmptyState'
 import { useAllOrders } from '../../data/hooks/useOrders'
 import { useOrderMoney } from '../../data/hooks/useMoney'
-import { pedidosPorConfirmar } from '../../data/ops/porConfirmar'   // POR CONFIRMAR (dueño, 26 nov)
+import { pedidosPorConfirmar, loCobraChofer } from '../../data/ops/porConfirmar'   // POR CONFIRMAR (dueño, 26 nov)
 import { fmtDate } from '../../lib/format'
 
 const ETIQUETA: Record<LinkPago['estado'], string> = { solicitado: 'Por enviar', enviado: 'Enviado · esperando pago', pagado: 'Pagado', cancelado: 'Cancelado' }
@@ -110,8 +110,10 @@ export function LinksPago({ cliente = clientePorDefecto }: { cliente?: ClienteLi
           <ul>{yaSalieron.slice(0, 30).map((o) => (
             <li key={o.id} className="sgs-item">
               <div className="sgs-tx"><b>{o.external_ref ?? 'Pedido'} · {clienteDe(o)}</b><span>{money(o.total ?? 0)}{abonoDe(o.id)}</span></div>
-              {cobra && <button type="button" className="btn sm" onClick={() => setCobrando(o)} data-testid="pedido-cobrar">Confirmar pago</button>}
-              {botonLink(o)}
+              {loCobraChofer(o)
+                ? <span className="pill p-neu" data-testid="pedido-lo-cobra-chofer">Paga al recibir · lo cobra el chofer</span>
+                : <>{cobra && <button type="button" className="btn sm" onClick={() => setCobrando(o)} data-testid="pedido-cobrar">Confirmar pago</button>}
+              {botonLink(o)}</>}
             </li>))}</ul>
         </section>
       )}

@@ -17,6 +17,7 @@ import { AvisosDelPedido } from '../../app/AvisosDelPedido'
 import { BotonModificarPedido } from '../../app/ModificarPedido'
 import { BotonCambiarEntrega } from '../../app/CambiarEntrega'
 import { SolicitarCancelacion } from '../../app/Cancelacion'
+import { loCobraChofer } from '../../data/ops/porConfirmar'
 import { solicitudDe, useSolicitudesCancelacion } from '../../data/ops/cancelacionSolicitud'
 import { capitalizarNombre } from '../../lib/nombres'
 import { useAllOrders, type OrderWithItems } from '../../data/hooks/useOrders'
@@ -81,6 +82,7 @@ export function buscarVentas(pedidos: OrderWithItems[], texto: string): OrderWit
 function etiquetaPago(o: OrderWithItems): { label: string; pill: string } {
   if (o.payment_status === 'paid') return { label: 'Pagado', pill: 'p-ok' }
   if (o.payment_status === 'refunded') return { label: 'Reembolsado', pill: 'p-neu' }
+  if (loCobraChofer(o)) return { label: 'Paga al recibir · lo cobra el chofer', pill: 'p-neu' }
   return { label: 'Por cobrar', pill: 'p-warn' }
 }
 
