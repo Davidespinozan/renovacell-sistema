@@ -141,3 +141,30 @@ describe('Renglón sin costo (7 dic 2026, conectores RapidFill a $0)', () => {
     expect(a.faltantes.join(' ')).toContain('No hay nada que facturar')
   })
 })
+
+// DESCUENTOS (8 dic 2026, Toño) · la factura lleva el precio normal y el descuento aparte; el total no cambia.
+describe('descuento en la factura', () => {
+  it('2 × 1500 con 10 %: importe 2586.21, descuento aparte, total 2700', () => {
+    const c = concepto('Botox', 'BTX', 2, 2700, f16, 3000)
+    expect(c.ok).toBe(true)
+    if (!c.ok) return
+    expect(c.item.Subtotal).toBeCloseTo(3000 / 1.16, 2)
+    expect(c.item.Discount).toBeCloseTo(c.item.Subtotal - 2700 / 1.16, 2)
+    expect(c.item.Taxes![0].Base).toBeCloseTo(2700 / 1.16, 2)
+    expect(c.item.Total).toBeCloseTo(2700, 2)
+    expect(Math.abs(c.item.Subtotal - c.item.Discount! + c.item.Taxes![0].Total - c.item.Total)).toBeLessThan(0.01)
+  })
+  it('sin precio de lista o igual al cobrado: sin descuento', () => {
+    const a = concepto('Botox', 'BTX', 2, 2700, f16); expect(a.ok && a.item.Discount).toBeFalsy()
+    const b = concepto('Botox', 'BTX', 2, 2700, f16, 2700); expect(b.ok && b.item.Discount).toBeFalsy()
+  })
+  it('armarConceptos usa precio_lista del renglón', () => {
+    const p = base({ order: { id: 'o1', folio: 'S1', status: 'paid', payment_status: 'paid', total: 2700, shipping_cost: 0, currency: 'MXN' },
+      lineas: [{ product_id: 'p1', sku: 'BTX100', nombre: 'Botox 100', qty: 2, unit_price: 1350, precio_lista: 1500, ...f16 }],
+      cobros: [{ method: 'transferencia', amount: 2700 }] })
+    const r = armarConceptos(p) as { ok: boolean; items?: Array<{ Discount?: number; Total: number }> }
+    expect(r.ok).toBe(true)
+    expect(r.items![0].Discount).toBeGreaterThan(0)
+    expect(r.items![0].Total).toBeCloseTo(2700, 2)
+  })
+})

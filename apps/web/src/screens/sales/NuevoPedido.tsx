@@ -40,6 +40,8 @@ import { useRole } from '../../auth/RoleContext'
 import { EnviosExtra } from './EnviosExtra'   // ENVÍOS EXTRA
 import { COSTO_ENVIO_EXTRA, esPaqueteriaExtra, extrasParaServidor, faltaEnExtras, type EnvioExtraBorrador, type PaqueteriaExtra } from '../../data/ops/enviosExtra'
 import type { MotivoFallo } from '../../data/store/ordersStore'
+import { DescuentoVenta } from '../../app/DescuentoVenta'   // DESCUENTOS (8 dic 2026)
+import { faltaEnDescuento, seAplicaAlCrear, totalConDescuento, type PeticionDescuento } from '../../data/ops/descuentos'
 
 // SEC-C4-FISCAL-3-FE · UNA operación de alta = un identificador estable (id + folio) que se reutiliza en cada reintento
 // de la MISMA solicitud. Tras un resultado incierto se reenvía la solicitud ORIGINAL congelada (nunca un id nuevo);
@@ -160,9 +162,11 @@ export function NuevoPedido({ doctor, customer, placedBy, onClose, initialCart, 
   const entregaLista = hasSupabase ? eleccionCompleta(entrega, opsEntrega) : true
   // COBRO-U · la MISMA «Forma de pago» que la Caja y todos los puntos de venta; el pedido no se crea sin elegirla.
   const [cobro, setCobro] = useState<CobroElegido | null>(null)
+  const [descuento, setDescuento] = useState<PeticionDescuento | null>(null)   // DESCUENTOS (8 dic 2026)
   const [avisoMedio, setAvisoMedio] = useState<MedioAviso>('no')   // AVISO AL CLIENTE (30 nov 2026) · por omisión no se le manda (Toño)
   const [paso, setPaso] = useState<1 | 2 | 3>(1)   // PEDIDO POR PASOS · 1 productos · 2 entrega · 3 pago
   const [cobroHecho, setCobroHecho] = useState<CobroElegido | null>(null)
+  const [descPendienteHecho, setDescPendienteHecho] = useState(false)   // DESCUENTOS · el especial de Ventas espera a Dirección
 
   // Perfil fiscal (CFDI): AUTORIDAD = customers.meta.fiscal (master). Se precarga y se puede editar.
   const [fiscal, setFiscal] = useState<FiscalProfile>(emptyFiscalProfile())
@@ -243,6 +247,11 @@ export function NuevoPedido({ doctor, customer, placedBy, onClose, initialCart, 
 
   const lines = Object.entries(cart).map(([id, qty]) => ({ p: sellable.find((x) => x.id === id), qty })).filter((l) => l.p)
   const total = lines.reduce((s, l) => s + (effOf(l.p!, l.qty) ?? l.p!.price ?? 0) * l.qty, 0)
+  // DESCUENTOS (8 dic 2026) · el descuento va sobre los productos (no el envío). Empleado/cortesía, o especial de Dirección,
+  // se aplican al crear; el especial de Ventas queda pendiente y el pedido se cobra cuando Dirección lo apruebe.
+  const pideDescuento = descuento && descuento.pct > 0 ? descuento : null
+  const totalDesc = pideDescuento ? totalConDescuento(lines.map((l) => ({ precio: effOf(l.p!, l.qty) ?? l.p!.price ?? 0, qty: l.qty })), pideDescuento.pct) : total
+  const totalVenta = seAplicaAlCrear(pideDescuento, role) ? totalDesc : total
   // AVISO DE EXISTENCIA ANTES DE CONFIRMAR (7 dic 2026, Toño: «Roberto vendió 10 HArmonyCa y solo había 3; que antes de
   // confirmar le avise que no hay y cuántas hay para entrega inmediata, para preguntarle al cliente si quiere el total y
   // esperar el resto o solo la existencia»). El vendedor elige: dejar solo lo que hay o mantener todo (lo demás sobre pedido).
@@ -263,7 +272,8 @@ export function NuevoPedido({ doctor, customer, placedBy, onClose, initialCart, 
 
   const solicitudActual = (): Solicitud => ({
     lines: lines.map((l) => ({ product_id: l.p!.id, qty: l.qty, unit_price: effOf(l.p!, l.qty) ?? l.p!.price })),
-    total,
+    total: totalVenta,
+    descuento: pideDescuento,
     invoice_requested: invoice && !conExpediente,
     placedBy,
     shipping,
@@ -285,6 +295,7 @@ export function NuevoPedido({ doctor, customer, placedBy, onClose, initialCart, 
       const r = await createOrder({ ...it.solicitud, operacion: it.op })
       if (r.ok) {
         intento.current = null; setRepetido(!!r.repetido); setCobroHecho(cobro)
+        setDescPendienteHecho(!!it.solicitud.descuento && !seAplicaAlCrear(it.solicitud.descuento as PeticionDescuento, role))
         if (facturaConExp.current) {
           const f = await pedirFacturaConExpediente(r.order.id)
           setAvisoFactura(f.ok ? { ok: true, texto: 'Factura pedida con los datos fiscales de su expediente.' }
@@ -314,7 +325,7 @@ export function NuevoPedido({ doctor, customer, placedBy, onClose, initialCart, 
     if (enviando.current || bloqueado) return
     const previo = intento.current
     if (previo?.incierto) { enviando.current = true; await enviar(previo); return }   // MISMA operación, mismo contenido
-    if (lines.length === 0 || (entregaNecesitaDireccion && !shipping) || !entregaLista || !cobroListo || faltaExtras) return
+    if (lines.length === 0 || (entregaNecesitaDireccion && !shipping) || !entregaLista || !cobroListo || faltaExtras || faltaEnDescuento(pideDescuento)) return
     if (invoice && !conExpediente && !fiscalOk) { setShowFiscalErr(true); setEditingFiscal(true); return } // HARD GATE
     enviando.current = true
     facturaConExp.current = conExpediente
@@ -330,16 +341,16 @@ export function NuevoPedido({ doctor, customer, placedBy, onClose, initialCart, 
     await enviar({ op: previo && previo.huella === huella ? previo.op : nuevaOperacion(), huella, solicitud, incierto: false })
   }
   const fleteCobro = (hasSupabase && entrega ? fleteDeEleccion(entrega, opsEntrega) : 0) + costoExtras
-  const cobroListo = !hasSupabase || faltaEnCobro(cobro, total + fleteCobro, 'pedido', tipoEntrega, hoyNegocio()) == null
+  const cobroListo = !hasSupabase || faltaEnCobro(cobro, totalVenta + fleteCobro, 'pedido', tipoEntrega, hoyNegocio()) == null
   const formCambio = pendienteIncierto && intento.current ? huellaDe(solicitudActual()) !== intento.current.huella : false
-  const deshabilitado = bloqueado || creando || savingFiscal || (!pendienteIncierto && (lines.length === 0 || (entregaNecesitaDireccion && !shipping) || !entregaLista || !cobroListo || !!faltaExtras || (invoice && !conExpediente && !fiscalOk)))
+  const deshabilitado = bloqueado || creando || savingFiscal || (!pendienteIncierto && (lines.length === 0 || (entregaNecesitaDireccion && !shipping) || !entregaLista || !cobroListo || !!faltaExtras || !!faltaEnDescuento(pideDescuento) || (invoice && !conExpediente && !fiscalOk)))
   // PEDIDO POR PASOS (27 nov 2026, «sistema sencillo por rol») · antes era una sola hoja larga con productos, dirección,
   // entrega, pago y factura. Ahora es una pregunta por pantalla. Las tres partes siguen MONTADAS (lo capturado no se
   // pierde al ir y volver; la lógica y lo que se manda no cambian): solo se muestra una. Un botón apagado dice qué falta.
   const faltaPaso: Record<1 | 2 | 3, string | null> = {
     1: lines.length === 0 ? 'Agrega al menos un producto.' : faltasPendientes ? 'No hay existencia suficiente: pregúntale al cliente y elige abajo.' : null,
     2: paqBus && !shipping ? `Falta para la terminal: ${faltantesTerminal(terminal).join(', ')}.` : entregaNecesitaDireccion && !shipping ? 'Falta la dirección de entrega.' : !entregaLista ? 'Falta elegir cómo se entrega.' : faltaExtras ? 'Revisa los envíos extra.' : null,
-    3: !cobroListo ? (cobro ? 'Completa la forma de pago.' : 'Elige cómo paga el cliente.') : invoice && !conExpediente && !fiscalOk ? 'Completa los datos fiscales o quita la factura.' : null,
+    3: faltaEnDescuento(pideDescuento) ?? (!cobroListo ? (cobro ? 'Completa la forma de pago.' : 'Elige cómo paga el cliente.') : invoice && !conExpediente && !fiscalOk ? 'Completa los datos fiscales o quita la factura.' : null),
   }
   // Un envío sin confirmar o un conflicto se resuelven con el botón final, esté donde esté la persona.
   const pasoFinal = paso === 3 || pendienteIncierto || bloqueado
@@ -359,7 +370,7 @@ export function NuevoPedido({ doctor, customer, placedBy, onClose, initialCart, 
             <div className="success">
               <div className="ck"><Plus size={26} /></div>
               <h3>{repetido ? 'Pedido confirmado' : 'Pedido creado'}</h3>
-              <p data-testid="np-cobro">El pedido <b>{folio}</b> para <b>{target.name}</b> {cobroHecho ? resultadoCobro(cobroHecho, cobroHecho.vence).texto : <>quedó <b>pendiente de pago</b>: cóbralo en «Cobrar pedidos».</>}</p>
+              <p data-testid="np-cobro">El pedido <b>{folio}</b> para <b>{target.name}</b> {descPendienteHecho ? <>quedó con el <b>descuento esperando la aprobación de Dirección</b>. Cuando lo aprueben te llega aviso y lo cobras en «Cobrar pedidos» con el total ya rebajado.</> : cobroHecho ? resultadoCobro(cobroHecho, cobroHecho.vence).texto : <>quedó <b>pendiente de pago</b>: cóbralo en «Cobrar pedidos».</>}</p>
               {promesa && <p data-testid="np-promesa" style={{ fontSize: 13.5 }}><b>{promesa.texto}</b>{promesa.flete > 0 ? ` · flete ${money(promesa.flete)}` : ' · sin flete'}<br />{promesa.promesa}</p>}
               {extras.length > 0 && <p data-testid="np-extras-ok" style={{ fontSize: 13.5 }}>Más <b>{extras.length === 1 ? '1 envío extra' : `${extras.length} envíos extra`}</b> ({money(costoExtras)}): Almacén saca una guía para cada uno y al cliente le llega su número de rastreo.</p>}
               {repetido && <p className="ms" data-testid="np-repetido" style={{ color: 'var(--ink-3)' }}>Ya había quedado registrado en el envío anterior; no se creó otro.</p>}
@@ -492,14 +503,17 @@ export function NuevoPedido({ doctor, customer, placedBy, onClose, initialCart, 
               )}
               </div>
               <div hidden={paso !== 3} data-testid="np-paso-3">
+              {hasSupabase && (role === 'admin' || role === 'pos') && lines.length > 0 && (
+                <DescuentoVenta customerId={customer?.id ?? null} rol={role} subtotal={total} totalConDesc={totalDesc} value={descuento} onChange={setDescuento} />
+              )}
               {hasSupabase && (
                 <>
                   <div className="eyebrow" style={{ marginTop: 14 }}>Forma de pago</div>
-                  <FormaDePago total={total + fleteCobro} modo="pedido" tipoEntrega={tipoEntrega} value={cobro} onChange={setCobro} testId="np-forma-pago" preguntar />
+                  <FormaDePago total={totalVenta + fleteCobro} modo="pedido" tipoEntrega={tipoEntrega} value={cobro} onChange={setCobro} testId="np-forma-pago" preguntar />
                 </>
               )}
 
-              <AvisoCliente nombre={customer?.name ?? doctor?.name ?? ''} total={total + fleteCobro} pagado={!!cobro && ['efectivo', 'tarjeta', 'transferencia'].includes(cobro.forma)} value={avisoMedio} onChange={setAvisoMedio} />
+              <AvisoCliente nombre={customer?.name ?? doctor?.name ?? ''} total={totalVenta + fleteCobro} pagado={!!cobro && ['efectivo', 'tarjeta', 'transferencia'].includes(cobro.forma)} value={avisoMedio} onChange={setAvisoMedio} />
               <label style={{ display: 'flex', alignItems: 'center', gap: 9, marginTop: 12, fontSize: 13.5, cursor: 'pointer' }}>
                 <input type="checkbox" checked={invoice} onChange={(e) => setInvoice(e.target.checked)} /> Solicitar factura (CFDI)
               </label>

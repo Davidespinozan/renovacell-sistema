@@ -4,6 +4,7 @@
 // Lo profesional/verificación se muestra (sin evidencia biométrica); solo la cédula se captura aquí (ver CedulaEditor).
 import { PerfilComercialEditor } from './PerfilComercialEditor'
 import { InvitarCliente } from './InvitarCliente'
+import { DescuentosClienteEditor } from './DescuentosClienteEditor'   // DESCUENTOS (8 dic 2026)
 import React, { useEffect, useMemo, useState } from 'react'
 import { ChevronLeft, Mail, Phone, MapPin, UserCheck, UserX, IdCard, Building2, ShoppingBag, Receipt, FileText, Clock, MessageCircle, ShieldCheck } from 'lucide-react'
 import { initials, avatarColor, money, fmtDate } from '../lib/format'
@@ -192,6 +193,13 @@ function DatosCliente({ d, cliente, atencion, recargar, capturarCedula }: { d: C
           <div style={{ fontSize: 11.5, color: 'var(--ink-3)', marginTop: 8 }}>Cambiar estos datos no cambia los pedidos ni las facturas que ya se hicieron.</div>
         </Section>
       </div>
+      {(d.rol === 'direccion' || d.rol === 'vendedor') && (
+        <div id="c360-descuentos">
+          <Section icon={<Receipt size={15} />} title="Descuentos">
+            <DescuentosClienteEditor customerId={d.customer_id} dir={d.rol === 'direccion'} />
+          </Section>
+        </div>
+      )}
       <div id="c360-profesional">
         <Section icon={<IdCard size={15} />} title="Profesional">
           <CedulaEditor d={d} cliente={cliente} recargar={recargar} capturarCedula={capturarCedula} />

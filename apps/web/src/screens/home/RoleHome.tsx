@@ -56,6 +56,8 @@ import { BotonCotizar, CotizacionesPorCerrar } from './CotizacionesInicio'   // 
 import { PanelDireccion, PanelDireccionPie, type DestinoPanel } from './PanelDireccion'
 import { PanelVentas } from './PanelVentas'
 import { MiFacturaComision } from '../../app/FacturasComision'
+import { DescuentosPorAprobar } from '../../app/DescuentosPorAprobar'   // DESCUENTOS (8 dic 2026)
+import { descuentoDelPedido } from '../../data/ops/descuentos'
 import { MiHistorialComisiones } from '../../app/HistorialComisiones'   // 4 dic 2026 · pagadas y por pagar   // FACTURAS DE COMISIÓN (30 nov 2026)
 import { currentUserId } from '../../lib/supabase'
 import { isSale } from '../../data/metrics'
@@ -342,7 +344,9 @@ function PorCobrarEquipo({ pedidos, onVerTodos }: { pedidos: ReturnType<typeof u
         <span className="taskrow-t">{capitalizarNombre(meta(o).customer?.name ?? '') || 'Cliente'} · {money(saldo(o))}</span>
         <span className="taskrow-d"><span className="mono">{o.external_ref}</span> · {quien(o)} · pedido el {fmtDate(o.created_at)}{extra ? ` · ${extra}` : ''}</span>
       </span>
-      <span style={{ display: 'inline-flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>{testid === 'dir-espera-pago' && <BotonSinPago o={o} />}{loCobraChofer(o)
+      <span style={{ display: 'inline-flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>{testid === 'dir-espera-pago' && <BotonSinPago o={o} />}{descuentoDelPedido(o.shipping_meta)?.estado === 'pendiente'
+        ? <span className="pill p-warn" data-testid={testid + '-descuento'}>Descuento por aprobar</span>
+        : loCobraChofer(o)
         ? <span className="pill p-neu" data-testid={testid + '-chofer'}>Lo cobra el chofer</span>
         : <button type="button" className="btn sm" onClick={() => setCobrando(o)} data-testid={testid + '-cobrar'}>Cobrar</button>}</span>
     </div>
@@ -459,6 +463,7 @@ export function HomeDireccion() {
           </Tarjetas>
         )}
       </Seccion>
+      <DescuentosPorAprobar />
       <PorCobrarEquipo pedidos={pedidosDir} onVerTodos={() => irPaso('por_confirmar')} />
       <CotizacionesPorCerrar equipo />
       {/* DECIDE HOY / VIGILA (27 nov 2026, «sistema sencillo por rol») · «Pendientes» juntaba hasta 16 renglones del mismo

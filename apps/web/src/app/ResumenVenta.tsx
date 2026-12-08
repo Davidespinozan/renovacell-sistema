@@ -12,6 +12,7 @@ import { textoMetodoPago } from '../data/ops/money'
 import { hoyNegocio } from '../data/periodo'
 import { capitalizarNombre } from '../lib/nombres'
 import { fmtDate, moneyExacto } from '../lib/format'
+import { descuentoDelPedido, textoDescuento } from '../data/ops/descuentos'   // DESCUENTOS (8 dic 2026)
 
 export function ResumenVenta({ o }: { o: OrderWithItems }) {
   const { byOrder } = useOrderMoney()
@@ -30,6 +31,8 @@ export function ResumenVenta({ o }: { o: OrderWithItems }) {
   const cuando = !e ? '' : e.horario?.fecha ? `${fechaCorta(e.horario.fecha)}, ${e.horario.inicio}${e.horario.fin ? `–${e.horario.fin}` : ''}` : promesaDe(e, hoyNegocio())
   const dondeTexto = recoge ? (e?.recoge ? `${e.recoge.lugar}${e.recoge.horario ? ` · ${e.recoge.horario}` : ''}` : 'En sucursal') : dir ? formatAddress(dir) : ''
   const sinDireccion = !recoge && !!e && !dir
+  const desc = descuentoDelPedido(o.shipping_meta)
+  const ahorro = (o.items ?? []).reduce((s, i) => s + (i.precio_lista != null ? (Number(i.precio_lista) - Number(i.unit_price ?? 0)) * Number(i.qty) : 0), 0)
 
   return (
     <dl className="resumen-venta" data-testid="resumen-venta">
@@ -38,6 +41,7 @@ export function ResumenVenta({ o }: { o: OrderWithItems }) {
       <div><dt>Entrega</dt><dd data-testid="resumen-entrega">{comoLlega}{cuando ? <small>{cuando}</small> : null}</dd></div>
       <div><dt>{recoge ? 'Dónde recoge' : 'Dirección'}</dt><dd data-testid="resumen-direccion">{sinDireccion ? <span className="resumen-venta-falta">Falta la dirección</span> : dondeTexto || '—'}{dir?.refs ? <small>Ref.: {dir.refs}</small> : null}</dd></div>
       <div><dt>Factura</dt><dd data-testid="resumen-factura">{o.invoice_requested ? 'Sí, la pidió' : 'No'}</dd></div>
+      {desc && <div><dt>Descuento</dt><dd data-testid="resumen-descuento">{textoDescuento(desc)}{ahorro > 0.004 ? <small>ahorra {moneyExacto(ahorro)} · {desc.motivo ?? ''}</small> : desc.motivo ? <small>{desc.motivo}</small> : null}</dd></div>}
       <div><dt>Total</dt><dd><b>{moneyExacto(total)}</b><small>{Number(o.shipping_cost ?? 0) > 0 ? `incluye envío ${moneyExacto(Number(o.shipping_cost))}` : 'envío sin costo'} · pedido el {fmtDate(o.created_at)}</small></dd></div>
     </dl>
   )

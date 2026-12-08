@@ -15,6 +15,8 @@ export interface LineaFiscal {
   unidad_venta?: string | null
   /** FACTURAR EN PARTES: importe exacto de la línea en esta parte (la cantidad puede ser fraccionaria). */
   importe?: number | null
+  /** DESCUENTOS (8 dic 2026): precio normal por unidad cuando el renglón lleva descuento (null = sin descuento). */
+  precio_lista?: number | null
 }
 export interface ConceptoFiscal { clave_prod_serv: string | null; clave_unidad: string | null; objeto_imp: string | null; tratamiento_iva: string | null; iva_tasa: number | null; descripcion_fiscal: string | null; validado: boolean }
 export interface Preparado {
@@ -34,6 +36,8 @@ export interface Cobro { method: string; amount: number; tarjeta?: 'credito' | '
 export interface ItemFacturama {
   ProductCode: string; IdentificationNumber?: string; Description: string; Unit: string; UnitCode: string
   UnitPrice: number; Quantity: number; Subtotal: number; TaxObject: string
+  /** DESCUENTOS: importe del descuento antes de impuestos (Subtotal − Descuento = base del IVA). */
+  Discount?: number
   Taxes?: Array<{ Total: number; Name: 'IVA'; Base: number; Rate: number; IsRetention: false }>; Total: number
 }
 export type Armado = { ok: true; items: ItemFacturama[]; subtotal: number; iva: number; total: number; formaPago: string } | { ok: false; faltantes: string[] }
@@ -69,8 +73,20 @@ export function esSinCosto(l: { qty: number | string; unit_price: number | strin
   return Number(l.qty) > 0 && Math.abs(imp) < 0.005
 }
 
-/** Un concepto de Facturama desde un total final y su configuración fiscal validada. */
-export function concepto(nombre: string, sku: string | null, qty: number, totalLinea: number, f: ConceptoFiscal): { ok: true; item: ItemFacturama; base: number; iva: number } | { ok: false; error: string } {
+/** Un concepto de Facturama desde un total final y su configuración fiscal validada. Con `totalLista` (precio normal
+ *  × cantidad, mayor que el total) el concepto lleva el precio normal y el DESCUENTO aparte, como pide el SAT:
+ *  Importe = precio normal sin IVA, Descuento = Importe − base cobrada, IVA sobre la base cobrada. El total no cambia. */
+export function concepto(nombre: string, sku: string | null, qty: number, totalLinea: number, f: ConceptoFiscal, totalLista?: number | null): { ok: true; item: ItemFacturama; base: number; iva: number } | { ok: false; error: string } {
+  const c = conceptoSinDescuento(nombre, sku, qty, totalLinea, f)
+  if (!c.ok || totalLista == null || !(r2(totalLista) > r2(totalLinea) + 0.005)) return c
+  const l = conceptoSinDescuento(nombre, sku, qty, r2(totalLista), f)
+  if (!l.ok) return c
+  const descuento = r6(l.item.Subtotal - c.item.Subtotal)
+  if (!(descuento > 0)) return c
+  return { ok: true, base: c.base, iva: c.iva, item: { ...c.item, UnitPrice: l.item.UnitPrice, Subtotal: l.item.Subtotal, Discount: descuento } }
+}
+
+function conceptoSinDescuento(nombre: string, sku: string | null, qty: number, totalLinea: number, f: ConceptoFiscal): { ok: true; item: ItemFacturama; base: number; iva: number } | { ok: false; error: string } {
   if (!f.validado || !f.clave_prod_serv || !f.clave_unidad || !f.objeto_imp || !f.tratamiento_iva || !f.descripcion_fiscal) return { ok: false, error: `${nombre}: su configuración fiscal no está validada.` }
   if (!(qty > 0) || !(totalLinea > 0)) return { ok: false, error: `${nombre}: cantidad o importe inválido.` }
   const T = r2(totalLinea)
@@ -119,7 +135,8 @@ export function armarConceptos(p: Preparado, formaElegida?: string | null): Arma
   // SIN COSTO (7 dic 2026, conectores RapidFill): un renglón en $0 es un regalo; el SAT no acepta conceptos en $0, así que no
   // va en la factura (sí va en el pedido y se empaca). Antes se les ponía $0.01 y dejaba centavos en el total.
   for (const l of p.lineas.filter((x) => !esSinCosto(x))) {
-    const c = concepto(l.nombre, l.sku, cantidadFiscal(Number(l.qty), l.clave_unidad, l.unidad_venta), l.importe != null ? Number(l.importe) : Number(l.qty) * Number(l.unit_price), l)
+    const c = concepto(l.nombre, l.sku, cantidadFiscal(Number(l.qty), l.clave_unidad, l.unidad_venta), l.importe != null ? Number(l.importe) : Number(l.qty) * Number(l.unit_price), l,
+      l.importe == null && l.precio_lista != null ? Number(l.qty) * Number(l.precio_lista) : null)
     if (c.ok) { items.push(c.item); base += c.base; iva += c.iva } else falta.push(c.error)
   }
   if (Number(p.order.shipping_cost) > 0) {

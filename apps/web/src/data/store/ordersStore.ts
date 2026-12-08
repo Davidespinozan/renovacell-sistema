@@ -93,7 +93,7 @@ export const ready = (): boolean => hydrated
 export function reloadOrders() { if (hasSupabase) hydrate() }
 
 // ---- Hidratación desde Supabase (RLS acota el resultado por rol) ----
-const ORDER_COLS = 'id, external_ref, doctor_id, customer_id, total, currency, status, payment_method, payment_ref, payment_status, stripe_payment_id, invoice_requested, invoice_meta, shipping_meta, shipping_cost, created_at, order_items(id, order_id, product_id, lot_id, qty, unit_price, created_at)'
+const ORDER_COLS = 'id, external_ref, doctor_id, customer_id, total, currency, status, payment_method, payment_ref, payment_status, stripe_payment_id, invoice_requested, invoice_meta, shipping_meta, shipping_cost, created_at, order_items(id, order_id, product_id, lot_id, qty, unit_price, precio_lista, created_at)'
 
 // PERF: tras un comando sobre UN pedido se relee solo ese pedido con sus partidas (antes: todos los pedidos, por
 // páginas, con el botón esperando). Si la lectura falla se cae a la hidratación completa.
@@ -130,7 +130,7 @@ async function hydrate() {
     const { order_items: _oi, ...o } = r as Record<string, unknown>
     return o as unknown as Order
   })
-  items = rows.flatMap((r) => ((r as { order_items?: OrderItem[] }).order_items ?? []))
+  items = rows.flatMap((r) => ((r as unknown as { order_items?: OrderItem[] }).order_items ?? []))
   hydrated = true
   emit()
 }
@@ -179,6 +179,8 @@ export async function createOrder(input: {
   entrega?: EleccionEntregaServidor | null   // ENT-2 · cómo se entrega (id de la opción; el personal puede ajustar el flete con motivo)
   /** AVISO AL CLIENTE (30 nov 2026) · medios elegidos para la confirmación de este pedido ([] = no enviar). */
   avisoCliente?: { canales: string[] } | null
+  /** DESCUENTOS (8 dic 2026) · petición de descuento; el servidor la valida, reprecia y decide si queda aplicada o pendiente. */
+  descuento?: { tipo: string; pct: number; motivo?: string; cortesia_id?: string } | null
 }): Promise<PedidoCreado> {
   const op = input.operacion ?? nuevaOperacionPedido()
   const id = op.id
@@ -197,8 +199,9 @@ export async function createOrder(input: {
     // El snapshot COMPLETO de la dirección (address) es autoritativo y viaja con el pedido; el
     // location_id es solo una referencia informativa. Editar/desactivar la ubicación/cliente después
     // NO altera este snapshot histórico. `customer` = snapshot mínimo de nombre/teléfono.
-    shipping_meta: (input.placedBy || input.shipping || input.location_id || input.customer || input.avisoCliente)
+    shipping_meta: (input.placedBy || input.shipping || input.location_id || input.customer || input.avisoCliente || input.descuento)
       ? {
+          ...(input.descuento ? { descuento: input.descuento } : {}),
           ...(input.avisoCliente ? { aviso_cliente: { canales: input.avisoCliente.canales } } : {}),
           ...(input.placedBy ? { placed_by: input.placedBy } : {}),
           ...(input.shipping ? { address: input.shipping } : {}),

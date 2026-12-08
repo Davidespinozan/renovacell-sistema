@@ -15,7 +15,8 @@ import { capitalizarNombre } from '../../lib/nombres'
 import { Vacio } from '../../app/EmptyState'
 import { useAllOrders } from '../../data/hooks/useOrders'
 import { useOrderMoney } from '../../data/hooks/useMoney'
-import { pedidosPorConfirmar, loCobraChofer } from '../../data/ops/porConfirmar'   // POR CONFIRMAR (dueño, 26 nov)
+import { pedidosPorConfirmar, loCobraChofer } from '../../data/ops/porConfirmar'
+import { descuentoDelPedido } from '../../data/ops/descuentos'   // DESCUENTOS (8 dic 2026)   // POR CONFIRMAR (dueño, 26 nov)
 import { fmtDate } from '../../lib/format'
 
 const ETIQUETA: Record<LinkPago['estado'], string> = { solicitado: 'Por enviar', enviado: 'Enviado · esperando pago', pagado: 'Pagado', cancelado: 'Cancelado' }
@@ -100,7 +101,9 @@ export function LinksPago({ cliente = clientePorDefecto }: { cliente?: ClienteLi
             <li key={o.id} className="sgs-item" data-testid="pedido-por-confirmar">
               <div className="sgs-tx"><b>{o.external_ref ?? 'Pedido'} · {clienteDe(o)}</b><span>{money(o.total ?? 0)} · {fmtDate(o.created_at)}{abonoDe(o.id)}</span></div>
               {cobra && <BotonMandarSinPago o={o} onHecho={(t) => { setAviso(t); void cargar() }} />}
-              {cobra && <button type="button" className="btn sm" onClick={() => setCobrando(o)} data-testid="pedido-cobrar"><Check size={14} aria-hidden /> Confirmar pago</button>}
+              {descuentoDelPedido(o.shipping_meta)?.estado === 'pendiente'
+                ? <span className="pill p-warn" data-testid="pedido-descuento-pendiente">Descuento por aprobar</span>
+                : cobra && <button type="button" className="btn sm" onClick={() => setCobrando(o)} data-testid="pedido-cobrar"><Check size={14} aria-hidden /> Confirmar pago</button>}
               {botonLink(o)}
             </li>))}</ul>
         </section>

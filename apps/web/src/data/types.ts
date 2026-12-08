@@ -123,6 +123,8 @@ export interface OrderItem {
   lot_id: UUID | null
   qty: number
   unit_price: number | null
+  /** DESCUENTOS (8 dic 2026) · precio normal cuando el renglón lleva descuento (unit_price = lo cobrado). */
+  precio_lista?: number | null
   created_at: ISODateTime
 }
 

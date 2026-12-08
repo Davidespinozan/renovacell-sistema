@@ -8,6 +8,9 @@
 const CODIGOS: { match: RegExp; msg: string }[] = [
   // Negocio (RAISE EXCEPTION 'CODIGO: ...')
   { match: /MOTIVO_REQUERIDO/i, msg: 'Escribe el motivo — es obligatorio.' },
+  { match: /DESCUENTO_PENDIENTE/i, msg: 'El descuento de este pedido espera la aprobación de Dirección. Cóbralo cuando lo aprueben (te llega aviso).' },
+  { match: /DESCUENTO_SIN_MOTIVO/i, msg: 'Escribe por qué se hace el descuento.' },
+  { match: /DESCUENTO_INVALIDO/i, msg: 'Ese descuento no es válido para este cliente (revisa el porcentaje, la cortesía o si es empleado).' },
   { match: /MONTO_INVALIDO|MONTO_EXCEDE|TOPE/i, msg: 'El monto no es válido o excede lo permitido.' },
   { match: /TIPO_INVALIDO/i, msg: 'El tipo seleccionado no es válido.' },
   { match: /NO_AUTORIZAD|PRIVILEGIO_DENEGAD/i, msg: 'No tienes permiso para hacer esta acción.' },
