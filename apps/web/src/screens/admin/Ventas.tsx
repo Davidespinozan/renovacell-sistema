@@ -237,13 +237,12 @@ function VentasResumen() {
         {perdidos.length === 0
           ? <span className="pd-kpi-p" style={{ display: 'block', marginTop: 10 }}>Nadie lleva 45 días sin comprar. El sistema registra ventas desde el 23 de noviembre, así que esta lista empieza a llenarse en enero.</span>
           : (
-            <div className="pd-lista">
-              {perdidos.slice(0, 12).map((c) => (
+            <div className="pd-lista" style={{ maxHeight: 520, overflowY: 'auto', overscrollBehavior: 'contain' }}>
+              {perdidos.map((c) => (
                 <div key={c.clave}>
                   <span>{capitalizarNombre(c.nombre)}<small> · hace {c.diasSinComprar} días · {c.pedidos} pedido{c.pedidos === 1 ? '' : 's'}</small></span><b>{money(c.total)}</b>
                 </div>
               ))}
-              {perdidos.length > 12 && <span className="pd-kpi-p">y {perdidos.length - 12} más</span>}
             </div>
           )}
       </section>

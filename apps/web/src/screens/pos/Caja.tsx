@@ -519,8 +519,8 @@ export function Caja() {
         {ventasTurno.length > 0 && (
           <details style={{ marginTop: 14 }}>
             <summary style={{ cursor: 'pointer', fontSize: 12.5, color: 'var(--ink-3)' }}>Ventas del turno ({ventasTurno.length}) · reimprimir recibo</summary>
-            <div style={{ display: 'grid', gap: 4, marginTop: 8 }}>
-              {ventasTurno.slice(0, 15).map((v) => (
+            <div style={{ display: 'grid', gap: 4, marginTop: 8, maxHeight: 520, overflowY: 'auto', overscrollBehavior: 'contain' }}>
+              {ventasTurno.map((v) => (
                 <div key={v.order.id} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, padding: '5px 0', borderBottom: '1px solid var(--line)' }}>
                   <span className="mono" style={{ minWidth: 76 }}>{v.order.external_ref}</span>
                   <span className="mono" style={{ flex: 1, textAlign: 'right' }}>{money(v.order.total)}</span>

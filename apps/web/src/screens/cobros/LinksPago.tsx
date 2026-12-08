@@ -97,7 +97,7 @@ export function LinksPago({ cliente = clientePorDefecto }: { cliente?: ClienteLi
       {porConfirmar.length > 0 && (
         <section className="sgs-grupo" data-testid="por-confirmar"><h3>Por confirmar · falta el pago <small>({porConfirmar.length})</small></h3>
           <p className="sgs-sub" style={{ marginTop: 0 }}>No pasan a Almacén hasta que se confirme el pago. Cuando el cliente pague, toca <b>Confirmar pago</b>. Si lo paga al recibir o es de confianza, toca <b>Mandar a Almacén sin pago</b>.</p>
-          <ul>{porConfirmar.slice(0, 50).map((o) => (
+          <ul>{porConfirmar.map((o) => (
             <li key={o.id} className="sgs-item" data-testid="pedido-por-confirmar">
               <div className="sgs-tx"><b>{o.external_ref ?? 'Pedido'} · {clienteDe(o)}</b><span>{money(o.total ?? 0)} · {fmtDate(o.created_at)}{abonoDe(o.id)}</span></div>
               {cobra && <BotonMandarSinPago o={o} onHecho={(t) => { setAviso(t); void cargar() }} />}
@@ -110,7 +110,7 @@ export function LinksPago({ cliente = clientePorDefecto }: { cliente?: ClienteLi
       )}
       {yaSalieron.length > 0 && (
         <section className="sgs-grupo" data-testid="links-pedir"><h3>Ya en Almacén o entregados · falta cobrar <small>({yaSalieron.length})</small></h3>
-          <ul>{yaSalieron.slice(0, 30).map((o) => (
+          <ul>{yaSalieron.map((o) => (
             <li key={o.id} className="sgs-item">
               <div className="sgs-tx"><b>{o.external_ref ?? 'Pedido'} · {clienteDe(o)}</b><span>{money(o.total ?? 0)}{abonoDe(o.id)}</span></div>
               {loCobraChofer(o)

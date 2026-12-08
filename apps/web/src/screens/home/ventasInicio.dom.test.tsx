@@ -164,11 +164,10 @@ describe('Inicio de Ventas · vender y cobrar sin pasar por el menú', () => {
     expect(screen.queryByTestId('inicio-por-confirmar')).toBeNull()
   })
 
-  it('con más de cuatro, muestra cuatro y ofrece ver todos en «Cobrar pedidos»', async () => {
+  it('8 dic · David: salen TODOS los pedidos por cobrar (con scroll), sin «Ver los N»', async () => {
     ped.lista = [1, 2, 3, 4, 5, 6].map((n) => pedido('o' + n, 'S20' + n, 'Cliente ' + n))
     render(<RoleHome />)
-    expect(await screen.findAllByTestId('inicio-por-confirmar')).toHaveLength(4)
-    fireEvent.click(screen.getByText('Ver los 6'))
-    expect(srv.setScreen).toHaveBeenCalledWith('links_pago')
+    expect(await screen.findAllByTestId('inicio-por-confirmar')).toHaveLength(6)
+    expect(screen.queryByText('Ver los 6')).toBeNull()
   })
 })

@@ -121,7 +121,7 @@ export function HomeVendedor() {
   // MIS PEDIDOS EN CURSO (27 nov 2026): los que ya van caminando, con las mismas palabras y el mismo avance de cuatro
   // pasos que ven Almacén y el doctor. Los que esperan pago ya están arriba, con su botón.
   const enCursoTodos = useMemo(() => { const esperan = new Set(porConfirmar.map((o) => o.id)); return pedidos.filter((o) => !['cancelled', 'draft', 'delivered', 'fulfilled'].includes(o.status ?? '') && !esperan.has(o.id)).sort((a, b) => ((a.created_at ?? '') < (b.created_at ?? '') ? 1 : -1)) }, [pedidos, porConfirmar])
-  const enCurso = enCursoTodos.slice(0, 5)
+  const enCurso = enCursoTodos   // 8 dic · David: todos, con scroll
   const segCurso = useSeguimiento(enCurso.map((o) => o.id))
   const detalle = !fuente ? 'Tu cartera y tus ventas de hoy.'
     : solicitudes.length ? solicitudes.length === 1 ? 'Un cliente te espera. El asistente lo atiende mientras llegas.' : `${solicitudes.length} clientes te esperan. El asistente los atiende mientras llegas.`
@@ -142,9 +142,9 @@ export function HomeVendedor() {
       {role === 'pos' && user && currentUserId() && <MiHistorialComisiones vendedorId={currentUserId()!} nombre={user.name} />}
       {porConfirmar.length > 0 && (
         <Seccion titulo="Esperan pago para pasar a Almacén" nivel="atencion" conteo={porConfirmar.length} id="por-confirmar"
-          accion={porConfirmar.length > 4 ? { label: `Ver los ${porConfirmar.length}`, onClick: () => setScreen('links_pago') } : undefined}>
-          <div className="tasklist">
-            {porConfirmar.slice(0, 4).map((o) => (
+          >
+          <div className="tasklist" style={porConfirmar.length > 6 ? SCROLL_LISTA : undefined}>
+            {porConfirmar.map((o) => (
               <div key={o.id} className="taskrow" data-testid="inicio-por-confirmar">
                 <span className="taskrow-tx">
                   <span className="taskrow-t">{clienteDe(o)}</span>
@@ -164,7 +164,7 @@ export function HomeVendedor() {
       {cobrando && <CobrarPedido pedido={cobrando} onClose={() => setCobrando(null)} onHecho={(t) => { setCobrando(null); toast(t) }} />}
       {enCurso.length > 0 && (
         <Seccion titulo="Tus pedidos en curso" nivel="continuar" conteo={enCursoTodos.length} id="en-curso" accion={{ label: 'Ver todos', onClick: () => abrirMisVentas(setScreen, 'todos') }}>
-          <div className="tasklist">
+          <div className="tasklist" style={enCurso.length > 6 ? SCROLL_LISTA : undefined}>
             {enCurso.map((o) => {
               const sv = statusView(o.status, { recoge: esRecoge(o), liberado: seSurteSinPago(o) })
               const et = etapaSeguimiento({ status: o.status, payment_method: o.payment_method, shipping_meta: o.shipping_meta, seguimiento: segCurso[o.id] })
@@ -280,6 +280,8 @@ export function CifrasVendedor({ esperan, onEsperan }: { esperan: number; onEspe
   )
 }
 
+const SCROLL_LISTA: React.CSSProperties = { maxHeight: 520, overflowY: 'auto', overscrollBehavior: 'contain' }   // 8 dic · David: las listas del Inicio salen COMPLETAS, con scroll
+
 // CARTERA-PLAZO (3 nov 2026): clientes que dejan de ser suyos en los próximos 30 días si no le compran.
 function PorVencer({ onVer, cargar = carteraPlazos }: { onVer: () => void; cargar?: typeof carteraPlazos }) {
   const [lista, setLista] = useState<ClientePlazo[] | null>(null)
@@ -288,7 +290,7 @@ function PorVencer({ onVer, cargar = carteraPlazos }: { onVer: () => void; carga
   return (
     <Seccion titulo="Véndeles antes de que se venzan" nivel="atencion" conteo={lista.length} id="por-vencer" accion={{ label: 'Ver todos', onClick: onVer }}>
       <Tarjetas>
-        {lista.slice(0, 3).map((c) => (
+        {lista.map((c) => (
           <TarjetaAtencion key={`${c.tipo}:${c.profile_id ?? c.customer_id ?? c.visitor_id}`} testid="inicio-por-vencer" persona={c.nombre} tono={tonoPlazo(c.dias_restantes) === 'dang' ? 'dang' : 'warn'}
             titulo={capitalizarNombre(c.nombre)} estado={textoPlazo(c.dias_restantes)} lineas={[textoSinCompra(c.dias_sin_compra), 'Si no te compra, pasa al siguiente vendedor en turno']}
             ctas={[{ label: 'Ver y hablarle', primaria: true, testid: 'btn-por-vencer', onClick: onVer }]} />
@@ -307,7 +309,7 @@ function OfrecerPromo({ onVer, cargar = oportunidadesPromo }: { onVer: () => voi
   return (
     <Seccion titulo="Ofrécele la promoción" nivel="continuar" conteo={ofertas.length} id="ofrecer-promo" accion={{ label: 'Ver a quién', onClick: onVer }}>
       <Tarjetas>
-        {ofertas.slice(0, 3).map((o) => {
+        {ofertas.map((o) => {
           const f = o.ofertas[0]; const p = f?.promos[0]
           return (
             <TarjetaAtencion key={o.customer_id} testid="inicio-oferta" persona={o.nombre} tono="ok" titulo={capitalizarNombre(o.nombre)} estado={p ? `${p.nombre} hasta el ${fmtDate(p.hasta)}` : undefined}
@@ -327,10 +329,9 @@ function OfrecerPromo({ onVer, cargar = oportunidadesPromo }: { onVer: () => voi
  * aparece tan fácil el ver a quién cobrar»). Lo mismo que ve la vendedora, de TODO el equipo y con quién lo vendió:
  * (1) los que esperan pago para pasar a Almacén y (2) los que ya salieron o están en Almacén con saldo (crédito, paga al
  * recibir), con el vencimiento del crédito. Cada uno con «Cobrar» (el mismo cobro de la vendedora). */
-function PorCobrarEquipo({ pedidos, onVerTodos }: { pedidos: ReturnType<typeof useAllOrders>['data']; onVerTodos: () => void }) {
+function PorCobrarEquipo({ pedidos }: { pedidos: ReturnType<typeof useAllOrders>['data'] }) {
   const { byOrder: dinero } = useOrderMoney()
   const [cobrando, setCobrando] = useState<(typeof pedidos)[number] | null>(null)
-  const [verTodosCobrar, setVerTodosCobrar] = useState(false)
   const conMonto = useMemo(() => pedidos.filter((o) => (o.total ?? 0) > 0), [pedidos])
   const esperan = useMemo(() => pedidosPorConfirmar(conMonto, dinero).sort((a, b) => ((a.created_at ?? '') < (b.created_at ?? '') ? -1 : 1)), [conMonto, dinero])
   const despues = useMemo(() => pedidosPorCobrarSinConfirmar(conMonto, dinero)
@@ -357,24 +358,18 @@ function PorCobrarEquipo({ pedidos, onVerTodos }: { pedidos: ReturnType<typeof u
     <>
       {esperan.length > 0 && (
         <Seccion titulo={`Esperan pago para pasar a Almacén · ${money(suma(esperan))}`} nivel="atencion" conteo={esperan.length} id="dir-esperan-pago"
-          accion={esperan.length > 6 ? { label: `Ver los ${esperan.length}`, onClick: onVerTodos } : undefined}>
-          <div className="tasklist">{esperan.slice(0, 6).map((o) => fila(o, null, 'dir-espera-pago'))}</div>
+          >
+          <div className="tasklist" style={esperan.length > 6 ? SCROLL_LISTA : undefined}>{esperan.map((o) => fila(o, null, 'dir-espera-pago'))}</div>
         </Seccion>
       )}
       {despues.length > 0 && (
         <Seccion titulo={`Por cobrar ya surtidos · ${money(suma(despues))}`} nivel="continuar" conteo={despues.length} id="dir-por-cobrar">
           {/* 7 dic · Toño: «quiero picarle a ver los 7 más y no se puede; habilítalo y un scroll». Se abren todos con scroll. */}
-          <div className="tasklist" style={verTodosCobrar ? { maxHeight: 480, overflowY: 'auto', overscrollBehavior: 'contain' } : undefined} data-testid="dir-por-cobrar-lista">{(verTodosCobrar ? despues : despues.slice(0, 6)).map((o) => {
+          <div className="tasklist" style={despues.length > 6 ? SCROLL_LISTA : undefined} data-testid="dir-por-cobrar-lista">{despues.map((o) => {
             const d = dinero[o.id]
             const extra = loCobraChofer(o) ? 'paga al recibir' : d?.credito_autorizado ? (d.due_date ? `crédito ${d.vencido ? 'VENCIDO el' : 'vence el'} ${fmtDate(d.due_date)}` : 'crédito') : 'paga al recibir'
             return fila(o, extra, 'dir-por-cobrar')
-          })}
-          {despues.length > 6 && (
-            <button type="button" className="taskrow rh-decision-mas" style={{ width: '100%', cursor: 'pointer', justifyContent: 'center', fontWeight: 600, color: 'var(--green-deep)' }}
-              onClick={() => setVerTodosCobrar((v) => !v)} data-testid="dir-por-cobrar-mas">
-              {verTodosCobrar ? 'Ver menos' : `Ver los ${despues.length - 6} más`}
-            </button>
-          )}</div>
+          })}</div>
         </Seccion>
       )}
       {cobrando && <CobrarPedido pedido={cobrando} onClose={() => setCobrando(null)} onHecho={(t) => { setCobrando(null); toast(t) }} />}
@@ -470,7 +465,7 @@ export function HomeDireccion() {
         )}
       </Seccion>
       <DescuentosPorAprobar />
-      <PorCobrarEquipo pedidos={pedidosDir} onVerTodos={() => irPaso('por_confirmar')} />
+      <PorCobrarEquipo pedidos={pedidosDir} />
       <CotizacionesPorCerrar equipo />
       {/* DECIDE HOY / VIGILA (27 nov 2026, «sistema sencillo por rol») · «Pendientes» juntaba hasta 16 renglones del mismo
           peso. Arriba queda SOLO lo que está detenido hasta que Dirección responda; lo demás se vigila. Son los mismos
@@ -479,7 +474,7 @@ export function HomeDireccion() {
         const resto = [...tareas].sort(porUrgencia).filter((t) => t.id !== 'comercial')
         const decide = resto.filter((t) => DECIDE_HOY.has(t.id)); const vigila = resto.filter((t) => !DECIDE_HOY.has(t.id))
         const tPagos = decide.find((t) => t.id === 'transfer'); const tCanc = decide.find((t) => t.id === 'cancelaciones')
-        const pagosAqui = tPagos ? pagos.rows.filter((r) => r.o).slice(0, 3) : []
+        const pagosAqui = tPagos ? pagos.rows.filter((r) => r.o) : []
         // El renglón de cada pendiente se cambia por sus casos SOLO si los casos ya están a la vista; si no, queda el renglón.
         const cancAqui = !!tCanc && cancelacionesAqui.length > 0
         const enRenglon = decide.filter((t) => !(t.id === 'transfer' && pagosAqui.length > 0) && !(t.id === 'cancelaciones' && cancAqui))

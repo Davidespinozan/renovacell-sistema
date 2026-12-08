@@ -149,16 +149,15 @@ describe('Inicio de Dirección · Decide hoy y Vigila', () => {
       fireEvent.click(await screen.findByTestId('decide-pago-rechazar')); await flush()
       expect(dec.revisar).toHaveBeenCalledWith('o1', 'reject', 'no coincide el monto')
     })
-    it('un pago parcial dice el saldo del pedido; con más de 3 hay un renglón para verlos todos', async () => {
+    it('un pago parcial dice el saldo del pedido; salen TODOS (8 dic · David)', async () => {
       ped.lista = ['1', '2', '3', '4'].map((n) => pedidoDe('o' + n, 'S20' + n, 'Cliente ' + n, 9000))
       dec.claims = ['1', '2', '3', '4'].map((n) => claim('c' + n, 'o' + n, n === '4' ? 4000 : 9000))
       bj.tareas = [t('transfer', 'Pagos por validar', 4)]
       render(<RoleHome />); await flush()
       const filas = await screen.findAllByTestId('decide-pago')
-      expect(filas).toHaveLength(3)
+      expect(filas).toHaveLength(4)
       expect(filas[0]).toHaveTextContent('saldo del pedido $9,000')            // el más reciente: declaró 4,000 de 9,000
-      fireEvent.click(screen.getByTestId('decide-pagos-mas'))
-      expect(srv.setScreen).toHaveBeenCalledWith('av_pagos')
+      expect(screen.queryByTestId('decide-pagos-mas')).toBeNull()
     })
     it('sin el pendiente de pagos (otro rol o nada por validar) no aparece ningún pago en Inicio', async () => {
       ped.lista = [pedidoDe('o1', 'S201', 'Renato Vega', 9000)]; dec.claims = [claim('c1', 'o1', 9000)]; bj.tareas = [t('reembolso', 'Reembolsos por resolver')]

@@ -79,9 +79,10 @@ export function CotizacionesPorCerrar({ equipo = false, cliente = clientePorDefe
   }
   const vivas = lista.filter((c) => !vigenciaCotizacion(c.vigente_hasta).vencida).length
   return (
-    <Seccion titulo="Cotizaciones por cerrar" nivel="continuar" conteo={lista.length} id="cotizaciones">
-      <div className="tasklist" data-testid="cot-inicio">
-        {lista.slice(0, 8).map((c) => {
+    <Seccion titulo={`Cotizaciones por cerrar${vivas < lista.length ? ` · ${vivas} vigentes` : ''}`} nivel="continuar" conteo={lista.length} id="cotizaciones">
+      <div className="tasklist" data-testid="cot-inicio" style={lista.length > 8 ? { maxHeight: 520, overflowY: 'auto', overscrollBehavior: 'contain' } : undefined}>
+        {/* 8 dic · David: salen TODAS (con scroll), no «y N más» */}
+        {lista.map((c) => {
           const v = vigenciaCotizacion(c.vigente_hasta)
           const yaSeMando = !!(c.enviada_chat_at || c.enviada_correo_at)
           return (
@@ -106,7 +107,6 @@ export function CotizacionesPorCerrar({ equipo = false, cliente = clientePorDefe
             </div>
           )
         })}
-        {lista.length > 8 && <div className="taskrow rh-decision-mas">y {lista.length - 8} más · {vivas} vigentes</div>}
       </div>
       {pedidoDe && (
         <NuevoPedido customer={{ id: pedidoDe.customer_id, name: capitalizarNombre(pedidoDe.cliente ?? ''), phone: pedidoDe.telefono }} placedBy={`${user?.name ?? 'Ventas'} (Ventas)`}

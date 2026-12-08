@@ -275,14 +275,14 @@ function DoctoresRiesgo() {
       <div style={{ padding: '10px 18px 6px', fontSize: 12.5, color: 'var(--ink-3)' }}>
         Doctores verificados que ya compraron y llevan <b>{days} días o más</b> sin pedir. Contáctalos antes de perderlos.
       </div>
-      <div style={{ padding: '0 14px 8px' }}>
+      <div style={{ padding: '0 14px 8px', maxHeight: 640, overflowY: 'auto', overscrollBehavior: 'contain' }}>
         {enRiesgo.length === 0 ? (
           <div style={{ padding: '14px 4px', color: 'var(--ink-3)', fontSize: 13 }}>Ningún doctor con +{days} días sin pedir. 👍</div>
         ) : (
           <table className="tbl-cards">
             <thead><tr><th>Doctor</th><th>Sin pedir</th><th>Histórico</th><th>Contacto</th></tr></thead>
             <tbody>
-              {enRiesgo.slice(0, 20).map((d) => (
+              {enRiesgo.map((d) => (
                 <tr key={d.id}>
                   <td data-label="Doctor">
                     <div style={{ fontWeight: 600 }}>{d.name}</div>
@@ -305,7 +305,6 @@ function DoctoresRiesgo() {
             </tbody>
           </table>
         )}
-        {enRiesgo.length > 20 && <div style={{ padding: '8px 4px', fontSize: 12, color: 'var(--ink-3)' }}>…y {enRiesgo.length - 20} más (usa Exportar para verlos todos).</div>}
       </div>
     </div>
   )

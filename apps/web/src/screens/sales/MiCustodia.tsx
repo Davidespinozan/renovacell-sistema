@@ -40,7 +40,7 @@ export function MiCustodia() {
   const mias = useMemo(() => custodias.filter((c) => c.holder_user_id === uid && c.status === 'abierta'), [custodias, uid])
   const saldo = mia ? saldoDe(stock, mia.id) : []
   const historial = useMemo(
-    () => lines.filter((l) => mias.some((c) => c.id === l.custody_id)).slice(0, 25),
+    () => lines.filter((l) => mias.some((c) => c.id === l.custody_id)),
     [lines, mias])
 
   // Agregado por producto: el vendedor piensa en productos, no en lotes.
@@ -121,7 +121,7 @@ export function MiCustodia() {
 
           <div className="card" style={{ padding: 0 }}>
             <div style={{ padding: '18px 18px 0' }}><div className="eyebrow" style={{ margin: 0 }}>Mis últimos movimientos</div></div>
-            <div style={{ padding: '10px 14px 14px' }}>
+            <div style={{ padding: '10px 14px 14px', maxHeight: 640, overflowY: 'auto', overscrollBehavior: 'contain' }}>
               {historial.length === 0 ? <div style={{ color: 'var(--ink-3)' }}>Todavía no hay movimientos.</div> : (
                 <table className="tbl-cards">
                   <thead><tr><th>Fecha</th><th>Qué pasó</th><th>Producto</th><th>Cantidad</th><th>Nota</th></tr></thead>
