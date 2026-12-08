@@ -1,7 +1,7 @@
 // SEGUIMIENTO · por dónde viaja y en qué va (27 nov 2026, dueño: «¿por qué en Envíos nada más se pueden ver las entregas
 // locales? ¿no tienen manera de ver trazabilidad de envíos foráneos?»). Reglas puras de la pantalla.
 import { describe, it, expect } from 'vitest'
-import { contar, diagnosticoEnAlmacen, esperaEnAlmacen, etapaDe, medioDe, metodoPrometido } from './seguimientoVista'
+import { agruparPorPaqueteria, contar, diagnosticoEnAlmacen, esperaEnAlmacen, etapaDe, grupoPaqueteria, medioDe, metodoPrometido } from './seguimientoVista'
 
 const HOY = '2026-11-27'
 const AYER = '2026-11-26'
@@ -74,5 +74,22 @@ describe('las cuentas de las fichas', () => {
     expect(todos.porEtapa).toEqual({ por_preparar: 2, preparado: 1, en_camino: 2, entregado: 1 })
     expect(contar(filas, 'paqueteria').porEtapa).toEqual({ por_preparar: 2, preparado: 0, en_camino: 1, entregado: 0 })
     expect(contar(filas, 'chofer').porEtapa).toEqual({ por_preparar: 0, preparado: 0, en_camino: 0, entregado: 1 })
+  })
+})
+
+describe('agrupar por paquetería (8 dic 2026)', () => {
+  const sm = {} as never
+  it('nombre del grupo: guía real, T1 con su paquetería, chofer, recoge', () => {
+    expect(grupoPaqueteria({ shipping_meta: sm }, { driver_id: null, carrier: 'DHL (T1)' }, 'paqueteria')).toBe('DHL')
+    expect(grupoPaqueteria({ shipping_meta: sm }, { driver_id: null, carrier: 'Estafeta' }, 'paqueteria')).toBe('Estafeta')
+    expect(grupoPaqueteria({ shipping_meta: sm }, { driver_id: null, carrier: 'Norte de Sinaloa' }, 'paqueteria')).toBe('Norte de Sinaloa')
+    expect(grupoPaqueteria({ shipping_meta: sm }, { driver_id: 'x', carrier: 'Chofer' }, 'chofer')).toBe('Chofer propio')
+    expect(grupoPaqueteria({ shipping_meta: sm }, null, 'recoge')).toBe('Lo recogen')
+    expect(grupoPaqueteria({ shipping_meta: sm }, null, null)).toBe('Sin paquetería todavía')
+  })
+  it('orden: DHL, Estafeta, otras por cantidad, al final chofer/recoge; respeta el orden interno', () => {
+    const g = agruparPorPaqueteria(['ETN-1', 'chofer-1', 'Estafeta-1', 'DHL-1', 'ETN-2', 'Norte-1', 'DHL-2'], (x) => ({ ETN: 'ETN', chofer: 'Chofer propio', Estafeta: 'Estafeta', DHL: 'DHL', Norte: 'Norte de Sinaloa' } as Record<string, string>)[x.split('-')[0]])
+    expect(g.map((x) => x.titulo)).toEqual(['DHL', 'Estafeta', 'ETN', 'Norte de Sinaloa', 'Chofer propio'])
+    expect(g[0].filas).toEqual(['DHL-1', 'DHL-2'])
   })
 })

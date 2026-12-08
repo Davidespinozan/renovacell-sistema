@@ -22,7 +22,7 @@ import { useRole } from '../../auth/RoleContext'
 import { driverName, getDrivers, nombreRepartidor } from '../../data/mock/shipments'
 import { clienteDePedido, deliveryOf } from '../../data/mock/profiles'
 import { diagnoseShipment, envioVigente, esRecoge } from '../../data/ops/seguimiento'
-import { ETAPAS, ETIQUETA_ETAPA, ETIQUETA_MEDIO, MEDIOS, contar, diagnosticoEnAlmacen, esperaEnAlmacen, etapaDe, medioDe, metodoPrometido, type EtapaEnvio, type MedioEnvio } from '../../data/ops/seguimientoVista'
+import { ETAPAS, ETIQUETA_ETAPA, ETIQUETA_MEDIO, MEDIOS, agruparPorPaqueteria, grupoPaqueteria, contar, diagnosticoEnAlmacen, esperaEnAlmacen, etapaDe, medioDe, metodoPrometido, type EtapaEnvio, type MedioEnvio } from '../../data/ops/seguimientoVista'
 import { useOrderMoney } from '../../data/hooks/useMoney'
 import { useCorteEntrega } from '../../data/hooks/useCorteEntrega'
 import { hoyNegocio } from '../../data/periodo'
@@ -219,7 +219,7 @@ export function Seguimiento({ embebido = false, soloEtapas }: { embebido?: boole
       {stuckCount > 0 && (
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, color: 'var(--danger)', margin: '-4px 2px 2px' }}>
           <Icon name="truck" />
-          <span><b>{stuckCount} {stuckCount === 1 ? 'atrasado' : 'atrasados'}</b>: ya pasó su fecha o están surtidos sin salir. Van primero en la lista, marcados en rojo.</span>
+          <span><b>{stuckCount} {stuckCount === 1 ? 'atrasado' : 'atrasados'}</b>: ya pasó su fecha o están surtidos sin salir. Van primero dentro de su paquetería, marcados en rojo.</span>
         </div>
       )}
 
@@ -276,8 +276,12 @@ export function Seguimiento({ embebido = false, soloEtapas }: { embebido?: boole
           accion={<button type="button" className="btn sm" onClick={() => setEtapa('todas')} data-testid="seg-ver-todos">Ver todos{medio !== 'todos' ? ` los de ${ETIQUETA_MEDIO[medio].toLowerCase()}` : ''}</button>} /></div>
       )}
 
-      {visibles.map((r) => (
-        <ShipmentRow key={r.order.id} row={r} prodName={prodName} />
+      {/* 8 dic 2026 · David: organizados por paquetería (DHL, Estafeta, ETN, autobús, chofer propio…). */}
+      {(solo ? [{ titulo: '', filas: visibles }] : agruparPorPaqueteria(visibles, (r) => grupoPaqueteria(r.order, r.shipment, r.medio))).map((g) => (
+        <React.Fragment key={g.titulo || 'solo'}>
+          {g.titulo && <div className="eyebrow" style={{ marginTop: 6, display: 'flex', alignItems: 'center', gap: 8 }} data-testid={`seg-grupo-${g.titulo}`}>{g.titulo} <span className="pill p-neu">{g.filas.length}</span></div>}
+          {g.filas.map((r) => <ShipmentRow key={r.order.id} row={r} prodName={prodName} />)}
+        </React.Fragment>
       ))}
     </div>
   )

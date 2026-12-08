@@ -70,3 +70,27 @@ export function contar<T extends { medio: MedioEnvio | null; etapa: EtapaEnvio }
   }
   return { porMedio, porEtapa, total: filas.length }
 }
+
+// ── AGRUPAR POR PAQUETERÍA (8 dic 2026, David: «los pedidos en camino también deben venir organizados por paquetería») ──
+// Manda la guía que ya existe (shipment.carrier: DHL, Estafeta, ETN, la línea de autobús…); sin guía, lo prometido al vender.
+// Las de T1 van con su paquetería real («DHL (T1)» → DHL).
+export function grupoPaqueteria(order: Pick<OrderWithItems, 'shipping_meta'>, shipment: Pick<Shipment, 'driver_id' | 'carrier'> | null | undefined, medio: MedioEnvio | null): string {
+  if (medio === 'recoge') return 'Lo recogen'
+  if (shipment?.driver_id || medio === 'chofer') return 'Chofer propio'
+  const c = (shipment?.carrier ?? '').trim()
+  const norm = (x: string) => /dhl/i.test(x) ? 'DHL' : /estafeta/i.test(x) ? 'Estafeta' : x.replace(/\s*\(t1\)\s*$/i, '').trim()
+  if (c) return norm(c) || 'Otra paquetería'
+  const e = entregaDelPedido(order.shipping_meta)
+  if (e?.tipo === 'foraneo' && e.paqueteria) return norm(NOMBRE_PAQUETERIA[e.paqueteria] ?? e.paqueteria.toUpperCase())
+  return 'Sin paquetería todavía'
+}
+const ORDEN_GRUPO = ['DHL', 'Estafeta']
+const ULTIMOS = ['Chofer propio', 'Lo recogen', 'Sin paquetería todavía']
+/** Grupos en orden: DHL, Estafeta, las demás (por cantidad), y al final chofer propio, lo recogen y sin paquetería. Conserva el orden de cada lista. */
+export function agruparPorPaqueteria<T>(filas: T[], grupo: (f: T) => string): Array<{ titulo: string; filas: T[] }> {
+  const m = new Map<string, T[]>()
+  for (const f of filas) { const g = grupo(f); m.set(g, [...(m.get(g) ?? []), f]) }
+  const peso = (t: string) => ORDEN_GRUPO.includes(t) ? ORDEN_GRUPO.indexOf(t) : ULTIMOS.includes(t) ? 100 + ULTIMOS.indexOf(t) : 10
+  return [...m.entries()].map(([titulo, fs]) => ({ titulo, filas: fs }))
+    .sort((a, b) => peso(a.titulo) - peso(b.titulo) || b.filas.length - a.filas.length || a.titulo.localeCompare(b.titulo))
+}

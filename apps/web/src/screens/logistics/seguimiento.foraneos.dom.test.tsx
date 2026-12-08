@@ -58,7 +58,10 @@ describe('<Seguimiento> · Dirección ve también los foráneos', () => {
     const s2 = screen.getByTestId('seg-fila-S2')
     expect(s2).toHaveTextContent('Atrasado'); expect(s2).toHaveTextContent('Estafeta · sin guía todavía')
     expect(s2).toHaveTextContent(/Sigue en Almacén sin preparar · debió salir el \d\d\/\d\d · Estafeta/)
-    expect(screen.queryAllByTestId(/^seg-fila-/)[0]).toBe(s2)                 // los detenidos van primero
+    // 8 dic 2026 · agrupados por paquetería: los detenidos van primero DENTRO de su grupo (Estafeta).
+    const filasEstafeta = screen.queryAllByTestId(/^seg-fila-/).filter((f) => /Estafeta/.test(f.textContent ?? ''))
+    expect(filasEstafeta[0]).toBe(s2)
+    expect(screen.getByTestId('seg-grupo-Estafeta')).toBeInTheDocument()
   })
   it('avisa cuántos siguen en Almacén, cuántos ya pasaron su salida y cuántos van por paquetería sin guía', () => {
     render(<Seguimiento />)
