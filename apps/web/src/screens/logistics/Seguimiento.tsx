@@ -349,9 +349,13 @@ function ShipmentRow({ row, prodName }: { row: Row; prodName: Record<string, str
     if (url) window.open(url, '_blank', 'noopener')
     else void avisar('No se pudo abrir la evidencia de entrega.')
   }
-  const cerrarPaqueteria = async () => {
-    if (!shipment || !recibio.trim()) return
-    const r = await entregar(shipment.id, order.id, null, recibio.trim())
+  // 8 dic 2026 · David: en la CENTRAL DE AUTOBUSES nuestro trabajo termina al dejarlo; quién lo recoge en la terminal
+  // es tema del cliente → un toque, sin pedir nombre.
+  const textoCentral = `Dejado en la central de autobuses${shipment?.tracking_number ? ` · guía ${shipment.tracking_number}` : ''}`
+  const cerrarPaqueteria = async (nombre?: string) => {
+    const quien = (nombre ?? recibio).trim()
+    if (!shipment || !quien) return
+    const r = await entregar(shipment.id, order.id, null, quien)
     // Si no quedó, el formulario sigue abierto con lo capturado; el motivo aparece
     // en la franja de avisos.
     if (r.ok) setMarcando(false)
@@ -427,11 +431,13 @@ function ShipmentRow({ row, prodName }: { row: Row; prodName: Record<string, str
           {shipment?.status === 'delivered' && shipment.received_by && (
             <span style={{ fontSize: 12, color: 'var(--ink-3)' }}>Recibió: {shipment.received_by}</span>
           )}
-          {puedeCerrarPaqueteria && (marcando ? (
+          {puedeCerrarPaqueteria && central ? (
+            <button className="btn sm" type="button" style={{ marginLeft: 'auto' }} onClick={() => void cerrarPaqueteria(textoCentral)} data-testid="seg-central-entregado"><Icon name="check" /> Ya quedó en la central: marcar entregado</button>
+          ) : puedeCerrarPaqueteria && (marcando ? (
             <>
-              <input value={recibio} onChange={(e) => setRecibio(e.target.value)} autoComplete="off" placeholder={central ? '¿Quién lo recogió en la terminal?' : porChofer ? '¿Quién recibió el pedido?' : '¿Quién recibió el paquete? (acuse de la paquetería)'}
+              <input value={recibio} onChange={(e) => setRecibio(e.target.value)} autoComplete="off" placeholder={porChofer ? '¿Quién recibió el pedido?' : '¿Quién recibió el paquete? (acuse de la paquetería)'}
                 style={{ flex: 1, minWidth: 200, padding: '8px 11px', border: '1px solid var(--line)', borderRadius: 14, fontFamily: 'inherit', fontSize: 13, outline: 'none', backgroundColor: 'var(--cp-surface)' }} />
-              <button className="btn sm" type="button" disabled={!recibio.trim()} style={!recibio.trim() ? { opacity: 0.5, cursor: 'not-allowed' } : undefined} onClick={cerrarPaqueteria}><Icon name="check" /> Confirmar entrega</button>
+              <button className="btn sm" type="button" disabled={!recibio.trim()} style={!recibio.trim() ? { opacity: 0.5, cursor: 'not-allowed' } : undefined} onClick={() => void cerrarPaqueteria()}><Icon name="check" /> Confirmar entrega</button>
               <button className="btn ghost sm" type="button" onClick={() => setMarcando(false)}>Cancelar</button>
             </>
           ) : (
