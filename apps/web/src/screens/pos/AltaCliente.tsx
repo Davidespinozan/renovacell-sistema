@@ -134,8 +134,8 @@ export function AltaClienteForm({ onListo, onCancelar, rpc, c360 = c360PorDefect
           <label className="alta-ancho">Calle<input value={dom.line1} onChange={campoDom('line1')} maxLength={160} data-testid="alta-calle" /></label>
         </div>
         <div className="alta-fila">
-          <label>Núm. ext.<input value={dom.exterior_number} onChange={campoDom('exterior_number')} maxLength={20} /></label>
-          <label>Núm. int.<input value={dom.interior_number} onChange={campoDom('interior_number')} maxLength={20} /></label>
+          <label>Núm. ext.<input value={dom.exterior_number} onChange={campoDom('exterior_number')} maxLength={80} /></label>
+          <label>Núm. int.<input value={dom.interior_number} onChange={campoDom('interior_number')} maxLength={80} /></label>
           <label>Colonia<input value={dom.neighborhood} onChange={campoDom('neighborhood')} maxLength={80} /></label>
         </div>
         <div className="alta-fila">
