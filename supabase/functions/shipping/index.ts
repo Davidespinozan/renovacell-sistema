@@ -29,7 +29,7 @@ import {
 } from './dhl.ts'
 import { SERVICIOS_DHL_EXCLUIDOS, servicioDhlPermitido, sinServiciosExcluidos } from '../_shared/cotizarEnvio.ts'   // PAQ-SIMPLE · servicios de DHL prohibidos (ECONOMY SELECT)
 import { conCors } from '../_shared/cors.ts'   // CC-0B.2 · lista blanca de orígenes (antes '*')
-import { resumenDhl, resumenEstafeta, recibioSegunPaqueteria, debeConsultar, urlBusquedaPublicaEstafeta, leerPaginaEstafeta, eventosHistorialEstafeta, resumenEstafetaPublico, ESTAFETA_PUBLICO } from './rastreo.ts'   // PAQ-A · rastreo neutral
+import { resumenDhl, resumenEstafeta, recibioSegunPaqueteria, debeConsultar, motivoRetraso, urlBusquedaPublicaEstafeta, leerPaginaEstafeta, eventosHistorialEstafeta, resumenEstafetaPublico, ESTAFETA_PUBLICO } from './rastreo.ts'   // PAQ-A · rastreo neutral
 import { errorRecoleccion, limpiarRecoleccion, ahoraLocalOrigen, type RecoleccionSolicitada } from './recoleccion.ts'   // PAQ-B · recolección
 import { estafetaConfig, cabecerasEstafeta, olvidarTokenEstafeta, buildGuiaEstafeta, parseGuiaEstafeta, errorHttpEstafeta, faltantesEstafeta, faltantesPaquete, estafetaRastreoConfig, buildRastreoEstafeta, urlCotizadorEstafeta, urlRecoleccionEstafeta, urlEstadoRecoleccionEstafeta, buildRecoleccionEstafeta, parseRecoleccionEstafeta, faltantesRecoleccionEstafeta, buildEstadoRecoleccionEstafeta, parseEstadoRecoleccionEstafeta, RUTA_RECOLECCION_ESTAFETA, RUTA_ESTADO_RECOLECCION_ESTAFETA, TIMEOUT_RECOLECCION_ESTAFETA_MS, cabecerasCotizadorEstafeta, buildCotizacionEstafeta, parseCotizacionEstafeta, RUTA_COTIZAR_ESTAFETA, TIMEOUT_COTIZAR_ESTAFETA_MS, RUTA_RASTREO_ESTAFETA, TIMEOUT_RASTREO_ESTAFETA_MS, describirEstafeta, urlRastreoPublicoEstafeta, RUTA_GUIA_ESTAFETA, TIMEOUT_ESTAFETA_MS, CONTRATO_ESTAFETA, type DireccionEstafeta } from './estafeta.ts'   // EST-1 · Estafeta API EstafetaLabel v2.0
 import { partirCalle, t1Config, cabecerasAutenticadasT1, olvidarTokenT1, rutaT1, urlT1, RUTAS_T1, CONTRATO_T1, buildQuoteT1, faltantesCotizacion, valorMercancia, parseQuoteT1, datosOrigenT1, datosDestinoT1, faltantesGuia, PISTA_ORIGEN_T1, buildGuideT1, parseGuideT1, errorT1, diagnosticoT1, reintentableCotizacion, esperaReintentoMs, TIMEOUT_MS, describirT1, cabecerasWalletT1, resumenWalletT1, type TarifaT1, type OrigenEnvios } from './t1.ts'   // T1 Envíos API v2.0 (X-Api-Key en sandbox · Keycloak Bearer en el host productivo, T1-LIVE-02)
@@ -212,7 +212,7 @@ Deno.serve(conCors(async (req) => {
     if (!(secretoCron.length >= 32 && await iguales(req.headers.get('x-cron-secret') ?? '', secretoCron))) return json(401, { error: 'no autorizado' })
     const hace = new Date(Date.now() - 30 * 24 * 3600_000).toISOString()
     const { data: envios, error: eErr } = await admin.from('shipments')
-      .select('id, tracking_number, provider, carrier, status, shipment_tracking(estado, synced_at)')
+      .select('id, tracking_number, provider, carrier, status, dispatched_at, estimated_delivery_at, shipment_tracking(estado, synced_at, ultimo_evento_at, retraso)')
       .eq('status', 'in_transit').not('tracking_number', 'is', null).gte('created_at', hace).order('created_at', { ascending: true }).limit(400)
     if (eErr) return json(500, { error: 'No se pudieron leer los envíos.' })
     const ahora = Date.now()
@@ -239,8 +239,15 @@ Deno.serve(conCors(async (req) => {
         if (estado !== 'entregado') {
           const r = await consultarPaqueteria(admin, e)
           if (r.consultado) consultados++; else fallas++
-          estado = r.res?.estado ?? null
+          estado = r.res?.estado ?? estado
           if (r.res && estado === 'entregado') recibio = recibioSegunPaqueteria(r.res, r.con!)
+          // 8 dic 2026 · RETRASO (regla de Alberto): se calcula en cada vuelta; al aparecer, avisa al vendedor (SQL).
+          const ultEv = r.res?.eventos.length ? r.res.eventos[r.res.eventos.length - 1].at : (t?.ultimo_evento_at ?? null)
+          const motivo = motivoRetraso({ estado, ultimoEventoAt: ultEv, despachadoAt: e.dispatched_at ?? null, promesa: r.res?.promesa ?? e.estimated_delivery_at ?? null }, new Date())
+          if ((motivo ?? null) !== (t?.retraso ?? null) && (r.res || t)) {
+            const { error } = await admin.rpc('rastreo_retraso', { p_shipment: e.id, p_motivo: motivo })
+            if (error) obs('rastreo_auto', 'internal_error', { code: 'retraso', mensaje: 'no se pudo anotar el retraso' })
+          }
         }
         if (estado === 'entregado') {
           const { error } = await admin.rpc('rastreo_cerrar_entregado', { p_shipment: e.id, p_received_by: recibio })
@@ -297,7 +304,7 @@ Deno.serve(conCors(async (req) => {
         } else cierre = 'pendiente'
       }
     }
-    const { data: tr } = await admin.from('shipment_tracking').select('estado, descripcion, firmado_por, entregado_at, ultimo_evento_at, synced_at').eq('shipment_id', sh.id).maybeSingle()
+    const { data: tr } = await admin.from('shipment_tracking').select('estado, descripcion, firmado_por, entregado_at, ultimo_evento_at, synced_at, retraso').eq('shipment_id', sh.id).maybeSingle()
     const { data: evs } = await admin.from('shipment_tracking_events').select('ocurrido_at, codigo, descripcion, lugar').eq('shipment_id', sh.id).order('ocurrido_at', { ascending: false }).limit(60)
     return json(200, { shipment_id: sh.id, tracking: sh.tracking_number, carrier: sh.carrier, consultado, cierre, aviso, rastreo: tr ?? null, eventos: evs ?? [] })
   }

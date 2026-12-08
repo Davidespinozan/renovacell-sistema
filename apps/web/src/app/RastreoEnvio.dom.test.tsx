@@ -6,7 +6,7 @@ import { RastreoEnvio } from './RastreoEnvio'
 import type { Rastreo } from '../data/shipping/rastreo'
 
 const base: Rastreo = { estado: 'en_reparto', descripcion: 'Con el repartidor', firmadoPor: null, entregadoAt: null, actualizadoAt: '2026-10-14T15:00:00Z',
-  eventos: [{ at: '2026-10-14T15:00:00Z', codigo: 'WC', descripcion: 'Con el repartidor', lugar: 'Culiacán' }, { at: '2026-10-13T18:00:00Z', codigo: 'PU', descripcion: 'Recolectado', lugar: null }], aviso: null, cierre: null }
+  eventos: [{ at: '2026-10-14T15:00:00Z', codigo: 'WC', descripcion: 'Con el repartidor', lugar: 'Culiacán' }, { at: '2026-10-13T18:00:00Z', codigo: 'PU', descripcion: 'Recolectado', lugar: null }], aviso: null, cierre: null, retraso: null }
 beforeEach(cleanup)
 
 describe('<RastreoEnvio>', () => {
@@ -37,5 +37,16 @@ describe('<RastreoEnvio>', () => {
   it('sin movimientos: explica que el paquete sigue en el local; avisos del servidor visibles', () => {
     render(<RastreoEnvio rastreo={{ ...base, estado: 'sin_eventos', descripcion: null, eventos: [], aviso: 'La paquetería no respondió; se muestra lo último conocido.' }} cargando={false} />)
     expect(screen.getByText(/sigue en el local/)).toBeTruthy(); expect(screen.getByTestId('rastreo-aviso')).toBeTruthy()
+  })
+})
+
+describe('<RastreoEnvio> retraso y sucursal (8 dic 2026)', () => {
+  it('muestra el retraso solo al equipo y la etiqueta de sucursal', () => {
+    const { rerender } = render(<RastreoEnvio rastreo={{ ...base, retraso: 'Un día entero sin movimiento en la paquetería' }} cargando={false} />)
+    expect(screen.getByTestId('rastreo-retraso').textContent).toContain('Un día entero sin movimiento')
+    rerender(<RastreoEnvio rastreo={{ ...base, retraso: 'x' }} cargando={false} vista="cliente" />)
+    expect(screen.queryByTestId('rastreo-retraso')).toBeNull()
+    rerender(<RastreoEnvio rastreo={{ ...base, estado: 'en_sucursal' }} cargando={false} />)
+    expect(screen.getByTestId('rastreo-estado').textContent).toContain('En sucursal')
   })
 })

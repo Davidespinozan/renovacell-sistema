@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { urlBusquedaPublicaEstafeta, leerPaginaEstafeta, eventosHistorialEstafeta, resumenEstafetaPublico } from '../../../../../supabase/functions/shipping/rastreo'
+import { urlBusquedaPublicaEstafeta, leerPaginaEstafeta, eventosHistorialEstafeta, resumenEstafetaPublico, motivoRetraso, resumenDhl } from '../../../../../supabase/functions/shipping/rastreo'
 
 // Fragmentos con la misma forma que la página pública de Estafeta (cs.estafeta.com), datos inventados.
 const barra = (actual: string, msg: string, recibio = '') => `
@@ -49,11 +49,54 @@ describe('Estafeta · página pública de rastreo', () => {
   it('motivo de la paquetería = incidencia', () => {
     const r = resumenEstafetaPublico(leerPaginaEstafeta(barra('En Tr&#225;nsito', '10:00 <br /> 08/12/2026 <br /> SLP')),
       eventosHistorialEstafeta(`<div class="historyEventBottom ">08/12/2026</div>${fila('11:00', 'SLP', 'Destinatario ausente')}`))
-    expect(r.eventos.at(-1)?.description).toBe('Destinatario ausente')
+    expect(r.eventos[r.eventos.length - 1]?.description).toBe('Destinatario ausente')
     expect(resumenEstafetaPublico({ waybill: null, recibio: null, actual: null }, [{ at: '2026-12-08T17:00:00.000Z', description: 'Domicilio cerrado' }]).estado).toBe('incidencia')
   })
 
   it('guía que Estafeta no conoce o página cambiada → sin eventos (nunca entregado)', () => {
     expect(resumenEstafetaPublico(leerPaginaEstafeta('<html>¿Por qué no hay información de este número de guía?</html>'), []).estado).toBe('sin_eventos')
+  })
+
+  it('en sucursal: «Disponible en oficina» = listo para recoger; «en proceso de entrega a oficina» sigue en tránsito', () => {
+    const p = leerPaginaEstafeta(barra('Disponible en Oficina', '14:03 <br /> 24/11/2026 <br /> Metepec'))
+    expect(resumenEstafetaPublico(p, []).estado).toBe('en_sucursal')
+    expect(resumenEstafetaPublico(leerPaginaEstafeta(barra('En Proceso de Entrega a Oficina', '12:15 <br /> 24/11/2026 <br /> Toluca')), []).estado).toBe('en_transito')
+  })
+
+  it('etapa en rojo o movimiento raro = incidencia (regla de Alberto)', () => {
+    const rojo = barra('En Tr&#225;nsito', '10:00 <br /> 08/12/2026 <br /> SLP') + '<div class="stateStatus errorStatusBg"></div>'
+    expect(resumenEstafetaPublico(leerPaginaEstafeta(rojo), []).estado).toBe('incidencia')
+    const raro = eventosHistorialEstafeta(`<div class="historyEventBottom ">08/12/2026</div>${fila('11:00', 'SLP', 'Faltan datos del destinatario')}`)
+    expect(resumenEstafetaPublico(leerPaginaEstafeta(barra('En Tr&#225;nsito', '10:00 <br /> 08/12/2026 <br /> SLP')), raro).estado).toBe('incidencia')
+  })
+
+  it('fecha programada de Estafeta = promesa', () => {
+    const html = barra('En Tr&#225;nsito', '10:00 <br /> 08/12/2026 <br /> SLP') + '<a class="scheduledDate" id="date" name="date">\n 09/12/2026 </a>'
+    expect(resumenEstafetaPublico(leerPaginaEstafeta(html), []).promesa).toBe('2026-12-09')
+  })
+
+  it('DHL «ready for collection» = en sucursal', () => {
+    const r = resumenDhl({ shipments: [{ events: [{ date: '2026-12-08', time: '10:00:00', typeCode: '', description: 'Shipment is ready for collection at DHL Service Point' }] }] })
+    expect(r.estado).toBe('en_sucursal')
+  })
+})
+
+describe('Retraso (regla de Alberto)', () => {
+  const culiacan = (iso: string) => new Date(Date.parse(iso + '-07:00'))
+  it('día prometido después de las 3:30 pm sin salir a reparto', () => {
+    const base = { estado: 'en_transito' as const, ultimoEventoAt: '2026-12-08T15:00:00Z', despachadoAt: null, promesa: '2026-12-08' }
+    expect(motivoRetraso(base, culiacan('2026-12-08T15:00:00'))).toBeNull()
+    expect(motivoRetraso(base, culiacan('2026-12-08T15:31:00'))).toMatch(/3:30/)
+    expect(motivoRetraso({ ...base, estado: 'en_reparto' }, culiacan('2026-12-08T16:00:00'))).toBeNull()
+    expect(motivoRetraso(base, culiacan('2026-12-09T09:00:00'))).toMatch(/Debía llegar el 08\/12\/2026/)
+  })
+  it('un día sin movimiento (sin contar domingo); entregado, sucursal e incidencia no cuentan', () => {
+    const b = { estado: 'en_transito' as const, ultimoEventoAt: '2026-12-08T17:00:00Z', despachadoAt: null, promesa: null }
+    expect(motivoRetraso(b, new Date('2026-12-09T16:00:00Z'))).toBeNull()
+    expect(motivoRetraso(b, new Date('2026-12-09T18:00:00Z'))).toMatch(/sin movimiento/)
+    // sábado 12 dic 10:00 Culiacán → lunes 14 dic 9:00: el domingo no cuenta (menos de 24 h hábiles)
+    expect(motivoRetraso({ ...b, ultimoEventoAt: '2026-12-12T17:00:00Z' }, new Date('2026-12-14T16:00:00Z'))).toBeNull()
+    for (const estado of ['entregado', 'en_sucursal', 'incidencia'] as const) expect(motivoRetraso({ ...b, estado }, new Date('2026-12-20T00:00:00Z'))).toBeNull()
+    expect(motivoRetraso({ ...b, ultimoEventoAt: null }, new Date('2026-12-20T00:00:00Z'))).toBeNull()
   })
 })

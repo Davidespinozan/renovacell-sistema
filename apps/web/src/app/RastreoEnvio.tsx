@@ -27,6 +27,7 @@ export function RastreoEnvio({ rastreo, cargando, onActualizar, vista = 'staff' 
         )}
       </div>
       {rastreo.descripcion && rastreo.estado !== 'entregado' && <div style={{ fontSize: 12.5, marginTop: 6 }}>{rastreo.descripcion}</div>}
+      {vista === 'staff' && rastreo.retraso && <div style={{ fontSize: 12.5, marginTop: 6, color: 'var(--danger, #b91c1c)', fontWeight: 600 }} data-testid="rastreo-retraso">⏰ Retraso: {rastreo.retraso}</div>}
       {rastreo.estado === 'sin_eventos' && vista === 'staff' && <div style={{ fontSize: 12, color: 'var(--ink-3)', marginTop: 6 }}>La paquetería aún no registra movimientos: el paquete sigue en el local hasta entregarlo en sucursal o que pasen a recogerlo.</div>}
       {rastreo.aviso && <div style={{ fontSize: 12, color: 'var(--warn, #b45309)', marginTop: 6 }} data-testid="rastreo-aviso">{rastreo.aviso}</div>}
       {vista === 'staff' && rastreo.cierre === 'pendiente' && <div style={{ fontSize: 12, color: 'var(--warn, #b45309)', marginTop: 6 }}>La paquetería ya lo reporta entregado; el pedido se cerrará cuando Almacén o Dirección actualicen el rastreo.</div>}

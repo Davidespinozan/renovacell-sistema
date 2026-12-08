@@ -4,7 +4,7 @@
 // pantalla simplemente no muestra la sección: nunca rompe el pedido ni la guía.
 import { hasSupabase, supabase } from '../../lib/supabase'
 
-export type EstadoRastreo = 'sin_eventos' | 'recolectado' | 'en_transito' | 'en_reparto' | 'entregado' | 'incidencia'
+export type EstadoRastreo = 'sin_eventos' | 'recolectado' | 'en_transito' | 'en_reparto' | 'en_sucursal' | 'entregado' | 'incidencia'
 export interface EventoRastreo { at: string; codigo: string; descripcion: string; lugar: string | null }
 export interface Rastreo {
   estado: EstadoRastreo
@@ -15,14 +15,17 @@ export interface Rastreo {
   eventos: EventoRastreo[]
   aviso: string | null
   cierre: 'cerrado' | 'pendiente' | null
+  /** 8 dic 2026: motivo del retraso que detectó el rastreo automático (null = va a tiempo). */
+  retraso: string | null
 }
 
-const ESTADOS: readonly EstadoRastreo[] = ['sin_eventos', 'recolectado', 'en_transito', 'en_reparto', 'entregado', 'incidencia']
+const ESTADOS: readonly EstadoRastreo[] = ['sin_eventos', 'recolectado', 'en_transito', 'en_reparto', 'en_sucursal', 'entregado', 'incidencia']
 export const ETIQUETA_RASTREO: Record<EstadoRastreo, { label: string; pill: string; cliente: string }> = {
   sin_eventos: { label: 'Guía generada · aún sin movimiento', pill: 'p-warn', cliente: 'Tu paquete está por salir' },
   recolectado: { label: 'Recolectado por la paquetería', pill: 'p-blue', cliente: 'La paquetería ya tiene tu paquete' },
   en_transito: { label: 'En tránsito', pill: 'p-blue', cliente: 'Tu paquete va en camino' },
   en_reparto: { label: 'En reparto', pill: 'p-blue', cliente: 'Tu paquete sale a entrega hoy' },
+  en_sucursal: { label: 'En sucursal · listo para recoger', pill: 'p-warn', cliente: 'Tu paquete está listo para recoger en la sucursal de la paquetería' },
   entregado: { label: 'Entregado', pill: 'p-ok', cliente: 'Tu paquete fue entregado' },
   incidencia: { label: 'Incidencia en la paquetería', pill: 'p-dang', cliente: 'Hay un detalle con tu envío' },
 }
@@ -42,6 +45,7 @@ export function leerRastreo(data: unknown): Rastreo | null {
   return {
     estado: r.estado as EstadoRastreo, descripcion: str(r.descripcion), firmadoPor: str(r.firmado_por), entregadoAt: str(r.entregado_at),
     actualizadoAt: str(r.synced_at), eventos, aviso: str(d.aviso), cierre: d.cierre === 'cerrado' || d.cierre === 'pendiente' ? d.cierre : null,
+    retraso: r.estado === 'entregado' ? null : str(r.retraso),
   }
 }
 
