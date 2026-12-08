@@ -3,6 +3,7 @@
 // mutaciones escriben write-through. El guard limita al chofer a estado/entrega.
 // Sin backend, opera sobre el mock. driver_id = uuid del perfil del chofer.
 import type { Shipment } from '../types'
+import type { RoleKey } from '../../app/roles'
 import { MOCK_SHIPMENTS, loadDrivers } from '../mock/shipments'
 import { notify } from './notificationsStore'
 import { logAudit } from './auditStore'
@@ -78,7 +79,8 @@ export async function createShipment(input: ShipmentInput): Promise<EnvioCreado>
   // Con el envío ya registrado: pantalla y aviso al chofer. Antes el chofer recibía
   // "carga por despachar" de un envío que el servidor podía haber rechazado.
   live.setLocal([sh, ...live.current()])
-  if (input.driver_id) notify({ text: 'Carga por despachar para tu ruta', roles: ['driver'], screen: 'driver_home' })
+  // A la persona asignada (chofer o alguien del equipo que reparte), no a todos los choferes.
+  if (input.driver_id) notify({ text: 'Carga por despachar para tu ruta', ...(isUuid(input.driver_id) ? { userIds: [input.driver_id] } : { roles: ['driver'] as RoleKey[] }), screen: 'driver_home' })
   if (hasSupabase && isUuid(input.order_id)) void live.reload()
   return { ok: true, shipment: sh }
 }
@@ -109,7 +111,8 @@ async function patch(que: string, id: string, fields: Partial<Shipment>, opts: {
 export async function dispatchShipment(id: string, by: string, folio: string): Promise<Escritura> {
   const r = await patch(`despachar ${folio} al chofer`, id, { status: 'despachado', dispatched_by: by, dispatched_at: new Date().toISOString() })
   if (!r.ok) return r
-  notify({ text: `Carga despachada · confirma recepción (${folio})`, roles: ['driver'], screen: 'driver_home' })
+  const quien = live.current().find((s) => s.id === id)?.driver_id
+  notify({ text: `Carga despachada · confirma recepción (${folio})`, ...(quien && isUuid(quien) ? { userIds: [quien] } : { roles: ['driver'] as RoleKey[] }), screen: 'driver_home' })
   logAudit({ actor: by, action: 'Carga despachada al chofer', resource: folio })
   return r
 }

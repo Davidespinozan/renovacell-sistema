@@ -19,7 +19,7 @@ import { useShipments } from '../../data/hooks/useShipments'
 import { useProducts } from '../../data/hooks/useProducts'
 import { useDoctors } from '../../data/hooks/useDoctors'
 import { useRole } from '../../auth/RoleContext'
-import { driverName, getDrivers } from '../../data/mock/shipments'
+import { driverName, getDrivers, nombreRepartidor } from '../../data/mock/shipments'
 import { clienteDePedido, deliveryOf } from '../../data/mock/profiles'
 import { diagnoseShipment, envioVigente, esRecoge } from '../../data/ops/seguimiento'
 import { ETAPAS, ETIQUETA_ETAPA, ETIQUETA_MEDIO, MEDIOS, contar, diagnosticoEnAlmacen, esperaEnAlmacen, etapaDe, medioDe, metodoPrometido, type EtapaEnvio, type MedioEnvio } from '../../data/ops/seguimientoVista'
@@ -239,7 +239,7 @@ export function Seguimiento({ embebido = false, soloEtapas }: { embebido?: boole
                   {puedeAlmacen && shipment.driver_id && (cambioDe === shipment.id ? (
                     <select className="seg-chofer" autoFocus defaultValue="" aria-label="Nuevo chofer" onChange={(e) => void cambiar(shipment.id, e.target.value, folio)} onBlur={() => setCambioDe(null)}>
                       <option value="" disabled>Elegir chofer…</option>
-                      {getDrivers().filter((d) => d.id !== shipment.driver_id).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                      {getDrivers().filter((d) => d.id !== shipment.driver_id).map((d) => <option key={d.id} value={d.id}>{nombreRepartidor(d)}</option>)}
                     </select>
                   ) : (
                     <button className="btn ghost sm" type="button" onClick={() => setCambioDe(shipment.id)} data-testid="cambiar-chofer">Cambiar chofer</button>
@@ -375,7 +375,7 @@ function ShipmentRow({ row, prodName }: { row: Row; prodName: Record<string, str
             <select className="seg-chofer" autoFocus defaultValue="" aria-label="Nuevo chofer" onBlur={() => setCambiando(false)}
               onChange={(e) => { const v = e.target.value; setCambiando(false); if (v) void cambiarChofer(shipment!.id, v, order.external_ref ?? 'el pedido').then((r) => { if (r.ok) void avisar(`Ahora lo lleva ${driverName(v)}.`) }) }}>
               <option value="" disabled>Elegir chofer…</option>
-              {getDrivers().filter((d) => d.id !== shipment!.driver_id).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+              {getDrivers().filter((d) => d.id !== shipment!.driver_id).map((d) => <option key={d.id} value={d.id}>{nombreRepartidor(d)}</option>)}
             </select>
           ) : <> · <button className="rc-link" type="button" onClick={() => setCambiando(true)} data-testid="fila-cambiar-chofer">Cambiar</button></>)}
         </span>

@@ -14,7 +14,7 @@ export type RoleKey =
   | 'admin' | 'doctor' | 'warehouse' | 'packing' | 'pos' | 'driver'
 
 // Responsabilidades que Administración suma a un usuario sobre su rol base.
-export type CapabilityKey = 'diseno' | 'eventos' | 'anuncios' | 'contenido' | 'conversaciones' | 'nuevos_clientes' | 'jefe_ventas' | 'dueno' | 'stryv_care'
+export type CapabilityKey = 'diseno' | 'eventos' | 'anuncios' | 'contenido' | 'conversaciones' | 'nuevos_clientes' | 'jefe_ventas' | 'dueno' | 'stryv_care' | 'repartidor'
 
 export interface ScreenDef {
   key: string
@@ -193,6 +193,10 @@ export const CAPABILITIES: CapabilityDef[] = [
   // STRYV CARE (26 nov 2026, dueño: «Alberto lo va a activar»): además de Dirección, quien tenga esta capacidad abre
   // «Ver mi plan STRYV Care» al pie del menú y puede suscribir/administrar el plan. La Edge stryv-care lo exige igual.
   { key: 'stryv_care', label: 'STRYV Care (plan del sistema)', modules: [] },
+  // REPARTIDOR (8 dic 2026, David/Alberto: «cualquiera del equipo puede llevar entregas, incluso Claudia»): Almacén le
+  // asigna entregas como a un chofer y en «Mis entregas» confirma la carga, marca entregado con evidencia y registra el
+  // cobro. El servidor lo exige (_es_repartidor) y solo sobre las entregas donde él es el chofer.
+  { key: 'repartidor', label: 'Repartidor: puede llevar entregas', modules: [{ key: 'driver_home', label: 'Mis entregas', icon: 'truck', section: 'Más' }] },
   { key: 'jefe_ventas', label: 'Jefe de ventas', modules: [{ key: 'av_comisiones', label: 'Metas y comisiones', icon: 'chart', section: 'Mi cartera' }, { key: 'ventas_equipo', label: 'Ventas del equipo', icon: 'chart', section: 'Mi cartera' }] },   // VENTAS DEL EQUIPO (25 nov 2026, Roberto)
   {
     key: 'contenido', label: 'Catálogo y sitio web',

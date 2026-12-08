@@ -111,7 +111,7 @@ export function HoyAlmacen() {
   const nPreparar = casos.filter((c) => c.__accion.tipo === 'preparar').length
   // RECOGER EN SUCURSAL (5 dic 2026, David): un pedido preparado que el cliente recoge (o de mostrador) no «sale»: se cuenta
   // en «Para recoger» desde que está preparado, aunque falte darle «Listo para recoger».
-  const seRecogeAqui = (o: OrderWithItems) => { const e = entregaDe(o); return e?.tipo === 'recoge' || e?.tipo === 'mostrador' || !!e?.lleva_asesor }
+  const seRecogeAqui = (o: OrderWithItems) => { const e = entregaDe(o); return (e?.tipo === 'recoge' || e?.tipo === 'mostrador') && !e?.lleva_asesor }   // «Lo llevo yo» va como chofer (8 dic)
   const porMarcarRecoger = casos.filter((c) => c.__accion.tipo !== 'preparar' && seRecogeAqui(c))
   const nSalir = casos.length - nPreparar - porMarcarRecoger.length   // preparados: por asignar envío o con chofer esperando salida
   const recoger = useMemo(() => paraRecoger(orders, (id) => !!envioVigente(shipments, id)), [orders, shipments])

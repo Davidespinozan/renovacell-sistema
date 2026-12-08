@@ -9,7 +9,12 @@ export interface Driver {
   id: string
   name: string
   email: string | null // cuenta con la que entra (mapea login → chofer)
+  /** Rol base: 'driver' = chofer; otro = alguien del equipo que también reparte (capacidad «repartidor»). */
+  rol?: string
 }
+const ROL_CORTO: Record<string, string> = { admin: 'Dirección', warehouse: 'Almacén', packing: 'Empaque', pos: 'Ventas', billing: 'Facturación' }
+/** Nombre para elegir chofer: «Alejandra Cázarez (Ventas)» cuando no es chofer de base. */
+export const nombreRepartidor = (d: Driver): string => (d.rol && d.rol !== 'driver' ? `${d.name} (${ROL_CORTO[d.rol] ?? 'equipo'})` : d.name)
 
 export const MOCK_DRIVERS: Driver[] = [
   { id: 'drv-1', name: 'Beto · Chofer', email: 'chofer@renovacell.mx' },
@@ -24,6 +29,13 @@ export const MOCK_DRIVERS: Driver[] = [
 let dbDrivers: Driver[] = []
 export async function loadDrivers(): Promise<void> {
   if (!hasSupabase) return
+  // REPARTIDOR (8 dic 2026): además de los choferes, cualquiera del equipo con la capacidad «repartidor» puede llevar
+  // una entrega. La lista viene del servidor (RLS no deja ver todos los perfiles); si falla, solo choferes como antes.
+  const rep = await supabase.rpc('repartidores' as never)
+  if (!rep.error && Array.isArray(rep.data)) {
+    dbDrivers = (rep.data as { id: string; nombre: string; email: string | null; rol: string }[]).map((d) => ({ id: d.id, name: d.nombre, email: d.email ?? null, rol: d.rol }))
+    return
+  }
   const { data, error } = await supabase.from('profiles')
     .select('id, full_name, email, meta')
     .eq('role_id', 'driver')

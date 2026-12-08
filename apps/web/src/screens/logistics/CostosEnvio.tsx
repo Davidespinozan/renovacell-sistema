@@ -23,7 +23,7 @@ export function RegistrarGasto({ abierto, onCerrar, onListo, esChofer = false }:
   const [nota, setNota] = useState('')
   const [ocupado, setOcupado] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const choferes = getDrivers()
+  const choferes = getDrivers().filter((d) => !d.rol || d.rol === 'driver')   // gastos de gasolina/ruta: choferes de base
   if (!abierto) return null
   const m = Number(monto)
   const guardar = async () => {

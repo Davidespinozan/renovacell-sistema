@@ -38,7 +38,7 @@ export function MisEntregas() {
   const { data: shipments, reportIncident, confirmLoad } = useShipments()
   const { data: orders } = useAllOrders()
   const { data: products } = useProducts()
-  const { user, vistaPrevia } = useRole()
+  const { user, vistaPrevia, role } = useRole()
   const driverId = driverIdByEmail(user?.email)
 
   const prodName = useMemo(() => {
@@ -342,7 +342,7 @@ export function MisEntregas() {
         <div className={'card sig' + (incidencias ? ' dang' : '')}><div className="chip"><Icon name="clock" /></div><div className="v">{incidencias}</div><div className="k">Con incidencia</div><div className="s">requieren atención</div></div>
       </div>
 
-      <MiEfectivo recarga={entregadas.length} />
+      {(role === 'driver' || comoDueno) && <MiEfectivo recarga={entregadas.length} />}   {/* el efectivo del repartidor del equipo entra a la caja del día */}
 
       {!unaALaVez && listaOrden}
 

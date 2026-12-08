@@ -13,7 +13,7 @@ import { useAllOrders, type OrderWithItems } from '../../data/hooks/useOrders'
 import { useProducts } from '../../data/hooks/useProducts'
 import { useShipments } from '../../data/hooks/useShipments'
 import { markShipped } from '../../data/store/ordersStore'
-import { getDrivers, driverName } from '../../data/mock/shipments'
+import { getDrivers, driverName, nombreRepartidor } from '../../data/mock/shipments'
 import { envioVigente, cantidadQueSale } from '../../data/ops/seguimiento'
 import { AvisoParcial } from '../../app/AvisoParcial'   // ENTREGAS PARCIALES
 import { quoteShipment, createShipmentReal, estadoEstafeta, NOMBRE_PROVEEDOR, type RateQuote, type LabelResult, type ProveedorPaqueteria } from '../../data/shipping/provider'
@@ -82,7 +82,9 @@ export function conGuiaSinSalida(o: { status?: string | null }, env: Shipment | 
 }
 export function metodoSugerido(e: EntregaPedido | null): Method {
   if (!e) return 'paqueteria'
-  if (e.lleva_asesor) return 'recoge'   // LO LLEVA UN ASESOR: Almacén se lo entrega en sucursal
+  // LO LLEVA UN ASESOR (8 dic 2026, Alberto: «si ella lo va a llevar, que salga como chofer»): va como su chofer; ella
+  // confirma la carga, marca entregado con evidencia y registra el cobro en «Mis entregas».
+  if (e.lleva_asesor) return 'chofer'
   // AUTOBÚS CON HORARIO (4 dic 2026) · ETN / Unidos / Norte de Sinaloa con horario: los lleva el chofer a la central.
   return e.tipo === 'recoge' || e.tipo === 'mostrador' ? 'recoge' : e.paqueteria === 'chofer' || (esAutobusConChofer(e) && !!e.horario) ? 'chofer' : 'paqueteria'
 }
@@ -313,8 +315,10 @@ export function AsignarModal({ order, onClose, paquete = 0 }: { order: OrderWith
   }
   const [doneRecoge, setDoneRecoge] = useState(false)
   // ENTREGAR AL CHOFER EN UN PASO (27 nov 2026) · el chofer ya viene elegido: el único que hay o el último que se eligió.
-  const [driverId, setDriverId] = useState(() => choferSugerido(getDrivers(), leerUltimoChofer()))
-  const choferVinoElegido = useMemo(() => choferSugerido(getDrivers(), leerUltimoChofer()), [])
+  // «Lo llevo yo»: el chofer es quien lo lleva (si es repartidor); si no, el sugerido de siempre.
+  const choferInicial = () => { const a = entregaPedido?.lleva_asesor?.id; return a && getDrivers().some((d) => d.id === a) ? a : choferSugerido(getDrivers(), leerUltimoChofer()) }
+  const [driverId, setDriverId] = useState(choferInicial)
+  const choferVinoElegido = useMemo(choferInicial, [])   // eslint-disable-line react-hooks/exhaustive-deps
 
   // Paquetería: datos reales del pedido/empresa → validar → cotizar → guía.
   // El pedido manda. Si su domicilio no trae C.P. estructurado o teléfono utilizable (domicilios en texto libre),
@@ -767,11 +771,11 @@ export function AsignarModal({ order, onClose, paquete = 0 }: { order: OrderWith
                   <label style={labelStyle}>Chofer</label>
                   <select style={inputStyle} value={driverId} onChange={(e) => setDriverId(e.target.value)}>
                     <option value="">Selecciona…</option>
-                    {getDrivers().map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                    {getDrivers().map((d) => <option key={d.id} value={d.id}>{nombreRepartidor(d)}</option>)}
                   </select>
                   {/* Un botón apagado dice qué falta; un chofer que ya vino elegido se avisa para que se revise. */}
                   <div style={{ fontSize: 12.5, color: 'var(--ink-3)', marginTop: 6 }} data-testid="chofer-pista">
-                    {!driverId ? 'Elige el chofer para continuar.' : choferVinoElegido === driverId ? 'Ya viene elegido. Cámbialo si la carga va con otro chofer.' : 'Al entregarle la carga, a él le aparece para que confirme que la recibió.'}
+                    {entregaPedido?.lleva_asesor && driverId === entregaPedido.lleva_asesor.id ? <>Lo lleva <b>{entregaPedido.lleva_asesor.nombre ?? 'el asesor'}</b>{entregaPedido.lleva_asesor.hora ? <> (pasa a las {entregaPedido.lleva_asesor.hora})</> : null}: va como su chofer. En «Mis entregas» confirma que lo recibió, lo marca entregado con evidencia y registra el cobro.</> : !driverId ? 'Elige el chofer para continuar.' : choferVinoElegido === driverId ? 'Ya viene elegido. Cámbialo si la carga va con otro chofer.' : 'Al entregarle la carga, a él le aparece para que confirme que la recibió.'}
                   </div>
                   {error && <div role="alert" style={{ fontSize: 12.5, color: 'var(--danger)', marginTop: 10 }} data-testid="chofer-error">{error}</div>}
                   <div style={{ display: 'flex', gap: 10, marginTop: 18, justifyContent: 'flex-end', flexWrap: 'wrap' }}>

@@ -4,7 +4,7 @@ import React, { useState } from 'react'
 import { Hoja } from '../../app/Hoja'
 import { useShipments } from '../../data/hooks/useShipments'
 import { markShipped } from '../../data/store/ordersStore'
-import { getDrivers } from '../../data/mock/shipments'
+import { getDrivers, nombreRepartidor } from '../../data/mock/shipments'
 import { choferSugerido, entregarLoteAlChofer, leerUltimoChofer, recordarChofer, type ResultadoLote } from '../../data/ops/entregarChofer'
 import { envioDeChofer } from '../../data/ops/autobusCentral'   // AUTOBÚS CON HORARIO · también los que van a la central
 import { entregaDe } from '../packing/Cola'
@@ -52,7 +52,7 @@ export function EntregarLote({ pedidos, salida, quien, onCerrar }: { pedidos: Or
             <span>Chofer</span>
             <select value={choferId} onChange={(e) => setChoferId(e.target.value)} disabled={ocupado} data-testid="lote-chofer">
               <option value="">Elige al chofer…</option>
-              {choferes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              {choferes.map((c) => <option key={c.id} value={c.id}>{nombreRepartidor(c)}</option>)}
             </select>
           </label>
         )}

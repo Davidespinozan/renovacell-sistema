@@ -3,9 +3,12 @@
 const CLAVE = 'rc_ultimo_chofer'
 
 /** Chofer que ya viene elegido: el único que hay o, si hay varios, el último que eligió esta persona. */
-export function choferSugerido(choferes: Array<{ id: string }>, ultimo: string | null): string {
+export function choferSugerido(choferes: Array<{ id: string; rol?: string }>, ultimo: string | null): string {
   if (choferes.length === 1) return choferes[0].id
-  return ultimo && choferes.some((c) => c.id === ultimo) ? ultimo : ''
+  if (ultimo && choferes.some((c) => c.id === ultimo)) return ultimo
+  // REPARTIDOR (8 dic 2026): en la lista también va el equipo; si hay un solo chofer de base, ese viene elegido.
+  const base = choferes.filter((c) => !c.rol || c.rol === 'driver')
+  return base.length === 1 ? base[0].id : ''
 }
 export const leerUltimoChofer = (): string | null => { try { return localStorage.getItem(CLAVE) } catch { return null } }
 export const recordarChofer = (id: string): void => { try { localStorage.setItem(CLAVE, id) } catch { /* sin almacenamiento */ } }

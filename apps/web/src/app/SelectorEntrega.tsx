@@ -159,7 +159,7 @@ export function SelectorEntrega({ subtotal, cp, value, onChange, cargar = opcion
         <label style={{ marginTop: 10, padding: '8px 10px', border: '1px solid ' + (value?.lleva_asesor ? 'var(--green-deep)' : 'var(--line)'), borderRadius: 10, fontSize: 12.5, display: 'flex', alignItems: 'center', gap: 8 }} data-testid="entrega-lleva-asesor">
           <input type="checkbox" checked={!!value?.lleva_asesor} data-testid="entrega-lleva-asesor-activar"
             onChange={(e) => { const { horario: _h, lleva_asesor: _l, lleva_asesor_hora: _lh, ...resto } = value ?? { opcion: sel.id }; void _h; void _l; void _lh; onChange(e.target.checked ? { ...resto, opcion: sel.id, lleva_asesor: true } : { ...resto, opcion: sel.id }, ops) }} />
-          <span><b>Lo llevo yo</b> (sin chofer){esAutobusConChofer(sel) ? ' a la central' : ''}: Almacén lo prepara y te lo entrega en sucursal.</span>
+          <span><b>Lo llevo yo</b>{esAutobusConChofer(sel) ? ' a la central' : ''}: Almacén te lo asigna como su chofer; en «Mis entregas» lo recibes, lo marcas entregado con evidencia y registras el cobro.</span>
         </label>
       )}
       {/* CON HORA (7 dic 2026, Alejandra: «para que Almacén sepa a qué hora bajaré por él»). Opcional. */}

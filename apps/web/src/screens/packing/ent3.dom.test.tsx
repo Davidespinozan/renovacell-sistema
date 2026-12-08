@@ -37,6 +37,8 @@ describe('ENT-3 · Empaque', () => {
     expect(metodoSugerido(ent({ opcion: 'recoge', tipo: 'recoge', paqueteria: null }))).toBe('recoge')
     expect(metodoSugerido(ent({ opcion: 'mostrador', tipo: 'mostrador', paqueteria: null }))).toBe('recoge')
     expect(metodoSugerido(null)).toBe('paqueteria')
+    // «Lo llevo yo» (8 dic 2026): va como chofer, asignado a quien lo lleva
+    expect(metodoSugerido(ent({ opcion: 'local_chofer', tipo: 'local', paqueteria: 'chofer', lleva_asesor: { id: 'a', nombre: 'Alejandra' } } as never))).toBe('chofer')
   })
   it('la cola muestra lo prometido y "Listo para recoger" marca el pedido sin guía', async () => {
     h.orders = [pedido('S1', '2026-10-20T10:00Z', ent({ opcion: 'recoge', tipo: 'recoge', paqueteria: null, texto: 'Recoger en Sucursal Renovacell', flete: 0, flete_regla: 0, llega_desde: '2026-10-21', llega_hasta: '2026-10-21', recoge: { lugar: 'Sucursal Renovacell', horario: 'L–S' } }))]
