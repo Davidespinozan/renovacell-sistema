@@ -51,7 +51,7 @@ const guiaAnulada = (s: { provider_meta?: Record<string, unknown> | null }): str
 // Anular la guía de un pedido que aún no sale del local: pide el motivo y, al confirmar el servidor, el pedido vuelve
 // a "Por enviar" para generar una guía nueva.
 /** 8 dic 2026 · «Corregir guía» antes de la salida: se enciende cuando esté aplicada la migración anular_guia_empacado. */
-export const CORREGIR_GUIA_EMPACADO = false
+export const CORREGIR_GUIA_EMPACADO = true
 
 export function AnularGuia({ orderId, guia, folio, anular = anularGuia, etiqueta = 'Anular guía' }: { orderId: string; guia: string; folio: string; anular?: typeof anularGuia; etiqueta?: string }) {
   const [abierto, setAbierto] = useState(false)
