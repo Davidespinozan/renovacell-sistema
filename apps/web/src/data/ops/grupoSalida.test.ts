@@ -5,7 +5,7 @@ const HOY = '2026-11-27'
 describe('almacén · la fila del día se agrupa por cuándo sale y con quién', () => {
   it('paquetería: la hora es el corte y dice con quién va', () => {
     expect(grupoDeSalida({ tipo: 'foraneo', salida: HOY, paqueteria: 'dhl' }, HOY, '15:30')).toEqual({ titulo: 'Sale hoy antes de las 3:30 p.m. · DHL', cuando: 'hoy' })
-    expect(grupoDeSalida({ tipo: 'foraneo', salida: HOY, paqueteria: 'estafeta' }, HOY, '15:30').titulo).toBe('Sale hoy antes de las 3:30 p.m. · Estafeta')
+    expect(grupoDeSalida({ tipo: 'foraneo', salida: HOY, paqueteria: 'estafeta' }, HOY, '15:30').titulo).toBe('Sale hoy antes de las 5:00 p.m. · Estafeta')   // 8 dic · Estafeta recibe hasta las 5
   })
   it('local con chofer: la hora es el inicio del horario prometido', () => {
     const g = grupoDeSalida({ tipo: 'local', salida: HOY, paqueteria: 'chofer', horario: { fecha: HOY, inicio: '16:00', fin: '18:00' } as never }, HOY)

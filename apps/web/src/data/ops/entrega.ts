@@ -455,6 +455,8 @@ export async function guardarEntregaPreferidaDetalle(customerId: string, opcion:
 // la entrega local trae su horario reservado (sale ANTES de que empiece) y la paquetería sale antes de la hora de corte
 // de la regla de entrega. Recoger en sucursal no tiene hora. Nada se inventa.
 export const CORTE_POR_DEFECTO = '15:30'
+/** 8 dic 2026 · Estafeta recibe hasta las 5:00 p.m. (DHL y las demás siguen con el corte de la regla, 3:30 p.m.). */
+export const CORTE_ESTAFETA = '17:00'
 /** «11:00» → «11:00 a.m.», «15:30» → «3:30 p.m.». */
 export function hora12(hhmm: string | null | undefined): string {
   const m = /^(\d{1,2}):(\d{2})/.exec(hhmm ?? ''); if (!m) return ''
@@ -466,7 +468,7 @@ export function salidaDePedido(e: Pick<EntregaPedido, 'tipo' | 'salida'> & Parti
   if (!e || !e.salida || e.tipo === 'mostrador') return null
   const h = e.horario ?? null
   const dia = (h?.fecha || e.salida).slice(0, 10)
-  const hora = e.tipo === 'local' || (h && esAutobusConChofer(e)) ? (h?.inicio ?? null) : e.tipo === 'foraneo' ? corte : null   // AUTOBÚS CON HORARIO · sale con el chofer
+  const hora = e.tipo === 'local' || (h && esAutobusConChofer(e)) ? (h?.inicio ?? null) : e.tipo === 'foraneo' ? ((e.paqueteria ?? '').toLowerCase() === 'estafeta' ? CORTE_ESTAFETA : corte) : null   // AUTOBÚS CON HORARIO · sale con el chofer
   const cuando: SalidaPedido['cuando'] = dia < hoy ? 'atrasado' : dia === hoy ? 'hoy' : 'despues'
   const ddmm = `${dia.slice(8, 10)}/${dia.slice(5, 7)}`
   const conHora = hora ? ` antes de las ${hora12(hora)}` : ''

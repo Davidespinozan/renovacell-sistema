@@ -10,7 +10,8 @@ describe('hora de salida del pedido', () => {
   })
   it('paquetería: sale antes de la hora de corte de la regla de entrega', () => {
     expect(salidaDePedido({ tipo: 'foraneo', salida: HOY, paqueteria: 'dhl' }, HOY, '15:30')!.etiqueta).toBe('Sale hoy antes de las 3:30 p.m.')
-    expect(salidaDePedido({ tipo: 'foraneo', salida: '2026-11-27', paqueteria: 'estafeta' }, HOY, '14:00')!.etiqueta).toBe('Sale el 27/11 antes de las 2:00 p.m.')
+    expect(salidaDePedido({ tipo: 'foraneo', salida: '2026-11-27', paqueteria: 'dhl' }, HOY, '14:00')!.etiqueta).toBe('Sale el 27/11 antes de las 2:00 p.m.')
+    expect(salidaDePedido({ tipo: 'foraneo', salida: '2026-11-27', paqueteria: 'estafeta' }, HOY, '14:00')!.etiqueta).toBe('Sale el 27/11 antes de las 5:00 p.m.')   // 8 dic · Estafeta hasta las 5
   })
   it('atrasado: dice cuándo debió salir; recoger en sucursal no lleva hora; mostrador no aplica', () => {
     const a = salidaDePedido({ tipo: 'local', salida: '2026-11-24', horario: { fecha: '2026-11-24', inicio: '11:00', fin: '11:30' } }, HOY)!

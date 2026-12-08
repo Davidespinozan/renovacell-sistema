@@ -300,7 +300,7 @@ describe('observa.ts · aislamiento', () => {
 
 // ───────────────────────── instrumentación de las Edge Functions ─────────────────────────
 const INSTRUMENTADAS: Record<string, number> = {
-  shipping: 47, 'cfdi-send': 1,   // RASTREO AUTO (4 dic): DHL y Estafeta comparten consultarPaqueteria (−3) +1 cierre automático fallido · EST-4: +2 recolección Estafeta · EST-3: +2 cotización Estafeta · EST-2 (1 dic): +2 rastreo Estafeta · EST-1 (1 dic 2026): +7 en el bloque Estafeta (config, autenticación, rechazo HTTP, código de error, 3 desconocidos) · GO-LIVE (28 oct): +1 (5xx de DHL al crear = desconocido) · T1 v2.0: +11 en el bloque T1 (config inválida, cotización, guía, excepción) · T1-LIVE-02: +1 (autenticación) · DHL D1: +4 (consulta por referencia, get-image, consulta previa: hallada tarde / sin respuesta)
+  shipping: 48, 'cfdi-send': 1,   // RETRASO (8 dic): +1 no se pudo anotar el retraso · RASTREO AUTO (4 dic): DHL y Estafeta comparten consultarPaqueteria (−3) +1 cierre automático fallido · EST-4: +2 recolección Estafeta · EST-3: +2 cotización Estafeta · EST-2 (1 dic): +2 rastreo Estafeta · EST-1 (1 dic 2026): +7 en el bloque Estafeta (config, autenticación, rechazo HTTP, código de error, 3 desconocidos) · GO-LIVE (28 oct): +1 (5xx de DHL al crear = desconocido) · T1 v2.0: +11 en el bloque T1 (config inválida, cotización, guía, excepción) · T1-LIVE-02: +1 (autenticación) · DHL D1: +4 (consulta por referencia, get-image, consulta previa: hallada tarde / sin respuesta)
   'comm-dispatch': 3, 'staff-admin': 2, 'register-doctor': 1,
   'stripe-webhook': 3, 'meta-webhook': 3, 'report-transfer': 3,   // PAGO-DESDE-CONVERSACIÓN (29 oct): +2 (foto del chat no legible, copia a proofs fallida)
 }
