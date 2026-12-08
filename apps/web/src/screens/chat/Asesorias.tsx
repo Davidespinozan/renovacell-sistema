@@ -212,7 +212,7 @@ export function Asesorias({ cliente = clientePorDefecto, intervaloMs = 20_000, e
         : c.dias_restantes != null && c.dias_restantes <= 7 ? { texto: `Tuyo ${c.dias_restantes === 1 ? '1 día' : `${c.dias_restantes} días`} más`, tono: 'dang' } : null,
       carrito: null, testid: 'mi-cliente', persona: c.persona ?? null, onAbrir: () => { void cargar(); abrir(c.conversation_id) },
     })),
-  ].sort((a, b) => (b.at ?? '').localeCompare(a.at ?? ''))
+  ].sort((a, b) => momento(b.at) - momento(a.at))   // 8 dic · por fecha real (el texto mezclaba «T» y espacio y salía revuelto)
   // HILO-PERSONA · la misma persona por varios canales (WhatsApp y portal) aparece UNA vez: la fila más reciente, con
   // sus canales y sus no leídos sumados (al abrirla se ve todo junto).
   const porPersona = new Map<string, FilaChat>()
@@ -326,3 +326,5 @@ export function AsesoriasPantalla() {
   const { role, setScreen } = useRole()
   return <Asesorias esDireccion={role === 'admin'} onAtencion={() => setScreen('av_atencion')} />
 }
+
+const momento = (at: string | null | undefined): number => { const t = at ? Date.parse(at.replace(' ', 'T')) : NaN; return Number.isNaN(t) ? 0 : t }

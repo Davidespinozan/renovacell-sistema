@@ -48,11 +48,12 @@ describe('estado en una línea', () => {
 })
 
 describe('<BandejaConversaciones>', () => {
-  it('abre en "Por atender" con conteos, lo urgente primero; las pestañas cambian la lista', async () => {
+  it('abre en "Por atender" con conteos, ordenada por el último mensaje (8 dic · David); las pestañas cambian la lista', async () => {
     montar()
     await waitFor(() => expect(screen.getAllByTestId('bq-item')).toHaveLength(2))
-    expect(screen.getAllByTestId('bq-item')[0]).toHaveTextContent('Dra.Maria Jose Vea C.')
-    expect(screen.getAllByTestId('bq-item')[0]).toHaveTextContent('La wegovy')
+    expect(screen.getAllByTestId('bq-item')[0]).toHaveTextContent('Clínica Sol')            // hace 15 min
+    expect(screen.getAllByTestId('bq-item')[1]).toHaveTextContent('Dra.Maria Jose Vea C.')  // hace 1 h
+    expect(screen.getAllByTestId('bq-item')[1]).toHaveTextContent('La wegovy')
     expect(screen.getByTestId('bq-vista-por_atender')).toHaveTextContent('Por atender2')
     fireEvent.click(screen.getByTestId('bq-vista-en_atencion'))
     expect(screen.getAllByTestId('bq-item')).toHaveLength(1); expect(screen.getByTestId('bq-estado')).toHaveTextContent('Atiende Lucía · Ventas')
@@ -70,7 +71,7 @@ describe('<BandejaConversaciones>', () => {
   })
   it('al elegir una conversación se abre a la derecha; sin asesor se asigna desde ahí', async () => {
     const s = montar()
-    fireEvent.click((await screen.findAllByTestId('bq-item'))[0])
+    fireEvent.click((await screen.findAllByTestId('bq-item')).find((x) => x.textContent?.includes('Dra.Maria'))!)
     const panel = await screen.findByTestId('bq-panel')
     await waitFor(() => expect(panel).toHaveTextContent('Dra.Maria Jose Vea C. · sin cuenta'))
     const sel = await within(panel).findByRole('combobox', { name: 'Vendedor para esta conversación' })

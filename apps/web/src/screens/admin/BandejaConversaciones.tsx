@@ -101,6 +101,8 @@ export function BandejaConversaciones({ cliente = clientePorDefecto, chat = chat
     return (datos?.conversaciones ?? []).filter((c) =>
       (vista === 'todas' || c.grupo === vista) && (fuente === 'todas' || c.contacto?.fuente === fuente) &&
       (!q || [nombreSolicitud(c), c.contacto?.detalle, c.contacto?.ultimo_texto, c.seller_nombre].some((x) => (x ?? '').toLowerCase().includes(q))))
+      // 8 dic · David: «todas desordenadas». Se ordenan por el último mensaje: el más reciente arriba (minuto y hora).
+      .sort((a, b) => (a.hace_min ?? Number.MAX_SAFE_INTEGER) - (b.hace_min ?? Number.MAX_SAFE_INTEGER))
   }, [datos, vista, fuente, busca])
   const seleccion = datos?.conversaciones.find((c) => c.conversation_id === abierta) ?? null
   const n = datos?.resumen
