@@ -328,6 +328,7 @@ function OfrecerPromo({ onVer, cargar = oportunidadesPromo }: { onVer: () => voi
 function PorCobrarEquipo({ pedidos, onVerTodos }: { pedidos: ReturnType<typeof useAllOrders>['data']; onVerTodos: () => void }) {
   const { byOrder: dinero } = useOrderMoney()
   const [cobrando, setCobrando] = useState<(typeof pedidos)[number] | null>(null)
+  const [verTodosCobrar, setVerTodosCobrar] = useState(false)
   const conMonto = useMemo(() => pedidos.filter((o) => (o.total ?? 0) > 0), [pedidos])
   const esperan = useMemo(() => pedidosPorConfirmar(conMonto, dinero).sort((a, b) => ((a.created_at ?? '') < (b.created_at ?? '') ? -1 : 1)), [conMonto, dinero])
   const despues = useMemo(() => pedidosPorCobrarSinConfirmar(conMonto, dinero)
@@ -356,12 +357,18 @@ function PorCobrarEquipo({ pedidos, onVerTodos }: { pedidos: ReturnType<typeof u
       )}
       {despues.length > 0 && (
         <Seccion titulo={`Por cobrar ya surtidos · ${money(suma(despues))}`} nivel="continuar" conteo={despues.length} id="dir-por-cobrar">
-          <div className="tasklist">{despues.slice(0, 6).map((o) => {
+          {/* 7 dic · Toño: «quiero picarle a ver los 7 más y no se puede; habilítalo y un scroll». Se abren todos con scroll. */}
+          <div className="tasklist" style={verTodosCobrar ? { maxHeight: 480, overflowY: 'auto', overscrollBehavior: 'contain' } : undefined} data-testid="dir-por-cobrar-lista">{(verTodosCobrar ? despues : despues.slice(0, 6)).map((o) => {
             const d = dinero[o.id]
             const extra = d?.credito_autorizado ? (d.due_date ? `crédito ${d.vencido ? 'VENCIDO el' : 'vence el'} ${fmtDate(d.due_date)}` : 'crédito') : 'paga al recibir'
             return fila(o, extra, 'dir-por-cobrar')
           })}
-          {despues.length > 6 && <div className="taskrow rh-decision-mas">y {despues.length - 6} más</div>}</div>
+          {despues.length > 6 && (
+            <button type="button" className="taskrow rh-decision-mas" style={{ width: '100%', cursor: 'pointer', justifyContent: 'center', fontWeight: 600, color: 'var(--green-deep)' }}
+              onClick={() => setVerTodosCobrar((v) => !v)} data-testid="dir-por-cobrar-mas">
+              {verTodosCobrar ? 'Ver menos' : `Ver los ${despues.length - 6} más`}
+            </button>
+          )}</div>
         </Seccion>
       )}
       {cobrando && <CobrarPedido pedido={cobrando} onClose={() => setCobrando(null)} onHecho={(t) => { setCobrando(null); toast(t) }} />}
