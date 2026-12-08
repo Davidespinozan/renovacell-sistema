@@ -9,11 +9,28 @@ import { createClient } from 'jsr:@supabase/supabase-js@2'
 import { conCors } from '../_shared/cors.ts'
 import { resolverQuien, tieneRol } from '../_shared/quien.ts'
 import { buildRateRequest, dhlBaseUrl, fetchConTimeout, parseRates, TIMEOUT_COTIZACION_MS, type NeutralShipper } from '../shipping/dhl.ts'
-import { fechaPlaneadaDhl, paqueteEstimado, promesaDeServicios, serviciosCotizados } from '../_shared/cotizarEnvio.ts'
+import { fechaPlaneadaDhl, paqueteEstimado, promesaDeServicios, salidaPaqueteria, serviciosCotizados } from '../_shared/cotizarEnvio.ts'
+import { ESTAFETA_FRECUENCIA, leerFrecuenciaEstafeta, type CoberturaEstafeta } from '../_shared/coberturaEstafeta.ts'
 
 const cors = { 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' }
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } })
 const t = (v: unknown) => (typeof v === 'string' ? v.trim() : '')
+
+// COBERTURA ESTAFETA (8 dic 2026) · su página pública «Frecuencia de entrega»: token + cookie de la forma y un POST por C.P.
+async function coberturaEstafeta(origen: string, cp: string): Promise<CoberturaEstafeta> {
+  try {
+    const cab = { 'User-Agent': 'Mozilla/5.0 (Renovacell cobertura)', 'Accept-Language': 'es-MX' }
+    const f = await fetchConTimeout(fetch, `${ESTAFETA_FRECUENCIA}/`, { headers: cab }, 10_000)
+    const html = await f.text()
+    const token = /name="__RequestVerificationToken" type="hidden" value="([^"]+)"/.exec(html)?.[1]
+    const cookie = (f.headers.getSetCookie?.() ?? []).map((c) => c.split(';')[0]).join('; ')
+    if (!f.ok || !token) return { ok: false, error: 'Estafeta no respondió.' }
+    const body = new URLSearchParams({ __RequestVerificationToken: token, countryOrigin: '0', originZipCode: origen, destinationZipCode: cp })
+    const r = await fetchConTimeout(fetch, `${ESTAFETA_FRECUENCIA}/Frecuencia-de-entrega/`, { method: 'POST', headers: { ...cab, 'Content-Type': 'application/x-www-form-urlencoded', ...(cookie ? { Cookie: cookie } : {}) }, body: body.toString() }, 12_000)
+    if (!r.ok) return { ok: false, error: 'Estafeta no respondió.' }
+    return leerFrecuenciaEstafeta(await r.text())
+  } catch { return { ok: false, error: 'Estafeta tardó demasiado.' } }
+}
 
 Deno.serve(conCors(async (req) => {
   if (req.method !== 'POST') return json(405, { error: 'método no permitido' })
@@ -23,15 +40,19 @@ Deno.serve(conCors(async (req) => {
   const q = await resolverQuien(caller, admin)
   if (!q.ok) return json(q.status, q.body)
   const esDoctor = tieneRol(q.quien, ['doctor'])
-  if (!esDoctor && !tieneRol(q.quien, ['admin', 'pos', 'warehouse'])) return json(403, { error: 'no_autorizado' })
+  if (!esDoctor && !tieneRol(q.quien, ['admin', 'pos', 'warehouse', 'packing'])) return json(403, { error: 'no_autorizado' })
   if (esDoctor && !q.quien.verified) return json(403, { error: 'no_verificado', message: 'Tu cuenta aún no está verificada.' })
-  const b = await req.json().catch(() => ({})) as { cp?: string; ciudad?: string; estado?: string; piezas?: number }
-  const cp = t(b.cp).replace(/\D/g, ''); const piezas = Math.round(Number(b.piezas))
+  const b = await req.json().catch(() => ({})) as { cp?: string; ciudad?: string; estado?: string; piezas?: number; cobertura?: boolean }
+  // COBERTURA (8 dic 2026, regla de Alberto) · «¿llega mañana a este C.P.?»: DHL (cotización real con la salida de hoy o
+  // del siguiente día hábil) + Estafeta (frecuencia de entrega). Solo el equipo; no guarda cotización.
+  const cobertura = b.cobertura === true
+  if (cobertura && esDoctor) return json(403, { error: 'no_autorizado' })
+  const cp = t(b.cp).replace(/\D/g, ''); const piezas = cobertura ? Math.max(1, Math.round(Number(b.piezas)) || 1) : Math.round(Number(b.piezas))
   if (!/^\d{5}$/.test(cp)) return json(400, { error: 'cp', message: 'El código postal debe tener 5 dígitos.' })
   if (!(piezas >= 1 && piezas <= 500)) return json(400, { error: 'piezas' })
 
   const user = Deno.env.get('DHL_API_USERNAME'), pass = Deno.env.get('DHL_API_PASSWORD'), account = Deno.env.get('DHL_ACCOUNT_NUMBER')
-  if (!user || !pass || !account) return json(501, { error: 'sin_paqueteria', message: 'La cotización en línea no está disponible: se usa la regla de entrega.' })
+  if (!cobertura && (!user || !pass || !account)) return json(501, { error: 'sin_paqueteria', message: 'La cotización en línea no está disponible: se usa la regla de entrega.' })
   const [{ data: cfg }, { data: c }] = await Promise.all([
     admin.from('entrega_config').select('paquete_kg_base, paquete_kg_pieza, paquete_largo_cm, paquete_ancho_cm, paquete_alto_cm, corte, dias_paqueteria').eq('id', 1).maybeSingle(),
     admin.from('company_settings').select('shipping_name, shipping_address, shipping_cp, shipping_city, shipping_state, shipping_country, shipping_phone, shipping_email').eq('id', 'default').maybeSingle(),
@@ -50,8 +71,24 @@ Deno.serve(conCors(async (req) => {
   const receptor = { name: 'Cliente', address: { line1: 'Por confirmar', cp, city: t(b.ciudad) || 'Mexico', state: t(b.estado) } }
   const pedir = (planeada?: string) => fetchConTimeout(fetch, `${dhlBaseUrl(Deno.env.get('DHL_API_ENV'))}/rates`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Basic ' + btoa(`${user}:${pass}`) },
-    body: JSON.stringify(buildRateRequest(shipper, receptor, pkg, account, planeada)),
+    body: JSON.stringify(buildRateRequest(shipper, receptor, pkg, account ?? "", planeada)),
   }, Math.min(TIMEOUT_COTIZACION_MS, 15_000))
+  if (cobertura) {
+    const salida = salidaPaqueteria(ahora, regla)
+    const dhl = (async () => {
+      if (!user || !pass || !account) return { ok: false, error: 'DHL no está conectado.' }
+      try {
+        let r = await pedir(fechaPlaneadaDhl(ahora, regla))
+        if (!r.ok) { await r.body?.cancel().catch(() => {}); r = await pedir() }
+        const data = await r.json().catch(() => ({}))
+        if (!r.ok) return { ok: false, error: 'DHL no respondió la cotización.' }
+        const servicios = serviciosCotizados(parseRates(data))
+        return servicios.length ? { ok: true, servicios } : { ok: false, error: 'DHL no ofrece servicio a ese código postal.' }
+      } catch { return { ok: false, error: 'DHL tardó demasiado.' } }
+    })()
+    const [d, e] = await Promise.all([dhl, coberturaEstafeta(shipper.cp, cp)])
+    return json(200, { cp, salida, dhl: d, estafeta: e })
+  }
   try {
     let r = await pedir(fechaPlaneadaDhl(ahora, regla))
     if (!r.ok) { await r.body?.cancel().catch(() => {}); r = await pedir() }   // DHL no acepta esa salida (p. ej. ya no recoge hoy): la de siempre, siguiente día hábil

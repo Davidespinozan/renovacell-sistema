@@ -36,6 +36,7 @@ import { esEnvioACentral } from '../../data/ops/autobusCentral'   // AUTOBÚS CO
 import { GuiaCentral } from '../driver/DejarEnCentral'
 import { BotonDeshacerEntrega } from '../packing/DeshacerEntrega'   // DESHACER ENTREGA (5 dic)
 import { deshacible } from '../../data/ops/deshacerEntrega'
+import { BotonCobertura } from '../../app/CoberturaCP'   // COBERTURA POR C.P. (8 dic)
 
 interface Row {
   order: OrderWithItems
@@ -154,9 +155,10 @@ export function Seguimiento({ embebido = false, soloEtapas }: { embebido?: boole
     <div className="grid" style={{ gap: 16 }}>
       {!embebido && <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
         <div className="eyebrow">Seguimiento de envíos</div>
+        <div style={{ marginLeft: 'auto' }}><BotonCobertura /></div>
         <ExportButton
           name="seguimiento-envios"
-          style={{ marginLeft: 'auto' }}
+          style={{}}
           rows={rows.map((r) => {
             const client = clienteDePedido(r.order)
             const method = r.shipment
