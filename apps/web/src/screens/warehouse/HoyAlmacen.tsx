@@ -17,7 +17,7 @@ import { lugarCorto, orderAddress, formatAddress } from '../../data/ops/shipping
 import { recoleccionDe } from '../../data/shipping/recoleccion'
 import { AsignarModal, EntregaPill, conGuiaSinSalida, entregaDe, metodoSugerido, ordenarPorSalida } from '../packing/Cola'
 import { textoSiguientePaso } from '../../data/ops/entregarChofer'
-import { agruparPorSalida, grupoDeSalida, textoLlevarACentral } from '../../data/ops/entrega'
+import { agruparPorDia, grupoDeSalida, grupoDelDia, horaDelRenglon, textoLlevarACentral } from '../../data/ops/entrega'
 import { useCorteEntrega } from '../../data/hooks/useCorteEntrega'
 import { envioVigente } from '../../data/ops/seguimiento'
 import { markShipped } from '../../data/store/ordersStore'
@@ -118,8 +118,9 @@ export function HoyAlmacen() {
   const atrasado = (o: OrderWithItems) => grupoDeSalida(entregaDe(o), hoy, corte).cuando === 'atrasado'
   const nAtrasados = casos.filter(atrasado).length
   const visibles = filtro === 'todos' ? casos : filtro === 'atrasados' ? casos.filter(atrasado) : filtro === 'preparar' ? casos.filter((c) => c.__accion.tipo === 'preparar') : filtro === 'salir' ? casos.filter((c) => c.__accion.tipo !== 'preparar' && !seRecogeAqui(c)) : filtro === 'recoger' ? porMarcarRecoger : []
-  // Los atrasados van en UN solo grupo (antes: un grupito por cada día y paquetería); cada renglón dice cuándo debió salir.
-  const grupos = agruparPorSalida(visibles, (o) => { const g = grupoDeSalida(entregaDe(o), hoy, corte); return g.cuando === 'atrasado' ? { titulo: 'Ya pasó su fecha de salida', cuando: g.cuando } : g })
+  // Los atrasados van en UN solo grupo; cada renglón dice cuándo debió salir. 8 dic 2026 (David: «muy confuso, son locales y
+  // salen separados»): un grupo por DÍA y POR CÓMO SALE (todo lo del chofer junto); la hora va en cada pedido.
+  const grupos = agruparPorDia(visibles, (o) => grupoDelDia(entregaDe(o), hoy, corte))
   // Ya salió (En camino): el «Debió salir el …» en rojo ya no aplica (Alberto, 2 dic).
   const debioSalir = (o: OrderWithItems) => { if (o.status === 'shipped') return null; const g = grupoDeSalida(entregaDe(o), hoy, corte); return g.cuando === 'atrasado' ? g.titulo.replace(/ antes de las [^·]+/, ' ').replace(/\s+/g, ' ').trim() : null }
   const verRecoger = (filtro === 'todos' || filtro === 'recoger') && recoger.length > 0
@@ -228,6 +229,7 @@ export function HoyAlmacen() {
         <span className="taskrow-d"><span className="mono">{o.external_ref}</span> · {cajasTexto(o)} · {lugarDe(o)}</span>
         {debioSalir(o) && <span className="taskrow-d hoy-renglon-atraso">{debioSalir(o)}</span>}
       </span>
+      {!debioSalir(o) && horaDelRenglon(entregaDe(o), hoy) && <span className="pill p-neu" style={{ whiteSpace: 'nowrap' }} data-testid="hoy-hora">{horaDelRenglon(entregaDe(o), hoy)}</span>}
       <MarcaNota r={notas[o.id]} />
       <span className={'pill ' + paso.pill} data-testid="hoy-paso">{paso.texto}</span>
     </button>

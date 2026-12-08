@@ -514,3 +514,43 @@ export function agruparPorSalida<T>(lista: T[], grupoDe: (x: T) => GrupoSalida):
   }
   return out
 }
+
+/** FILA POR DÍA Y POR CÓMO SALE (8 dic 2026, David: «ta muy confuso… son locales y salen separados»). Antes cada hora del
+ *  chofer era su propio grupo. Ahora: un grupo por día y medio — «Hoy · Chofer» (locales y los que el chofer lleva a la
+ *  central, cada pedido con su hora), «Hoy · DHL (antes de las 3:30 p.m.)», «Mañana · Estafeta», «Lo recogen hoy»… */
+const DIAS_CORTOS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb']
+export function diaCorto(dia: string, hoy: string): string {
+  if (dia === hoy) return 'Hoy'
+  const [y, m, d] = dia.split('-').map(Number)
+  const f = new Date(Date.UTC(y, m - 1, d))
+  const manana = new Date(Date.UTC(Number(hoy.slice(0, 4)), Number(hoy.slice(5, 7)) - 1, Number(hoy.slice(8, 10)) + 1)).toISOString().slice(0, 10)
+  if (dia === manana) return 'Mañana'
+  return `${DIAS_CORTOS[f.getUTCDay()]} ${dia.slice(8, 10)}/${dia.slice(5, 7)}`
+}
+export interface GrupoDia extends GrupoSalida { orden: string }
+export function grupoDelDia(e: Parameters<typeof salidaDePedido>[0] & { lleva_asesor?: unknown }, hoy: string, corte: string = CORTE_POR_DEFECTO): GrupoDia {
+  const s = salidaDePedido(e, hoy, corte)
+  if (!e || !s) return { titulo: e?.tipo === 'mostrador' ? 'Entrega en mostrador' : 'Sin fecha de salida', cuando: 'sin', orden: '9|' }
+  if (s.cuando === 'atrasado') return { titulo: 'Ya pasó su fecha de salida', cuando: 'atrasado', orden: '0|' }
+  const dia = s.orden.slice(0, 10), cuando = diaCorto(dia, hoy)
+  const chofer = e.tipo === 'local' || !!e.lleva_asesor || (!!e.horario && esAutobusConChofer(e))
+  if (e.tipo === 'recoge') return { titulo: `Lo recogen · ${cuando.toLowerCase()}`, cuando: s.cuando, orden: `1|${dia}|5` }
+  if (chofer) return { titulo: `${cuando} · Chofer`, cuando: s.cuando, orden: `1|${dia}|4` }
+  const p = (e.paqueteria ?? '').toLowerCase()
+  const nombre = p ? (NOMBRE_PAQUETERIA[p as Paqueteria] ?? p.toUpperCase()) : 'Paquetería'
+  const rango = p === 'dhl' ? 1 : p === 'estafeta' ? 2 : 3   // mismo orden que Preparar: DHL, Estafeta, otras, chofer, recogen
+  return { titulo: `${cuando} · ${nombre}${s.hora ? ` (antes de las ${hora12(s.hora)})` : ''}`, cuando: s.cuando, orden: `1|${dia}|${rango}|${nombre}` }
+}
+/** Hora que se ve en cada pedido del chofer: «11:00 a.m.» o «10:30 a.m. · central ETN». */
+export function horaDelRenglon(e: Parameters<typeof salidaDePedido>[0] & { lleva_asesor?: unknown }, hoy: string): string | null {
+  const s = salidaDePedido(e, hoy)
+  if (!e || !s || !s.hora || e.tipo === 'foraneo' && !(e.horario && esAutobusConChofer(e))) return null
+  const central = e.horario && esAutobusConChofer(e) ? ` · central ${NOMBRE_PAQUETERIA[e.paqueteria!] ?? ''}`.trimEnd() : ''
+  return `${hora12(s.hora)}${central}`
+}
+/** Agrupa (sin importar si vienen salteados) y ordena los grupos; dentro de cada grupo respeta el orden que traían. */
+export function agruparPorDia<T>(lista: T[], grupoDe: (x: T) => GrupoDia): Array<GrupoSalida & { items: T[] }> {
+  const m = new Map<string, GrupoDia & { items: T[] }>()
+  for (const x of lista) { const g = grupoDe(x); const ya = m.get(g.titulo); if (ya) ya.items.push(x); else m.set(g.titulo, { ...g, items: [x] }) }
+  return [...m.values()].sort((a, b) => (a.orden < b.orden ? -1 : a.orden > b.orden ? 1 : 0)).map(({ orden: _o, ...g }) => g)
+}

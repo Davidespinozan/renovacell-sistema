@@ -38,7 +38,8 @@ beforeEach(() => {
 describe('<HoyAlmacen> · lista y detalle (computadora)', () => {
   it('los pedidos van en renglones cortos, agrupados por cuándo salen y con quién', () => {
     render(<HoyAlmacen />)
-    expect(screen.getAllByTestId('hoy-grupo').map((g) => g.textContent)).toEqual([' Sale hoy antes de las 3:30 p.m. · DHL (1)', ' Sale hoy antes de las 4:00 p.m. · chofer (2)'])
+    expect(screen.getAllByTestId('hoy-grupo').map((g) => g.textContent)).toEqual([' Hoy · DHL (antes de las 3:30 p.m.) (1)', ' Hoy · Chofer (2)'])   // 8 dic: por día y por cómo sale
+    expect(screen.getAllByTestId('hoy-hora').map((x) => x.textContent)).toContain('4:00 p.m.')            // la hora va en cada pedido del chofer
     const fila = screen.getByTestId('hoy-caso-o1')
     expect(fila).toHaveTextContent('Rocio Ugalde Pedroza')          // el nombre ya no sale en MAYÚSCULAS
     expect(fila).toHaveTextContent('S1 · 2 cajas · Culiacán')
