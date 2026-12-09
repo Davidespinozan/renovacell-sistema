@@ -64,6 +64,8 @@ export function Devoluciones() {
 
       <div className="card">
         <div className="eyebrow">En revisión de Dirección</div>
+        {/* 8 dic · Claudia «no lo deja poner nada»: aquí solo se ve; la decisión se toma en otra pantalla. */}
+        {porDisponer.length > 0 && <p style={{ margin: '4px 0 8px', fontSize: 12.5, color: 'var(--ink-3)' }}>Aquí solo se ve. Dirección decide si vuelve a venta o es merma en <b>Inventario → Control de inventario → Devoluciones por disponer</b>.</p>}
         {porDisponer.length === 0 ? <div className="op-vacio"><Vacio plano icono="check" titulo="Nada pendiente" /></div> : (
           <table className="tbl-cards">
             <thead><tr><th>Pedido</th><th>Producto</th><th>Lote</th><th>Cant.</th><th>Inspección</th></tr></thead>
