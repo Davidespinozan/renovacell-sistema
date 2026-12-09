@@ -22,3 +22,18 @@ describe('REPARTIDOR · cualquiera del equipo puede llevar entregas (8 dic 2026)
     expect(nombreRepartidor(claudia)).toBe('Claudia Lopez (Dirección)')
   })
 })
+
+// QUIÉN RECIBE (8 dic 2026, Alejandra): el contacto del domicilio llega al pedido y lo ve el chofer.
+import { locationToShippingAddress } from './doctorLocation'
+import { deliveryOf } from '../mock/profiles'
+describe('quién recibe', () => {
+  it('el contacto del domicilio pasa al pedido', () => {
+    const a = locationToShippingAddress({ line1: 'Calle 1', postal_code: '50000', city: 'Toluca', state: 'Estado de México', contact_name: 'Dania Macedo', contact_phone: '7224294807' } as never)
+    expect(a.contact).toBe('Dania Macedo')
+    expect(a.phone).toBe('7224294807')
+  })
+  it('el chofer ve a quién entregarle si no es el cliente', () => {
+    const o = { doctor_id: null, shipping_meta: { customer: { name: 'Miguel Macedo' }, address: { line1: 'Calle 1', contact: 'Dania Macedo', phone: '7224294807' } } }
+    expect(deliveryOf(o).name).toContain('recibe Dania Macedo')
+  })
+})

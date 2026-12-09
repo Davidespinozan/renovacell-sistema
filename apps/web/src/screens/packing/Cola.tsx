@@ -60,7 +60,8 @@ import { envioDePaquete, extrasDe, extrasSinGuia, lugarDe, nombrePaqueteriaExtra
 function receiverOf(order: OrderWithItems): Receiver {
   const meta = (order.shipping_meta ?? {}) as { customer?: { name?: string; phone?: string | null } | null }
   const address = orderAddress(order.shipping_meta, null) ?? { line1: '' }
-  const name = meta.customer?.name ?? ''
+  // QUIÉN RECIBE (8 dic 2026, Alejandra): la guía va a nombre de quien recibe cuando el domicilio lo trae.
+  const name = (address as { contact?: string }).contact?.trim() || meta.customer?.name || ''
   return { name, address: { ...address, phone: address.phone ?? meta.customer?.phone ?? '' } }
 }
 

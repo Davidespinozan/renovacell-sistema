@@ -39,7 +39,7 @@ export function ResumenVenta({ o }: { o: OrderWithItems }) {
       <div><dt>Cliente</dt><dd>{capitalizarNombre(cliente.name) || cliente.name || '—'}{dir?.phone ? <small>Tel. {dir.phone}</small> : null}</dd></div>
       <div><dt>Pago</dt><dd><span className={'pill ' + (pagado ? 'p-ok' : o.status === 'cancelled' ? 'p-neu' : 'p-warn')} data-testid="resumen-pago">{estadoPago}</span>{o.payment_method ? <small>{textoMetodoPago(o.payment_method)}</small> : null}</dd></div>
       <div><dt>Entrega</dt><dd data-testid="resumen-entrega">{comoLlega}{cuando ? <small>{cuando}</small> : null}</dd></div>
-      <div><dt>{recoge ? 'Dónde recoge' : 'Dirección'}</dt><dd data-testid="resumen-direccion">{sinDireccion ? <span className="resumen-venta-falta">Falta la dirección</span> : dondeTexto || '—'}{dir?.refs ? <small>Ref.: {dir.refs}</small> : null}</dd></div>
+      <div><dt>{recoge ? 'Dónde recoge' : 'Dirección'}</dt><dd data-testid="resumen-direccion">{sinDireccion ? <span className="resumen-venta-falta">Falta la dirección</span> : dondeTexto || '—'}{dir?.contact ? <small>Recibe: {dir.contact}</small> : null}{dir?.refs ? <small>Ref.: {dir.refs}</small> : null}</dd></div>
       <div><dt>Factura</dt><dd data-testid="resumen-factura">{o.invoice_requested ? 'Sí, la pidió' : 'No'}</dd></div>
       {desc && <div><dt>Descuento</dt><dd data-testid="resumen-descuento">{textoDescuento(desc)}{ahorro > 0.004 ? <small>ahorra {moneyExacto(ahorro)} · {desc.motivo ?? ''}</small> : desc.motivo ? <small>{desc.motivo}</small> : null}</dd></div>}
       <div><dt>Total</dt><dd><b>{moneyExacto(total)}</b><small>{Number(o.shipping_cost ?? 0) > 0 ? `incluye envío ${moneyExacto(Number(o.shipping_cost))}` : 'envío sin costo'} · pedido el {fmtDate(o.created_at)}</small></dd></div>

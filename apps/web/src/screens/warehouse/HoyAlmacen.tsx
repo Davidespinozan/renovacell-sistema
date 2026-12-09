@@ -222,7 +222,7 @@ export function HoyAlmacen() {
         })()}
         <div>
           <h4>{recoge ? 'Entrega' : 'Dirección'}</h4>
-          <div className="hoy-detalle-dir">{recoge ? ent?.texto : dir ? formatAddress(dir) : <span style={{ color: 'var(--warn)' }}>Sin dirección en el pedido</span>}{dir?.refs ? `\nRef.: ${dir.refs}` : ''}{dir?.phone ? `\nTel: ${dir.phone}` : ''}</div>
+          <div className="hoy-detalle-dir">{recoge ? ent?.texto : dir ? formatAddress(dir) : <span style={{ color: 'var(--warn)' }}>Sin dirección en el pedido</span>}{dir?.refs ? `\nRef.: ${dir.refs}` : ''}{dir?.contact ? `\nRecibe: ${dir.contact}` : ''}{dir?.phone ? `\nTel: ${dir.phone}` : ''}</div>
         </div>
         <ContactoCliente orderId={o.id} />
         {errDespacho[o.id] && <div role="alert" style={{ fontSize: 12.5, color: 'var(--danger)' }}>{errDespacho[o.id]}</div>}

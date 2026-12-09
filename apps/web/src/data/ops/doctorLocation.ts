@@ -26,6 +26,7 @@ export function locationToShippingAddress(loc: DoctorLocation): ShippingAddress 
     state: loc.state || undefined,
     refs: loc.reference_notes ?? undefined,
     phone: loc.contact_phone ?? undefined,
+    contact: loc.contact_name?.trim() || undefined,   // QUIÉN RECIBE (8 dic 2026): antes se perdía al pasar al pedido
   }
 }
 
@@ -43,6 +44,7 @@ export function legacyShippingToLocation(shipping: ShippingAddress | null | unde
     state: (shipping.state ?? '').trim(),
     reference_notes: shipping.refs ?? null,
     contact_phone: shipping.phone ?? null,
+    contact_name: shipping.contact ?? null,
     is_default: true,
     active: true,
   }

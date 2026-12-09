@@ -14,6 +14,7 @@ export interface ShippingAddress {
   state?: string
   refs?: string        // referencias / entre calles
   phone?: string       // teléfono de contacto de la entrega
+  contact?: string     // QUIÉN RECIBE (8 dic 2026, Alejandra): puede no ser el cliente; sale en Almacén, chofer y guía
   // AUTOBÚS SOLO CIUDAD (4 dic 2026) · «recoge en terminal» (ETN / Unidos / Norte de Sinaloa): sin calle ni C.P.
   tipo?: 'terminal'
   ocurre?: boolean

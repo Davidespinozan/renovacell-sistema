@@ -222,7 +222,7 @@ export function Surtido() {
                     return (
                       <div>
                         <h4>{recoge ? 'Entrega' : 'Dirección'}</h4>
-                        <div className="hoy-detalle-dir">{recoge ? ent?.texto : dir ? formatAddress(dir) : <span style={{ color: 'var(--warn)' }}>Sin dirección en el pedido</span>}{dir?.refs ? `\nRef.: ${dir.refs}` : ''}{dir?.phone ? `\nTel: ${dir.phone}` : ''}</div>
+                        <div className="hoy-detalle-dir">{recoge ? ent?.texto : dir ? formatAddress(dir) : <span style={{ color: 'var(--warn)' }}>Sin dirección en el pedido</span>}{dir?.refs ? `\nRef.: ${dir.refs}` : ''}{dir?.contact ? `\nRecibe: ${dir.contact}` : ''}{dir?.phone ? `\nTel: ${dir.phone}` : ''}</div>
                       </div>
                     )
                   })()}

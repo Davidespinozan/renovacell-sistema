@@ -82,5 +82,8 @@ export function deliveryOf(order: { doctor_id: string | null; shipping_meta?: un
   const c = clienteDePedido(order)
   const a = (order.shipping_meta as { address?: ShippingAddress } | null)?.address
   const addr = a?.line1 ? formatAddress(a) : `${c.address}, ${c.city}`
-  return { name: c.name, addr, phone: (a?.phone && a.phone.trim()) || c.phone }
+  // QUIÉN RECIBE (8 dic 2026, Alejandra): si el domicilio trae otra persona, el chofer ve a quién entregarle.
+  const recibe = a?.contact?.trim()
+  const name = recibe && recibe.toLowerCase() !== (c.name ?? '').trim().toLowerCase() ? `${c.name} · recibe ${recibe}` : c.name
+  return { name, addr, phone: (a?.phone && a.phone.trim()) || c.phone }
 }
