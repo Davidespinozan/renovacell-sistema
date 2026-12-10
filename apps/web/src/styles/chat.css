@@ -866,3 +866,6 @@ body:has(.overlay) .ae-lanzador, body:has(.sheet-wrap) .ae-lanzador{display:none
 .tc-pick--on .tc-pick-check{background:var(--green-deep);border-color:var(--green-deep)}
 .tc-pick-grupo .tc-pick-nombre{color:var(--green-deep)}
 .tc-grupo-abrir .rc-name,.tc-grupo-abrir .rc-state{display:block}
+/* 10 dic 2026 (David: «el agente de IA está estorbando para contestar el mensaje»): con una conversación abierta (hay caja
+   para escribir) el robot se oculta para no tapar el botón de enviar; vuelve al cerrar la conversación. */
+body:has(.rc-composer) .ae-lanzador, body:has(.av-composer) .ae-lanzador{display:none}
