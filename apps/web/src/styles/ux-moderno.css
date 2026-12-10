@@ -77,7 +77,6 @@ body,.main{background:var(--ux-bg)}
 
 /* ── Menú lateral: sin grupos de un solo elemento a la vista y firma del operador discreta ──────── */
 .side-stryv{padding:8px 10px;font-size:11px;gap:4px}
-.ae-lanzador{display:none !important}   /* el asistente se abre desde el encabezado */
 /* La pieza de explicación ya no es una tarjeta */
 .page-h,.page-h.page-h--lead{background:none !important;border:0 !important;box-shadow:none !important;padding:0 !important;margin:0 0 4px !important;overflow:visible}
 .page-h::before,.page-h::after{display:none !important}

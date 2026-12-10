@@ -2,8 +2,6 @@
 // buscador GLOBAL (indexado, acotado por rol) y campana.
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { pedirFiltro } from '../data/store/filtroInicial'
-import { Sparkles } from 'lucide-react'
-import { ROLES_EQUIPO, abrirAsistente } from './AsistenteEquipo'
 import { Icon } from './icons'
 import { BrandLogo } from './BrandLogo'
 import { getRole, getScreenDef, getNav, pantallasAlcanzables, COMMON_SCREEN, CHAT_SCREEN, STRYV_CARE_SCREEN } from './roles'
@@ -132,10 +130,7 @@ export function TopBar({ onMenu }: { onMenu: () => void }) {
             </div>
           )}
         </div>
-        {/* UX MODERNO · el asistente del equipo vive aquí (antes flotaba sobre el contenido y ocupaba un lugar de la barra de abajo) */}
-        {ROLES_EQUIPO.includes(role ?? '') && (
-          <button type="button" className="icobtn" onClick={abrirAsistente} aria-label="Pregúntale al sistema" title="Pregúntale al sistema" data-testid="top-asistente"><Sparkles size={18} /></button>
-        )}
+        {/* 10 dic 2026 · el asistente del equipo volvió a ser burbuja abajo a la derecha (David). */}
         <NotifBell />
       </div>
     </header>

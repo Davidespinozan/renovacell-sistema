@@ -6,7 +6,7 @@
 /* ── Asistente del equipo: en celular vive en la barra de abajo; en escritorio flota sin tapar el contenido ── */
 .ae-lanzador{z-index:40}
 body.drawer-open .ae-lanzador{display:none}
-@media (max-width:899px){.ae-lanzador{display:none}}
+/* 10 dic 2026 · la burbuja del asistente se ve también en celular, arriba de la barra de abajo (chat.css). */
 @media (min-width:900px){#content{padding-bottom:84px}}
 
 /* ── Barras de pestañas/chips que se desbordan: desvanecido en la orilla con más opciones (barrasDesplazables.ts) ── */

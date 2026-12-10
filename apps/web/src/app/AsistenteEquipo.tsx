@@ -1,14 +1,39 @@
 // ASISTENTE DEL EQUIPO (6 nov 2026) · botón flotante «Pregúntale al sistema» para el personal (no doctores). Abre un panel donde
 // cualquiera pregunta cómo se usa el sistema o qué pasó con un cliente, una conversación o un pedido. SOLO CONSULTA: la Edge
-// `asistente-equipo` responde con los permisos de quien pregunta. La conversación vive solo en esta pestaña.
+// `asistente-equipo` responde con los permisos de quien pregunta.
+// 10 dic 2026 (David): burbuja abajo a la derecha (ya no en el encabezado), scroll arreglado e HISTORIAL: cada plática se
+// guarda en la base (ia_eq_consultas.conversacion) y cada quien ve y retoma solo las suyas.
 import React, { useEffect, useRef, useState } from 'react'
-import { Sparkles, Send, X } from 'lucide-react'
+import { Sparkles, Send, X, History, SquarePen, ChevronRight } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useRole } from '../auth/RoleContext'
 
 export type Invocar = (fn: string, opts: { body: Record<string, unknown> }) => Promise<{ data: unknown; error: unknown }>
 const invocarPorDefecto: Invocar = (fn, opts) => supabase.functions.invoke(fn, opts) as unknown as Promise<{ data: unknown; error: unknown }>
 interface Msg { rol: 'persona' | 'asistente'; texto: string; error?: boolean }
+export interface Platica { id: string; titulo: string; at: string; msgs: Msg[] }
+export type LeerHistorial = () => Promise<Platica[]>
+interface FilaConsulta { conversacion: string | null; pregunta: string; respuesta: string | null; error: string | null; created_at: string }
+/** Agrupa las preguntas guardadas en pláticas (la más reciente primero); cada plática en orden de tiempo. */
+export function agruparPlaticas(filas: FilaConsulta[]): Platica[] {
+  const por = new Map<string, FilaConsulta[]>()
+  for (const f of filas) { if (!f.conversacion) continue; const l = por.get(f.conversacion) ?? []; l.push(f); por.set(f.conversacion, l) }
+  return [...por.entries()].map(([id, l]) => {
+    const orden = [...l].sort((a, b) => (a.created_at < b.created_at ? -1 : 1))
+    const msgs: Msg[] = orden.flatMap((f) => [{ rol: 'persona' as const, texto: f.pregunta }, ...(f.respuesta ? [{ rol: 'asistente' as const, texto: f.respuesta, error: !!f.error }] : [])])
+    return { id, titulo: orden[0].pregunta, at: orden[orden.length - 1].created_at, msgs }
+  }).sort((a, b) => (a.at < b.at ? 1 : -1))
+}
+const leerPorDefecto: LeerHistorial = async () => {
+  const { data: u } = await supabase.auth.getUser()
+  if (!u?.user) return []
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data } = await (supabase as any).from('ia_eq_consultas').select('conversacion, pregunta, respuesta, error, created_at')
+    .eq('profile_id', u.user.id).not('conversacion', 'is', null).order('created_at', { ascending: false }).limit(400)
+  return agruparPlaticas((data ?? []) as unknown as FilaConsulta[])
+}
+const nuevoId = (): string => (globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(16).padStart(8, '0').slice(-8)}-0000-4000-8000-${Math.random().toString(16).slice(2, 14).padEnd(12, '0')}`)
+const cuando = (iso: string) => { try { return new Date(iso).toLocaleString('es-MX', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) } catch { return '' } }
 const EJEMPLOS = ['¿Cómo paso una conversación a otro vendedor?', '¿De quién es cliente la Dra. Vea?', '¿Por qué esta conversación le tocó a Alejandra?', '¿Dónde pongo el aviso de la sucursal?']
 export const ROLES_EQUIPO = ['admin', 'pos', 'warehouse', 'packing', 'driver']
 /** CALIDAD VISUAL · en celular el asistente se abre desde la barra de abajo (no flota sobre el contenido). */
@@ -36,9 +61,15 @@ export function mensajeError(e: unknown): string {
   return 'No pude responder ahora. Intenta de nuevo.'
 }
 
-export function AsistenteEquipo({ invocar = invocarPorDefecto, pantalla }: { invocar?: Invocar; pantalla?: string | null }) {
+export function AsistenteEquipo({ invocar = invocarPorDefecto, pantalla, leerHistorial = leerPorDefecto }: { invocar?: Invocar; pantalla?: string | null; leerHistorial?: LeerHistorial }) {
   const [abierto, setAbierto] = useState(false)
   const [msgs, setMsgs] = useState<Msg[]>([])
+  const [conv, setConv] = useState<string>(nuevoId)
+  const [verHistorial, setVerHistorial] = useState(false)
+  const [platicas, setPlaticas] = useState<Platica[] | null>(null)
+  const abrirHistorial = async () => { setVerHistorial(true); setPlaticas(null); setPlaticas(await leerHistorial().catch(() => [])) }
+  const nueva = () => { setMsgs([]); setConv(nuevoId()); setVerHistorial(false) }
+  const retomar = (p: Platica) => { setMsgs(p.msgs); setConv(p.id); setVerHistorial(false) }
   const [texto, setTexto] = useState(''); const [pensando, setPensando] = useState(false)
   const fin = useRef<HTMLDivElement | null>(null); const campo = useRef<HTMLTextAreaElement | null>(null)
   useEffect(() => { fin.current?.scrollIntoView?.({ block: 'end' }) }, [msgs, pensando])
@@ -48,21 +79,39 @@ export function AsistenteEquipo({ invocar = invocarPorDefecto, pantalla }: { inv
     const pregunta = q.trim(); if (!pregunta || pensando) return
     const historial = msgs.filter((m) => !m.error).map(({ rol, texto: t }) => ({ rol, texto: t }))
     setMsgs((m) => [...m, { rol: 'persona', texto: pregunta }]); setTexto(''); setPensando(true)
-    const { data, error } = await invocar('asistente-equipo', { body: { pregunta, historial, pantalla: pantalla ?? null } })
+    const { data, error } = await invocar('asistente-equipo', { body: { pregunta, historial, pantalla: pantalla ?? null, conversacion: conv } })
     setPensando(false)
     const d = data as { ok?: boolean; respuesta?: string } | null
     if (error || !d?.respuesta) { setMsgs((m) => [...m, { rol: 'asistente', texto: mensajeError(error), error: true }]); return }
     setMsgs((m) => [...m, { rol: 'asistente', texto: d.respuesta!, error: d.ok === false }])
   }
   if (!abierto) return (
-    <button type="button" className="ae-lanzador" onClick={() => setAbierto(true)} aria-label="Pregúntale al sistema" title="Pregúntale al sistema" data-testid="ae-abrir"><Sparkles size={20} /></button>
+    <button type="button" className="ae-lanzador" onClick={() => setAbierto(true)} aria-label="Pregúntale al sistema" title="Pregúntale al sistema" data-testid="ae-abrir"><Sparkles size={22} /></button>
   )
   return (
     <section className="ae-panel" role="dialog" aria-label="Pregúntale al sistema" data-testid="ae-panel" onKeyDown={(e) => { if (e.key === 'Escape') setAbierto(false) }}>
       <header className="ae-head">
         <span><Sparkles size={16} aria-hidden /> <b>Pregúntale al sistema</b></span>
-        <button type="button" className="ae-ico" onClick={() => setAbierto(false)} aria-label="Cerrar" data-testid="ae-cerrar"><X size={18} /></button>
+        <span className="ae-acciones">
+          <button type="button" className={'ae-ico' + (verHistorial ? ' on' : '')} onClick={() => (verHistorial ? setVerHistorial(false) : void abrirHistorial())} aria-label="Historial" title="Historial" data-testid="ae-historial"><History size={18} /></button>
+          <button type="button" className="ae-ico" onClick={nueva} aria-label="Nueva plática" title="Nueva plática" data-testid="ae-nueva"><SquarePen size={17} /></button>
+          <button type="button" className="ae-ico" onClick={() => setAbierto(false)} aria-label="Cerrar" title="Cerrar" data-testid="ae-cerrar"><X size={18} /></button>
+        </span>
       </header>
+      {verHistorial ? (
+        <div className="ae-hilo ae-historial" data-testid="ae-lista-historial">
+          <div className="ae-hist-tit">Tus pláticas anteriores</div>
+          {platicas === null && <div className="ae-vacio"><p>Cargando…</p></div>}
+          {platicas?.length === 0 && <div className="ae-vacio"><p>Todavía no tienes pláticas guardadas. Lo que preguntes desde hoy queda aquí.</p></div>}
+          {platicas?.map((p) => (
+            <button key={p.id} type="button" className={'ae-hist' + (p.id === conv ? ' on' : '')} onClick={() => retomar(p)} data-testid="ae-platica">
+              <span className="ae-hist-q">{p.titulo}</span>
+              <span className="ae-hist-m">{cuando(p.at)} · {Math.ceil(p.msgs.length / 2)} {p.msgs.length > 2 ? 'preguntas' : 'pregunta'}</span>
+              <ChevronRight size={16} aria-hidden className="ae-hist-ir" />
+            </button>
+          ))}
+        </div>
+      ) : (<>
       <div className="ae-hilo" aria-live="polite">
         {msgs.length === 0 && (
           <div className="ae-vacio">
@@ -79,6 +128,7 @@ export function AsistenteEquipo({ invocar = invocarPorDefecto, pantalla }: { inv
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void preguntar(texto) } }} />
         <button type="submit" className="ae-enviar" disabled={pensando || !texto.trim()} aria-label="Preguntar" data-testid="ae-enviar"><Send size={17} /></button>
       </form>
+      </>)}
     </section>
   )
 }

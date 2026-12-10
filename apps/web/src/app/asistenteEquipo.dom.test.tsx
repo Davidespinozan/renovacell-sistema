@@ -3,7 +3,7 @@
 import React from 'react'
 import { describe, it, expect, afterEach, vi } from 'vitest'
 import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react'
-import { AsistenteEquipo, mensajeError } from './AsistenteEquipo'
+import { AsistenteEquipo, mensajeError, agruparPlaticas } from './AsistenteEquipo'
 
 afterEach(cleanup)
 describe('Pregúntale al sistema', () => {
@@ -15,7 +15,7 @@ describe('Pregúntale al sistema', () => {
     fireEvent.click(screen.getByTestId('ae-abrir'))
     fireEvent.change(screen.getByTestId('ae-texto'), { target: { value: '¿Por qué le tocó a Alejandra?' } })
     fireEvent.click(screen.getByTestId('ae-enviar'))
-    await waitFor(() => expect(invocar).toHaveBeenCalledWith('asistente-equipo', { body: { pregunta: '¿Por qué le tocó a Alejandra?', historial: [], pantalla: 'g_conversaciones' } }))
+    await waitFor(() => expect(invocar).toHaveBeenCalledWith('asistente-equipo', { body: { pregunta: '¿Por qué le tocó a Alejandra?', historial: [], pantalla: 'g_conversaciones', conversacion: expect.any(String) } }))
     const r = await screen.findByTestId('ae-msg-asistente')
     expect(r.querySelector('b')?.textContent).toBe('Alejandra')
     expect(r.querySelectorAll('li')).toHaveLength(2)
@@ -41,5 +41,30 @@ describe('Pregúntale al sistema', () => {
   it('mensajes de error', () => {
     expect(mensajeError({ context: { status: 501 } })).toMatch(/no está configurado/)
     expect(mensajeError(new Error('x'))).toMatch(/No pude responder/)
+  })
+  it('historial: agrupa por plática, la más reciente primero, y se retoma con su mismo id', async () => {
+    const filas = [
+      { conversacion: 'a', pregunta: '¿Cómo cancelo?', respuesta: 'Con «Solicitar cancelación».', error: null, created_at: '2026-12-10T10:00:00Z' },
+      { conversacion: 'b', pregunta: '¿Dónde veo lo entregado?', respuesta: 'En «Entregados».', error: null, created_at: '2026-12-10T12:00:00Z' },
+      { conversacion: 'a', pregunta: '¿Y si ya pagó?', respuesta: 'Se genera el reembolso.', error: null, created_at: '2026-12-10T10:05:00Z' },
+      { conversacion: null, pregunta: 'vieja', respuesta: 'x', error: null, created_at: '2026-12-01T10:00:00Z' },
+    ]
+    const p = agruparPlaticas(filas)
+    expect(p.map((x) => x.id)).toEqual(['b', 'a'])
+    expect(p[1].titulo).toBe('¿Cómo cancelo?'); expect(p[1].msgs.map((m) => m.texto)).toEqual(['¿Cómo cancelo?', 'Con «Solicitar cancelación».', '¿Y si ya pagó?', 'Se genera el reembolso.'])
+    const invocar = vi.fn().mockResolvedValue({ data: { ok: true, respuesta: 'Sí.' }, error: null })
+    render(<AsistenteEquipo invocar={invocar} leerHistorial={async () => p} />)
+    fireEvent.click(screen.getByTestId('ae-abrir'))
+    fireEvent.click(screen.getByTestId('ae-historial'))
+    const items = await screen.findAllByTestId('ae-platica')
+    expect(items).toHaveLength(2)
+    fireEvent.click(items[1])
+    expect(screen.getAllByTestId('ae-msg-persona')).toHaveLength(2)
+    fireEvent.change(screen.getByTestId('ae-texto'), { target: { value: '¿Y luego?' } })
+    fireEvent.click(screen.getByTestId('ae-enviar'))
+    await waitFor(() => expect(invocar).toHaveBeenCalled())
+    expect(invocar.mock.calls[0][1].body).toMatchObject({ conversacion: 'a', historial: expect.arrayContaining([{ rol: 'persona', texto: '¿Cómo cancelo?' }]) })
+    fireEvent.click(screen.getByTestId('ae-nueva'))
+    expect(screen.queryAllByTestId('ae-msg-persona')).toHaveLength(0)
   })
 })
