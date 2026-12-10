@@ -15,7 +15,7 @@ import { cantidadVista } from '../../lib/cajas'   // CAJAS-MEDIOS
 import { useAllOrders, type OrderWithItems } from '../../data/hooks/useOrders'
 import { useProducts } from '../../data/hooks/useProducts'
 import { useDoctors } from '../../data/hooks/useDoctors'
-import { markInvoiced, registrarCobroDePedido, reviewTransfer, setOrderFiscalSnapshot } from '../../data/store/ordersStore'
+import { markInvoiced, registrarCobroDePedido, reloadOrders, reviewTransfer, setOrderFiscalSnapshot } from '../../data/store/ordersStore'
 import { upsertCustomerFiscal } from '../../data/store/customersStore'
 import { FiscalFields, FiscalSummary } from '../../app/FiscalFields'
 import { emptyFiscalProfile, isFiscalProfileComplete, normalizeFiscalProfile, type FiscalProfile } from '../../data/ops/fiscal'
@@ -360,7 +360,6 @@ export function BillDetail({ order, productsById, clientName, clientEmail = '', 
   // un evento fiscal separado: NO cambia pedido/pago/inventario. Descarga histórica siempre; envío
   // se bloquea si está cancelada/pendiente; 'rechazada' (sigue vigente) permite enviar y reintentar.
   const [cancelState, setCancelState] = useState<string | null>(estadoCancelacion(order))
-  const emitida = tieneCfdi(order) && cancelState !== 'cancelada'
   const cancelMotivoGuardado = (order.invoice_meta as { cancel?: { motive?: string } } | null)?.cancel?.motive
   const cancelable = descargable && (cancelState === null || cancelState === 'rechazada')
   const enviable = descargable && (cancelState === null || cancelState === 'rechazada')
@@ -420,6 +419,9 @@ export function BillDetail({ order, productsById, clientName, clientEmail = '', 
   // Regla que ordena la UI: si el estado es `incierto` NO se ofrece reintentar, porque un
   // segundo intento podría producir un CFDI duplicado ante el SAT.
   const [fis, setFis] = useState<EstadoFiscalPedido>(SIN_SOLICITUD)
+  // 10 dic · Claudia: tras «Conciliar con Facturama» la factura ya estaba timbrada pero el pedido en pantalla seguía viejo y
+  // volvía a ofrecer «Solicitar factura». El estado fiscal recién leído también cuenta.
+  const emitida = (tieneCfdi(order) || fis.status === 'timbrado') && cancelState !== 'cancelada'
   const [solicitando, setSolicitando] = useState(false)
   // Al confirmarse la cancelación el servidor libera el documento → se vuelve a leer para ofrecer «Volver a facturar».
   useEffect(() => { let vivo = true; estadoFiscalPedido(order.id).then((e) => { if (vivo) setFis(e) }); return () => { vivo = false } }, [order.id, cancelState])
@@ -719,12 +721,12 @@ export function BillDetail({ order, productsById, clientName, clientEmail = '', 
               // TIMBRADO REAL · tampoco aquí se reintenta: "Conciliar" primero busca la factura por su serie y folio.
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 6 }}>
                 <span className="ms" style={{ color: 'var(--warn)', maxWidth: 420, textAlign: 'left' }}><AlertTriangle size={14} aria-hidden style={{ verticalAlign: '-2px', marginRight: 5 }} />{mensajeEstadoFiscal(fis)}</span>
-                {fis.doc_id && <TimbrarCFDI docId={fis.doc_id} modo="conciliar" onCambio={() => { void estadoFiscalPedido(order.id).then(setFis) }} />}
+                {fis.doc_id && <TimbrarCFDI docId={fis.doc_id} modo="conciliar" onCambio={() => { void estadoFiscalPedido(order.id).then(setFis); void reloadOrders() }} />}
               </div>
             ) : fis.status === 'en_proceso' ? (
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 6 }}>
                 <span className="ms" style={{ color: 'var(--ink-3)' }}>{mensajeEstadoFiscal(fis)}</span>
-                {fis.doc_id && <TimbrarCFDI docId={fis.doc_id} modo="conciliar" onCambio={() => { void estadoFiscalPedido(order.id).then(setFis) }} />}
+                {fis.doc_id && <TimbrarCFDI docId={fis.doc_id} modo="conciliar" onCambio={() => { void estadoFiscalPedido(order.id).then(setFis); void reloadOrders() }} />}
               </div>
             ) : !paid ? (
               <span className="ms" style={{ color: 'var(--ink-3)' }}>El pedido debe estar pagado antes de facturarse.</span>
@@ -732,7 +734,7 @@ export function BillDetail({ order, productsById, clientName, clientEmail = '', 
               <span className="ms" style={{ color: 'var(--warn)' }}>Completa los datos fiscales del pedido antes de solicitar la factura.</span>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 6 }}>
-                {fis.status === 'pendiente' && fis.doc_id && <TimbrarCFDI key={`${fis.doc_id}:${corregida}`} docId={fis.doc_id} modo="timbrar" onCambio={() => { void estadoFiscalPedido(order.id).then(setFis) }} />}
+                {fis.status === 'pendiente' && fis.doc_id && <TimbrarCFDI key={`${fis.doc_id}:${corregida}`} docId={fis.doc_id} modo="timbrar" onCambio={() => { void estadoFiscalPedido(order.id).then(setFis); void reloadOrders() }} />}
                 {/* Una rechazada se corrige arriba («Corregir y volver a timbrar»); volver a «Solicitar» la trataba como nueva. */}
                 {!(fis.status === 'fallido' && corregible) && (
                   <button className={fis.status === 'pendiente' ? 'btn ghost sm' : 'btn'} type="button" disabled={solicitando} onClick={solicitarFactura}>
