@@ -64,7 +64,23 @@ export function FiscalFields({ value, onChange, showErrors = false }: {
 }
 
 // Resumen de solo lectura (para confirmar antes de continuar / ver el snapshot del pedido).
-export function FiscalSummary({ value }: { value: FiscalProfile }) {
+export function FiscalSummary({ value, ficha = false }: { value: FiscalProfile; ficha?: boolean }) {
+  // FICHA (10 dic 2026): etiqueta arriba y valor abajo en dos columnas; los textos largos ocupan todo el ancho.
+  if (ficha) {
+    const celda = (k: string, v: string, ancho = false) => (
+      <div className={'fs-celda' + (ancho ? ' fs-celda--ancha' : '')}><span>{k}</span><b>{v || '—'}</b></div>
+    )
+    return (
+      <div className="fs-ficha">
+        {celda('RFC', value.rfc)}
+        {celda('CP fiscal', value.cp)}
+        {celda('Razón social', value.razon_social, true)}
+        {celda('Régimen', value.regimen ? `${value.regimen} · ${nombreRegimen(value.regimen)}` : '', true)}
+        {celda('Uso CFDI', value.uso_cfdi ? `${value.uso_cfdi} · ${nombreUsoCfdi(value.uso_cfdi)}` : '', true)}
+        {celda('Correo', value.email_facturacion, true)}
+      </div>
+    )
+  }
   const row = (k: string, v: string) => (
     <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '3px 0', fontSize: 13 }}>
       <span style={{ color: 'var(--ink-3)' }}>{k}</span>

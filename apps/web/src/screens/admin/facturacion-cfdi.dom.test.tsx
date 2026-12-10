@@ -26,8 +26,8 @@ describe('<BillDetail> · acción fiscal', () => {
     render(<BillDetail order={order} {...props} />)
     expect(screen.queryByText('Emitir CFDI')).toBeNull()
     expect(screen.queryByText('Solicitar factura')).toBeNull()
-    const emitido = screen.getByText('CFDI emitido').closest('button') as HTMLButtonElement
-    expect(emitido).toBeDisabled()
+    // VENTANA V2 (10 dic 2026): ya no hay botón deshabilitado; la sección «Factura» dice que está timbrada con su folio fiscal.
+    expect(screen.getByTestId('fd2-factura')).toHaveTextContent('Factura timbradaFolio fiscal SAT-UUID-9')
   })
 
   it('pedido pagado SIN CFDI y CON datos fiscales completos → ofrece "Solicitar factura"', () => {

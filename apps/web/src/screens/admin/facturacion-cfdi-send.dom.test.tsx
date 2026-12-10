@@ -29,7 +29,7 @@ const render1 = (invoice_meta: unknown, clientEmail = '') =>
 describe('<BillDetail> · enviar factura', () => {
   it('CFDI timbrado real → muestra "Correo de envío" y "Enviar factura", prefilled con el correo del doctor', () => {
     render1(TIMBRADA, 'laura@renova.mx')
-    expect(screen.getByText('Correo de envío')).toBeInTheDocument()
+    expect(screen.getByText('Mandarla al cliente')).toBeInTheDocument()
     expect(screen.getByText('Enviar factura')).toBeInTheDocument()
     expect((screen.getByPlaceholderText('correo@cliente.mx') as HTMLInputElement).value).toBe('laura@renova.mx')
   })
@@ -37,7 +37,7 @@ describe('<BillDetail> · enviar factura', () => {
   it('folio simulado → NO muestra envío', () => {
     render1({ status: 'emitida', uuid: 'SIM', simulated: true })
     expect(screen.queryByText('Enviar factura')).toBeNull()
-    expect(screen.queryByText('Correo de envío')).toBeNull()
+    expect(screen.queryByText('Mandarla al cliente')).toBeNull()
   })
 
   it('invoice_meta null → NO muestra envío', () => {

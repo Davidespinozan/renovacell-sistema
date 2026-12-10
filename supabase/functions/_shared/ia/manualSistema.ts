@@ -47,6 +47,11 @@ Renovacell es una distribuidora de productos médicos y antiedad para doctores (
 - Luego las secciones Productos, Entrega (cómo y a dónde va, y su seguimiento), Cobro (crédito, pagos y devoluciones), Notas y avisos al cliente.
 - Hasta abajo, en «Otras acciones»: «Cambio de producto», «Devolver / Corregir» y «Cancelar pedido».
 
+## Ventana de la factura («Facturar» o «Ver factura» de una venta, o en «Facturación»)
+- Arriba, la tarjeta «Factura timbrada» con el folio fiscal y los botones «Descargar PDF» y «Descargar XML».
+- «Mandarla al cliente»: dos opciones lado a lado, «Por correo» (botón «Reenviar factura»; al timbrar ya se manda sola) y «Por WhatsApp» (le llega un enlace para descargarla con su RFC).
+- Debajo, los datos fiscales del pedido y los productos con el total; hasta abajo «Cancelar CFDI» en «Otras acciones».
+
 ## Cómo se hace (paso a paso)
 Los botones de un pedido están en su detalle: Ventas lo abre en «Mis ventas»; Dirección en «Ventas».
 - Cotizar y convertir: «Cotizar» (en «Punto de venta» o en el chat). Las cotizaciones por cerrar salen en «Inicio» con «Editar» (crea una cotización nueva con folio nuevo y cancela la anterior) y «Hacer pedido».

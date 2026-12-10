@@ -122,7 +122,7 @@ describe('<BillDetail> · «Corregir y volver a timbrar»', () => {
     const { BillDetail } = await import('./Facturacion')
     estado.actual = fis('timbrado', { uuid: 'SAT-UUID-9' })
     render(<BillDetail order={mkOrder({ payment_status: 'paid', invoice_requested: true, items: [mkItem()], invoice_meta: { status: 'timbrada', uuid: 'SAT-UUID-9', receiver } as never })} {...props} />)
-    await waitFor(() => expect(screen.getByText('CFDI emitido')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByTestId('fd2-factura')).toHaveTextContent('Factura timbrada'))
     expect(screen.queryByTestId('fact-corregir')).toBeNull()
   })
 })

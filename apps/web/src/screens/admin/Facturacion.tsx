@@ -491,24 +491,26 @@ export function BillDetail({ order, productsById, clientName, clientEmail = '', 
     } finally { setSavingFiscal(false) }
   }
 
+  // VENTANA DE LA FACTURA V2 (10 dic 2026, David): mismo esquema que la ventana del pedido — secciones (Factura · Datos
+  // fiscales · Productos · Otras acciones), sin recuadros de color salvo lo que pide atención.
+  const conFactura = (emitida && !!uuid && !enPartes) || descargable
   return (
     <div className="overlay" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
+      <div className="modal vd2" onClick={(e) => e.stopPropagation()}>
         <div className="mhead">
-          <div>
-            <h3>{order.external_ref}</h3>
-            <div className="ms">{clientName} · {fmtDate(order.created_at)}</div>
+          <div style={{ minWidth: 0 }}>
+            <h3>{order.external_ref} <span className="vd2-cliente">· {clientName}</span></h3>
+            <div className="ms">{fmtDate(order.created_at)} · {money(order.total)}</div>
+            <div className="vd2-pills">
+              <span className={'pill ' + cob.pill}>{cob.label}</span>
+              <span className={'pill ' + cf.pill}>{cf.label}</span>
+              {transfer && !paid && <span className="pill p-warn">Pago informado · por validar</span>}
+              {dinero && dinero.saldo > 0.0001 && <span className="pill p-neu">Saldo {money(dinero.saldo)}</span>}
+            </div>
           </div>
           <button className="mclose" type="button" onClick={onClose}><X size={16} /></button>
         </div>
         <div className="mbody">
-          <div style={{ display: 'flex', gap: 8, marginBottom: 14, flexWrap: 'wrap' }}>
-            <span className={'pill ' + cob.pill}>{cob.label}</span>
-            <span className={'pill ' + cf.pill}>{cf.label}</span>
-            {transfer && !paid && <span className="pill p-warn">Pago informado · por validar</span>}
-            {dinero && dinero.saldo > 0.0001 && <span className="pill p-neu">Saldo {money(dinero.saldo)}</span>}
-          </div>
-
           {transfer && !paid && (
             <div className="sysnote" style={{ marginBottom: 14, background: 'var(--warn-bg)', borderColor: '#EEDDB6', color: 'var(--warn)' }}>
               <BadgeDollarSign size={16} />
@@ -526,84 +528,31 @@ export function BillDetail({ order, productsById, clientName, clientEmail = '', 
             </div>
           )}
 
-          <table className="tbl-cards">
-            <thead><tr><th>Producto</th><th>Cant.</th><th>Importe</th></tr></thead>
-            <tbody>
-              {order.items.map((it) => (
-                <tr key={it.id}>
-                  <td data-label="Producto">{productsById[it.product_id ?? '']?.name ?? 'Producto'}</td>
-                  <td data-label="Cant." className="mono">{cantidadVista(productsById[it.product_id ?? ''], it.qty)}</td>{/* CAJAS-MEDIOS */}
-                  <td data-label="Importe" className="mono">{money((it.unit_price ?? 0) * it.qty)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <div className="cototal" style={{ marginTop: 12 }}><span>Total</span><b>{money(order.total)}</b></div>
-
           {cobrando && (
             <CobroModal order={order} saldo={dinero ? dinero.saldo : (order.total ?? 0)} onClose={() => setCobrando(false)} />
           )}
 
-          {emitida && uuid && !enPartes && (
-            <div className="sysnote" style={{ marginTop: 14 }}>
-              <FileCheck2 size={16} />
-              <span>CFDI emitido · UUID <b className="mono">{uuid}</b></span>
-            </div>
-          )}
-
-          {/* Descarga bajo demanda del XML/PDF real — solo para CFDI TIMBRADO con facturama_id
-              (no para folios simulados/demo). El navegador recibe el archivo desde la función. */}
-          {descargable && (
-            <div style={{ display: 'flex', gap: 10, marginTop: 12, flexWrap: 'wrap' }}>
-              <button className="btn ghost sm" type="button" disabled={downloading !== null} onClick={() => bajarCfdi('xml')}>
-                <Download size={15} /> {downloading === 'xml' ? 'Descargando…' : 'Descargar XML'}
-              </button>
-              <button className="btn ghost sm" type="button" disabled={downloading !== null} onClick={() => bajarCfdi('pdf')}>
-                <Download size={15} /> {downloading === 'pdf' ? 'Descargando…' : 'Descargar PDF'}
-              </button>
-            </div>
-          )}
-
-          {/* Envío del CFDI al cliente por email (Facturama). Prefill con el correo del doctor,
-              editable solo para este envío; POS/sin doctor queda vacío para captura manual.
-              Se OCULTA si el CFDI está cancelado o con cancelación pendiente (no vigente). */}
-          {enviable && (
-            <div style={{ marginTop: 12 }}>
-              <label className="ms" style={{ display: 'block', marginBottom: 4 }}>Correo de envío</label>
-              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-                <input
-                  type="email"
-                  placeholder="correo@cliente.mx"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  disabled={sending}
-                  style={{ flex: 1, minWidth: 220, padding: '10px 12px', border: '1px solid var(--line)', borderRadius: 14, backgroundColor: 'var(--cp-surface)' }}
-                />
-                <button className="btn" type="button" disabled={sending || !emailOk} onClick={enviarFactura}>
-                  <Mail size={15} /> {sending ? 'Enviando…' : sent || correoFiscal ? 'Reenviar factura' : 'Enviar factura'}
-                </button>
-              </div>
-              {correoFiscal && (
-                <div className="ms" style={{ color: 'var(--ink-3)', marginTop: 4 }} data-testid="fact-correo-auto">
-                  Al timbrar, la factura se manda sola a <b>{correoFiscal}</b>. Usa este botón solo si el cliente no la recibió o la quiere en otro correo.
+          {conFactura && (
+            <section className={'fd2-hero' + (emitida ? '' : ' fd2-hero--gris')} data-testid="fd2-factura">
+              <div className="fd2-hero-top">
+                <div className="fd2-hero-ico">{emitida ? <FileCheck2 size={20} aria-hidden /> : <Ban size={20} aria-hidden />}</div>
+                <div className="fd2-hero-txt">
+                  <b>{emitida ? 'Factura timbrada' : cancelState === 'cancelada' ? 'Factura cancelada' : 'Factura'}</b>
+                  {uuid && <span className="mono" title={uuid}>Folio fiscal {uuid}</span>}
                 </div>
-              )}
-              {email.length > 0 && !emailOk && <div className="ms" style={{ color: 'var(--warn)', marginTop: 4 }}>Correo no válido.</div>}
-              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', marginTop: 10 }}>
-                <button className="btn ghost" type="button" disabled={!enlaceWa} onClick={enviarWhatsApp} data-testid="fact-whatsapp">
-                  <MessageCircle size={15} /> Enviar por WhatsApp
-                </button>
-                <span className="ms" style={{ color: 'var(--ink-3)', flex: 1, minWidth: 200 }} data-testid="fact-whatsapp-nota">
-                  {enlaceWa ? 'Abre WhatsApp con el enlace para que el cliente la descargue con su RFC.' : enlaceWa === undefined ? 'Preparando el enlace…' : 'No se pudo preparar el enlace. Cierra el pedido y vuelve a abrirlo.'}
-                </span>
+                {descargable && (
+                  <div className="fd2-hero-btns">
+                    <button className="btn ghost sm" type="button" disabled={downloading !== null} onClick={() => bajarCfdi('pdf')}>
+                      <Download size={15} /> {downloading === 'pdf' ? 'Descargando…' : 'Descargar PDF'}
+                    </button>
+                    <button className="btn ghost sm" type="button" disabled={downloading !== null} onClick={() => bajarCfdi('xml')}>
+                      <Download size={15} /> {downloading === 'xml' ? 'Descargando…' : 'Descargar XML'}
+                    </button>
+                  </div>
+                )}
               </div>
-            </div>
-          )}
-
-          {/* Cancelación fiscal (motivos 02/03). Evento fiscal separado: no toca pedido/pago/inventario.
-              La descarga histórica del XML/PDF permanece disponible en cualquier estado. */}
           {descargable && (
-            <div style={{ marginTop: 14 }}>
+            <div style={{ marginTop: 10 }}>
               {cancelState === 'cancelada' && (
                 <div className="sysnote" style={{ background: 'var(--warn-bg)', borderColor: '#EEDDB6', color: 'var(--warn)' }}>
                   <Ban size={16} /><span>CFDI cancelado{cancelMotivoGuardado ? ` · motivo ${cancelMotivoGuardado}` : ''}. Si hay que facturar de nuevo, corrige los datos fiscales y usa «Volver a facturar».</span>
@@ -620,14 +569,196 @@ export function BillDetail({ order, productsById, clientName, clientEmail = '', 
               {cancelState === 'rechazada' && (
                 <div className="sysnote"><span>Cancelación no realizada · el CFDI sigue vigente.</span></div>
               )}
-              {cancelable && (
-                <button className="btn ghost sm" type="button" style={{ marginTop: 8, color: '#b42318' }} onClick={() => setShowCancel(true)}>
-                  <Ban size={15} /> Cancelar CFDI
-                </button>
-              )}
             </div>
           )}
 
+            </section>
+          )}
+
+          {enviable && (
+            <section className="vd2-sec">
+              <h4>Mandarla al cliente</h4>
+              <div className="fd2-envio">
+                <div className="fd2-tile">
+                  <div className="fd2-tile-t"><Mail size={16} aria-hidden /> Por correo</div>
+                  <input type="email" placeholder="correo@cliente.mx" value={email} onChange={(e) => setEmail(e.target.value)} disabled={sending} aria-label="Correo de envío" />
+                  {email.length > 0 && !emailOk && <div className="ms" style={{ color: 'var(--warn)' }}>Correo no válido.</div>}
+                  {correoFiscal && (
+                    <div className="ms" data-testid="fact-correo-auto">Al timbrar se mandó sola a <b>{correoFiscal}</b>. Reenvíala solo si no le llegó o la quiere en otro correo.</div>
+                  )}
+                  <button className="btn" type="button" disabled={sending || !emailOk} onClick={enviarFactura}>
+                    <Mail size={15} /> {sending ? 'Enviando…' : sent || correoFiscal ? 'Reenviar factura' : 'Enviar factura'}
+                  </button>
+                </div>
+                <div className="fd2-tile">
+                  <div className="fd2-tile-t"><MessageCircle size={16} aria-hidden /> Por WhatsApp</div>
+                  <div className="ms" data-testid="fact-whatsapp-nota">
+                    {enlaceWa ? 'Le llega un enlace para descargar su PDF y XML escribiendo su RFC.' : enlaceWa === undefined ? 'Preparando el enlace de WhatsApp…' : 'No se pudo preparar el enlace de WhatsApp. Cierra el pedido y vuelve a abrirlo.'}
+                  </div>
+                  <button className="btn ghost" type="button" disabled={!enlaceWa} onClick={enviarWhatsApp} data-testid="fact-whatsapp">
+                    <MessageCircle size={15} /> Enviar por WhatsApp
+                  </button>
+                </div>
+              </div>
+            </section>
+          )}
+
+          <div className={'fd2-grid' + (editingFiscal && !emitida ? ' fd2-grid--uno' : '')}>
+          {(order.invoice_requested || !emitida) && (
+            <section className="vd2-sec" data-testid="fact-datos-fiscales">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
+                <h4 style={{ margin: 0 }}>Datos fiscales del pedido</h4>
+                <span className={'pill ' + (emitida ? 'p-ok' : snapOk ? 'p-ok' : 'p-warn')} style={{ marginLeft: 'auto' }}>
+                  {emitida ? 'Timbrado' : snapOk ? 'Datos completos' : order.invoice_requested ? 'Datos incompletos' : 'Sin capturar'}
+                </span>
+              </div>
+              {!order.invoice_requested && !snapOk && <div className="ms" style={{ marginTop: 6, color: 'var(--ink-3)' }} data-testid="fact-sin-solicitud">El cliente no pidió factura al comprar. Captura aquí sus datos fiscales para facturarle.</div>}
+              {delExpediente && !snapOk && !emitida && <div className="ms" style={{ marginTop: 6, color: 'var(--green-deep)' }} data-testid="fact-del-expediente">Estos datos vienen del expediente del cliente. Revísalos y guárdalos para este pedido.</div>}
+              {editingFiscal && !emitida ? (
+                <div style={{ marginTop: 8 }}>
+                  {esPG ? (
+                    <div className="sysnote" style={{ display: 'block' }} data-testid="fact-pg-aviso">
+                      <b>Factura a público en general.</b> Esta venta se factura sola a público en general (RFC XAXX010101000) y ya no entra a la factura global del mes. Ya no se podrá facturar a nombre del cliente, salvo que se cancele esta. El correo es a donde se manda el PDF.
+                    </div>
+                  ) : (
+                    <button className="btn ghost sm" type="button" style={{ marginBottom: 8 }} onClick={usarPublicoGeneral} data-testid="fact-pg">Facturar a público en general</button>
+                  )}
+                  <FiscalFields value={fiscal} onChange={setFiscal} showErrors={showFiscalErr} />
+                  {!esPG && <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10, fontSize: 12.5, cursor: 'pointer' }}>
+                    <input type="checkbox" checked={saveMaster} onChange={(e) => setSaveMaster(e.target.checked)} />
+                    Guardar también para futuras compras (actualiza la ficha del cliente)
+                  </label>}
+                  <div style={{ display: 'flex', gap: 8, marginTop: 10, justifyContent: 'flex-end' }}>
+                    {(order.invoice_requested || snapOk) && <button className="btn ghost sm" type="button" disabled={savingFiscal} onClick={() => { setEditingFiscal(false); setFiscal(snapshot) }}>Cancelar</button>}
+                    <button className="btn sm" type="button" disabled={savingFiscal} onClick={guardarFiscal}>{savingFiscal ? 'Guardando…' : 'Guardar datos fiscales'}</button>
+                  </div>
+                </div>
+              ) : (
+                <div style={{ marginTop: 8 }}>
+                  <FiscalSummary value={snapshot} ficha />
+                  {!emitida && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+                    <button className="btn ghost sm" type="button" onClick={() => setEditingFiscal(true)}>Editar datos fiscales</button>
+                    {!esPG && <button className="btn ghost sm" type="button" onClick={usarPublicoGeneral} data-testid="fact-pg-resumen">Facturar a público en general</button>}
+                  </div>}
+                </div>
+              )}
+            </section>
+          )}
+          <section className="vd2-sec">
+            <h4>Productos</h4>
+          <table className="tbl-cards">
+            <thead><tr><th>Producto</th><th>Cant.</th><th>Importe</th></tr></thead>
+            <tbody>
+              {order.items.map((it) => (
+                <tr key={it.id}>
+                  <td data-label="Producto">{productsById[it.product_id ?? '']?.name ?? 'Producto'}</td>
+                  <td data-label="Cant." className="mono">{cantidadVista(productsById[it.product_id ?? ''], it.qty)}</td>{/* CAJAS-MEDIOS */}
+                  <td data-label="Importe" className="mono">{money((it.unit_price ?? 0) * it.qty)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div className="cototal" style={{ marginTop: 12 }}><span>Total</span><b>{money(order.total)}</b></div>
+
+          </section>
+          </div>
+
+          {corregible && (
+            <div className="sysnote" style={{ display: 'block', marginTop: 16, ...(falloFiscal ? { background: 'var(--warn-bg)', borderColor: '#EEDDB6', color: 'var(--warn)' } : {}) }} data-testid="fact-corregir">
+              {falloFiscal ? (
+                <>
+                  <b>No se timbró: {falloFiscal.titulo}</b>
+                  <div style={{ marginTop: 4, color: 'var(--ink-2)' }}>{falloFiscal.queHacer}</div>
+                </>
+              ) : (
+                <span>¿Algo de la solicitud está mal (RFC, razón social, régimen, CP, uso de CFDI o forma de pago)? Corrígelo antes de timbrar.</span>
+              )}
+              {corregida > 0 && <div style={{ marginTop: 4, color: 'var(--green-deep)' }} data-testid="fact-corregida">Corrección guardada. {paid ? 'Ahora usa «Timbrar factura».' : 'Se timbra cuando el pedido quede pagado.'}</div>}
+              <div style={{ marginTop: 8 }}>
+                <button className={falloFiscal ? 'btn sm' : 'btn ghost sm'} type="button" onClick={() => setCorrigiendo(true)} data-testid="fact-corregir-btn">
+                  <RefreshCw size={14} /> Corregir y volver a timbrar
+                </button>
+              </div>
+            </div>
+          )}
+          {corrigiendo && fis.doc_id && (
+            <CorregirFactura docId={fis.doc_id} onCerrar={() => setCorrigiendo(false)}
+              onListo={() => { setCorrigiendo(false); setCorregida((n) => n + 1); recargarFiscal() }} />
+          )}
+
+          {!(emitida && !enPartes) && (
+            <section className="vd2-sec">
+              <h4>{paid ? 'Timbrar' : 'Cobro'}</h4>
+          <div className="fd2-siguiente" style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+            {!paid && !(transfer && esVentas) && (
+              transfer ? (
+                <button className="btn ghost" type="button" onClick={async () => {
+                  const r = await reviewTransfer(order.id, 'confirm')
+                  if (!r.ok) { void avisar(r.error ?? 'No se pudo confirmar.'); return }
+                  onClose()
+                }}>
+                  <BadgeDollarSign size={15} /> Confirmar pago informado
+                </button>
+              ) : (
+                <button className="btn ghost" type="button" onClick={() => setCobrando(true)}>
+                  <BadgeDollarSign size={15} /> Registrar cobro
+                </button>
+              )
+            )}
+            {/* W3-A · El estado manda. `incierto` NO ofrece reintento: se concilia.
+                Y "Solicitar factura" ya no promete un timbrado: registra la intención durable. */}
+            {enPartes || emitida ? null : fis.status === 'incierto' ? (
+              // Sin acción. Ni "reintentar", ni "emitir": de un estado ambiguo no se
+              // vuelve a emitir, y la UI no debe ofrecer lo que el servidor prohíbe.
+              // TIMBRADO REAL · tampoco aquí se reintenta: "Conciliar" primero busca la factura por su serie y folio.
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 6 }}>
+                <span className="ms" style={{ color: 'var(--warn)', maxWidth: 420, textAlign: 'left' }}><AlertTriangle size={14} aria-hidden style={{ verticalAlign: '-2px', marginRight: 5 }} />{mensajeEstadoFiscal(fis)}</span>
+                {fis.doc_id && <TimbrarCFDI docId={fis.doc_id} modo="conciliar" onCambio={() => { void estadoFiscalPedido(order.id).then(setFis) }} />}
+              </div>
+            ) : fis.status === 'en_proceso' ? (
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 6 }}>
+                <span className="ms" style={{ color: 'var(--ink-3)' }}>{mensajeEstadoFiscal(fis)}</span>
+                {fis.doc_id && <TimbrarCFDI docId={fis.doc_id} modo="conciliar" onCambio={() => { void estadoFiscalPedido(order.id).then(setFis) }} />}
+              </div>
+            ) : !paid ? (
+              <span className="ms" style={{ color: 'var(--ink-3)' }}>El pedido debe estar pagado antes de facturarse.</span>
+            ) : !snapOk ? (
+              <span className="ms" style={{ color: 'var(--warn)' }}>Completa los datos fiscales del pedido antes de solicitar la factura.</span>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 6 }}>
+                {fis.status === 'pendiente' && fis.doc_id && <TimbrarCFDI key={`${fis.doc_id}:${corregida}`} docId={fis.doc_id} modo="timbrar" onCambio={() => { void estadoFiscalPedido(order.id).then(setFis) }} />}
+                {/* Una rechazada se corrige arriba («Corregir y volver a timbrar»); volver a «Solicitar» la trataba como nueva. */}
+                {!(fis.status === 'fallido' && corregible) && (
+                  <button className={fis.status === 'pendiente' ? 'btn ghost sm' : 'btn'} type="button" disabled={solicitando} onClick={solicitarFactura}>
+                    <FileText size={15} /> {solicitando ? 'Registrando…' : fis.status === 'pendiente' ? 'Actualizar solicitud' : fis.status === 'cancelado' ? 'Volver a facturar' : 'Solicitar factura'}
+                  </button>
+                )}
+                {!(fis.status === 'fallido' && corregible) && (
+                  <span className="ms" style={{ color: 'var(--ink-3)', maxWidth: 360, textAlign: 'left' }}>
+                    {mensajeEstadoFiscal(fis)}
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
+          {order.status !== 'cancelled' && (!emitida || enPartes) && (
+            <FacturarEnPartes orderId={order.id} renglones={renglonesVenta} envio={Number(order.shipping_cost ?? 0)} receptorPedido={snapshot}
+              partes={partes} pagado={paid} onCambio={recargarFiscal} />
+          )}
+            </section>
+          )}
+
+
+          {cancelable && (
+            <section className="vd2-sec vd2-otras" data-testid="fd2-otras">
+              <h4>Otras acciones</h4>
+              <div className="vd2-acciones">
+                <button className="btn ghost sm vd2-peligro" style={{ marginLeft: 0 }} type="button" onClick={() => setShowCancel(true)}>
+                  <Ban size={15} /> Cancelar CFDI
+                </button>
+              </div>
+            </section>
+          )}
           {showCancel && (
             <div className="overlay" onClick={() => { if (!canceling) setShowCancel(false) }} style={{ zIndex: 60 }}>
               <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 460 }}>
@@ -659,130 +790,6 @@ export function BillDetail({ order, productsById, clientName, clientEmail = '', 
             </div>
           )}
 
-          {(order.invoice_requested || !emitida) && (
-            <div style={{ marginTop: 16, padding: 12, border: '1px solid var(--line)', borderRadius: 12 }} data-testid="fact-datos-fiscales">
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <div className="eyebrow" style={{ margin: 0 }}>Datos fiscales del pedido</div>
-                <span className={'pill ' + (emitida ? 'p-ok' : snapOk ? 'p-ok' : 'p-warn')} style={{ marginLeft: 'auto' }}>
-                  {emitida ? 'Timbrado' : snapOk ? 'Datos completos' : order.invoice_requested ? 'Datos incompletos' : 'Sin capturar'}
-                </span>
-              </div>
-              {!order.invoice_requested && !snapOk && <div className="ms" style={{ marginTop: 6, color: 'var(--ink-3)' }} data-testid="fact-sin-solicitud">El cliente no pidió factura al comprar. Captura aquí sus datos fiscales para facturarle.</div>}
-              {delExpediente && !snapOk && !emitida && <div className="ms" style={{ marginTop: 6, color: 'var(--green-deep)' }} data-testid="fact-del-expediente">Estos datos vienen del expediente del cliente. Revísalos y guárdalos para este pedido.</div>}
-              {editingFiscal && !emitida ? (
-                <div style={{ marginTop: 8 }}>
-                  {esPG ? (
-                    <div className="sysnote" style={{ display: 'block' }} data-testid="fact-pg-aviso">
-                      <b>Factura a público en general.</b> Esta venta se factura sola a público en general (RFC XAXX010101000) y ya no entra a la factura global del mes. Ya no se podrá facturar a nombre del cliente, salvo que se cancele esta. El correo es a donde se manda el PDF.
-                    </div>
-                  ) : (
-                    <button className="btn ghost sm" type="button" style={{ marginBottom: 8 }} onClick={usarPublicoGeneral} data-testid="fact-pg">Facturar a público en general</button>
-                  )}
-                  <FiscalFields value={fiscal} onChange={setFiscal} showErrors={showFiscalErr} />
-                  {!esPG && <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10, fontSize: 12.5, cursor: 'pointer' }}>
-                    <input type="checkbox" checked={saveMaster} onChange={(e) => setSaveMaster(e.target.checked)} />
-                    Guardar también para futuras compras (actualiza la ficha del cliente)
-                  </label>}
-                  <div style={{ display: 'flex', gap: 8, marginTop: 10, justifyContent: 'flex-end' }}>
-                    {(order.invoice_requested || snapOk) && <button className="btn ghost sm" type="button" disabled={savingFiscal} onClick={() => { setEditingFiscal(false); setFiscal(snapshot) }}>Cancelar</button>}
-                    <button className="btn sm" type="button" disabled={savingFiscal} onClick={guardarFiscal}>{savingFiscal ? 'Guardando…' : 'Guardar datos fiscales'}</button>
-                  </div>
-                </div>
-              ) : (
-                <div style={{ marginTop: 8 }}>
-                  <FiscalSummary value={snapshot} />
-                  {!emitida && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
-                    <button className="btn ghost sm" type="button" onClick={() => setEditingFiscal(true)}>Editar datos fiscales</button>
-                    {!esPG && <button className="btn ghost sm" type="button" onClick={usarPublicoGeneral} data-testid="fact-pg-resumen">Facturar a público en general</button>}
-                  </div>}
-                </div>
-              )}
-            </div>
-          )}
-
-          {corregible && (
-            <div className="sysnote" style={{ display: 'block', marginTop: 16, ...(falloFiscal ? { background: 'var(--warn-bg)', borderColor: '#EEDDB6', color: 'var(--warn)' } : {}) }} data-testid="fact-corregir">
-              {falloFiscal ? (
-                <>
-                  <b>No se timbró: {falloFiscal.titulo}</b>
-                  <div style={{ marginTop: 4, color: 'var(--ink-2)' }}>{falloFiscal.queHacer}</div>
-                </>
-              ) : (
-                <span>¿Algo de la solicitud está mal (RFC, razón social, régimen, CP, uso de CFDI o forma de pago)? Corrígelo antes de timbrar.</span>
-              )}
-              {corregida > 0 && <div style={{ marginTop: 4, color: 'var(--green-deep)' }} data-testid="fact-corregida">Corrección guardada. {paid ? 'Ahora usa «Timbrar factura».' : 'Se timbra cuando el pedido quede pagado.'}</div>}
-              <div style={{ marginTop: 8 }}>
-                <button className={falloFiscal ? 'btn sm' : 'btn ghost sm'} type="button" onClick={() => setCorrigiendo(true)} data-testid="fact-corregir-btn">
-                  <RefreshCw size={14} /> Corregir y volver a timbrar
-                </button>
-              </div>
-            </div>
-          )}
-          {corrigiendo && fis.doc_id && (
-            <CorregirFactura docId={fis.doc_id} onCerrar={() => setCorrigiendo(false)}
-              onListo={() => { setCorrigiendo(false); setCorregida((n) => n + 1); recargarFiscal() }} />
-          )}
-
-          <div style={{ display: 'flex', gap: 10, marginTop: 18, justifyContent: 'flex-end', flexWrap: 'wrap', alignItems: 'center' }}>
-            {!paid && !(transfer && esVentas) && (
-              transfer ? (
-                <button className="btn ghost" type="button" onClick={async () => {
-                  const r = await reviewTransfer(order.id, 'confirm')
-                  if (!r.ok) { void avisar(r.error ?? 'No se pudo confirmar.'); return }
-                  onClose()
-                }}>
-                  <BadgeDollarSign size={15} /> Confirmar pago informado
-                </button>
-              ) : (
-                <button className="btn ghost" type="button" onClick={() => setCobrando(true)}>
-                  <BadgeDollarSign size={15} /> Registrar cobro
-                </button>
-              )
-            )}
-            {/* W3-A · El estado manda. `incierto` NO ofrece reintento: se concilia.
-                Y "Solicitar factura" ya no promete un timbrado: registra la intención durable. */}
-            {enPartes ? null : emitida ? (
-              <button className="btn" type="button" disabled style={{ opacity: 0.6, cursor: 'default' }}>
-                <FileCheck2 size={15} /> CFDI emitido
-              </button>
-            ) : fis.status === 'incierto' ? (
-              // Sin acción. Ni "reintentar", ni "emitir": de un estado ambiguo no se
-              // vuelve a emitir, y la UI no debe ofrecer lo que el servidor prohíbe.
-              // TIMBRADO REAL · tampoco aquí se reintenta: "Conciliar" primero busca la factura por su serie y folio.
-              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 }}>
-                <span className="ms" style={{ color: 'var(--warn)', maxWidth: 420, textAlign: 'right' }}><AlertTriangle size={14} aria-hidden style={{ verticalAlign: '-2px', marginRight: 5 }} />{mensajeEstadoFiscal(fis)}</span>
-                {fis.doc_id && <TimbrarCFDI docId={fis.doc_id} modo="conciliar" onCambio={() => { void estadoFiscalPedido(order.id).then(setFis) }} />}
-              </div>
-            ) : fis.status === 'en_proceso' ? (
-              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 }}>
-                <span className="ms" style={{ color: 'var(--ink-3)' }}>{mensajeEstadoFiscal(fis)}</span>
-                {fis.doc_id && <TimbrarCFDI docId={fis.doc_id} modo="conciliar" onCambio={() => { void estadoFiscalPedido(order.id).then(setFis) }} />}
-              </div>
-            ) : !paid ? (
-              <span className="ms" style={{ color: 'var(--ink-3)' }}>El pedido debe estar pagado antes de facturarse.</span>
-            ) : !snapOk ? (
-              <span className="ms" style={{ color: 'var(--warn)' }}>Completa los datos fiscales del pedido antes de solicitar la factura.</span>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 }}>
-                {fis.status === 'pendiente' && fis.doc_id && <TimbrarCFDI key={`${fis.doc_id}:${corregida}`} docId={fis.doc_id} modo="timbrar" onCambio={() => { void estadoFiscalPedido(order.id).then(setFis) }} />}
-                {/* Una rechazada se corrige arriba («Corregir y volver a timbrar»); volver a «Solicitar» la trataba como nueva. */}
-                {!(fis.status === 'fallido' && corregible) && (
-                  <button className={fis.status === 'pendiente' ? 'btn ghost sm' : 'btn'} type="button" disabled={solicitando} onClick={solicitarFactura}>
-                    <FileText size={15} /> {solicitando ? 'Registrando…' : fis.status === 'pendiente' ? 'Actualizar solicitud' : fis.status === 'cancelado' ? 'Volver a facturar' : 'Solicitar factura'}
-                  </button>
-                )}
-                {!(fis.status === 'fallido' && corregible) && (
-                  <span className="ms" style={{ color: 'var(--ink-3)', maxWidth: 360, textAlign: 'right' }}>
-                    {mensajeEstadoFiscal(fis)}
-                  </span>
-                )}
-              </div>
-            )}
-          </div>
-          {order.status !== 'cancelled' && (!emitida || enPartes) && (
-            <FacturarEnPartes orderId={order.id} renglones={renglonesVenta} envio={Number(order.shipping_cost ?? 0)} receptorPedido={snapshot}
-              partes={partes} pagado={paid} onCambio={recargarFiscal} />
-          )}
         </div>
       </div>
     </div>
