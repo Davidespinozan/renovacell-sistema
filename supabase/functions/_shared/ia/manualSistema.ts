@@ -40,7 +40,7 @@ Renovacell es una distribuidora de productos médicos y antiedad para doctores (
 
 - Lo mismo en el «Inicio» de Almacén y de la auxiliar: «Pedidos por preparar» (folio, cliente, piezas y cuándo sale o si va atrasado), «Preparados por enviar» (cómo viaja), «Carga por despachar» (qué chofer), «Compras por recibir» (cuántas piezas faltan y del proveedor), «Devoluciones por inspeccionar» (qué producto) y «Lotes por caducar»; cada hoja dice qué hacer y el botón de abajo lleva a la pantalla.
 - Y en el «Inicio» de Ventas: «Clientes esperando asesor» y «Asesorías con mensajes sin leer» muestran a cada cliente, cuánto lleva esperando o cuántos mensajes tiene y su último mensaje.
-- «Ventas por facturar» sale en el «Inicio» de Dirección (todas) y de Ventas (las suyas): ventas cuyo cliente pidió factura y no se ha timbrado; al tocar una venta se abre su factura ahí mismo para capturar datos fiscales y timbrar.
+- «Ventas por facturar» sale en el «Inicio» de Dirección (todas) y de Ventas (las suyas): ventas del mes ya pagadas y con el paquete ya enviado que no tienen factura, la haya pedido el cliente o no (regla de Dirección: desde ahí está pendiente); primero las que el cliente pidió; las que no se facturen entran a la global del mes; al tocar una venta se abre su factura ahí mismo para capturar datos fiscales y timbrar.
 - La auxiliar de almacén también tiene la pestaña «Entregados» en «Pedidos» (historial de lo ya entregado), igual que Almacén.
 
 ## Ventana del pedido (en «Ventas»)

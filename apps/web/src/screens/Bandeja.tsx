@@ -36,7 +36,7 @@ import { driverName } from '../data/mock/shipments'
 import { pendingQty } from '../data/store/comprasStore'
 import { creditoVencido } from '../data/ops/moneyView'
 import { daysUntil, severity } from './warehouse/expiry'
-import { hoyNegocio } from '../data/periodo'
+import { hoyNegocio, diaNegocio } from '../data/periodo'
 import { useProducts } from '../data/hooks/useProducts'
 import { clienteDePedido } from '../data/mock/profiles'
 import { money, fmtDate } from '../lib/format'
@@ -58,12 +58,19 @@ export interface TaskItem { id: string; titulo: string; detalle?: string; motivo
 const isEmitida = (o: OrderWithItems) => tieneCfdi(o) // reconoce 'emitida' Y 'timbrada' (fuente única)
 // VENTAS POR FACTURAR (10 dic 2026, Dirección: «ponme en mis pendientes las ventas pendientes de facturar»; aplica también
 // a Ventas porque ellos facturan): el cliente pidió factura y todavía no se timbra.
-const porFacturar = (o: OrderWithItems) => o.status !== 'cancelled' && o.status !== 'draft' && !!o.invoice_requested && !isEmitida(o)
-const QUE_HACER_FACTURAR = 'Estos clientes pidieron factura y todavía no se timbra. Toca cada venta: se abre su factura. Revisa o captura los datos fiscales y usa «Timbrar factura». Solo se timbra lo que ya está pagado.'
-function casoFacturar(o: OrderWithItems, pagado: boolean): TaskItem {
+// REGLA DE DIRECCIÓN (10 dic 2026): está pendiente por facturar desde que se PAGÓ y SE ENVIÓ el paquete («ya no hace falta
+// ningún proceso»). Antes de eso no estorba en el pendiente.
+const SALIO = ['shipped', 'delivered', 'fulfilled']
+// No depende de que el cliente la haya pedido (Toño): toda venta pagada y enviada del MES EN CURSO sin factura. Las de meses
+// pasados ya entraron (o entran) a la global de su mes. Primero las que el cliente pidió.
+const porFacturar = (o: OrderWithItems, pagado: boolean) => pagado && SALIO.includes(o.status ?? '') && !isEmitida(o) && Number(o.total ?? 0) > 0
+  && diaNegocio(o.created_at).slice(0, 7) === hoyNegocio().slice(0, 7)
+const QUE_HACER_FACTURAR = 'Estas ventas ya se pagaron y ya se envió el paquete, y no tienen factura. Toca cada una: se abre su factura. Si el cliente la pidió, captura o revisa sus datos fiscales y usa «Timbrar factura»; si no, puedes facturarla a público en general. Las que no se facturen entran a la factura global al cierre del mes.'
+const pidioPrimero = (a: OrderWithItems, b: OrderWithItems) => Number(!!b.invoice_requested) - Number(!!a.invoice_requested)
+function casoFacturar(o: OrderWithItems): TaskItem {
   const rfc = ((o.invoice_meta ?? {}) as { receiver?: { rfc?: string } }).receiver?.rfc
   return { id: o.id, titulo: `${o.external_ref ?? 'Pedido'} · ${capitalizarNombre(clienteDePedido(o).name || '') || 'Cliente'}`, detalle: money(Number(o.total ?? 0)),
-    motivo: !pagado ? 'Falta que quede pagada' : !rfc ? 'Pagada · faltan sus datos fiscales' : 'Pagada · lista para timbrar', facturar: o }
+    motivo: o.invoice_requested ? (rfc ? 'Pidió factura · lista para timbrar' : 'Pidió factura · faltan sus datos fiscales') : 'No la pidió · si no se factura, va a la global del mes', facturar: o }
 }
 const notCancelled = (o: OrderWithItems) => o.status !== 'cancelled'
 const PESO: Record<Tone, number> = { dang: 0, warn: 1, neu: 2 }
@@ -136,7 +143,8 @@ function useTareasBase(): Task[] {
       const pedidoItem = (o: OrderWithItems | undefined, id: string, motivo: string, screen = 'av_ventas', detalle?: string): TaskItem =>
         ({ id, titulo: `${o?.external_ref ?? 'Pedido'} · ${cliente(o)}`, detalle: detalle ?? (o ? money(Number(o.total ?? 0)) : undefined), motivo, abrir: { screen, filtro: `pedido:${id}` } })
       const atorados = orders.filter((o) => ['packed', 'shipped'].includes(o.status ?? '') && diagnoseShipment(o, shipments.find((s) => s.order_id === o.id && (s.paquete ?? 0) === 0)).stuck)
-      const porEmitir = orders.filter(porFacturar)
+      const pagado = (o: OrderWithItems) => (byOrder[o.id]?.estado_pago ?? o.payment_status) === 'paid'
+      const porEmitir = orders.filter((o) => porFacturar(o, pagado(o)))
       const porCobrar = orders.filter((o) => notCancelled(o) && (byOrder[o.id]?.saldo ?? (o.payment_status === 'paid' ? 0 : o.total ?? 0)) > 0.0001)
 
       if (cancelaciones.length) t.push({ id: 'cancelaciones', icon: 'receipt', title: 'Solicitudes de cancelación', detail: 'Alguien del equipo pidió cancelar un pedido: apruébalo o recházalo con nota.', count: cancelaciones.length, tone: 'dang', screen: 'av_ventas', filtro: 'todo',
@@ -151,9 +159,9 @@ function useTareasBase(): Task[] {
       if (atorados.length) t.push({ id: 'atorados', icon: 'truck', title: 'Envíos atorados', detail: 'Ya pasó su fecha o están preparados sin salir.', count: atorados.length, tone: 'dang', screen: 'seguimiento',
         queHacer: 'Estos envíos ya pasaron su fecha o están preparados y no han salido. Abre cada uno: si la paquetería marca incidencia, revisa el rastreo y avísale al cliente; si sigue en Almacén, pide que salga hoy.',
         items: atorados.map((o) => pedidoItem(o, o.id, diagnoseShipment(o, shipments.find((s) => s.order_id === o.id && (s.paquete ?? 0) === 0)).reason || 'Atrasado', 'seguimiento')), verTodo: 'Ver todo el seguimiento' })
-      if (porEmitir.length) t.push({ id: 'cfdi', icon: 'receipt', title: 'Ventas por facturar', detail: 'El cliente pidió factura y todavía no se timbra.', count: porEmitir.length, tone: 'warn', screen: 'av_fin', filtro: 'por_emitir',
+      if (porEmitir.length) t.push({ id: 'cfdi', icon: 'receipt', title: 'Ventas por facturar', detail: 'Pagadas y enviadas este mes, sin factura.', count: porEmitir.length, tone: 'warn', screen: 'av_fin', filtro: 'por_emitir',
         queHacer: QUE_HACER_FACTURAR,
-        items: porEmitir.map((o) => casoFacturar(o, (byOrder[o.id]?.estado_pago ?? o.payment_status) === 'paid')), verTodo: 'Ver Facturación' })
+        items: [...porEmitir].sort(pidioPrimero).map(casoFacturar), verTodo: 'Ver Facturación' })
       if (porCobrar.length) t.push({ id: 'cobrar', icon: 'receipt', title: 'Por cobrar', detail: 'Pedidos con saldo pendiente de pago.', count: porCobrar.length, tone: 'neu', screen: 'av_fin', filtro: 'por_cobrar',
         queHacer: 'Pedidos con dinero pendiente. Revisa con el vendedor si ya pagaron (se registra en «Cobrar pedidos») o si hay que darle seguimiento al cliente.',
         items: porCobrar.map((o) => pedidoItem(o, o.id, `Falta ${money(byOrder[o.id]?.saldo ?? Number(o.total ?? 0))}${byOrder[o.id]?.credito_autorizado ? ` · crédito${byOrder[o.id]?.due_date ? ` vence ${fmtDate(byOrder[o.id]!.due_date!)}` : ''}` : ''}`)), verTodo: 'Ver Facturación' })
@@ -200,11 +208,11 @@ function useTareasBase(): Task[] {
       // Sus ventas (acreditadas a él o capturadas por él) que el cliente pidió facturar y no se han timbrado.
       const email = (user?.email ?? '').trim().toLowerCase()
       const uid = email ? currentUserId() : null
-      const mias = orders.filter((o) => porFacturar(o) && ((!!email && (vendedorDe(o, [{ id: uid ?? undefined, email, name: '' }]) ?? '').toLowerCase() === email)
+      const mias = orders.filter((o) => porFacturar(o, (byOrder[o.id]?.estado_pago ?? o.payment_status) === 'paid') && ((!!email && (vendedorDe(o, [{ id: uid ?? undefined, email, name: '' }]) ?? '').toLowerCase() === email)
         || (!!uid && ((o.shipping_meta ?? {}) as { placed_by_id?: string | null }).placed_by_id === uid)))
-      if (mias.length) t.push({ id: 'cfdi', icon: 'receipt', title: 'Ventas por facturar', detail: 'Tus clientes pidieron factura y todavía no se timbra.', count: mias.length, tone: 'warn', screen: 'mis_ventas',
+      if (mias.length) t.push({ id: 'cfdi', icon: 'receipt', title: 'Ventas por facturar', detail: 'Tus ventas pagadas y enviadas este mes, sin factura.', count: mias.length, tone: 'warn', screen: 'mis_ventas',
         queHacer: QUE_HACER_FACTURAR,
-        items: mias.map((o) => casoFacturar(o, (byOrder[o.id]?.estado_pago ?? o.payment_status) === 'paid')), verTodo: 'Ir a Mis ventas' })
+        items: [...mias].sort(pidioPrimero).map(casoFacturar), verTodo: 'Ir a Mis ventas' })
     }
 
     return t
