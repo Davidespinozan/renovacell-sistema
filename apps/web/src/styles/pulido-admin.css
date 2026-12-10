@@ -242,3 +242,62 @@ input.sw-in{height:42px}
   body:has(.sw-barra) .ae-lanzador{display:none}
 }
 .canvas .sw-campo input.sw-in{flex:none}
+
+/* ── Finanzas v2 (10 dic 2026) ───────────────────────────────────────────────────────────── */
+.fin2-barra{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.fin2-periodo{font-size:13px;color:var(--ink-3)}
+.fin2-aviso{border:1px solid var(--ds-warning-line);background:var(--ds-warning-bg);color:var(--ds-warning);border-radius:var(--ds-r);padding:8px 12px;font-size:13px}
+.fin2-aviso-linea{display:flex;align-items:center;gap:10px}
+.fin2-aviso-linea span{flex:1;min-width:0}
+.fin2-aviso-linea .btn{flex:none;color:var(--ds-warning)}
+.fin2-aviso-det{margin-top:6px;padding-top:8px;border-top:1px solid var(--ds-warning-line);color:var(--ds-text-2);line-height:1.5}
+.fin2-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.fin2-kpi{display:flex;flex-direction:column;gap:4px;padding:16px 18px;background:var(--ds-surface);border:1px solid var(--ds-card-line);border-radius:var(--ds-r-card);box-shadow:var(--ds-shadow-card)}
+.fin2-kpi-k{font-size:12px;font-weight:600;color:var(--ds-text-2)}
+.fin2-kpi-v{font-size:26px;font-weight:700;letter-spacing:-.01em;color:var(--ds-ink);font-variant-numeric:tabular-nums}
+.fin2-kpi-s{font-size:12px;color:var(--ds-muted)}
+.fin2-kpi--ok .fin2-kpi-v{color:var(--ds-success)}
+.fin2-kpi--warn .fin2-kpi-v{color:var(--ds-warning)}
+.fin2-kpi--mal .fin2-kpi-v{color:var(--ds-danger)}
+.fin2-dos{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px;align-items:start}
+.fin2-abajo{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px;align-items:start}
+.fin2-sec{padding:20px 22px}
+.fin2-tit{margin:0 0 10px;font-size:15px;font-weight:700;color:var(--ds-ink)}
+.fin2-sec .cascada{max-width:none}
+.fin2-sec-head{display:flex;align-items:center;gap:10px;padding:18px 20px 10px}
+.fin2-avance{margin-bottom:6px}
+.fin2-avance-num{display:flex;align-items:baseline;gap:8px;margin-bottom:8px}
+.fin2-avance-num b{font-size:22px;color:var(--ds-ink)}
+.fin2-avance-num span{font-size:12.5px;color:var(--ds-muted)}
+.fin2-barra-av{height:8px;border-radius:999px;background:var(--ds-subtle);overflow:hidden}
+.fin2-barra-av div{height:100%;background:var(--ds-brand);border-radius:999px}
+.fin2-barra-av div.medio{background:var(--ds-warning)}
+.fin2-barra-av div.bajo{background:var(--ds-danger)}
+.fin2-filas{display:grid;margin-top:8px}
+.fin2-fila{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:11px 0;border-bottom:1px solid var(--ds-border);font-size:14px}
+.fin2-fila:last-child{border-bottom:0}
+.fin2-fila span{display:grid;gap:2px;min-width:0}
+.fin2-fila small{font-size:12px;color:var(--ds-muted)}
+.fin2-fila b{font-variant-numeric:tabular-nums;white-space:nowrap}
+.fin2-fila b.ok{color:var(--ds-success)}
+.fin2-fila b.mal{color:var(--ds-danger)}
+.fin2-fila--sep{margin-top:6px;border-top:1px solid var(--ds-border-strong)}
+.fin2-cats{display:flex;flex-wrap:wrap;gap:8px;padding:0 20px 10px}
+.fin2-cat{display:inline-flex;gap:8px;align-items:baseline;padding:6px 10px;border-radius:var(--ds-r);background:var(--ds-subtle);font-size:12.5px;color:var(--ds-text-2)}
+.fin2-cat b{color:var(--ds-ink)}
+.fin2-pp-total{display:flex;flex-direction:column;gap:2px;margin-bottom:10px}
+.fin2-pp-total b{font-size:22px;color:var(--ds-ink)}
+.fin2-pp-total span{font-size:12.5px;color:var(--ds-muted)}
+.fin2-pp-lista{display:grid;max-height:320px;overflow-y:auto}
+.fin2-pp{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--ds-border);font-size:13px}
+.fin2-pp-nom{flex:1;min-width:0;display:grid}
+.fin2-pp-nom small{color:var(--ds-muted);font-size:11.5px}
+.fin2-vacio{font-size:13px;color:var(--ds-muted);padding:8px 0}
+@media (max-width:1100px){.fin2-dos,.fin2-abajo{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:900px){
+  .fin2-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .fin2-kpi{padding:12px 14px}
+  .fin2-kpi-v{font-size:20px}
+  .fin2-sec{padding:16px}
+  .fin2-periodo{display:none}
+}

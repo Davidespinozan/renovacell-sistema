@@ -48,6 +48,9 @@ Renovacell es una distribuidora de productos médicos y antiedad para doctores (
 - Luego las secciones Productos, Entrega (cómo y a dónde va, y su seguimiento), Cobro (crédito, pagos y devoluciones), Notas y avisos al cliente.
 - Hasta abajo, en «Otras acciones»: «Cambio de producto», «Devolver / Corregir» y «Cancelar pedido».
 
+## Finanzas (Dirección · Finanzas → «Finanzas»)
+Arriba se elige el periodo («Este mes», «Mes pasado», «Todo») y está «Exportar» (el estado de resultados). Luego 4 cifras: Vendido, Cobrado (dinero que entró en el periodo), Por cobrar (a hoy; en rojo si hay vencido) y Por pagar (compras a proveedor sin pagar). Debajo, a la izquierda el estado de resultados (ventas, costo, utilidad bruta, gastos, mermas, utilidad neta) y a la derecha la cobranza (porcentaje cobrado de lo vendido y su desglose). Si falta costo de algo vendido sale una línea amarilla «Costo incompleto» con «Ver detalle»: mientras falte, la utilidad no es confiable. Hasta abajo, «Gastos» (con «Registrar gasto» y el total por categoría) y «Por pagar a proveedores» con su botón «Pagar».
+
 ## Sitio web (Dirección · Catálogo y web → «Sitio web»)
 Edita la página pública. A la izquierda está la lista de secciones en el orden de la página (Banda de anuncios, Marca y menú, Portada, Ciencia, Cumplimiento, Catálogo, Recursos clínicos, El acceso, Cierre, Verificación de cédula, Contacto, Pie de página, Buscadores); cada una dice su resumen (por ejemplo «Encendida» o cuántas fotos tiene la portada). Al tocar una, a la derecha salen solo sus campos. Arriba dice «Cambios sin guardar» o «Todo publicado»; «Guardar y publicar» sube todo a la página y «Deshacer cambios» regresa a lo que ya estaba publicado. «Ver la página» la abre en otra pestaña. «Volver al texto original» (abajo de la lista) regresa TODA la página al texto de fábrica y pide confirmación. En «Buscadores» se ve cómo aparece en Google. En celular las secciones salen como botones deslizables arriba.
 

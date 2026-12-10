@@ -7,7 +7,7 @@ import type { addGasto as addGastoTipo } from '../../data/store/gastosStore'
 import React, { useEffect, useMemo, useState } from 'react'
 import { CargandoKpis } from '../../app/EmptyState'
 import { confirmar } from '../../app/dialogos'   // CALIDAD VISUAL · diálogos del sistema
-import { TrendingUp, TrendingDown, Wallet, Plus, X, Trash2, ArrowDownCircle, ArrowUpCircle, AlertTriangle, Receipt } from 'lucide-react'
+import { Plus, X, Trash2, AlertTriangle } from 'lucide-react'
 import { money, fmtDate } from '../../lib/format'
 import { PageHead } from '../../app/PageHead'
 import { ExportButton } from '../../app/ExportButton'
@@ -55,8 +55,26 @@ export function Finanzas() {
   const porCat = useMemo(() => gastosPorCategoria(fGastos.filter((g) => !g.cancelado)), [fGastos])   // los cancelados no cuentan
   const dinero = (n: number | null | undefined) => (n == null ? 'No confiable' : money(n))
 
+  const [detalleCosto, setDetalleCosto] = useState(false)
+  const exportRows = er ? [
+    ...(cogsUnreliable ? [{ concepto: `AVISO: costo conocido solo para ${er.cobertura_pct}% de las unidades vendidas — utilidad y margen NO son confiables`, monto: '' as number | string }] : []),
+    { concepto: 'Ventas', monto: er.ventas as number | string },
+    { concepto: 'Devoluciones', monto: -er.devoluciones },
+    { concepto: 'Ventas netas', monto: er.ventas_netas },
+    { concepto: cogsUnreliable ? 'Costo de ventas conocido (incompleto)' : 'Costo de ventas', monto: -er.costo_ventas_conocido },
+    { concepto: 'Utilidad bruta', monto: er.utilidad_bruta ?? 'no confiable' },
+    { concepto: 'Gastos', monto: -er.gastos },
+    { concepto: er.merma_unidades_sin_costo > 0 ? 'Mermas con costo conocido (incompleto)' : 'Mermas', monto: -er.mermas_conocidas },
+    { concepto: 'Utilidad neta', monto: er.utilidad_neta ?? 'no confiable' },
+    { concepto: 'Margen bruto %', monto: er.margen_bruto_pct ?? 'no confiable' },
+    { concepto: 'Margen neto %', monto: er.margen_neto_pct ?? 'no confiable' },
+  ] : []
+
+  // FINANZAS v2 (10 dic 2026, David: «puede mejorar por mucho»). Antes: una cascada angosta con media pantalla
+  // vacía, el aviso de costo como párrafo amarillo y todo apilado. Ahora: periodo + exportar en una fila, tira de 4
+  // cifras, resultados | cobranza en dos columnas y abajo Gastos | Por pagar.
   return (
-    <div className="grid" style={{ gap: 16 }}>
+    <div className="grid fin2" style={{ gap: 16 }}>
       <PageHead title="Finanzas">
         La salud real del negocio: cuánto vendiste, cuánto costó, cuánto gastaste y
         <b> cuánto ganaste</b> — más lo que te deben y lo que debes. (Solo Dirección.)
@@ -64,168 +82,134 @@ export function Finanzas() {
 
       <AvisoKpi estados={[res, ven, cxc]} />
 
-      {er && cogsUnreliable && (
-        <div className="sysnote" style={{ background: 'var(--warn-bg, #FFF6E5)', borderColor: '#E9D8A6', color: '#8a6d1a', alignItems: 'flex-start' }}>
-          <AlertTriangle size={16} />
-          <span>
-            <b>Costo incompleto: se conoce el de {er.cobertura_pct}% de las {er.unidades_vendidas} unidades vendidas.</b>{' '}
-            {er.unidades_sin_surtir > 0 && <>{er.unidades_sin_surtir} {er.unidades_sin_surtir === 1 ? 'unidad vendida aún no se surte' : 'unidades vendidas aún no se surten'}: su costo se conoce al salir del almacén. </>}
-            {er.unidades_sin_costo > 0 && <>{er.unidades_sin_costo} unidad(es) salieron sin costo registrado. </>}
-            Por eso <b>utilidad y margen se muestran como no confiables</b>: un costo desconocido no se cuenta como cero.
-          </span>
+      <div className="fin2-barra">
+        <div className="seg">
+          <button type="button" className={period === 'mes' ? 'active' : undefined} onClick={() => setPeriod('mes')}>Este mes</button>
+          <button type="button" className={period === 'pasado' ? 'active' : undefined} onClick={() => setPeriod('pasado')}>Mes pasado</button>
+          <button type="button" className={period === 'todo' ? 'active' : undefined} onClick={() => setPeriod('todo')}>Todo</button>
+        </div>
+        <span className="fin2-periodo">{range.etiqueta}</span>
+        {er && <ExportButton name={`estado-de-resultados-${range.etiqueta}`} style={{ marginLeft: 'auto' }} rows={exportRows}
+          columns={[{ key: 'concepto', label: 'Concepto' }, { key: 'monto', label: 'Monto' }]} />}
+      </div>
+
+      {er && (cogsUnreliable || netaUnreliable) && (
+        <div className="fin2-aviso" role="note">
+          <div className="fin2-aviso-linea">
+            <AlertTriangle size={15} />
+            <span>{cogsUnreliable
+              ? <><b>Costo incompleto</b> (se conoce el {er.cobertura_pct}% de lo vendido): utilidad y margen no son confiables.</>
+              : <><b>Mermas sin costo</b>: la utilidad neta no es confiable.</>}</span>
+            <button type="button" className="btn ghost sm" onClick={() => setDetalleCosto((v) => !v)}>{detalleCosto ? 'Ocultar' : 'Ver detalle'}</button>
+          </div>
+          {detalleCosto && (
+            <div className="fin2-aviso-det">
+              {cogsUnreliable ? <>
+                Se conoce el costo de {er.cobertura_pct}% de las {er.unidades_vendidas} unidades vendidas.{' '}
+                {er.unidades_sin_surtir > 0 && <>{er.unidades_sin_surtir} {er.unidades_sin_surtir === 1 ? 'unidad vendida aún no se surte' : 'unidades vendidas aún no se surten'}: su costo se conoce al salir del almacén. </>}
+                {er.unidades_sin_costo > 0 && <>{er.unidades_sin_costo} unidad(es) salieron sin costo registrado. </>}
+                Un costo desconocido no se cuenta como cero.
+              </> : <>
+                {er.merma_unidades_sin_costo} unidad(es) dadas de baja no tienen costo registrado. La utilidad bruta sí es confiable; la neta no, porque esa merma no vale cero.
+              </>}
+            </div>
+          )}
         </div>
       )}
-      {er && !cogsUnreliable && netaUnreliable && (
-        <div className="sysnote" style={{ background: 'var(--warn-bg, #FFF6E5)', borderColor: '#E9D8A6', color: '#8a6d1a', alignItems: 'flex-start' }}>
-          <AlertTriangle size={16} />
-          <span>
-            <b>Mermas sin costo: {er.merma_unidades_sin_costo} unidad(es) dadas de baja no tienen costo registrado.</b>{' '}
-            La utilidad bruta es confiable; la <b>utilidad neta no</b>, porque esa merma no vale cero.
-          </span>
-        </div>
-      )}
 
-      <div className="seg" style={{ alignSelf: 'flex-start' }}>
-        <button type="button" className={period === 'mes' ? 'active' : undefined} onClick={() => setPeriod('mes')}>Este mes</button>
-        <button type="button" className={period === 'pasado' ? 'active' : undefined} onClick={() => setPeriod('pasado')}>Mes pasado</button>
-        <button type="button" className={period === 'todo' ? 'active' : undefined} onClick={() => setPeriod('todo')}>Todo</button>
-      </div>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '-4px 0 0' }}>
-        <div className="eyebrow" style={{ margin: 0 }}>Estado de resultados · {range.etiqueta}</div>
-        {er && (
-          <ExportButton
-            name={`estado-de-resultados-${range.etiqueta}`}
-            style={{ marginLeft: 'auto' }}
-            rows={[
-              ...(cogsUnreliable ? [{ concepto: `AVISO: costo conocido solo para ${er.cobertura_pct}% de las unidades vendidas — utilidad y margen NO son confiables`, monto: '' as number | string }] : []),
-              { concepto: 'Ventas', monto: er.ventas as number | string },
-              { concepto: 'Devoluciones', monto: -er.devoluciones },
-              { concepto: 'Ventas netas', monto: er.ventas_netas },
-              { concepto: cogsUnreliable ? 'Costo de ventas conocido (incompleto)' : 'Costo de ventas', monto: -er.costo_ventas_conocido },
-              { concepto: 'Utilidad bruta', monto: er.utilidad_bruta ?? 'no confiable' },
-              { concepto: 'Gastos', monto: -er.gastos },
-              { concepto: er.merma_unidades_sin_costo > 0 ? 'Mermas con costo conocido (incompleto)' : 'Mermas', monto: -er.mermas_conocidas },
-              { concepto: 'Utilidad neta', monto: er.utilidad_neta ?? 'no confiable' },
-              { concepto: 'Margen bruto %', monto: er.margen_bruto_pct ?? 'no confiable' },
-              { concepto: 'Margen neto %', monto: er.margen_neto_pct ?? 'no confiable' },
-            ]}
-            columns={[
-              { key: 'concepto', label: 'Concepto' },
-              { key: 'monto', label: 'Monto' },
-            ]}
-          />
-        )}
+      <div className="fin2-kpis" data-testid="fin-kpis">
+        <Cifra k="Vendido" v={cifra(ven, (k) => money(k.ventas))} s="pedidos levantados en el periodo" />
+        <Cifra k="Cobrado" v={cifra(ven, (k) => money(k.cobrado_neto))} s="dinero que entró en el periodo" tono="ok" />
+        <Cifra k="Por cobrar" v={cifra(cxc, (c) => money(c.total))} s={cxc.data ? `${cxc.data.pedidos} ${cxc.data.pedidos === 1 ? 'pedido' : 'pedidos'} con saldo · a hoy` : 'a hoy'} tono={cxc.data && cxc.data.vencido > 0 ? 'mal' : undefined} />
+        <Cifra k="Por pagar" v={money(cxp.total)} s={`${cxp.count} ${cxp.count === 1 ? 'compra' : 'compras'} a proveedor`} tono={cxp.total > 0 ? 'warn' : undefined} />
       </div>
 
-      {/* CALIDAD VISUAL (7 nov) · estado de resultados en cascada: se lee de arriba abajo hasta la utilidad neta
-          (antes eran seis tarjetas sueltas y la utilidad neta quedaba sola en otra fila). Sin datos aún: las tarjetas de siempre. */}
-      {er ? (
-        <div className="card cascada" data-testid="estado-resultados">
-          <div className="cas-fila"><span>Ventas<small>pedidos levantados</small></span><b>{money(er.ventas)}</b></div>
-          {er.devoluciones > 0 && <div className="cas-fila menos"><span>Devoluciones</span><b>{menos(er.devoluciones)}</b></div>}
-          <div className={'cas-fila menos' + (cogsUnreliable ? ' aviso' : '')}><span>Costo de ventas<small>{cogsUnreliable ? `faltan costos · conocido ${money(er.costo_ventas_conocido)}` : 'lo que costó lo vendido'}</small></span><b>{er.costo_ventas == null ? '—' : menos(er.costo_ventas)}</b></div>
-          <div className="cas-fila sub"><span>Utilidad bruta<small>{cogsUnreliable ? 'no confiable: falta costo' : `margen ${pct(er.margen_bruto_pct ?? 0)}`}</small></span><b>{dinero(er.utilidad_bruta)}</b></div>
-          <div className="cas-fila menos"><span>Gastos<small>operativos</small></span><b>{menos(er.gastos)}</b></div>
-          <div className="cas-fila menos"><span>Mermas<small>{er.merma_unidades_sin_costo > 0 ? `+ ${er.merma_unidades_sin_costo} unidad(es) sin costo` : 'caducidad / daño'}</small></span><b>{menos(er.mermas_conocidas)}</b></div>
-          <div className={'cas-fila total ' + (er.utilidad_neta == null ? 'aviso' : er.utilidad_neta >= 0 ? 'pos' : 'neg')}><span>Utilidad neta<small>{er.utilidad_neta == null ? 'falta costo para calcularla' : `margen neto ${pct(er.margen_neto_pct ?? 0)}`}</small></span><b>{dinero(er.utilidad_neta)}</b></div>
-        </div>
-      ) : <CargandoKpis n={4} etiqueta="Cargando estado de resultados…" />}
-
-      {/* Cobranza: lo vendido en el periodo y el dinero que entró EN el periodo */}
-      <div className="card">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 10, flexWrap: 'wrap' }}>
-          <div className="eyebrow" style={{ margin: 0 }}>Cobranza · {range.etiqueta}</div>
-          {avance != null && (
-            <span style={{ marginLeft: 'auto', fontSize: 12.5, color: 'var(--ink-3)' }}>Avance de cobro de lo vendido <b style={{ color: avance >= 80 ? 'var(--green-deep)' : avance >= 50 ? 'var(--warn)' : 'var(--danger)' }}>{pct(avance)}</b></span>
-          )}
-        </div>
-        <div style={{ height: 10, borderRadius: 999, background: 'var(--line)', overflow: 'hidden', marginBottom: 12 }}>
-          <div style={{ width: `${Math.min(100, Math.max(0, avance ?? 0))}%`, height: '100%', background: 'var(--grad-green, linear-gradient(90deg,#009A3E,#007311))' }} />
-        </div>
-        <div className="grid sigs">
-          <Stat icon={<Receipt size={18} />} v={cifra(ven, (k) => money(k.ventas))} k="Vendido" s="pedidos levantados en el periodo" />
-          <Stat icon={<TrendingUp size={18} />} v={cifra(ven, (k) => money(k.cobrado_neto))} k="Cobrado en el periodo" s="por fecha de pago: lo que entró menos lo que salió" accent="ok" />
-          {ven.data && ven.data.cobrado_salidas > 0 && (
-            <Stat icon={<TrendingDown size={18} />} v={money(ven.data.cobrado_salidas)} k="Salidas" s={`reembolsos y reversas · entraron ${money(ven.data.cobrado_entradas)}`} accent="dang" />
-          )}
-          <Stat icon={<ArrowDownCircle size={18} />} v={cifra(ven, (k) => money(k.saldo_ventas))} k="Falta cobrar de lo vendido" s="saldo a hoy de los pedidos del periodo" />
-        </div>
-        <div style={{ fontSize: 12, color: 'var(--ink-3)', marginTop: 10 }}>
-          «Cobrado en el periodo» cuenta el dinero por la fecha en que se pagó, sea de pedidos de este periodo o de anteriores.
-        </div>
-      </div>
-
-      {/* Posición financiera */}
-      <div className="grid two">
-        <div className="card">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <div className="chip" style={{ background: 'var(--ok-bg)', color: 'var(--green-deep)', width: 38, height: 38, borderRadius: 11, display: 'grid', placeItems: 'center' }}><ArrowDownCircle size={18} /></div>
-            <div>
-              <div style={{ fontSize: 11, color: 'var(--ink-3)', textTransform: 'uppercase', letterSpacing: '.04em', fontWeight: 700 }}>Cuentas por cobrar · posición a hoy</div>
-              <div style={{ fontSize: 20, fontWeight: 600 }}>{cifra(cxc, (c) => money(c.total))}</div>
-              <div style={{ fontSize: 11, color: 'var(--ink-3)', marginTop: 2 }}>saldo de pedidos sin liquidar · no depende del periodo</div>
+      <div className="fin2-dos">
+        {/* Estado de resultados en cascada: se lee de arriba abajo hasta la utilidad neta. */}
+        <section className="card fin2-sec">
+          <h3 className="fin2-tit">Estado de resultados</h3>
+          {er ? (
+            <div className="cascada" data-testid="estado-resultados">
+              <div className="cas-fila"><span>Ventas<small>pedidos levantados</small></span><b>{money(er.ventas)}</b></div>
+              {er.devoluciones > 0 && <div className="cas-fila menos"><span>Devoluciones</span><b>{menos(er.devoluciones)}</b></div>}
+              <div className={'cas-fila menos' + (cogsUnreliable ? ' aviso' : '')}><span>Costo de ventas<small>{cogsUnreliable ? `faltan costos · conocido ${money(er.costo_ventas_conocido)}` : 'lo que costó lo vendido'}</small></span><b>{er.costo_ventas == null ? '—' : menos(er.costo_ventas)}</b></div>
+              <div className="cas-fila sub"><span>Utilidad bruta<small>{cogsUnreliable ? 'no confiable: falta costo' : `margen ${pct(er.margen_bruto_pct ?? 0)}`}</small></span><b>{dinero(er.utilidad_bruta)}</b></div>
+              <div className="cas-fila menos"><span>Gastos<small>operativos</small></span><b>{menos(er.gastos)}</b></div>
+              <div className="cas-fila menos"><span>Mermas<small>{er.merma_unidades_sin_costo > 0 ? `+ ${er.merma_unidades_sin_costo} unidad(es) sin costo` : 'caducidad / daño'}</small></span><b>{menos(er.mermas_conocidas)}</b></div>
+              <div className={'cas-fila total ' + (er.utilidad_neta == null ? 'aviso' : er.utilidad_neta >= 0 ? 'pos' : 'neg')}><span>Utilidad neta<small>{er.utilidad_neta == null ? 'falta costo para calcularla' : `margen neto ${pct(er.margen_neto_pct ?? 0)}`}</small></span><b>{dinero(er.utilidad_neta)}</b></div>
             </div>
+          ) : <CargandoKpis n={4} etiqueta="Cargando estado de resultados…" />}
+        </section>
+
+        {/* Cobranza: lo vendido en el periodo y el dinero que entró EN el periodo */}
+        <section className="card fin2-sec">
+          <h3 className="fin2-tit">Cobranza</h3>
+          <div className="fin2-avance">
+            <div className="fin2-avance-num"><b>{avance == null ? '—' : pct(avance)}</b><span>de lo vendido ya está cobrado</span></div>
+            <div className="fin2-barra-av"><div style={{ width: `${Math.min(100, Math.max(0, avance ?? 0))}%` }} className={avance != null && avance < 50 ? 'bajo' : avance != null && avance < 80 ? 'medio' : ''} /></div>
           </div>
-          {cxc.data && (
-            <div style={{ fontSize: 12.5, color: 'var(--ink-3)', marginTop: 8 }}>
-              {cxc.data.pedidos} {cxc.data.pedidos === 1 ? 'pedido' : 'pedidos'} con saldo · {money(cxc.data.a_credito)} a crédito{cxc.data.vencido > 0 ? ` · ${money(cxc.data.vencido)} vencido` : ''}.
+          <div className="fin2-filas">
+            <div className="fin2-fila"><span>Vendido<small>pedidos levantados en el periodo</small></span><b>{cifra(ven, (k) => money(k.ventas))}</b></div>
+            <div className="fin2-fila"><span>Cobrado en el periodo<small>por fecha de pago, sea de pedidos de este periodo o de anteriores</small></span><b className="ok">{cifra(ven, (k) => money(k.cobrado_neto))}</b></div>
+            {ven.data && ven.data.cobrado_salidas > 0 && (
+              <div className="fin2-fila"><span>Salidas<small>reembolsos y reversas · entraron {money(ven.data.cobrado_entradas)}</small></span><b className="mal">{menos(ven.data.cobrado_salidas)}</b></div>
+            )}
+            <div className="fin2-fila"><span>Falta cobrar de lo vendido<small>saldo a hoy de los pedidos del periodo</small></span><b>{cifra(ven, (k) => money(k.saldo_ventas))}</b></div>
+            <div className="fin2-fila fin2-fila--sep"><span>Por cobrar en total<small>{cxc.data ? `${money(cxc.data.a_credito)} a crédito${cxc.data.vencido > 0 ? ` · ${money(cxc.data.vencido)} vencido` : ''} · no depende del periodo` : 'no depende del periodo'}</small></span><b className={cxc.data && cxc.data.vencido > 0 ? 'mal' : undefined}>{cifra(cxc, (c) => money(c.total))}</b></div>
+          </div>
+        </section>
+      </div>
+
+      <div className="fin2-abajo">
+        {/* Gastos */}
+        <section className="card fin2-sec" style={{ padding: 0 }}>
+          <div className="fin2-sec-head">
+            <h3 className="fin2-tit" style={{ margin: 0 }}>Gastos</h3>
+            <button className="btn sm" type="button" style={{ marginLeft: 'auto' }} onClick={() => setOpen(true)}><Plus size={14} /> Registrar gasto</button>
+          </div>
+          {porCat.length > 0 && (
+            <div className="fin2-cats">
+              {porCat.slice(0, 5).map((c) => <span key={c.categoria} className="fin2-cat"><span>{c.categoria}</span><b>{money(c.monto)}</b></span>)}
             </div>
           )}
-        </div>
-        <div className="card">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <div className="chip" style={{ background: 'var(--warn-bg)', color: 'var(--warn)', width: 38, height: 38, borderRadius: 11, display: 'grid', placeItems: 'center' }}><ArrowUpCircle size={18} /></div>
-            <div>
-              <div style={{ fontSize: 11, color: 'var(--ink-3)', textTransform: 'uppercase', letterSpacing: '.04em', fontWeight: 700 }}>Por pagar</div>
-              <div style={{ fontSize: 20, fontWeight: 600 }}>{money(cxp.total)}</div>
-            </div>
+          <div style={{ padding: '0 14px 8px' }}>
+            <table className="tbl-cards">
+              <thead><tr><th>Fecha</th><th>Categoría</th><th>Concepto</th><th>Monto</th><th>Pagado con</th><th></th></tr></thead>
+              <tbody>
+                {fGastos.map((g) => (
+                  <tr key={g.id} style={g.cancelado ? { opacity: 0.5 } : undefined}>
+                    <td data-label="Fecha" style={{ whiteSpace: 'nowrap' }}>{fmtDate(g.fecha)}</td>
+                    <td data-label="Categoría"><span className="pill p-neu">{g.categoria}</span></td>
+                    <td data-label="Concepto">{g.concepto}{g.factura ? <div style={{ fontSize: 11.5, color: 'var(--ink-3)' }}>Factura {g.factura}</div> : null}{g.cancelado ? <div style={{ fontSize: 11.5, color: 'var(--danger)' }}>Cancelado: {g.cancelado_motivo}</div> : null}</td>
+                    <td data-label="Monto" data-rol="valor" className="mono">{g.cancelado ? <s>{money(g.monto)}</s> : money(g.monto)}{g.iva ? <div style={{ fontSize: 11.5, color: 'var(--ink-3)' }}>IVA {money(g.iva)}</div> : null}</td>
+                    <td data-label="Pagado con" style={{ fontSize: 12.5 }}>{pagoDe(g)}</td>
+                    <td data-label="" style={{ textAlign: 'right' }}>
+                      {!g.cancelado && <button className="btn ghost sm" type="button" title="Cancelar gasto" onClick={() => { const m = window.prompt?.(`¿Por qué se cancela «${g.concepto}» por ${money(g.monto)}?`) ?? ''; if (m.trim().length >= 3) void removeGasto(g.id, m.trim()) }}><Trash2 size={14} /></button>}
+                    </td>
+                  </tr>
+                ))}
+                {fGastos.length === 0 && <tr><td colSpan={6} style={{ color: 'var(--ink-3)' }}>Sin gastos en el periodo.</td></tr>}
+              </tbody>
+            </table>
           </div>
-          <div style={{ fontSize: 12.5, color: 'var(--ink-3)', marginTop: 8 }}>{cxp.count} {cxp.count === 1 ? 'compra' : 'compras'} a proveedor sin pagar (a costo real).</div>
-          {porPagar.length > 0 && (
-            <div style={{ marginTop: 10, display: 'grid', gap: 6, maxHeight: 240, overflowY: 'auto' }}>
+        </section>
+
+        {/* Por pagar a proveedores (a hoy) */}
+        <section className="card fin2-sec">
+          <h3 className="fin2-tit">Por pagar a proveedores</h3>
+          <div className="fin2-pp-total"><b>{money(cxp.total)}</b><span>{cxp.count} {cxp.count === 1 ? 'compra' : 'compras'} sin pagar (a costo real)</span></div>
+          {porPagar.length > 0 ? (
+            <div className="fin2-pp-lista">
               {porPagar.map((p) => (
-                <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
-                  <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.product_name}{p.supplier ? ` · ${p.supplier}` : ''}</span>
+                <div key={p.id} className="fin2-pp">
+                  <span className="fin2-pp-nom">{p.product_name}{p.supplier ? <small>{p.supplier}</small> : null}</span>
                   <span className="mono">{money(p.unit_cost * p.qty)}</span>
                   <button className="btn ghost sm" type="button" onClick={() => void markPaid(p.id)}>Pagar</button>
                 </div>
               ))}
             </div>
-          )}
-        </div>
-      </div>
-
-      {/* Gastos */}
-      <div className="card" style={{ padding: 0 }}>
-        <div style={{ padding: '16px 16px 6px', display: 'flex', alignItems: 'center', gap: 10 }}>
-          <div className="eyebrow" style={{ margin: 0 }}>Gastos · {range.etiqueta}</div>
-          <span style={{ marginLeft: 'auto', display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            {porCat.slice(0, 4).map((c) => (
-              <span key={c.categoria} className="pill p-neu">{c.categoria}: {money(c.monto)}</span>
-            ))}
-            <button className="btn sm" type="button" onClick={() => setOpen(true)}><Plus size={14} /> Registrar gasto</button>
-          </span>
-        </div>
-        <div style={{ padding: '0 14px 8px' }}>
-          <table className="tbl-cards">
-            <thead><tr><th>Fecha</th><th>Categoría</th><th>Concepto</th><th>Monto</th><th>Pagado con</th><th></th></tr></thead>
-            <tbody>
-              {fGastos.map((g) => (
-                <tr key={g.id} style={g.cancelado ? { opacity: 0.5 } : undefined}>
-                  <td data-label="Fecha" style={{ whiteSpace: 'nowrap' }}>{fmtDate(g.fecha)}</td>
-                  <td data-label="Categoría"><span className="pill p-neu">{g.categoria}</span></td>
-                  <td data-label="Concepto">{g.concepto}{g.factura ? <div style={{ fontSize: 11.5, color: 'var(--ink-3)' }}>Factura {g.factura}</div> : null}{g.cancelado ? <div style={{ fontSize: 11.5, color: 'var(--danger)' }}>Cancelado: {g.cancelado_motivo}</div> : null}</td>
-                  <td data-label="Monto" data-rol="valor" className="mono">{g.cancelado ? <s>{money(g.monto)}</s> : money(g.monto)}{g.iva ? <div style={{ fontSize: 11.5, color: 'var(--ink-3)' }}>IVA {money(g.iva)}</div> : null}</td>
-                  <td data-label="Pagado con" style={{ fontSize: 12.5 }}>{pagoDe(g)}</td>
-                  <td data-label="" style={{ textAlign: 'right' }}>
-                    {!g.cancelado && <button className="btn ghost sm" type="button" title="Cancelar gasto" onClick={() => { const m = window.prompt?.(`¿Por qué se cancela «${g.concepto}» por ${money(g.monto)}?`) ?? ''; if (m.trim().length >= 3) void removeGasto(g.id, m.trim()) }}><Trash2 size={14} /></button>}
-                  </td>
-                </tr>
-              ))}
-              {fGastos.length === 0 && <tr><td colSpan={6} style={{ color: 'var(--ink-3)' }}>Sin gastos en el periodo.</td></tr>}
-            </tbody>
-          </table>
-        </div>
+          ) : <div className="fin2-vacio">No hay compras pendientes de pago.</div>}
+        </section>
       </div>
 
       {/* El modal solo se cierra si el gasto quedó guardado; si no, conserva lo capturado. */}
@@ -239,16 +223,12 @@ function pagoDe(g: { pagado_con?: string | null; cuenta_id?: string | null }): s
   return g.pagado_con === 'efectivo' ? 'Efectivo (caja)' : g.pagado_con === 'tarjeta' ? 'Tarjeta' : 'Transferencia'
 }
 
-function Stat({ icon, v, k, s, accent }: { icon: React.ReactNode; v: string; k: string; s: string; accent?: 'ok' | 'dang' | 'warn' }) {
-  const chipStyle = accent === 'dang' ? { background: 'var(--danger-bg)', color: 'var(--danger)' }
-    : accent === 'warn' ? { background: 'var(--warn-bg)', color: 'var(--warn)' } : undefined
-  const vColor = accent === 'dang' ? 'var(--danger)' : accent === 'warn' ? 'var(--warn)' : accent === 'ok' ? 'var(--green-deep)' : undefined
+function Cifra({ k, v, s, tono }: { k: string; v: string; s: string; tono?: 'ok' | 'warn' | 'mal' }) {
   return (
-    <div className="card sig">
-      <div className="chip" style={chipStyle}>{icon}</div>
-      <div className="v" style={{ fontSize: 18, color: vColor }}>{v}</div>
-      <div className="k">{k}</div>
-      <div className="s">{s}</div>
+    <div className={'fin2-kpi' + (tono ? ` fin2-kpi--${tono}` : '')}>
+      <span className="fin2-kpi-k">{k}</span>
+      <b className="fin2-kpi-v">{v}</b>
+      <span className="fin2-kpi-s">{s}</span>
     </div>
   )
 }
