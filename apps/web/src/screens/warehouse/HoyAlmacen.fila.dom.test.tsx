@@ -5,7 +5,7 @@ import React from 'react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, cleanup, waitFor, within } from '@testing-library/react'
 
-const h = vi.hoisted(() => ({ orders: [] as unknown[], envios: [] as unknown[], dispatch: vi.fn(), shipped: vi.fn(), create: vi.fn(), ancho: true, role: 'warehouse' }))
+const h = vi.hoisted(() => ({ orders: [] as unknown[], envios: [] as unknown[], dispatch: vi.fn(), shipped: vi.fn(), create: vi.fn(), ancho: true, role: 'warehouse', lots: [{ id: 'l1', product_id: 'p1', quantity: 50, expiry_date: '2099-12-31' }] as unknown[] }))
 vi.mock('../../app/useAnchoMinimo', () => ({ useAnchoMinimo: () => h.ancho }))
 vi.mock('../../auth/RoleContext', () => ({ useRole: () => ({ role: h.role, setScreen: vi.fn(), user: { name: 'Alberto', email: 'a@x' } }), useRoleOpcional: () => ({ role: h.role, user: { name: 'Alberto' } }) }))
 vi.mock('../../data/hooks/useOrders', () => ({ useAllOrders: () => ({ data: h.orders }) }))
@@ -13,6 +13,7 @@ vi.mock('../../data/hooks/useMoney', () => ({ useOrderMoney: () => ({ byOrder: {
 vi.mock('../../data/hooks/useProducts', () => ({ useProducts: () => ({ data: [{ id: 'p1', name: 'Exosomas' }] }) }))
 vi.mock('../../data/hooks/useShipments', () => ({ useShipments: () => ({ data: h.envios, dispatchShipment: h.dispatch, createShipment: h.create }) }))
 vi.mock('../logistics/AgendaEntregas', () => ({ useAgendaEntregas: () => ({ data: null, error: null }) }))
+vi.mock('../../data/hooks/useLots', () => ({ useLots: () => ({ data: h.lots }) }))   // ESPERAN PRODUCTO · con existencia
 vi.mock('../../data/hooks/useCorteEntrega', () => ({ useCorteEntrega: () => '15:30' }))
 vi.mock('../../data/store/ordersStore', async (orig) => ({ ...(await orig<typeof import('../../data/store/ordersStore')>()), markShipped: h.shipped }))
 import { HoyAlmacen } from './HoyAlmacen'
@@ -252,5 +253,16 @@ import hoySrc from './HoyAlmacen.tsx?raw'
 describe('para recoger · el nombre no se queda del pedido anterior (4 dic 2026, Alberto)', () => {
   it('el detalle monta una fila nueva por pedido (key por pedido)', () => {
     expect(hoySrc).toMatch(/const filaRecoger = \(o: OrderWithItems\) => <FilaRecoger key=\{o\.id\} o=\{o\}/)
+  })
+})
+
+describe('<HoyAlmacen> · esperan producto (10 dic 2026, Alberto)', () => {
+  it('un pedido sin nada en inventario se aparta y vuelve solo cuando hay', () => {
+    h.lots = []
+    render(<HoyAlmacen />)
+    expect(screen.queryByTestId('hoy-caso-o1')).toBeNull()
+    fireEvent.click(screen.getByTestId('hoy-grupo-sin-producto'))
+    expect(screen.getByTestId('hoy-grupo-sin-producto')).toHaveTextContent('Esperan producto: no hay en inventario (1)')
+    h.lots = [{ id: 'l1', product_id: 'p1', quantity: 50, expiry_date: '2099-12-31' }]
   })
 })

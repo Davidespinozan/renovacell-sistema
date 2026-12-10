@@ -110,7 +110,16 @@ export function HoyAlmacen() {
   const byId = useMemo(() => { const m: Record<string, ProductSafe | undefined> = {}; products.forEach((p) => (m[p.id] = p)); return m }, [products])
   const envioDe = useMemo(() => { const m: Record<string, Shipment> = {}; shipments.forEach((s) => { if (!m[s.order_id] || s.created_at > m[s.order_id].created_at) m[s.order_id] = s }); return m }, [shipments])
 
-  const casos = useMemo(() => ordenarPorSalida(orders.map((o) => ({ o, accion: accionDe(o, byOrder[o.id]?.liberado ?? o.payment_status === 'paid', envioDe[o.id]) })).filter((x) => x.accion).map((x) => Object.assign(x.o, { __accion: x.accion! })) as Array<OrderWithItems & { __accion: Accion }>), [orders, byOrder, envioDe])
+  const { data: lots } = useLots()
+  const casosTodos = useMemo(() => ordenarPorSalida(orders.map((o) => ({ o, accion: accionDe(o, byOrder[o.id]?.liberado ?? o.payment_status === 'paid', envioDe[o.id]) })).filter((x) => x.accion).map((x) => Object.assign(x.o, { __accion: x.accion! })) as Array<OrderWithItems & { __accion: Accion }>), [orders, byOrder, envioDe])
+  // ESPERAN PRODUCTO (10 dic 2026, Alberto: «me salen pendientes pero son productos que no hay; que estén aparte para que no
+  // estorben, y cuando se surta que salgan de nuevo»). Un pedido por preparar del que NO hay nada en inventario (ninguno de
+  // sus productos tiene existencia) se aparta; en cuanto entra producto vuelve solo a la fila. Si hay algo, se queda en la
+  // fila para «Preparar lo que hay».
+  const esperaProducto = useMemo(() => casosTodos.filter((c) => c.__accion.tipo === 'preparar' && c.items.length > 0
+    && planSurtido(c, lots, mapaEnCustodia()).every((p) => p.item.qty <= 0 || p.allocations.length === 0)), [casosTodos, lots])
+  const casos = useMemo(() => { const ids = new Set(esperaProducto.map((c) => c.id)); return casosTodos.filter((c) => !ids.has(c.id)) }, [casosTodos, esperaProducto])
+  const [verSinProducto, setVerSinProducto] = useState(false)
   const nPreparar = casos.filter((c) => c.__accion.tipo === 'preparar').length
   // RECOGER EN SUCURSAL (5 dic 2026, David): un pedido preparado que el cliente recoge (o de mostrador) no «sale»: se cuenta
   // en «Para recoger» desde que está preparado, aunque falte darle «Listo para recoger».
@@ -135,7 +144,6 @@ export function HoyAlmacen() {
   const recolecciones = shipments.map((s) => recoleccionDe(s)).filter((r): r is NonNullable<typeof r> => !!r && r.date === hoy)
   const rec = recolecciones[0]
   // TARJETAS ARRIBA (2 dic 2026, Alberto; mismas tarjetas que el Inicio de Dirección): también filtran la fila.
-  const { data: lots } = useLots()
   const esperanCobro = useMemo(() => orders.filter((o) => o.status !== 'cancelled' && !(byOrder[o.id]?.liberado ?? o.payment_status === 'paid') && isSurtible(o, { liberado: true })), [orders, byOrder])
   const recogerIds = useMemo(() => new Set(recoger.map((o) => o.id)), [recoger])
   const enCamino = useMemo(() => orders.filter((o) => o.status === 'shipped' && !recogerIds.has(o.id)), [orders, recogerIds])
@@ -156,9 +164,10 @@ export function HoyAlmacen() {
   type Caso = (typeof casos)[number]
   const ancho = useAnchoMinimo(1000)
   const [sel, setSel] = useState<string | null>(null)
-  const claves = [...visiblesPaq.map((o) => o.id), ...(verEspera ? esperanCobro.map((o) => 'e:' + o.id) : []), ...(verRecoger ? recoger.map((o) => 'r:' + o.id) : []), ...(verCamino ? enCamino.map((o) => 'c:' + o.id) : [])]
+  const claves = [...visiblesPaq.map((o) => o.id), ...(verEspera ? esperanCobro.map((o) => 'e:' + o.id) : []), ...(verRecoger ? recoger.map((o) => 'r:' + o.id) : []), ...(verCamino ? enCamino.map((o) => 'c:' + o.id) : []), ...(verSinProducto ? esperaProducto.map((o) => 'p:' + o.id) : [])]
   const elegido = sel && claves.includes(sel) ? sel : ancho ? claves[0] ?? null : null   // en computadora siempre hay uno abierto
-  const pedido = elegido && !/^[rec]:/.test(elegido) ? visibles.find((o) => o.id === elegido) ?? null : null
+  const pedido = elegido && !/^[recp]:/.test(elegido) ? visibles.find((o) => o.id === elegido) ?? null
+    : elegido && elegido.startsWith('p:') ? esperaProducto.find((o) => 'p:' + o.id === elegido) ?? null : null
   const otro = elegido && /^[ec]:/.test(elegido) ? orders.find((o) => o.id === elegido.slice(2)) ?? null : null
   const porRecoger = elegido && elegido.startsWith('r:') ? recoger.find((o) => 'r:' + o.id === elegido) ?? null : null
   const nombreDe = (o: OrderWithItems) => capitalizarNombre(((o.shipping_meta ?? {}) as { customer?: { name?: string } | null }).customer?.name) || 'Cliente'
@@ -300,7 +309,7 @@ export function HoyAlmacen() {
         </div>
       )}
       {visibles.length > 0 && <FiltroPaqueteria items={visibles} medioDe={medioHoy} valor={paqFiltro} onCambio={setPaqFiltro} testid="hoy-paq" />}
-      {claves.length === 0 ? (
+      {claves.length === 0 && esperaProducto.length === 0 ? (
         <Vacio icono="check" titulo={filtro === 'todos' ? 'Nada pendiente por ahora.' : 'Nada en esta parte de la fila.'} pista={filtro === 'todos' ? 'Los pedidos pagados aparecen aquí para prepararlos y enviarlos.' : 'Toca «Todos» para ver la fila completa.'} />
       ) : (
         <div className={'hoy-md' + (ancho ? '' : ' hoy-md--solo')}>
@@ -325,6 +334,14 @@ export function HoyAlmacen() {
               <>
                 <div className="hoy-grupo" data-testid="hoy-grupo-espera"><Icon name="clock" /> Esperan el cobro para prepararse <span>({esperanCobro.length})</span></div>
                 {esperanCobro.map((o) => renglon('e:' + o.id, o, { texto: 'Espera cobro', pill: 'p-neu' }))}
+              </>
+            )}
+            {esperaProducto.length > 0 && (filtro === 'todos' || filtro === 'preparar') && (
+              <>
+                <button type="button" className="hoy-grupo" style={{ width: '100%', cursor: 'pointer', textAlign: 'left', background: 'none', border: 0 }} onClick={() => setVerSinProducto((v) => !v)} aria-expanded={verSinProducto} data-testid="hoy-grupo-sin-producto">
+                  <Icon name="box" /> Esperan producto: no hay en inventario <span>({esperaProducto.length})</span> <span style={{ marginLeft: 'auto', fontWeight: 600 }}>{verSinProducto ? 'Ocultar' : 'Ver'}</span>
+                </button>
+                {verSinProducto && esperaProducto.map((o) => renglon('p:' + o.id, o, { texto: 'Espera producto', pill: 'p-neu' }))}
               </>
             )}
             {verCamino && (
