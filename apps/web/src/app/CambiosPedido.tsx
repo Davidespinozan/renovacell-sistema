@@ -110,36 +110,39 @@ function FormCambio({ order, pedidos: dados, cliente, nombreProducto, onClose, o
     onHecho(`Listo: reenvío ${r.data.folio}${h ? ` · va en la misma caja que ${h.external_ref}` : ''}${r.data.flete > 0 ? ` · envío por cobrar ${money(r.data.flete)}` : ' · sin costo'}. Cuando regrese el producto, Almacén lo recibe en Devoluciones.`)
   }
 
-  const fld: React.CSSProperties = { padding: '8px 10px', border: '1px solid var(--line)', borderRadius: 12, fontFamily: 'inherit', fontSize: 13.5, width: '100%', boxSizing: 'border-box', background: 'var(--cp-surface)' }
+  // 10 dic 2026 · David: «quedó muy compactado». Más aire: cada pregunta en su bloque, campos más altos y ayudas abajo.
+  const fld: React.CSSProperties = { padding: '11px 12px', border: '1px solid var(--line)', borderRadius: 12, fontFamily: 'inherit', fontSize: 14, width: '100%', boxSizing: 'border-box', background: 'var(--cp-surface)' }
+  const campo: React.CSSProperties = { display: 'grid', gap: 8 }
+  const ayuda: React.CSSProperties = { color: 'var(--ink-3)', fontSize: 12.5, lineHeight: 1.45 }
   return (
     <Hoja abierta onCerrar={onClose} titulo={`Cambio de producto · ${order.external_ref ?? ''}`} testid="cambio-form"
       pie={<>
         <button type="button" className="btn ghost" onClick={onClose}>Cancelar</button>
         <button type="button" className="btn" disabled={!listo || busy} onClick={() => void guardar()} data-testid="cambio-guardar">{busy ? 'Guardando…' : 'Registrar cambio'}</button>
       </>}>
-      <div style={{ display: 'grid', gap: 12, fontSize: 13.5 }}>
-        <div style={{ color: 'var(--ink-3)', fontSize: 12.5 }}>El cliente regresa producto y le mandamos otro igual. No se devuelve dinero ni se hace venta nueva: se crea el reenvío «{order.external_ref}-C…» con las mismas piezas sin costo.</div>
-        <div>
+      <div style={{ display: 'grid', gap: 22, fontSize: 14 }}>
+        <div style={{ color: 'var(--ink-2)', fontSize: 13, lineHeight: 1.5, background: 'var(--bg-2)', borderRadius: 12, padding: '12px 14px' }}>El cliente regresa producto y le mandamos otro igual. No se devuelve dinero ni se hace venta nueva: se crea el reenvío «{order.external_ref}-C…» con las mismas piezas sin costo.</div>
+        <div style={campo}>
           <b>¿Qué piezas se cambian?</b>
           {order.items.map((i) => (
-            <div key={i.id} style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 6 }}>
+            <div key={i.id} style={{ display: 'flex', gap: 12, alignItems: 'center', padding: '10px 12px', border: '1px solid var(--line)', borderRadius: 12 }}>
               <span style={{ flex: 1 }}>{(i.product_id && nombreProducto[i.product_id]) || 'Producto'} <small style={{ color: 'var(--ink-3)' }}>(vendió {i.qty})</small></span>
               <input type="number" min={0} max={i.qty} value={qty[i.id] ?? 0} aria-label="Piezas que se cambian" data-testid="cambio-qty"
                 onChange={(e) => setQty((q) => ({ ...q, [i.id]: Math.max(0, Math.min(i.qty, Math.floor(Number(e.target.value) || 0))) }))} style={{ ...fld, width: 80 }} />
             </div>
           ))}
         </div>
-        <label><b>¿Por qué?</b>
-          <textarea rows={2} value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ej.: llegó tarde y el cliente pidió producto nuevo" style={fld} data-testid="cambio-motivo" maxLength={500} />
+        <label style={campo}><b>¿Por qué?</b>
+          <textarea rows={3} value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ej.: llegó tarde y el cliente pidió producto nuevo" style={fld} data-testid="cambio-motivo" maxLength={500} />
         </label>
-        <label><b>Guía de regreso</b>
+        <label style={campo}><b>Guía de regreso</b>
           <select value={regreso} onChange={(e) => setRegreso(e.target.value as typeof regreso)} style={fld} data-testid="cambio-regreso">
             <option value="cliente">La paga el cliente</option>
             <option value="empresa">La pagamos nosotros</option>
             <option value="sin_regreso">El producto no regresa</option>
           </select>
         </label>
-        <label><b>Envío del producto nuevo</b>
+        <label style={campo}><b>Envío del producto nuevo</b>
           <select value={cobro} onChange={(e) => setCobro(e.target.value as typeof cobro)} style={fld} data-testid="cambio-cobro">
             <option value="gratis">Sin costo (aplica envío gratis)</option>
             <option value="cobrar">Se le cobra el envío</option>
@@ -147,17 +150,17 @@ function FormCambio({ order, pedidos: dados, cliente, nombreProducto, onClose, o
           </select>
         </label>
         {cobro === 'cobrar' && (
-          <label><b>¿Cuánto se le cobra de envío?</b>
+          <label style={campo}><b>¿Cuánto se le cobra de envío?</b>
             <input inputMode="decimal" value={flete} onChange={(e) => setFlete(e.target.value)} placeholder="$" style={fld} data-testid="cambio-flete" />
-            <small style={{ color: 'var(--ink-3)' }}>El reenvío no sale de Almacén hasta que se cobre (como cualquier pedido).</small>
+            <small style={ayuda}>El reenvío no sale de Almacén hasta que se cobre (como cualquier pedido).</small>
           </label>
         )}
-        <label><b>¿Va en la caja de otro pedido?</b>
+        <label style={campo}><b>¿Va en la caja de otro pedido?</b>
           <select value={juntoCon} onChange={(e) => setJuntoCon(e.target.value)} style={fld} data-testid="cambio-junto">
             <option value="">No, sale solo</option>
             {candidatos.map((c) => <option key={c.id} value={c.id}>{c.external_ref} · {money(Number(c.total ?? 0))}{yaSalio(c) ? ' (ya salió)' : ''}</option>)}
           </select>
-          {candidatos.length === 0 && <small style={{ color: 'var(--ink-3)' }}>Este cliente no tiene otro pedido vigente.</small>}
+          {candidatos.length === 0 && <small style={ayuda}>Este cliente no tiene otro pedido vigente.</small>}
         </label>
         {err && <div className="pce-error" role="alert">{err}</div>}
       </div>
