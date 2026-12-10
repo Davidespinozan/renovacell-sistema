@@ -8,6 +8,7 @@ import { useOpId } from '../../data/hooks/useOpId'
 import { aInterno, aVista, cantidadVista, esMediaCaja } from '../../lib/cajas'
 
 const MOTIVOS = ['Dañado', 'Caducado', 'Robo / extravío', 'Muestra', 'Otro']
+const PISTA = 'Ej. se rompió al desempacar la caja de DHL'
 
 export function MermaModal({ lot, onClose }: {
   lot: { id: string; lot_code: string; quantity: number; producto?: string; unit?: string | null }
@@ -20,15 +21,17 @@ export function MermaModal({ lot, onClose }: {
   // cantidad (o pulsar "Todo el lote" a propósito). Así no se borra un lote entero por descuido.
   const [qty, setQty] = useState<string>('')
   const [motivo, setMotivo] = useState(MOTIVOS[0])
+  const [detalle, setDetalle] = useState('')
+  const detalleOk = detalle.trim().length >= 10
   const n = Math.max(0, Math.min(lot.quantity, mc ? aInterno(lot, Number(qty) || 0) : Math.floor(Number(qty) || 0)))
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const { opId } = useOpId() // W1 · D-06: baja inmediata e idempotente (reintento no baja dos veces)
 
   const dar = async () => {
-    if (n <= 0 || busy) return
+    if (n <= 0 || busy || !detalleOk) return
     setBusy(true); setErr(null)
-    const r = await ajustarLote({ op_id: opId, lot_id: lot.id, delta: -n, kind: 'merma', reason: `${motivo} · ${lot.lot_code}` })
+    const r = await ajustarLote({ op_id: opId, lot_id: lot.id, delta: -n, kind: 'merma', reason: `${motivo} · ${lot.lot_code} · ${detalle.trim()}` })
     setBusy(false)
     if (!r.ok) { setErr(r.error ?? 'No se pudo dar de baja.'); return }
     onClose()
@@ -52,6 +55,10 @@ export function MermaModal({ lot, onClose }: {
             ))}
           </div>
 
+          {/* TRAZABILIDAD (10 dic 2026, David): cada movimiento dice qué pasó, para que nadie se pregunte después. */}
+          <label style={label}>¿Qué pasó?</label>
+          <input style={input} value={detalle} maxLength={240} onChange={(e) => setDetalle(e.target.value)} placeholder={PISTA} data-testid="inv-detalle" />
+          {!detalleOk && <div style={{ fontSize: 12, color: 'var(--ink-3)', marginTop: 6 }}>Obligatorio: queda en la trazabilidad del lote para que cualquiera sepa por qué se hizo.</div>}
           <label style={label}>Cantidad a dar de baja</label>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             <input style={input} type="number" min={mc ? 0.5 : 1} step={mc ? 0.5 : 1} max={aVista(lot, lot.quantity)} value={qty} onChange={(e) => setQty(e.target.value)} />
@@ -62,7 +69,7 @@ export function MermaModal({ lot, onClose }: {
           {err && <div className="sysnote" role="alert" style={{ background: 'var(--danger-bg)', borderColor: 'var(--danger-line)', color: 'var(--danger)', marginTop: 12 }}><span>{err}</span></div>}
           <div style={{ display: 'flex', gap: 10, marginTop: 18, justifyContent: 'flex-end' }}>
             <button className="btn ghost" type="button" onClick={onClose}>Cancelar</button>
-            <button className="btn" type="button" onClick={dar} disabled={n <= 0 || busy} style={n <= 0 || busy ? { opacity: 0.5, cursor: 'not-allowed' } : { background: 'var(--danger)' }}>
+            <button className="btn" type="button" onClick={dar} disabled={n <= 0 || busy || !detalleOk} style={n <= 0 || busy || !detalleOk ? { opacity: 0.5, cursor: 'not-allowed' } : { background: 'var(--danger)' }}>
               <Icon name="x" /> {busy ? 'Registrando…' : err ? 'Reintentar' : `Dar de baja ${u(n)}`}
             </button>
           </div>

@@ -11,6 +11,7 @@ import { hasSupabase } from '../../lib/supabase'
 import { aInterno, aVista, cantidadVista, esMediaCaja } from '../../lib/cajas'
 
 const MOTIVOS = ['Conteo físico', 'Entrada mal capturada', 'Devolución no registrada', 'Otro']
+const PISTA = 'Ej. conté 0 en anaquel; el S295882-2 se surtió sin producto'
 
 export function AjusteModal({ lot, onClose }: {
   lot: { id: string; lot_code: string; quantity: number; producto?: string; unit?: string | null }
@@ -21,6 +22,8 @@ export function AjusteModal({ lot, onClose }: {
   const u = (n: number) => (mc ? cantidadVista(lot, n) : `${n} u`)
   const [real, setReal] = useState<string>(String(aVista(lot, lot.quantity)))
   const [motivo, setMotivo] = useState(MOTIVOS[0])
+  const [detalle, setDetalle] = useState('')
+  const detalleOk = detalle.trim().length >= 10
   const realN = mc ? aInterno(lot, Number(real) || 0) : Math.max(0, Math.floor(Number(real) || 0))
   const delta = realN - lot.quantity
   const [busy, setBusy] = useState(false)
@@ -32,9 +35,9 @@ export function AjusteModal({ lot, onClose }: {
   const positivoBloqueado = hasSupabase && delta > 0 && role !== 'admin' && role !== 'warehouse'   // Almacén también registra sobrantes
 
   const aplicar = async () => {
-    if (delta === 0 || busy || positivoBloqueado) return
+    if (delta === 0 || busy || positivoBloqueado || !detalleOk) return
     setBusy(true); setErr(null)
-    const r = await ajustarLote({ op_id: opId, lot_id: lot.id, delta, kind: 'ajuste', reason: `${motivo} · ${lot.lot_code}` })
+    const r = await ajustarLote({ op_id: opId, lot_id: lot.id, delta, kind: 'ajuste', reason: `${motivo} · ${lot.lot_code} · ${detalle.trim()}` })
     setBusy(false)
     if (!r.ok) { setErr(r.error ?? 'No se pudo ajustar.'); return }
     onClose()
@@ -58,6 +61,10 @@ export function AjusteModal({ lot, onClose }: {
             ))}
           </div>
 
+          {/* TRAZABILIDAD (10 dic 2026, David): cada movimiento dice qué pasó, para que nadie se pregunte después. */}
+          <label style={label}>¿Qué pasó?</label>
+          <input style={input} value={detalle} maxLength={240} onChange={(e) => setDetalle(e.target.value)} placeholder={PISTA} data-testid="inv-detalle" />
+          {!detalleOk && <div style={{ fontSize: 12, color: 'var(--ink-3)', marginTop: 6 }}>Obligatorio: queda en la trazabilidad del lote para que cualquiera sepa por qué se hizo.</div>}
           <label style={label}>Conteo físico real</label>
           <input style={input} type="number" min={0} step={mc ? 0.5 : 1} value={real} onChange={(e) => setReal(e.target.value)} />
           {delta !== 0 && (
@@ -70,7 +77,7 @@ export function AjusteModal({ lot, onClose }: {
           {err && <div className="sysnote" role="alert" style={{ background: 'var(--danger-bg)', borderColor: 'var(--danger-line)', color: 'var(--danger)', marginTop: 12 }}><span>{err}</span></div>}
           <div style={{ display: 'flex', gap: 10, marginTop: 18, justifyContent: 'flex-end' }}>
             <button className="btn ghost" type="button" onClick={onClose}>Cancelar</button>
-            <button className="btn" type="button" onClick={aplicar} disabled={delta === 0 || busy || positivoBloqueado} style={delta === 0 || busy || positivoBloqueado ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}>
+            <button className="btn" type="button" onClick={aplicar} disabled={delta === 0 || busy || positivoBloqueado || !detalleOk} style={delta === 0 || busy || positivoBloqueado || !detalleOk ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}>
               <Icon name="check" /> {busy ? 'Registrando…' : err ? 'Reintentar' : `Ajustar a ${u(realN)}`}
             </button>
           </div>

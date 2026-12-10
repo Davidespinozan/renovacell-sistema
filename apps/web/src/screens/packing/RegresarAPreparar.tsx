@@ -26,7 +26,7 @@ export function ModalRegresarAPreparar({ orderId, folio, regresar = regresarAPre
   const [motivo, setMotivo] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
-  const listo = motivo.trim().length >= 3
+  const listo = motivo.trim().length >= 10 // TRAZABILIDAD (10 dic 2026): «Mal» no explica nada
   const guardar = async () => {
     if (busy || !listo) return
     setBusy(true); setErr(null)
@@ -44,7 +44,7 @@ export function ModalRegresarAPreparar({ orderId, folio, regresar = regresarAPre
         </div>
         <div className="mbody">
           <label className="mod-lbl" htmlFor="regresar-preparar-motivo">¿Por qué lo regresas?</label>
-          <input id="regresar-preparar-motivo" className="mod-input" value={motivo} maxLength={200} onChange={(e) => { setMotivo(e.target.value); setErr(null) }} placeholder="Ej. tomé el lote equivocado" data-testid="regresar-preparar-motivo" />
+          <input id="regresar-preparar-motivo" className="mod-input" value={motivo} maxLength={200} onChange={(e) => { setMotivo(e.target.value); setErr(null) }} placeholder="Ej. no había producto: el lote quedó en 0 tras el conteo" data-testid="regresar-preparar-motivo" />
           {err && <div className="sysnote" role="alert" style={{ marginTop: 12, background: 'var(--danger-bg)', borderColor: 'var(--danger-line)', color: 'var(--danger)' }} data-testid="regresar-preparar-error"><span>{err}</span></div>}
           <div style={{ display: 'flex', gap: 10, marginTop: 16, justifyContent: 'flex-end' }}>
             <button className="btn ghost" type="button" onClick={onClose}>Cancelar</button>
