@@ -1,7 +1,7 @@
 // ASISTENTE DEL EQUIPO · bucle con proveedor FALSO (nunca la API real): herramientas con la base del usuario, errores de
 // permiso en palabras, historial seguro, prompt fijo en caché y manual que solo nombra pantallas que existen.
 import { describe, it, expect, vi } from 'vitest'
-import { ejecutarAsistente, historialValido, llamadaDe, errorHerramienta, SYSTEM_EQUIPO, HERRAMIENTAS_EQUIPO, contextoTurno } from '../../../../../supabase/functions/_shared/ia/asistenteEquipo'
+import { ejecutarAsistente, historialValido, llamadaDe, errorHerramienta, SYSTEM_EQUIPO, HERRAMIENTAS_EQUIPO, contextoTurno, rangoPeriodo, rpcVarias } from '../../../../../supabase/functions/_shared/ia/asistenteEquipo'
 import { MANUAL_SISTEMA } from '../../../../../supabase/functions/_shared/ia/manualSistema'
 import { crearProveedorFalso, cuerpoAnthropic, respuestaTexto, respuestaHerramientas } from '../../../../../supabase/functions/_shared/ia/proveedor'
 import roles from '../../app/roles.ts?raw'
@@ -58,11 +58,60 @@ describe('piezas', () => {
     expect(llamadaDe('buscar_cliente', { texto: 'Vea' })).toEqual({ fn: 'buscar_clientes_pos', args: { q: 'Vea', limite: 8 } })
     expect(llamadaDe('ficha_cliente', { customer_id: '80902675-84a1-4c5e-993a-11074cfab684' })).toEqual({ fn: 'cliente_360', args: { p_customer: '80902675-84a1-4c5e-993a-11074cfab684' } })
     expect(llamadaDe('pedido', { folio: ' S1234 ' })).toEqual({ fn: 'ia_eq_pedido', args: { p_folio: 'S1234' } })
-    expect(HERRAMIENTAS_EQUIPO.map((h) => h.name)).toEqual(['buscar_cliente', 'ficha_cliente', 'conversaciones', 'pedido'])
+    expect(HERRAMIENTAS_EQUIPO.map((h) => h.name)).toEqual(['buscar_cliente', 'ficha_cliente', 'conversaciones', 'pedido', 'existencias', 'operacion', 'cifras_negocio'])
+  })
+  it('operación en vivo: existencias y pendientes por tema; lo inválido no llega a la base', () => {
+    expect(llamadaDe('existencias', { producto: ' Golden ' })).toEqual({ fn: 'ia_eq_existencias', args: { p_texto: 'Golden' } })
+    expect(llamadaDe('existencias', { producto: 'G' })).toBeNull()
+    expect(llamadaDe('operacion', { tema: 'POR_FACTURAR' })).toEqual({ fn: 'ia_eq_operacion', args: { p_tema: 'por_facturar' } })
+    for (const t of ['por_surtir', 'por_enviar', 'por_cobrar', 'por_validar']) expect(llamadaDe('operacion', { tema: t })).toEqual({ fn: 'ia_eq_operacion', args: { p_tema: t } })
+    expect(llamadaDe('operacion', { tema: 'borrar' })).toBeNull()
+    expect(llamadaDe('cifras_negocio', { periodo: 'año' })).toBeNull()
+  })
+  it('cifras_negocio: tres KPIs del servidor con el periodo en días de Culiacán', () => {
+    // 10 dic 2026 04:30 UTC = 9 dic 21:30 en Culiacán (miércoles): el día del negocio todavía es el 9
+    expect(llamadaDe('cifras_negocio', { periodo: 'hoy' }, new Date('2026-12-10T04:30:00Z'))).toEqual({ extra: { periodo: { desde: '2026-12-09', hasta: '2026-12-09', etiqueta: 'hoy' } }, partes: [
+      { clave: 'ventas', fn: 'kpi_ventas', args: { p_desde: '2026-12-09', p_hasta: '2026-12-09' } },
+      { clave: 'resultado', fn: 'kpi_resultado', args: { p_desde: '2026-12-09', p_hasta: '2026-12-09' } },
+      { clave: 'por_cobrar_a_hoy', fn: 'kpi_por_cobrar', args: {} },
+    ] })
+  })
+  it('periodos: semana = lunes a hoy, mes en curso, mes pasado (cruza el año)', () => {
+    const mie = new Date('2026-12-10T04:30:00Z')
+    expect(rangoPeriodo('semana', mie)).toMatchObject({ desde: '2026-12-07', hasta: '2026-12-09' })
+    expect(rangoPeriodo('semana', new Date('2026-12-07T18:00:00Z'))).toMatchObject({ desde: '2026-12-07', hasta: '2026-12-07' })   // lunes
+    expect(rangoPeriodo('semana', new Date('2026-12-06T18:00:00Z'))).toMatchObject({ desde: '2026-11-30', hasta: '2026-12-06' })   // domingo
+    expect(rangoPeriodo('mes', mie)).toMatchObject({ desde: '2026-12-01', hasta: '2026-12-09' })
+    expect(rangoPeriodo('mes_pasado', mie)).toMatchObject({ desde: '2026-11-01', hasta: '2026-11-30' })
+    expect(rangoPeriodo('mes_pasado', new Date('2027-01-15T18:00:00Z'))).toMatchObject({ desde: '2026-12-01', hasta: '2026-12-31' })
+    expect(rangoPeriodo('mes', new Date('2027-03-01T06:59:00Z'))).toMatchObject({ desde: '2027-02-01', hasta: '2027-02-28' })   // aún 28 feb en Culiacán
+  })
+  it('varias consultas: junta las que salen, la que falla va en palabras; si fallan todas, error', async () => {
+    const c = llamadaDe('cifras_negocio', { periodo: 'mes' }, AHORA)!
+    const rpc = vi.fn(async (fn: string) => fn === 'kpi_resultado' ? { data: null, error: { message: 'NO_AUTORIZADO: costo y utilidad son de Dirección' } } : { data: { fn }, error: null })
+    const r = await rpcVarias(rpc, c as Parameters<typeof rpcVarias>[1])
+    expect(r.error).toBeNull()
+    expect(r.data).toMatchObject({ periodo: { desde: '2026-11-01', hasta: '2026-11-06' }, ventas: { fn: 'kpi_ventas' }, por_cobrar_a_hoy: { fn: 'kpi_por_cobrar' } })
+    expect((r.data as { resultado: { no_disponible: string } }).resultado.no_disponible).toMatch(/^SIN_PERMISO/)
+    const todas = await rpcVarias(vi.fn(async () => ({ data: null, error: { message: 'NO_AUTORIZADO' } })), c as Parameters<typeof rpcVarias>[1])
+    expect(todas.error?.message).toBe('NO_AUTORIZADO')
+  })
+  it('bucle: cifras_negocio llama las tres KPIs con la fecha del turno; TEMA_INVALIDO en palabras', async () => {
+    const prov = crearProveedorFalso([respuestaHerramientas([{ name: 'cifras_negocio', input: { periodo: 'hoy' } }, { name: 'operacion', input: { tema: 'por_surtir' } }]), respuestaTexto('ok')])
+    const rpc = vi.fn(async (fn: string) => fn === 'ia_eq_operacion' ? { data: null, error: { message: 'TEMA_INVALIDO: usa…' } } : { data: { ventas: 1 }, error: null })
+    const r = await ejecutarAsistente({ ...base, pregunta: '¿Cómo vamos hoy?' }, { proveedor: prov, rpc })
+    expect(rpc).toHaveBeenCalledWith('kpi_ventas', { p_desde: '2026-11-06', p_hasta: '2026-11-06' })
+    expect(rpc).toHaveBeenCalledWith('kpi_resultado', { p_desde: '2026-11-06', p_hasta: '2026-11-06' })
+    expect(rpc).toHaveBeenCalledWith('kpi_por_cobrar', {})
+    expect(r.herramientas.map((h) => [h.nombre, h.ok])).toEqual(expect.arrayContaining([['cifras_negocio', true], ['operacion', false]]))
+    const res = prov.solicitudes[1].messages[prov.solicitudes[1].messages.length - 1].content as unknown as Array<{ content: string }>
+    expect(res[0].content).toMatch(/"periodo":\{"desde":"2026-11-06"/)
+    expect(res[1].content).toMatch(/^TEMA_INVALIDO/)
   })
   it('errores en palabras', () => {
     expect(errorHerramienta('permission denied for function x')).toMatch(/^SIN_PERMISO/)
     expect(errorHerramienta('algo raro')).toMatch(/^ERROR/)
+    expect(errorHerramienta('TEMA_INVALIDO: usa por_surtir')).toMatch(/^TEMA_INVALIDO/)
   })
   it('caché: todo el system fijo en un solo bloque; el canal sigue partiéndolo', () => {
     const s = { system: SYSTEM_EQUIPO, systemFijo: SYSTEM_EQUIPO.length, messages: [], tools: HERRAMIENTAS_EQUIPO, max_tokens: 100, timeoutMs: 1 }
