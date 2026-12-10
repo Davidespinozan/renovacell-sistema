@@ -31,12 +31,21 @@ import { isSurtible, diagnoseShipment } from '../data/ops/seguimiento'
 import { creditoVencido } from '../data/ops/moneyView'
 import { daysUntil, severity } from './warehouse/expiry'
 import { hoyNegocio } from '../data/periodo'
+import { useProducts } from '../data/hooks/useProducts'
+import { clienteDePedido } from '../data/mock/profiles'
+import { money, fmtDate } from '../lib/format'
+import { Hoja } from '../app/Hoja'
+import { capitalizarNombre } from '../lib/nombres'
 
 export type Tone = 'warn' | 'dang' | 'neu'
 // `screen` ausente = aviso informativo sin destino (p. ej. salud del sistema: no hay nada que reparar aquí).
 export interface Task { id: string; icon: IconName; title: string; detail: string; count: number; tone: Tone; screen?: string
   /** Filtro con el que debe abrir la pantalla de destino (la pantalla lo toma una vez; ver data/store/filtroInicial). */
-  filtro?: string }
+  filtro?: string
+  /** QUÉ HACER (10 dic 2026, David: «les picas y no te dejan claro qué hay que decidir o vigilar»): con `items`, tocar el
+   *  renglón abre una hoja con qué hacer y los casos exactos, cada uno con su motivo y su botón para abrirlo. */
+  queHacer?: string; items?: TaskItem[]; verTodo?: string }
+export interface TaskItem { id: string; titulo: string; detalle?: string; motivo?: string; abrir?: { screen: string; filtro?: string } }
 
 const isEmitida = (o: OrderWithItems) => tieneCfdi(o) // reconoce 'emitida' Y 'timbrada' (fuente única)
 const notCancelled = (o: OrderWithItems) => o.status !== 'cancelled'
@@ -57,6 +66,7 @@ function useTareasBase(): Task[] {
   const { data: compras } = useCompras()
   const { data: custodias } = useCustodies()
   const cancelaciones = useSolicitudesCancelacion()   // CANCELACIÓN (162) · pendientes de Dirección
+  const { data: productos } = useProducts()
 
   // W4-03 · Toda cola de esta bandeja se DERIVA del estado del servidor. Ninguna
   // depende de un aviso ni de memoria del navegador: al recargar o abrir la app en
@@ -83,40 +93,69 @@ function useTareasBase(): Task[] {
     }
 
     if (role === 'admin') {
+      const ordenPorId = new Map(orders.map((o) => [o.id, o]))
+      const cliente = (o: OrderWithItems | undefined) => (o ? capitalizarNombre(clienteDePedido(o).name || '') || 'Cliente' : 'Pedido')
+      const pedidoItem = (o: OrderWithItems | undefined, id: string, motivo: string, screen = 'av_ventas', detalle?: string): TaskItem =>
+        ({ id, titulo: `${o?.external_ref ?? 'Pedido'} · ${cliente(o)}`, detalle: detalle ?? (o ? money(Number(o.total ?? 0)) : undefined), motivo, abrir: { screen, filtro: `pedido:${id}` } })
       const atorados = orders.filter((o) => ['packed', 'shipped'].includes(o.status ?? '') && diagnoseShipment(o, shipments.find((s) => s.order_id === o.id && (s.paquete ?? 0) === 0)).stuck)
       const porEmitir = orders.filter((o) => notCancelled(o) && o.invoice_requested && !isEmitida(o))
       const porCobrar = orders.filter((o) => notCancelled(o) && (byOrder[o.id]?.saldo ?? (o.payment_status === 'paid' ? 0 : o.total ?? 0)) > 0.0001)
 
-      if (cancelaciones.length) t.push({ id: 'cancelaciones', icon: 'receipt', title: 'Solicitudes de cancelación', detail: 'Alguien del equipo pidió cancelar un pedido: apruébalo o recházalo con nota.', count: cancelaciones.length, tone: 'dang', screen: 'av_ventas', filtro: 'todo' })
+      if (cancelaciones.length) t.push({ id: 'cancelaciones', icon: 'receipt', title: 'Solicitudes de cancelación', detail: 'Alguien del equipo pidió cancelar un pedido: apruébalo o recházalo con nota.', count: cancelaciones.length, tone: 'dang', screen: 'av_ventas', filtro: 'todo',
+        queHacer: 'Alguien del equipo pidió cancelar estos pedidos. Abre cada uno, lee el motivo y usa «Aprobar» o «Rechazar» (con nota). Si el cliente ya pagó, al aprobar se genera su reembolso.',
+        items: cancelaciones.map((c) => pedidoItem(ordenPorId.get(c.order_id), c.order_id, `Lo pide ${c.solicitante_nombre ?? 'el equipo'}: ${c.reason}`)), verTodo: 'Ver todas las ventas' })
       // REPARTO-VERIF (dueño, 30 oct): la verificación de doctores ya no es trabajo de Dirección; la hacen los vendedores (su
       // cartera o, sin vendedor, al azar). Dirección la supervisa en Clientes › Doctores si hace falta.
       // Comprobantes DECLARADOS que esperan revisión: todavía no hay dinero registrado.
       // PAY-EXP-01A-3 · MISMO universo que la lista de "Pagos por validar" (los de pedidos cancelados → Revisión económica).
       const transferPend = clasificarDeclaraciones(claims, orders).vigentes
       if (transferPend.length) t.push({ id: 'transfer', icon: 'receipt', title: 'Pagos por validar', detail: 'El cliente informó un pago; verifica que cayó y regístralo.', count: transferPend.length, tone: 'warn', screen: 'av_pagos' })
-      if (atorados.length) t.push({ id: 'atorados', icon: 'truck', title: 'Envíos atorados', detail: 'Requieren atención en seguimiento.', count: atorados.length, tone: 'dang', screen: 'seguimiento' })
-      if (porEmitir.length) t.push({ id: 'cfdi', icon: 'receipt', title: 'CFDI por emitir', detail: 'Pedidos con factura solicitada.', count: porEmitir.length, tone: 'warn', screen: 'av_fin', filtro: 'por_emitir' })
-      if (porCobrar.length) t.push({ id: 'cobrar', icon: 'receipt', title: 'Por cobrar', detail: 'Cuentas por cobrar (contra pedido / pendiente).', count: porCobrar.length, tone: 'neu', screen: 'av_fin', filtro: 'por_cobrar' })
-      if (lotesCriticos.length) t.push({ id: 'caduc', icon: 'clock', title: 'Lotes por caducar', detail: 'Revisa el detalle en el Tablero.', count: lotesCriticos.length, tone: 'warn', screen: 'tablero' })
+      if (atorados.length) t.push({ id: 'atorados', icon: 'truck', title: 'Envíos atorados', detail: 'Ya pasó su fecha o están preparados sin salir.', count: atorados.length, tone: 'dang', screen: 'seguimiento',
+        queHacer: 'Estos envíos ya pasaron su fecha o están preparados y no han salido. Abre cada uno: si la paquetería marca incidencia, revisa el rastreo y avísale al cliente; si sigue en Almacén, pide que salga hoy.',
+        items: atorados.map((o) => pedidoItem(o, o.id, diagnoseShipment(o, shipments.find((s) => s.order_id === o.id && (s.paquete ?? 0) === 0)).reason || 'Atrasado', 'seguimiento')), verTodo: 'Ver todo el seguimiento' })
+      if (porEmitir.length) t.push({ id: 'cfdi', icon: 'receipt', title: 'CFDI por emitir', detail: 'El cliente pidió factura y todavía no se timbra.', count: porEmitir.length, tone: 'warn', screen: 'av_fin', filtro: 'por_emitir',
+        queHacer: 'Estos clientes pidieron factura y todavía no se timbra. Abre cada uno y usa «Timbrar factura»; si faltan datos fiscales, captúralos primero. Solo se timbra lo que ya está pagado.',
+        items: porEmitir.map((o) => pedidoItem(o, o.id, o.payment_status === 'paid' ? 'Pagado: listo para timbrar' : 'Falta que quede pagado', 'av_fin')), verTodo: 'Ver Facturación' })
+      if (porCobrar.length) t.push({ id: 'cobrar', icon: 'receipt', title: 'Por cobrar', detail: 'Pedidos con saldo pendiente de pago.', count: porCobrar.length, tone: 'neu', screen: 'av_fin', filtro: 'por_cobrar',
+        queHacer: 'Pedidos con dinero pendiente. Revisa con el vendedor si ya pagaron (se registra en «Cobrar pedidos») o si hay que darle seguimiento al cliente.',
+        items: porCobrar.map((o) => pedidoItem(o, o.id, `Falta ${money(byOrder[o.id]?.saldo ?? Number(o.total ?? 0))}${byOrder[o.id]?.credito_autorizado ? ` · crédito${byOrder[o.id]?.due_date ? ` vence ${fmtDate(byOrder[o.id]!.due_date!)}` : ''}` : ''}`)), verTodo: 'Ver Facturación' })
+      const nombreProd = new Map(productos.map((p) => [p.id, p.name]))
+      if (lotesCriticos.length) t.push({ id: 'caduc', icon: 'clock', title: 'Lotes por caducar', detail: 'Caducados o con 60 días o menos: hay que darles salida.', count: lotesCriticos.length, tone: 'warn', screen: 'av_existencias',
+        queHacer: 'Estos lotes ya caducaron o caducan en 60 días o menos. Pide que se vendan primero (Almacén ya los saca antes) o, si ya caducaron, dalos de baja en «Mermas».',
+        items: [...lotesCriticos].sort((a, b) => String(a.expiry_date).localeCompare(String(b.expiry_date))).map((l) => ({ id: l.id, titulo: `${nombreProd.get(l.product_id) ?? 'Producto'} · lote ${l.lot_code}`,
+          detalle: `${l.quantity} pzas`, motivo: (() => { const d = daysUntil(l.expiry_date); return !l.expiry_date || d == null ? 'Sin fecha de caducidad' : d < 0 ? `Caducó el ${fmtDate(l.expiry_date)}` : `Caduca el ${fmtDate(l.expiry_date)} (${d} días)` })() })), verTodo: 'Ver existencias' })
 
       // ── Dinero que espera una decisión (estado canónico de `v_order_money`) ──
       const dinero = Object.values(byOrder)
       const reembolsos = dinero.filter((m) => m.reembolso_pendiente > 0.0001)
-      if (reembolsos.length) t.push({ id: 'reembolso', icon: 'receipt', title: 'Reembolsos por resolver', detail: 'Pedidos cancelados o devueltos con dinero por regresar al cliente.', count: reembolsos.length, tone: 'dang', screen: 'av_ventas', filtro: 'reembolso' })
+      if (reembolsos.length) t.push({ id: 'reembolso', icon: 'receipt', title: 'Reembolsos por resolver', detail: 'Pedidos cancelados o devueltos con dinero por regresar al cliente.', count: reembolsos.length, tone: 'dang', screen: 'av_ventas', filtro: 'reembolso',
+        queHacer: 'A estos clientes se les debe regresar dinero. Abre cada pedido: si ya se le pagó, registra el reembolso («Pagar reembolso»); si ya no va (por ejemplo, se cambió el producto), usa «Anular reembolso».',
+        items: reembolsos.map((m) => pedidoItem(ordenPorId.get(m.order_id), m.order_id, `Regresar ${money(m.reembolso_pendiente)}`)), verTodo: 'Ver ventas con reembolso' })
       const vencidos = dinero.filter(creditoVencido)
-      if (vencidos.length) t.push({ id: 'vencido', icon: 'clock', title: 'Crédito vencido', detail: 'Pedidos a crédito cuya fecha de pago ya pasó.', count: vencidos.length, tone: 'dang', screen: 'av_fin', filtro: 'por_cobrar' })
+      if (vencidos.length) t.push({ id: 'vencido', icon: 'clock', title: 'Crédito vencido', detail: 'Pedidos a crédito cuya fecha de pago ya pasó.', count: vencidos.length, tone: 'dang', screen: 'av_fin', filtro: 'por_cobrar',
+        queHacer: 'Se les dio crédito y ya pasó la fecha de pago. Pídele al vendedor que cobre; cuando pague se registra en «Cobrar pedidos». Si el cliente ya pagó, revisa que el cobro esté registrado.',
+        items: vencidos.map((m) => pedidoItem(ordenPorId.get(m.order_id), m.order_id, `Debe ${money(m.saldo)}${m.due_date ? ` · venció el ${fmtDate(m.due_date)}` : ''}`)), verTodo: 'Ver por cobrar' })
       const sobrepagos = dinero.filter((m) => m.sobrepago)
-      if (sobrepagos.length) t.push({ id: 'sobrepago', icon: 'receipt', title: 'Pagos de más', detail: 'Se cobró más que el total del pedido: revisa y regresa la diferencia.', count: sobrepagos.length, tone: 'warn', screen: 'av_ventas', filtro: 'sobrepago' })
+      if (sobrepagos.length) t.push({ id: 'sobrepago', icon: 'receipt', title: 'Pagos de más', detail: 'Se cobró más que el total del pedido: revisa y regresa la diferencia.', count: sobrepagos.length, tone: 'warn', screen: 'av_ventas', filtro: 'sobrepago',
+        queHacer: 'En estos pedidos se registró más dinero que el total. Abre cada uno: si fue un error de captura, corrígelo; si el cliente sí pagó de más, regrésale la diferencia.',
+        items: sobrepagos.map((m) => pedidoItem(ordenPorId.get(m.order_id), m.order_id, `Cobrado ${money(m.cobrado_neto)} de ${money(m.total)}`)), verTodo: 'Ver ventas con pago de más' })
 
       // ── Inventario que espera una decisión de Dirección ──
       const porDisponer = devoluciones.filter((d) => d.lines.some((l) => l.inspection != null && l.disposition == null))
-      if (porDisponer.length) t.push({ id: 'disponer', icon: 'shield', title: 'Devoluciones por resolver', detail: 'Ya inspeccionadas: decide si regresan a venta o se dan de baja.', count: porDisponer.length, tone: 'warn', screen: 'av_control_inv' })
+      if (porDisponer.length) t.push({ id: 'disponer', icon: 'shield', title: 'Devoluciones por resolver', detail: 'Ya inspeccionadas: decide si regresan a venta o se dan de baja.', count: porDisponer.length, tone: 'warn', screen: 'av_control_inv',
+        queHacer: 'Almacén ya revisó este producto devuelto. Decide en «Control de inventario» si regresa a venta (vuelve a existencias) o se da de baja (merma).',
+        items: porDisponer.map((d) => { const o = ordenPorId.get(d.order_id); const pz = d.lines.filter((l) => l.inspection != null && l.disposition == null).length
+          return { id: d.id, titulo: `${o?.external_ref ?? 'Pedido'} · ${cliente(o)}`, detalle: fmtDate(d.created_at), motivo: `${pz} ${pz === 1 ? 'producto' : 'productos'} por decidir · ${d.origin === 'cancelacion' ? 'de una cancelación' : 'devolución'}`, abrir: { screen: 'av_control_inv' } } }), verTodo: 'Ir a Control de inventario' })
       const porPagar = compras.filter((c) => c.kind === 'compra' && !c.paid)
-      if (porPagar.length) t.push({ id: 'pagar', icon: 'receipt', title: 'Compras por pagar', detail: 'Pagos a proveedor pendientes de registrar.', count: porPagar.length, tone: 'neu', screen: 'av_finanzas' })
+      if (porPagar.length) t.push({ id: 'pagar', icon: 'receipt', title: 'Compras por pagar', detail: 'Pagos a proveedor pendientes de registrar.', count: porPagar.length, tone: 'neu', screen: 'av_inv',
+        queHacer: 'Estas compras a proveedor no tienen su pago registrado. Si ya se pagaron, regístralo en «Compras a proveedores» con «Registrar pago a proveedor» (con qué cuenta o tarjeta se pagó).',
+        items: porPagar.map((c) => ({ id: c.id, titulo: `${c.product_name} · ${c.qty} pzas`, detalle: money(c.qty * c.unit_cost), motivo: `${c.supplier ?? 'Proveedor sin nombre'} · pedida el ${fmtDate(c.created_at)}`, abrir: { screen: 'av_inv' } })), verTodo: 'Ir a Compras a proveedores' })
       // Custodia de un evento que ya pasó y nadie cerró: producto fuera del almacén sin liquidar.
       const hoy = hoyNegocio()
       const custodiasVencidas = custodias.filter((c) => c.status === 'abierta' && c.kind === 'evento' && !!c.event_date && c.event_date < hoy)
-      if (custodiasVencidas.length) t.push({ id: 'custodia', icon: 'box', title: 'Custodias de evento por cerrar', detail: 'El evento ya pasó: liquida ventas, devoluciones y faltantes.', count: custodiasVencidas.length, tone: 'warn', screen: 'av_custodias' })
+      if (custodiasVencidas.length) t.push({ id: 'custodia', icon: 'box', title: 'Custodias de evento por cerrar', detail: 'El evento ya pasó: liquida ventas, devoluciones y faltantes.', count: custodiasVencidas.length, tone: 'warn', screen: 'av_custodias',
+        queHacer: 'El evento ya pasó y el producto que se llevó sigue fuera del almacén. Ciérrala: registra lo que se vendió, lo que regresó y lo que faltó.',
+        items: custodiasVencidas.map((c) => ({ id: c.id, titulo: c.event_name ?? 'Evento', detalle: c.event_date ? fmtDate(c.event_date) : undefined, motivo: c.event_venue ?? undefined, abrir: { screen: 'av_custodias' } })), verTodo: 'Ir a Custodias' })
     }
 
     if (role === 'pos') {
@@ -126,7 +165,7 @@ function useTareasBase(): Task[] {
     // `byOrder` y `claims` FALTABAN aquí: si el dinero o los pagos declarados llegaban
     // después de los pedidos, la bandeja no se recalculaba y "Pagos por validar" o
     // "Por surtir" quedaban invisibles hasta que cambiara otra cosa.
-  }, [role, user, orders, byOrder, claims, shipments, lots, doctors, devoluciones, compras, custodias, cancelaciones])
+  }, [role, user, orders, byOrder, claims, shipments, lots, doctors, devoluciones, compras, custodias, cancelaciones, productos])
 }
 
 // CHV2-B · Atención comercial desde el store compartido (la misma lectura que Inicio y la alerta).
@@ -185,7 +224,45 @@ export function useBandeja(): { tareas: Task[]; fuentes: React.ReactNode; comerc
 export function ListaTareas({ tareas, limite, onGo }: { tareas: Task[]; limite?: number; onGo: (screen: string) => void }) {
   const vista = limite != null ? [...tareas].sort(porUrgencia).slice(0, limite) : tareas
   if (vista.length === 0) return null
-  return <div className="tasklist">{vista.map((task) => (task.screen ? <TaskRow key={task.id} task={task} onGo={() => { if (task.filtro) pedirFiltro(task.screen!, task.filtro); onGo(task.screen!) }} /> : <AvisoRow key={task.id} task={task} />))}</div>
+  return <div className="tasklist">{vista.map((task) => (task.screen ? <TareaConDetalle key={task.id} task={task} onGo={onGo} /> : <AvisoRow key={task.id} task={task} />))}</div>
+}
+
+/** Renglón que, si trae casos, abre la hoja «qué hacer + casos»; si no, va directo a su pantalla. */
+function TareaConDetalle({ task, onGo }: { task: Task; onGo: (screen: string) => void }) {
+  const [abierta, setAbierta] = useState(false)
+  const ir = (screen: string, filtro?: string) => { setAbierta(false); if (filtro) pedirFiltro(screen, filtro); onGo(screen) }
+  const verTodo = () => ir(task.screen!, task.filtro)
+  if (!task.items?.length) return <TaskRow task={task} onGo={verTodo} />
+  return (
+    <>
+      <TaskRow task={task} onGo={() => setAbierta(true)} />
+      <Hoja abierta={abierta} onCerrar={() => setAbierta(false)} titulo={`${task.title} · ${task.count}`} testid={`tarea-hoja-${task.id}`}
+        pie={<><button type="button" className="btn ghost" onClick={() => setAbierta(false)}>Cerrar</button><button type="button" className="btn" onClick={verTodo} data-testid="tarea-ver-todo">{task.verTodo ?? 'Ver todo'}</button></>}>
+        <div style={{ display: 'grid', gap: 14 }}>
+          {task.queHacer && (
+            <div className="tarea-quehacer" data-testid="tarea-quehacer"><b>Qué hacer</b><span>{task.queHacer}</span></div>
+          )}
+          <div className="tasklist">
+            {task.items.map((it) => {
+              const cuerpo = (
+                <>
+                  <span className="taskrow-tx">
+                    <span className="taskrow-t">{it.titulo}</span>
+                    {it.motivo && <span className="taskrow-d" style={{ color: toneFg[task.tone] }}>{it.motivo}</span>}
+                  </span>
+                  {it.detalle && <span className="ms" style={{ whiteSpace: 'nowrap' }}>{it.detalle}</span>}
+                  {it.abrir && <span className="taskrow-ch" aria-hidden><Icon name="chevronRight" /></span>}
+                </>
+              )
+              return it.abrir
+                ? <button key={it.id} type="button" className="taskrow clickrow" onClick={() => ir(it.abrir!.screen, it.abrir!.filtro)} data-testid="tarea-caso">{cuerpo}</button>
+                : <div key={it.id} className="taskrow" data-testid="tarea-caso">{cuerpo}</div>
+            })}
+          </div>
+        </div>
+      </Hoja>
+    </>
+  )
 }
 
 export function Bandeja() {

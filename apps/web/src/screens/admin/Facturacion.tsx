@@ -99,7 +99,8 @@ export function Facturacion() {
   // Llegada desde un pendiente de Inicio («CFDI por emitir», «Por cobrar»): abre ya con ese filtro.
   const [filter, setFilter] = useState<Filter>(() => { const f = verFiltro('av_fin'); return f === 'por_emitir' || f === 'por_cobrar' ? f : 'todos' })
   useEffect(() => { tomarFiltro('av_fin') }, [])   // ya se usó: que no reaparezca la próxima vez
-  const [selected, setSelected] = useState<string | null>(null)
+  // Desde un caso de Inicio («CFDI por emitir», «Por cobrar»): abre directo ese pedido.
+  const [selected, setSelected] = useState<string | null>(() => { const f = verFiltro('av_fin'); return f?.startsWith('pedido:') ? f.slice(7) : null })
   const { data: claims } = usePaymentClaims()
   const { byOrder } = useOrderMoney()
 

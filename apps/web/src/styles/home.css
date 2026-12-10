@@ -385,3 +385,7 @@ div.pd-kpi{cursor:default}div.pd-kpi:hover{transform:none;border-color:var(--lin
   .pd-barras--prom .pd-col:nth-last-child(2n) .pd-col-d{visibility:hidden}
   .pd-barras--prom{--pd-h:100px;height:130px}
 }
+
+/* QUÉ HACER (10 dic 2026): explicación arriba de los casos de un pendiente de Inicio */
+.tarea-quehacer{display:grid;gap:4px;padding:12px 14px;border-radius:12px;background:var(--bg-2);font-size:13.5px;line-height:1.5;color:var(--ink-2)}
+.tarea-quehacer b{color:var(--ink);font-size:13px}
