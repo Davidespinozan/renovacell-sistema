@@ -76,7 +76,9 @@ describe('piezas', () => {
       'Conversaciones', 'Asesora IA', 'Forma de pago', 'Invitar', 'Indicadores del negocio']   // sección de Inicio de Dirección (1 dic)
     const nombres = [...MANUAL_SISTEMA.matchAll(/«([^»]+)»/g)].map((m) => m[1])
     expect(nombres.length).toBeGreaterThan(40)
-    const faltan = nombres.filter((n) => !BOTONES.includes(n) && !roles.includes(`'${n}'`))
+    // 10 dic 2026 · el manual también explica botones de las pantallas: vale si el texto existe en alguna pantalla real.
+    const pantallas = Object.values(import.meta.glob(['../../**/*.tsx', '!../../**/*.test.tsx'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>).join('\n')
+    const faltan = nombres.filter((n) => !BOTONES.includes(n) && !roles.includes(`'${n}'`) && !pantallas.includes(n))
     expect(faltan).toEqual([])
   })
   it('Edge: solo personal con sesión, límites antes del modelo, bitácora y 501 sin llave', () => {
