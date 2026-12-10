@@ -39,4 +39,15 @@ describe('Entregar menos', () => {
     fireEvent.click(screen.getByTestId('surtir-parcial-confirmar'))
     await waitFor(() => expect(surtirParcial).toHaveBeenCalledWith(completo, 'op-1', { i1: 3 }))
   })
+  // 10 dic (Alberto): cuando no alcanza para todo, también debe dejar cambiar cuántas piezas da.
+  it('cuando no alcanza para todo, también deja cambiar las piezas', async () => {
+    surtirParcial.mockClear()
+    render(<SurtirModal order={pedido} productsById={{ A: { id: 'A', name: 'INNOTOX 100 UI' } as never }} onClose={() => {}} />)
+    fireEvent.click(screen.getByTestId('surtir-entregar-menos'))
+    fireEvent.change(screen.getByTestId('surtir-menos-i1'), { target: { value: '12' } })
+    expect(screen.getByTestId('surtir-parcial-aviso').textContent).toMatch(/Le das 12 piezas.*lo que falta \(38\)/)
+    fireEvent.click(screen.getByTestId('surtir-parcial'))
+    fireEvent.click(screen.getByTestId('surtir-parcial-confirmar'))
+    await waitFor(() => expect(surtirParcial).toHaveBeenCalledWith(pedido, 'op-1', { i1: 12 }))
+  })
 })

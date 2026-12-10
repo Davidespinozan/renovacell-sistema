@@ -287,7 +287,8 @@ export function SurtirModal({
   const plans = useMemo(() => (menos ? recortarPlan(planBase, menos) : planBase), [planBase, menos])
   const ok = canFulfill(plans)
   const puedeParcial = !ok && parcialPosible(plans)
-  const ofrecerMenos = !menos && canFulfill(planBase)
+  // 10 dic (Alberto): también cuando no alcanza para todo — antes «Preparar lo que hay» no dejaba cambiar las piezas.
+  const ofrecerMenos = !menos && (canFulfill(planBase) || parcialPosible(planBase))
 
   const prepararLoQueHay = async () => {
     if (busy) return
@@ -348,14 +349,14 @@ export function SurtirModal({
 
               {ofrecerMenos && (
                 <button type="button" className="btn ghost sm" style={{ marginTop: 12 }} onClick={() => setMenos({})} data-testid="surtir-entregar-menos">
-                  <Icon name="layers" /> ¿No tienes todas las piezas? Entregar menos
+                  <Icon name="layers" /> {canFulfill(planBase) ? '¿No tienes todas las piezas? Entregar menos' : 'Cambiar cuántas piezas le das'}
                 </button>
               )}
-              {menos && !puedeParcial && (
+              {menos && (
                 <div className="sysnote" style={{ marginTop: 12 }} data-testid="surtir-menos-ayuda">
                   <Icon name="alert" />
                   <span>Escribe en cada producto cuántas piezas <b>sí le das</b>. Lo que no des queda pendiente y se manda sin costo cuando llegue.{' '}
-                    <button type="button" className="linkbtn" onClick={() => { setMenos(null); setConfirmaParcial(false) }} style={{ background: 'none', border: 0, padding: 0, color: 'var(--accent, inherit)', textDecoration: 'underline', cursor: 'pointer', font: 'inherit' }}>Mejor entregar todo</button></span>
+                    <button type="button" className="linkbtn" onClick={() => { setMenos(null); setConfirmaParcial(false) }} style={{ background: 'none', border: 0, padding: 0, color: 'var(--accent, inherit)', textDecoration: 'underline', cursor: 'pointer', font: 'inherit' }}>{canFulfill(planBase) ? 'Mejor entregar todo' : 'Volver a lo que hay'}</button></span>
                 </div>
               )}
 
