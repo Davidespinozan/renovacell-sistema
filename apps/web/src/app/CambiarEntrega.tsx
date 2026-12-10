@@ -60,6 +60,8 @@ export function ModalCambiarEntrega({ order, cambiar = cambiarEntregaPedido, sel
   const tipo = opcionDe(ops, entrega?.opcion)?.tipo ?? null
   const flete = fleteDeEleccion(entrega, ops)
   const fleteAntes = Number((order as { shipping_cost?: number | null }).shipping_cost ?? 0)
+  // COMPLEMENTO (10 dic 2026, Alberto): el «-2» / «-C<n>» conserva su envío al cambiar la entrega (el servidor no recalcula).
+  const complemento = (order.shipping_meta as { complemento_de?: string | null } | null)?.complemento_de ? ((order.external_ref ?? '').replace(/-(\d+|C\d+)$/, '') || 'otro pedido') : null
   // AUTOBÚS SOLO CIUDAD (4 dic 2026) · con autobús se captura (o se confirma) la terminal: ciudad, quién recoge y teléfono.
   // Arranca con la que ya tenía el pedido; si no, con la ciudad del domicilio y el nombre/teléfono del cliente.
   const [terminal, setTerminal] = useState<DestinoTerminal>(() => {
@@ -92,7 +94,8 @@ export function ModalCambiarEntrega({ order, cambiar = cambiarEntregaPedido, sel
           {actual && <div className="sysnote" style={{ marginBottom: 12 }} data-testid="cambiar-entrega-actual"><span>Ahora: <b>{actual.texto}</b>{promesaDe(actual) ? ` · ${promesaDe(actual)}` : ''}</span></div>}
           <Selector subtotal={subtotal} cp={dom?.cp ?? null} piezas={piezas} destino={{ ciudad: dom?.city, estado: dom?.state }} value={entrega} onChange={(e, o) => { setEntrega(e); setOps(o); setErr(null) }} />
           {paqBus && <div style={{ marginTop: 10 }}><DestinoTerminalForm paqueteria={paqBus} value={terminal} onChange={(t) => { setTerminal(t); setErr(null) }} cargarCiudades={cargarCiudades} testId="cambiar-entrega-terminal" /></div>}
-          {flete !== fleteAntes && entrega?.opcion && <div className="mod-total" data-testid="cambiar-entrega-flete">Envío: {money(fleteAntes)} → <b className="mono">{money(flete)}</b> <span className="ms">· el total del pedido cambia; si ya estaba pagado y sube, el cliente debe la diferencia.</span></div>}
+          {complemento && entrega?.opcion && <div className="mod-total" data-testid="cambiar-entrega-complemento">Envío: <b className="mono">{money(fleteAntes)}</b> <span className="ms">· es complemento de {complemento}: el envío ya va incluido y no cambia.</span></div>}
+          {!complemento && flete !== fleteAntes && entrega?.opcion && <div className="mod-total" data-testid="cambiar-entrega-flete">Envío: {money(fleteAntes)} → <b className="mono">{money(flete)}</b> <span className="ms">· el total del pedido cambia; si ya estaba pagado y sube, el cliente debe la diferencia.</span></div>}
           <label className="mod-lbl" htmlFor="cambiar-entrega-motivo">¿Por qué se cambia?</label>
           <input id="cambiar-entrega-motivo" className="mod-input" value={motivo} maxLength={200} onChange={(e) => { setMotivo(e.target.value); setErr(null) }} placeholder="Ej. el doctor anda cerca y pasa a la oficina" data-testid="cambiar-entrega-motivo" />
           {err && <div className="sysnote" role="alert" style={{ marginTop: 12, background: 'var(--danger-bg)', borderColor: 'var(--danger-line)', color: 'var(--danger)' }} data-testid="cambiar-entrega-error"><span>{err}</span></div>}
