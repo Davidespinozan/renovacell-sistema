@@ -266,7 +266,7 @@ export function Facturacion() {
       </div>
 
       {/* FACTURA GLOBAL · lo que nadie facturó en el mes, a público en general */}
-      {hasSupabase && !esVentas && <FacturaGlobal />}
+      {hasSupabase && !esVentas && <FacturaGlobal pedidos={orders} />}
 
       {filter === 'folios' ? <TablaFolios filas={filasFolio} ordenPorId={ordenPorId} onAbrir={(id) => setSelected(id)} /> : <>
       {/* Tabla */}

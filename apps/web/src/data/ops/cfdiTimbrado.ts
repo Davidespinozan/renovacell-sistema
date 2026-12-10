@@ -9,6 +9,8 @@ export interface RespuestaCfdi {
   uuid?: string | null; serie?: string; folio?: string; correo_enviado?: boolean; correo_falta?: boolean
   // FACTURA GLOBAL (26 nov 2026)
   ventas?: number; ventas_total?: number; globales?: GlobalMes[]
+  /** SELECCIÓN (10 dic 2026): todas las ventas que se pueden meter a la global de ese mes (para marcarlas). */
+  elegibles?: Array<{ order_id: string; folio: string | null; total: number }>
 }
 export interface GlobalMes { id: string; anio: number; mes: number; status: string; serie: string; folio: string; uuid: string | null; pedidos: number; total: number | null; provider_env: string; error_message: string | null; created_at: string }
 async function llamar(body: Record<string, unknown>): Promise<RespuestaCfdi> {
@@ -22,8 +24,8 @@ export const cfdiTimbrado = {
   timbrar: (doc: string, forma?: string | null) => llamar({ accion: 'timbrar', doc_id: doc, forma_pago: forma ?? null }),
   conciliar: (doc: string, forma?: string | null) => llamar({ accion: 'conciliar', doc_id: doc, forma_pago: forma ?? null }),
   // FACTURA GLOBAL MENSUAL a público en general
-  globalPreparar: (anio: number, mes: number, forma?: string | null) => llamar({ accion: 'global_preparar', anio, mes, forma_pago: forma ?? null }),
-  globalTimbrar: (anio: number, mes: number, forma?: string | null) => llamar({ accion: 'global_timbrar', anio, mes, forma_pago: forma ?? null }),
+  globalPreparar: (anio: number, mes: number, forma?: string | null, pedidos: string[] = []) => llamar({ accion: 'global_preparar', anio, mes, forma_pago: forma ?? null, pedidos }),
+  globalTimbrar: (anio: number, mes: number, forma: string | null | undefined, pedidos: string[]) => llamar({ accion: 'global_timbrar', anio, mes, forma_pago: forma ?? null, pedidos }),
   globalConciliar: (id: string) => llamar({ accion: 'global_conciliar', global_id: id }),
 }
 export type ClienteCfdiTimbrado = typeof cfdiTimbrado

@@ -65,12 +65,12 @@ const SALIO = ['shipped', 'delivered', 'fulfilled']
 // pasados ya entraron (o entran) a la global de su mes. Primero las que el cliente pidió.
 const porFacturar = (o: OrderWithItems, pagado: boolean) => pagado && SALIO.includes(o.status ?? '') && !isEmitida(o) && Number(o.total ?? 0) > 0
   && diaNegocio(o.created_at).slice(0, 7) === hoyNegocio().slice(0, 7)
-const QUE_HACER_FACTURAR = 'Estas ventas ya se pagaron y ya se envió el paquete, y no tienen factura. Toca cada una: se abre su factura. Si el cliente la pidió, captura o revisa sus datos fiscales y usa «Timbrar factura»; si no, puedes facturarla a público en general. Las que no se facturen entran a la factura global al cierre del mes.'
+const QUE_HACER_FACTURAR = 'Estas ventas ya se pagaron y ya se envió el paquete, y no tienen factura. Toca cada una: se abre su factura. Si el cliente la pidió, captura o revisa sus datos fiscales y usa «Timbrar factura»; si no, puedes facturarla a público en general o, al cerrar el mes, marcarla en la factura global (solo entran las que marquen).'
 const pidioPrimero = (a: OrderWithItems, b: OrderWithItems) => Number(!!b.invoice_requested) - Number(!!a.invoice_requested)
 function casoFacturar(o: OrderWithItems): TaskItem {
   const rfc = ((o.invoice_meta ?? {}) as { receiver?: { rfc?: string } }).receiver?.rfc
   return { id: o.id, titulo: `${o.external_ref ?? 'Pedido'} · ${capitalizarNombre(clienteDePedido(o).name || '') || 'Cliente'}`, detalle: money(Number(o.total ?? 0)),
-    motivo: o.invoice_requested ? (rfc ? 'Pidió factura · lista para timbrar' : 'Pidió factura · faltan sus datos fiscales') : 'No la pidió · si no se factura, va a la global del mes', facturar: o }
+    motivo: o.invoice_requested ? (rfc ? 'Pidió factura · lista para timbrar' : 'Pidió factura · faltan sus datos fiscales') : 'No la pidió · puedes facturarla a público en general o marcarla en la global', facturar: o }
 }
 const notCancelled = (o: OrderWithItems) => o.status !== 'cancelled'
 const PESO: Record<Tone, number> = { dang: 0, warn: 1, neu: 2 }

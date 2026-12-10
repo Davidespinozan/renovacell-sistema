@@ -1,8 +1,9 @@
 // FACTURA GLOBAL MENSUAL (26 nov 2026, dueño): un concepto por venta (por tasa), 01010101/ACT, público en general 616/S01,
 // InformacionGlobal mensual; nada se timbra sin claves validadas.
 import { describe, it, expect } from 'vitest'
-import { armarGlobal, comprobanteGlobal, type PreparadoGlobal, type LineaFiscal } from '../../../../../supabase/functions/_shared/cfdiConceptos'
+import { armarGlobal, comprobanteGlobal, seleccionarGlobal, type PreparadoGlobal, type LineaFiscal } from '../../../../../supabase/functions/_shared/cfdiConceptos'
 import mig from '../../../../../supabase/migrations/20270408030000_factura_global.sql?raw'
+import edgeSrc from '../../../../../supabase/functions/cfdi/index.ts?raw'
 
 const ok = { clave_prod_serv: '53131619', clave_unidad: 'H87', objeto_imp: '02', descripcion_fiscal: 'x', validado: true }
 const g16 = (nombre: string, qty: number, unit_price: number): LineaFiscal => ({ product_id: nombre, sku: nombre, nombre, qty, unit_price, ...ok, tratamiento_iva: 'gravado', iva_tasa: 0.16 })
@@ -36,5 +37,28 @@ describe('factura global mensual', () => {
     expect(mig).toMatch(/FACTURA_EN_GLOBAL/)
     expect(mig).toMatch(/GLOBAL_MES_ABIERTO/)
     expect(mig).toMatch(/delete from public\.fiscal_global_pedidos where global_id = p_id;/)   // fallido libera
+  })
+  // SELECCIÓN (10 dic 2026, David): ellos marcan qué ventas entran.
+  describe('selección de ventas', () => {
+    const v = (id: string, total: number) => ({ order_id: id, folio: 'S' + id, total, shipping_cost: 0, lineas: [g16('NAB', 1, total)], cobros: [{ method: 'efectivo', amount: total }] })
+    it('la global lleva solo las marcadas', () => {
+      const r = seleccionarGlobal(base([v('a', 1160), v('b', 2320), v('c', 116)]), ['a', 'c', 'a'])
+      expect(r.ok).toBe(true); if (!r.ok) return
+      expect(r.prep.pedidos.map((o) => o.order_id)).toEqual(['a', 'c'])
+      const a = armarGlobal(r.prep); expect(a.ok && a.total).toBe(1276)
+    })
+    it('sin marcas no hay nada que timbrar y lo dice', () => {
+      const r = seleccionarGlobal(base([v('a', 1160)]), [])
+      expect(r.ok).toBe(true); if (!r.ok) return
+      const a = armarGlobal(r.prep); expect(a.ok).toBe(false)
+      if (!a.ok) expect(a.faltantes).toEqual(['Marca las ventas que entran a la factura global.'])
+    })
+    it('una venta marcada que ya no es elegible se rechaza', () => {
+      const r = seleccionarGlobal(base([v('a', 1160)]), ['a', 'zz'])
+      expect(r.ok).toBe(false)
+    })
+    it('timbrar exige la lista de ventas marcadas', () => {
+      expect(edgeSrc).toContain("accion === 'global_timbrar' && (!marcadas || !marcadas.length)")
+    })
   })
 })

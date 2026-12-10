@@ -202,11 +202,23 @@ export interface PreparadoGlobal {
 }
 export type ArmadoGlobal = { ok: true; items: ItemFacturama[]; subtotal: number; iva: number; total: number; formaPago: string; pedidos: string[] } | { ok: false; faltantes: string[]; pedidos: number }
 
+/** SELECCIÓN DE LA GLOBAL (10 dic 2026, David: «ellos deben decidir cuáles meten a la factura global y seleccionarlas»).
+ *  Deja en `prep` solo las ventas marcadas. Una venta marcada que ya no es elegible (se facturó, se canceló) se rechaza:
+ *  no se timbra otra cosa distinta de lo que se vio. Sin marcas, no hay nada que timbrar. */
+export function seleccionarGlobal(p: PreparadoGlobal, ids: string[]): { ok: true; prep: PreparadoGlobal } | { ok: false; mensaje: string } {
+  const pedir = Array.from(new Set(ids))
+  if (!pedir.length) return { ok: true, prep: { ...p, pedidos: [], faltantes: [...(p.faltantes ?? []), 'Marca las ventas que entran a la factura global.'] } }
+  const porId = new Map(p.pedidos.map((o) => [o.order_id, o]))
+  const fuera = pedir.filter((id) => !porId.has(id))
+  if (fuera.length) return { ok: false, mensaje: `${fuera.length} venta(s) marcada(s) ya no se pueden meter a la global (se facturaron, se cancelaron o ya están en otra). Vuelve a revisar la lista.` }
+  return { ok: true, prep: { ...p, pedidos: pedir.map((id) => porId.get(id)!) } }
+}
+
 export const RECEPTOR_PUBLICO_GENERAL = { Rfc: 'XAXX010101000', Name: 'PUBLICO EN GENERAL', CfdiUse: 'S01', FiscalRegime: '616' }
 
 export function armarGlobal(p: PreparadoGlobal, formaElegida?: string | null): ArmadoGlobal {
   const falta: string[] = [...(p.faltantes ?? [])]
-  if (!p.pedidos.length) falta.push('No hay ventas pagadas sin facturar en ese mes.')
+  if (!p.pedidos.length && !falta.some((f) => f.startsWith('Marca las ventas'))) falta.push('No hay ventas pagadas sin facturar en ese mes.')
   const items: ItemFacturama[] = []; let base = 0; let iva = 0
   for (const o of p.pedidos) {
     const grupos = new Map<string, { objeto: string; rate: number | null; base: number; iva: number }>()
@@ -239,7 +251,7 @@ export function armarGlobal(p: PreparadoGlobal, formaElegida?: string | null): A
   const fp = formaDePago(p.pedidos.flatMap((o) => o.cobros).reduce<Array<{ method: string; amount: number }>>((acc, c) => {
     const x = acc.find((a) => a.method === c.method); if (x) x.amount += Number(c.amount); else acc.push({ method: c.method, amount: Number(c.amount) }); return acc
   }, []), formaElegida)
-  if (!fp.ok) falta.push(fp.error)
+  if (!fp.ok && p.pedidos.length) falta.push(fp.error)
   if (falta.length) return { ok: false, faltantes: [...new Set(falta)], pedidos: p.pedidos.length }
   return { ok: true, items, subtotal: r2(base), iva: r2(iva), total: r2(items.reduce((s, i) => s + i.Total, 0)), formaPago: (fp as { forma: string }).forma, pedidos: p.pedidos.map((o) => o.order_id) }
 }

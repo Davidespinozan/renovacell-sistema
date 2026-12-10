@@ -20,7 +20,7 @@ import { conCors } from '../_shared/cors.ts'
 import { resolverQuien, tieneRol } from '../_shared/quien.ts'
 import { resolverFacturama } from '../_shared/facturama.ts'
 import { buscarPorSerieFolio, sanitiza, timbrarEnPAC, type DepsPAC } from '../_shared/pac.ts'
-import { armarConceptos, comprobante, armarGlobal, comprobanteGlobal, type Preparado, type PreparadoGlobal } from '../_shared/cfdiConceptos.ts'
+import { armarConceptos, comprobante, armarGlobal, comprobanteGlobal, seleccionarGlobal, type Preparado, type PreparadoGlobal } from '../_shared/cfdiConceptos.ts'
 
 const cors = { 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' }
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } })
@@ -39,7 +39,7 @@ Deno.serve(conCors(async (req) => {
   // VENDEDORES FACTURAN (2 dic 2026): Ventas timbra los pedidos que vendió (cfdi_puedo abajo); la global no.
   if (!tieneRol(q.quien, ['admin', 'billing', 'pos'])) return json(403, { error: 'no_autorizado', message: 'No tienes permiso para facturar.' })
 
-  const b = await req.json().catch(() => ({})) as { accion?: string; doc_id?: string; order_id?: string; forma_pago?: string | null; anio?: number; mes?: number; global_id?: string }
+  const b = await req.json().catch(() => ({})) as { accion?: string; doc_id?: string; order_id?: string; forma_pago?: string | null; anio?: number; mes?: number; global_id?: string; pedidos?: unknown }
   const accion = b.accion ?? 'preparar'
   if (!['preparar', 'timbrar', 'conciliar', 'global_preparar', 'global_timbrar', 'global_conciliar'].includes(accion)) return json(400, { error: 'accion_invalida' })
   if (accion.startsWith('global_')) {
@@ -167,7 +167,7 @@ Deno.serve(conCors(async (req) => {
 // FACTURA GLOBAL MENSUAL (26 nov 2026). Mismo camino seguro: vista previa sin escribir; el reclamo congela las ventas y la
 // identidad ANTES de salir a Facturama; lo dudoso queda `incierto` y se concilia por serie+folio.
 // ============================================================================
-async function facturaGlobal(accion: string, b: { anio?: number; mes?: number; forma_pago?: string | null; global_id?: string }, caller: ReturnType<typeof createClient>): Promise<Response> {
+async function facturaGlobal(accion: string, b: { anio?: number; mes?: number; forma_pago?: string | null; global_id?: string; pedidos?: unknown }, caller: ReturnType<typeof createClient>): Promise<Response> {
   const ent = resolverFacturama(Deno.env.get('FACTURAMA_ENV'))
   const user = Deno.env.get('FACTURAMA_USER') ?? ''; const pass = Deno.env.get('FACTURAMA_PASSWORD') ?? ''
   const configurado = ent.ok && !!user && !!pass
@@ -197,12 +197,20 @@ async function facturaGlobal(accion: string, b: { anio?: number; mes?: number; f
   if (!Number.isInteger(anio) || !Number.isInteger(mes) || mes < 1 || mes > 12) return json(400, { error: 'periodo', message: 'Elige el mes y el año.' })
   const { data, error } = await caller.rpc('factura_global_preparar', { p_anio: anio, p_mes: mes })
   if (error || !data) return json(409, { error: 'preparar', message: sanitiza(error?.message ?? 'No se pudo leer el mes.') })
-  const prep = data as PreparadoGlobal & { globales: unknown[] }
+  const todo = data as PreparadoGlobal & { globales: unknown[] }
+  // SELECCIÓN (10 dic 2026): la global lleva SOLO las ventas que marcaron. Timbrar exige la lista; la vista previa sin
+  // lista devuelve todas las elegibles para que las marquen.
+  const marcadas = Array.isArray(b.pedidos) ? (b.pedidos as unknown[]).filter((x): x is string => typeof x === 'string' && UUID.test(x)) : null
+  if (accion === 'global_timbrar' && (!marcadas || !marcadas.length)) return json(400, { error: 'sin_seleccion', message: 'Marca las ventas que entran a la factura global.' })
+  const sel = marcadas ? seleccionarGlobal(todo, marcadas) : { ok: true as const, prep: todo }
+  if (!sel.ok) return json(409, { error: 'seleccion', message: sel.mensaje })
+  const prep = sel.prep as PreparadoGlobal & { globales: unknown[] }
+  const elegibles = todo.pedidos.map((o) => ({ order_id: o.order_id, folio: o.folio, total: Number(o.total) }))
   const a = armarGlobal(prep, b.forma_pago)
   const requiereTarjeta = !a.ok && a.faltantes.some((f) => f.includes('crédito (04) o débito (28)'))
   if (accion === 'global_preparar') {
     return json(200, { anio, mes, entorno: ent.ok ? ent.entorno : null, configurado, listo: a.ok, faltantes: a.ok ? [] : a.faltantes, requiere_forma_tarjeta: requiereTarjeta,
-      ventas: prep.pedidos.length, ventas_total: prep.pedidos.reduce((s, o) => s + Number(o.total), 0),
+      ventas: prep.pedidos.length, ventas_total: prep.pedidos.reduce((s, o) => s + Number(o.total), 0), elegibles,
       resumen: a.ok ? { conceptos: a.items.length, subtotal: a.subtotal, iva: a.iva, total: a.total, forma_pago: a.formaPago } : null, globales: prep.globales })
   }
   // global_timbrar
