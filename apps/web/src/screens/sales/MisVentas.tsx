@@ -21,6 +21,7 @@ import { loCobraChofer } from '../../data/ops/porConfirmar'
 import { descuentoDelPedido } from '../../data/ops/descuentos'   // DESCUENTOS (8 dic 2026)
 import { solicitudDe, useSolicitudesCancelacion } from '../../data/ops/cancelacionSolicitud'
 import { capitalizarNombre } from '../../lib/nombres'
+import { BotonCambioProducto, TrazaCambios } from '../../app/CambiosPedido'   // CAMBIO DE PRODUCTO (10 dic 2026)
 import { useAllOrders, type OrderWithItems } from '../../data/hooks/useOrders'
 import { useProducts } from '../../data/hooks/useProducts'
 import { clienteDePedido } from '../../data/mock/profiles'
@@ -196,8 +197,9 @@ function TablaVentas({ lista, seg, nombreProducto, abierto, setAbierto, capturad
                         <td colSpan={6} data-label="">
                           <div style={{ display: 'grid', gap: 4, padding: '4px 0 8px', fontSize: 13 }}>
                             {/* NOTA DE VENTA: el comprobante para el cliente, con el QR para pedir su factura */}
-                            <div style={{ justifySelf: 'start', marginBottom: 4, display: 'flex', gap: 8, flexWrap: 'wrap' }}><BotonModificarPedido order={o} /><BotonCambiarEntrega order={o} /><BotonNotaVenta order={o} /><CancelarDesdeMisVentas o={o} /></div>
+                            <div style={{ justifySelf: 'start', marginBottom: 4, display: 'flex', gap: 8, flexWrap: 'wrap' }}><BotonModificarPedido order={o} /><BotonCambiarEntrega order={o} /><BotonCambioProducto order={o} nombreProducto={nombreProducto} /><BotonNotaVenta order={o} /><CancelarDesdeMisVentas o={o} /></div>
                             <ResumenVenta o={o} />
+                            <TrazaCambios orderId={o.id} />
                             <NotasDelPedido orderId={o.id} />
                             <AvisosDelPedido orderId={o.id} />
                             <div className="resumen-venta-tit">Productos</div>

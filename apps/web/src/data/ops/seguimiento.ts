@@ -43,7 +43,7 @@ export const cantidadQueSale = (o: { shipping_meta?: unknown }, it: { id: string
   it.qty - (parcialDe(o)?.faltan ?? []).filter((f) => f.order_item_id === it.id).reduce((n, f) => n + Number(f.faltan || 0), 0)
 
 export const isSurtible = (o: OrderWithItems, dinero?: { liberado: boolean } | null): boolean =>
-  (esComplemento(o) || (dinero ? dinero.liberado : o.payment_status === 'paid')) &&
+  ((esComplemento(o) && Number((o as { total?: number | null }).total ?? 0) === 0) || (dinero ? dinero.liberado : o.payment_status === 'paid')) &&   // CAMBIO (10 dic): el reenvío que cobra envío espera su pago
   !['packed', 'shipped', 'delivered', 'fulfilled', 'cancelled'].includes(o.status ?? '') &&
   !esperaSalida(entregaDelPedido(o.shipping_meta), sumarDias(hoyNegocio(), 1))   // SALIDA PROGRAMADA · se prepara un día antes
 

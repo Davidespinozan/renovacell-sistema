@@ -13,6 +13,7 @@ import { useLots } from '../../data/hooks/useLots'
 import { useProducts } from '../../data/hooks/useProducts'
 import { planSurtido, canFulfill, surtirPedido, mapaEnCustodia, parcialPosible, recortarPlan, piezasQueSalen, piezasQueFaltan, surtirParcial, type ItemPlan } from '../../data/ops/surtir'
 import { esComplemento, folioOriginal } from '../../data/ops/seguimiento'   // ENTREGAS PARCIALES
+import { reenvioDeCambio } from '../../data/ops/cambios'   // CAMBIO DE PRODUCTO (10 dic 2026)
 import { useOpId } from '../../data/hooks/useOpId'
 import { isSurtible, cantidadQueSale } from '../../data/ops/seguimiento'
 import { AvisoParcial } from '../../app/AvisoParcial'
@@ -192,7 +193,8 @@ export function Surtido() {
                       })()}
                       {!canDo && (esSobrePedido(o) ? <span className="pill p-warn" data-testid="surtido-esperando">Esperando mercancía · sobre pedido</span> : <span className="pill p-dang">Sin stock suficiente</span>)}
                       {canDo && esSobrePedido(o) && <span className="pill p-ok" data-testid="surtido-ya-llego">Sobre pedido · ya llegó, se puede surtir</span>}
-                      {esComplemento(o) && <span className="pill p-blue" data-testid="surtido-complemento">Lo que faltaba de {folioOriginal(o)} · se envía sin costo</span>}
+                      {esComplemento(o) && (reenvioDeCambio(o) ? <span className="pill p-blue" data-testid="surtido-cambio">Cambio de producto de {folioOriginal(o)}{reenvioDeCambio(o)?.juntoCon ? ` · va en la misma caja que ${reenvioDeCambio(o)?.juntoCon}` : ''}</span>
+                        : <span className="pill p-blue" data-testid="surtido-complemento">Lo que faltaba de {folioOriginal(o)} · se envía sin costo</span>)}
                       <span>Pedido el {fmtDate(o.created_at)}</span>
                     </div>
                   </div>

@@ -11,6 +11,7 @@ import { logAudit } from './auditStore'
 import { makeLive } from './live'
 import { autorizarReembolso as cmdAutorizar, pagarReembolso as cmdPagar, type PaymentMethod } from '../ops/money'
 import { reloadMoney } from './moneyStore'
+import { cambios } from '../ops/cambios'
 import { leerTodo } from './lectura'
 
 export type RefundTipo = 'devolucion' | 'correccion' | 'cortesia'
@@ -112,4 +113,13 @@ export async function pagarReembolso(opId: string, a: {
   }
   await Promise.all([live.reload(), reloadMoney()])
   return { ok: true, refundId: a.refundId, monto: r.data.monto }
+}
+
+// 3) ANULAR un reembolso autorizado por error y SIN pagar (10 dic 2026). Solo Dirección; el servidor guarda la copia.
+export async function anularReembolso(refundId: string, motivo: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!hasSupabase) { live.setLocal(live.current().filter((r) => r.id !== refundId)); return { ok: true } }
+  const r = await cambios().anularReembolso(refundId, motivo)
+  if (!r.ok) return r
+  await Promise.all([live.reload(), reloadMoney()])
+  return { ok: true }
 }

@@ -1,6 +1,7 @@
 // ENT-0 · Entrega del pedido: lo que el SERVIDOR decide (opciones permitidas, flete por regla, promesa de llegada con el
 // corte de las 15:30) y lo que aquí solo se muestra. El cliente nunca manda el flete: manda el id de la opción elegida.
 import { hasSupabase, supabase } from '../../lib/supabase'
+import { sumarDias } from '../periodo'
 import { promesaDeServicios } from '../../../../../supabase/functions/_shared/cotizarEnvio'   // PAQ-SIMPLE · la MISMA regla de promesa que la base
 import { destinoDeDireccion, direccionTerminal, mensajeTerminal, paqAutobus, type DestinoTerminal, type DireccionTerminal } from './terminalAutobus'   // AUTOBÚS SOLO CIUDAD
 
@@ -525,7 +526,7 @@ export function diaCorto(dia: string, hoy: string): string {
   if (dia === hoy) return 'Hoy'
   const [y, m, d] = dia.split('-').map(Number)
   const f = new Date(Date.UTC(y, m - 1, d))
-  const manana = new Date(Date.UTC(Number(hoy.slice(0, 4)), Number(hoy.slice(5, 7)) - 1, Number(hoy.slice(8, 10)) + 1)).toISOString().slice(0, 10)
+  const manana = sumarDias(hoy, 1)
   if (dia === manana) return 'Mañana'
   return `${DIAS_CORTOS[f.getUTCDay()]} ${dia.slice(8, 10)}/${dia.slice(5, 7)}`
 }

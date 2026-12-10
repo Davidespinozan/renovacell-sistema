@@ -11,6 +11,7 @@ import { useLots } from '../../data/hooks/useLots'
 import { orderAddress } from '../../data/ops/shippingAddress'
 import { esTerminal, textoTerminal } from '../../data/ops/terminalAutobus'   // AUTOBÚS SOLO CIUDAD · «Recoge en terminal … · ciudad · quién · teléfono»
 import { driverName } from '../../data/mock/shipments'
+import { reenvioDeCambio } from '../../data/ops/cambios'   // CAMBIO DE PRODUCTO
 import { cantidadQueSale, esComplemento, folioOriginal, parcialDe } from '../../data/ops/seguimiento'   // ENTREGAS PARCIALES: la caja lleva lo que sale
 import type { OrderWithItems } from '../../data/hooks/useOrders'
 import { capitalizarNombre } from '../../lib/nombres'
@@ -75,7 +76,7 @@ export function RemisionView({ order, envio, enlace = null }: { order: OrderWith
             {faltan.map((f) => `${f.faltan} × ${products.find((p) => p.id === f.product_id)?.name ?? 'Producto'}`).join(', ')}
           </div>
         )}
-        {esComplemento(order) && <div className="note" style={{ marginTop: 8 }} data-testid="remision-complemento">Es lo que faltaba de su pedido {folioOriginal(order)}. Sin costo.</div>}
+        {esComplemento(order) && <div className="note" style={{ marginTop: 8 }} data-testid="remision-complemento">{reenvioDeCambio(order) ? `Cambio de producto de su pedido ${folioOriginal(order)}.` : `Es lo que faltaba de su pedido ${folioOriginal(order)}. Sin costo.`}</div>}
       </div>
       {/* Sin línea de firma (28 nov 2026, dueño): la remisión viaja dentro de la caja y no regresa; el acuse real es la firma
           en el celular del chofer al entregar («Ver prueba») o el rastreo de la guía. */}

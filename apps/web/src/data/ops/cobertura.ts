@@ -3,6 +3,7 @@
 // Estafeta (su página «Frecuencia de entrega» con origen Culiacán). Aquí solo se pide y se interpreta.
 import { hasSupabase, supabase } from '../../lib/supabase'
 import type { ServicioCotizado } from './entrega'
+import { sumarDias } from '../periodo'
 
 export interface CoberturaEstafeta {
   ok: boolean; error?: string; cp?: string; municipio?: string; estado?: string; plaza?: string
@@ -13,10 +14,10 @@ export interface Cobertura { cp: string; salida: string; dhl: CoberturaDhl; esta
 
 /** Siguiente día hábil de paquetería (lunes a viernes) después de la salida. */
 export function siguienteHabil(salida: string): string {
-  const [y, m, d] = salida.split('-').map(Number)
-  const f = new Date(Date.UTC(y, m - 1, d))
-  do { f.setUTCDate(f.getUTCDate() + 1) } while (f.getUTCDay() === 0 || f.getUTCDay() === 6)
-  return f.toISOString().slice(0, 10)
+  let dia = sumarDias(salida, 1)
+  const dow = (x: string) => new Date(`${x}T12:00:00Z`).getUTCDay()   // día de la semana de una fecha de calendario
+  while (dow(dia) === 0 || dow(dia) === 6) dia = sumarDias(dia, 1)
+  return dia
 }
 /** Hora de llegada que promete DHL («10:30»), si la manda. */
 export function horaLlegada(s: Pick<ServicioCotizado, 'llega_at'>): string | null {

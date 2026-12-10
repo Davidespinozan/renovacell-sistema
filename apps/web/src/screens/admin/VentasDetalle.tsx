@@ -24,6 +24,8 @@ import { useOpId } from '../../data/hooks/useOpId'
 import { autorizarCreditoDePedido, revocarCreditoDePedido } from '../../data/store/ordersStore'
 import { useIntentoVentas, consumirIntentoVentas } from '../../data/store/ventasIntentStore'   // PAY-EXP-01A-3
 import { METODOS, reembolsoPagado, referenciasRepetidas, type OrderMoney, type PaymentEntry, type PaymentMethod } from '../../data/ops/money'
+import { BotonCambioProducto, TrazaCambios } from '../../app/CambiosPedido'   // CAMBIO DE PRODUCTO (10 dic 2026)
+import { anularReembolso } from '../../data/store/refundsStore'
 import { creditoAbierto, creditoVencido, etiquetaLiberacion } from '../../data/ops/moneyView'
 import { AMBIGUO_MSG, newOpId } from '../../data/ops/w1Command'
 import { useRole } from '../../auth/RoleContext'
@@ -469,6 +471,9 @@ function SaleDetail({ order, productsById, clientName, channel, dinero = null, o
           {avisoRepetida && <div className="sysnote" style={{ marginBottom: 14, color: 'var(--warn, #b54708)' }} data-testid="venta-detalle-ref-repetida"><b>Referencia repetida:</b> {avisoRepetida}. Revisa que no sea el mismo pago registrado dos veces.</div>}
           {seguimientoDe(order) && <SeguimientoDeLaVenta order={order} />}
           <NotasDelPedido orderId={order.id} />
+          {/* CAMBIO DE PRODUCTO (10 dic 2026): la historia completa del cambio y, si ya salió, el botón para abrir uno */}
+          <TrazaCambios orderId={order.id} />
+          {!soloLectura && <div style={{ margin: '4px 0' }}><BotonCambioProducto order={order} nombreProducto={Object.fromEntries(Object.entries(productsById).map(([k, v]) => [k, v?.name ?? 'Producto']))} /></div>}
           <AvisosDelPedido orderId={order.id} />
 
           {dinero && (
@@ -533,6 +538,7 @@ function SaleDetail({ order, productsById, clientName, channel, dinero = null, o
                   <span style={{ color: 'var(--ink-2)', flex: 1 }}>{r.motivo}</span>
                   <span style={{ color: 'var(--ink-3)', fontSize: 11.5, whiteSpace: 'nowrap' }}>{fmtDate(r.created_at)} · {r.usuario}</span>
                   {!pagado && role === 'admin' && <PagarReembolso refundId={r.id} monto={r.monto} usuario={user?.name ?? 'Administración'} />}
+                  {!pagado && role === 'admin' && <AnularReembolso refundId={r.id} monto={r.monto} />}
                 </div>
               )})}
             </div>
@@ -782,6 +788,33 @@ function PagarReembolso({ refundId, monto, usuario }: { refundId: string; monto:
       <input style={{ ...fld, flex: 1, minWidth: 120 }} value={referencia} onChange={(e) => setReferencia(e.target.value)} placeholder="Referencia (opcional)" />
       <input style={{ ...fld, flex: 1, minWidth: 140 }} value={motivoVia} onChange={(e) => setMotivoVia(e.target.value)} placeholder="Si la vía es distinta a la del cobro: por qué" />
       <button className="btn sm" type="button" disabled={busy} onClick={() => void pagar()}>{busy ? 'Registrando…' : 'Registrar salida'}</button>
+      <button className="btn ghost sm" type="button" onClick={() => { setAbierto(false); setErr('') }}>Cancelar</button>
+      {err && <div style={{ fontSize: 12, color: 'var(--danger)', width: '100%' }}>{err}</div>}
+    </div>
+  )
+}
+
+// ANULAR UN REEMBOLSO AUTORIZADO POR ERROR (10 dic 2026, caso Rocío: se autorizó $19,300 y en realidad fue un CAMBIO de
+// producto). Solo Dirección y solo si el dinero NO ha salido; queda registrado en la historia del pedido.
+function AnularReembolso({ refundId, monto }: { refundId: string; monto: number }) {
+  const [abierto, setAbierto] = useState(false)
+  const [motivo, setMotivo] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const anular = async () => {
+    if (busy || motivo.trim().length < 3) return
+    setBusy(true); setErr('')
+    const r = await anularReembolso(refundId, motivo)
+    setBusy(false)
+    if (!r.ok) { setErr(r.error); return }
+    setAbierto(false)
+  }
+  if (!abierto) return <button className="btn ghost sm" type="button" onClick={() => setAbierto(true)} data-testid="reembolso-anular">Anular</button>
+  return (
+    <div style={{ width: '100%', display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: 6 }}>
+      <input style={{ padding: '7px 10px', border: '1px solid var(--line)', borderRadius: 14, fontFamily: 'inherit', fontSize: 13, flex: 1, minWidth: 200 }}
+        value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder={`¿Por qué se anula el reembolso de ${money(monto)}?`} data-testid="reembolso-anular-motivo" />
+      <button className="btn sm" type="button" disabled={busy || motivo.trim().length < 3} onClick={() => void anular()} data-testid="reembolso-anular-ok">{busy ? 'Anulando…' : 'Anular reembolso'}</button>
       <button className="btn ghost sm" type="button" onClick={() => { setAbierto(false); setErr('') }}>Cancelar</button>
       {err && <div style={{ fontSize: 12, color: 'var(--danger)', width: '100%' }}>{err}</div>}
     </div>
