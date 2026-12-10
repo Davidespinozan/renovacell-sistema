@@ -56,6 +56,7 @@ const Guias = lazyPantalla(() => import('./packing/Guias').then((m) => m.Guias))
 const Seguimiento = lazyPantalla(() => import('./logistics/Seguimiento').then((m) => m.Seguimiento))
 // Pedidos → En camino: solo lo que ya salió (Alberto, 2 dic 2026).
 const SOLO_YA_SALIO: EtapaEnvio[] = ['en_camino', 'entregado']
+const SOLO_ENTREGADOS: EtapaEnvio[] = ['entregado']
 const Despacho = lazyPantalla(() => import('./logistics/Despacho').then((m) => m.Despacho))
 const MisEntregas = lazyPantalla(() => import('./driver/MisEntregas').then((m) => m.MisEntregas))
 const AgendaEntregas = lazyPantalla(() => import('./logistics/AgendaEntregas').then((m) => m.AgendaEntregas))
@@ -224,6 +225,9 @@ const SCREENS: Record<string, () => React.ReactNode> = {
     { key: 'etapa_camino', label: ETAPAS_PEDIDOS.etapa_camino, hijos: [
       { key: 'seguimiento', label: 'Seguimiento', render: () => <Seguimiento soloEtapas={SOLO_YA_SALIO} /> },
       { key: 'mapa_choferes', label: 'Choferes en ruta', render: () => <MapaChoferes /> }] },
+    // HISTORIAL (10 dic 2026, David: «¿por qué en Almacén no aparece un historial de todos los envíos ya entregados?»).
+    // Existía, pero escondido en En camino → Seguimiento → Entregados; ahora es su propia etapa.
+    { key: 'entregados', label: 'Entregados', render: () => <Seguimiento soloEtapas={SOLO_ENTREGADOS} /> },
     { key: 'para_recoger', label: 'Para recoger', render: () => <ParaRecoger /> }]} />,
   g_envios: () => <Pestanas grupo="g_envios" pestanas={[{ key: 'seguimiento', label: 'Seguimiento', render: () => <Seguimiento /> }, { key: 'surtido', label: 'Preparar', render: () => <Surtido /> }, { key: 'cola', label: 'Por enviar', render: () => <Cola /> }, { key: 'guia', mas: true, label: 'Guías', render: () => <Guias /> }, { key: 'despacho', label: 'Despacho', render: () => <Despacho /> }, { key: 'para_recoger', mas: true, label: 'Para recoger', render: () => <ParaRecoger /> }, { key: 'mapa_choferes', mas: true, label: 'Choferes en ruta', render: () => <MapaChoferes /> }, { key: 'agenda_entregas', label: 'Horarios de entrega', render: () => <AgendaEntregas sinTitulo /> }, { key: 'horarios_libres', mas: true, label: 'Horarios libres', render: () => <HorariosLibres /> }, { key: 'costos_envio', mas: true, label: 'Costos de envío', render: () => <CostosEnvio /> }]} />,
   g_diseno: () => <Pestanas grupo="g_diseno" pestanas={[{ key: 'dis_solicitudes', label: 'Solicitudes de recurso', render: () => <Solicitudes /> }, { key: 'dis_calendario', label: 'Calendario', render: () => <Calendario /> }]} />,   // MENÚ SIN DUPLICADOS (26 nov 2026) · Diseño de Dirección en una entrada
