@@ -23,11 +23,15 @@ import { useSaludSistema } from '../data/hooks/useSaludSistema'
 import { useAtencionComercial, fuenteComercial, type EstadoAtencionComercial } from '../data/store/atencionStore'   // CHV2-B
 import { solicitudesVendedor, activasVendedor, intervencionDireccion, TEXTO_HORARIO_PENDIENTE } from '../data/ops/atencionComercial'
 import { tieneCfdi } from '../data/ops/cfdi'
+import type { ColaItem } from '../data/ops/chat'
 import { clasificarDeclaraciones } from '../data/ops/pagosPendientes'
 import { useRevisionEconomica } from '../data/hooks/useRevisionEconomica'
 import { useSolicitudesCancelacion } from '../data/ops/cancelacionSolicitud'
 import { hasSupabase } from '../lib/supabase'
 import { isSurtible, diagnoseShipment } from '../data/ops/seguimiento'
+import { metodoPrometido, diagnosticoEnAlmacen } from '../data/ops/seguimientoVista'
+import { driverName } from '../data/mock/shipments'
+import { pendingQty } from '../data/store/comprasStore'
 import { creditoVencido } from '../data/ops/moneyView'
 import { daysUntil, severity } from './warehouse/expiry'
 import { hoyNegocio } from '../data/periodo'
@@ -78,18 +82,39 @@ function useTareasBase(): Task[] {
     const porEmpacar = orders.filter((o) => o.status === 'packed')
 
     if (role === 'warehouse' || role === 'packing') {   // AUXILIAR · mismo trabajo de salida; recibir e inspeccionar son de Almacén
-      if (porSurtir.length) t.push({ id: 'surtir', icon: 'layers', title: 'Pedidos por preparar', detail: 'Toma cada producto del lote que caduca primero; se descuenta del inventario.', count: porSurtir.length, tone: 'warn', screen: 'surtido' })
-      if (porEmpacar.length) t.push({ id: 'empacar', icon: 'pkg', title: 'Preparados por enviar', detail: 'Genera la guía, entrégalo al chofer o déjalo listo para recoger.', count: porEmpacar.length, tone: 'warn', screen: 'cola' })
+      // Cada tarea abre una hoja con «Qué hacer» y los casos exactos (folio · cliente · motivo).
+      const clienteAlm = (o: OrderWithItems | undefined) => (o ? capitalizarNombre(clienteDePedido(o).name || '') || 'Cliente' : 'Pedido')
+      const piezas = (o: OrderWithItems) => (o.items ?? []).reduce((n, i) => n + Number(i.qty ?? 0), 0)
+      const casoPedido = (o: OrderWithItems, motivo: string, screen: string): TaskItem =>
+        ({ id: o.id, titulo: `${o.external_ref ?? 'Pedido'} · ${clienteAlm(o)}`, detalle: `${piezas(o)} pzas`, motivo, abrir: { screen } })
+      const ordenPorIdAlm = new Map(orders.map((o) => [o.id, o]))
+      const nombreProdAlm = new Map(productos.map((p) => [p.id, p.name]))
+      const hoy = hoyNegocio()
+      if (porSurtir.length) t.push({ id: 'surtir', icon: 'layers', title: 'Pedidos por preparar', detail: 'Toma cada producto del lote que caduca primero; se descuenta del inventario.', count: porSurtir.length, tone: 'warn', screen: 'surtido',
+        queHacer: 'Estos pedidos ya están liberados (pagados o con crédito autorizado). Ábrelos en «Preparar», toma cada producto del lote que caduca primero y confirma. Los que dicen «atrasado» van primero.',
+        items: porSurtir.map((o) => { const d = diagnosticoEnAlmacen(o, hoy); return casoPedido(o, d.stuck ? d.reason : (d.salida ?? metodoPrometido(o)), 'surtido') }), verTodo: 'Ir a Preparar' })
+      if (porEmpacar.length) t.push({ id: 'empacar', icon: 'pkg', title: 'Preparados por enviar', detail: 'Genera la guía, entrégalo al chofer o déjalo listo para recoger.', count: porEmpacar.length, tone: 'warn', screen: 'cola',
+        queHacer: 'Estos pedidos ya están preparados. Según cómo viajan: paquetería, genera la guía; chofer, asígnalo y entrégale la carga; recoge, déjalo listo en mostrador.',
+        items: porEmpacar.map((o) => casoPedido(o, metodoPrometido(o), 'cola')), verTodo: 'Ir a Por enviar' })
       // Carga ya asignada a un chofer que sigue en el almacén.
       const porDespachar = shipments.filter((sh) => sh.status === 'por_despachar')
-      if (porDespachar.length) t.push({ id: 'despachar', icon: 'truck', title: 'Carga por despachar', detail: 'Entrégala al chofer para que salga a ruta.', count: porDespachar.length, tone: 'warn', screen: 'despacho' })
+      if (porDespachar.length) t.push({ id: 'despachar', icon: 'truck', title: 'Carga por despachar', detail: 'Entrégala al chofer para que salga a ruta.', count: porDespachar.length, tone: 'warn', screen: 'despacho',
+        queHacer: 'Estos paquetes ya tienen chofer pero siguen en el almacén. Entrégale la carga y márcala como despachada para que salga a ruta.',
+        items: porDespachar.map((sh) => { const o = ordenPorIdAlm.get(sh.order_id); return { id: sh.id, titulo: `${o?.external_ref ?? 'Pedido'} · ${clienteAlm(o)}`, detalle: (sh.paquete ?? 0) > 0 ? `Envío extra ${sh.paquete}` : undefined, motivo: `Chofer: ${driverName(sh.driver_id)}`, abrir: { screen: 'despacho' } } }), verTodo: 'Ir a Despacho' })
       // Mercancía pedida que todavía no llega completa.
       const porRecibir = compras.filter((c) => c.status === 'pendiente' || c.status === 'parcial')
-      if (porRecibir.length && role === 'warehouse') t.push({ id: 'recibir', icon: 'download', title: 'Compras por recibir', detail: 'Registra la entrada cuando llegue la mercancía.', count: porRecibir.length, tone: 'neu', screen: 'entradas' })
+      if (porRecibir.length && role === 'warehouse') t.push({ id: 'recibir', icon: 'download', title: 'Compras por recibir', detail: 'Registra la entrada cuando llegue la mercancía.', count: porRecibir.length, tone: 'neu', screen: 'entradas',
+        queHacer: 'Mercancía que se le pidió al proveedor y no ha llegado completa. Cuando llegue, regístrala en «Entradas» con lote y caducidad; si llega incompleta, registra solo lo recibido.',
+        items: porRecibir.map((c) => ({ id: c.id, titulo: c.product_name || nombreProdAlm.get(c.product_id) || 'Producto', detalle: c.supplier ?? undefined, motivo: `Faltan ${pendingQty(c)} de ${c.qty} pzas${c.status === 'parcial' ? ' (llegó una parte)' : ''} · pedida el ${fmtDate(c.created_at)}`, abrir: { screen: 'entradas' } })), verTodo: 'Ir a Entradas' })
       // Devolución recibida a la que aún le falta la inspección física.
       const porInspeccionar = devoluciones.filter((d) => d.lines.some((l) => l.inspection == null))
-      if (porInspeccionar.length && role === 'warehouse') t.push({ id: 'inspeccionar', icon: 'shield', title: 'Devoluciones por inspeccionar', detail: 'Revisa el producto antes de que Dirección decida su destino.', count: porInspeccionar.length, tone: 'warn', screen: 'devoluciones' })
-      if (lotesCriticos.length) t.push({ id: 'caduc', icon: 'clock', title: 'Lotes por caducar', detail: 'Caducados o ≤ 60 días: prioriza su salida.', count: lotesCriticos.length, tone: 'dang', screen: 'caduc' })
+      if (porInspeccionar.length && role === 'warehouse') t.push({ id: 'inspeccionar', icon: 'shield', title: 'Devoluciones por inspeccionar', detail: 'Revisa el producto antes de que Dirección decida su destino.', count: porInspeccionar.length, tone: 'warn', screen: 'devoluciones',
+        queHacer: 'Producto que regresó (devolución o pedido cancelado). Revísalo físicamente y marca si está en buen estado o dañado; con eso Dirección decide si vuelve al inventario o es merma.',
+        items: porInspeccionar.map((d) => { const o = ordenPorIdAlm.get(d.order_id); const pend = d.lines.filter((l) => l.inspection == null); return { id: d.id, titulo: `${o?.external_ref ?? 'Pedido'} · ${clienteAlm(o)}`, detalle: `${pend.reduce((n, l) => n + Number(l.qty ?? 0), 0)} pzas`, motivo: `${d.origin === 'cancelacion' ? 'Pedido cancelado' : 'Devolución'}: ${pend.map((l) => nombreProdAlm.get(l.product_id) ?? 'producto').join(', ')}`, abrir: { screen: 'devoluciones' } } }), verTodo: 'Ir a Devoluciones' })
+      if (lotesCriticos.length) t.push({ id: 'caduc', icon: 'clock', title: 'Lotes por caducar', detail: 'Caducados o ≤ 60 días: prioriza su salida.', count: lotesCriticos.length, tone: 'dang', screen: 'caduc',
+        queHacer: 'Estos lotes ya caducaron o caducan en 60 días o menos. Al preparar, sácalos primero; si ya caducaron, sepáralos y avísale a Dirección para darlos de baja.',
+        items: [...lotesCriticos].sort((a, b) => String(a.expiry_date).localeCompare(String(b.expiry_date))).map((l) => ({ id: l.id, titulo: `${nombreProdAlm.get(l.product_id) ?? 'Producto'} · lote ${l.lot_code}`,
+          detalle: `${l.quantity} pzas`, motivo: (() => { const d = daysUntil(l.expiry_date); return !l.expiry_date || d == null ? 'Sin fecha de caducidad' : d < 0 ? `Caducó el ${fmtDate(l.expiry_date)}` : `Caduca el ${fmtDate(l.expiry_date)} (${d} días)` })(), abrir: { screen: 'caduc' } })), verTodo: 'Ver caducidades' })
     }
 
     if (role === 'admin') {
@@ -173,15 +198,24 @@ function useTareasBase(): Task[] {
 // requiere su intervención (sin vendedor, escaladas, cartera por reasignar, carritos sin rutear) y el
 // horario sin configurar. Ya no es una lectura única al montar: se refresca con la señal en vivo.
 export function tareasComerciales(est: EstadoAtencionComercial): Task[] {
+  const casoConversacion = (c: ColaItem, motivo: string): TaskItem => ({
+    id: c.conversation_id, titulo: capitalizarNombre(c.dueno || '') || c.telefono || 'Cliente',
+    detalle: c.canal === 'whatsapp' ? 'WhatsApp' : c.canal ? 'Chat' : undefined,
+    motivo: c.ultimo?.texto ? `${motivo} · «${c.ultimo.texto.slice(0, 70)}${c.ultimo.texto.length > 70 ? '…' : ''}»` : motivo,
+    abrir: { screen: 'asesorias' } })
   const t: Task[] = []
   if (est.fuente === 'vendedor') {
     const sol = solicitudesVendedor(est.cola)
     if (sol.length) {
       const urgentes = sol.some((c) => c.atencion?.estado === 'escalado' || c.atencion?.estado === 'aviso')
-      t.push({ id: 'comercial', icon: 'chat', title: 'Clientes esperando asesor', detail: 'Te los asignaron y el asistente los atiende mientras tanto. Inicia la asesoría.', count: sol.length, tone: urgentes ? 'dang' : 'warn', screen: 'asesorias' })
+      t.push({ id: 'comercial', icon: 'chat', title: 'Clientes esperando asesor', detail: 'Te los asignaron y el asistente los atiende mientras tanto. Inicia la asesoría.', count: sol.length, tone: urgentes ? 'dang' : 'warn', screen: 'asesorias',
+        queHacer: 'Estos clientes pidieron hablar con una persona y te los asignaron. El asistente los atiende mientras tanto. Abre «Asesorías», entra a cada uno e inicia la asesoría; los marcados en rojo ya llevan mucho esperando.',
+        items: sol.map((c) => casoConversacion(c, c.atencion?.estado === 'escalado' ? 'Escalado: lleva demasiado esperando' : c.atencion?.estado === 'aviso' ? 'Ya va tarde' : 'Esperando que inicies')), verTodo: 'Ir a Asesorías' })
     }
     const conMensajes = activasVendedor(est.cola).filter((c) => c.sin_leer > 0)
-    if (conMensajes.length) t.push({ id: 'asesorias_activas', icon: 'chat', title: 'Asesorías con mensajes sin leer', detail: 'Tus clientes te escribieron en una asesoría en curso.', count: conMensajes.length, tone: 'warn', screen: 'asesorias' })
+    if (conMensajes.length) t.push({ id: 'asesorias_activas', icon: 'chat', title: 'Asesorías con mensajes sin leer', detail: 'Tus clientes te escribieron en una asesoría en curso.', count: conMensajes.length, tone: 'warn', screen: 'asesorias',
+      queHacer: 'Clientes con los que ya estás en asesoría y te escribieron. Abre cada conversación y contéstales.',
+      items: conMensajes.map((c) => casoConversacion(c, `${c.sin_leer} mensaje${c.sin_leer === 1 ? '' : 's'} sin leer`)), verTodo: 'Ir a Asesorías' })
   }
   if (est.fuente === 'direccion' && est.pendientes) {
     const r = est.pendientes.resumen

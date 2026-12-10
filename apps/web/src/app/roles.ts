@@ -302,7 +302,7 @@ export const SUBPANTALLAS: Record<string, Array<{ key: string; label: string }>>
   g_seg_ven: [{ key: 'llamar_hoy', label: 'A quién llamar hoy' }, { key: 'seguimientos', label: 'Pendientes' }, { key: 'cartera_plazos', label: 'Por vencer' }, { key: 'crm_embudo', label: 'Embudo de ventas' }],
   g_herr_ven: [{ key: 'productos_clientes', label: 'Productos' }, { key: 'existencias_ven', label: 'Existencias' }, { key: 'consigna', label: 'Mi inventario' }, { key: 'difusiones', label: 'Difusiones' }, { key: 'av_promociones', label: 'Promociones' }, { key: 'horarios_libres', label: 'Horarios libres' }],   // HORARIOS LIBRES (4 dic 2026, Roberto)
   g_equipo_ven: [{ key: 'ventas_equipo', label: 'Ventas del equipo' }, { key: 'av_comisiones', label: 'Metas y comisiones' }],   // jefe de ventas
-  g_pedidos_aux: [{ key: 'surtido', label: 'Preparar' }, { key: 'cola', label: 'Pedidos listos' }, { key: 'despacho', label: 'Despacho' }, { key: 'agenda_entregas', label: 'Horarios' }, { key: 'para_recoger', label: 'Para recoger' }],   // Auxiliar (Blanca) · ETAPAS 1 dic: Preparar · Por enviar (listos, despacho, horarios) · Para recoger
+  g_pedidos_aux: [{ key: 'surtido', label: 'Preparar' }, { key: 'cola', label: 'Pedidos listos' }, { key: 'despacho', label: 'Despacho' }, { key: 'agenda_entregas', label: 'Horarios' }, { key: 'para_recoger', label: 'Para recoger' }, { key: 'entregados', label: 'Entregados' }],   // Auxiliar (Blanca) · ETAPAS 1 dic: Preparar · Por enviar (listos, despacho, horarios) · Para recoger
   g_pedidosdr: [{ key: 'pedidosdr', label: 'En curso' }, { key: 'hist', label: 'Historial' }],   // portal del doctor
 }
 /** ETAPAS de «Pedidos» (1 dic 2026): pestañas que agrupan pantallas (ver registry g_pedidos / g_pedidos_aux). */

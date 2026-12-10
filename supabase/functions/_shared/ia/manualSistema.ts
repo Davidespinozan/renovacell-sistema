@@ -38,6 +38,10 @@ Renovacell es una distribuidora de productos médicos y antiedad para doctores (
 ## Inicio de Dirección: «Decide hoy» y «Vigila»
 - Cada renglón (envíos atorados, reembolsos, crédito vencido, CFDI por emitir, por cobrar, lotes por caducar, devoluciones, compras por pagar, custodias) al tocarlo abre una hoja con «Qué hacer» y la lista exacta de casos con su motivo; tocar un caso abre ese pedido. Abajo, el botón para ver la pantalla completa.
 
+- Lo mismo en el «Inicio» de Almacén y de la auxiliar: «Pedidos por preparar» (folio, cliente, piezas y cuándo sale o si va atrasado), «Preparados por enviar» (cómo viaja), «Carga por despachar» (qué chofer), «Compras por recibir» (cuántas piezas faltan y del proveedor), «Devoluciones por inspeccionar» (qué producto) y «Lotes por caducar»; cada hoja dice qué hacer y el botón de abajo lleva a la pantalla.
+- Y en el «Inicio» de Ventas: «Clientes esperando asesor» y «Asesorías con mensajes sin leer» muestran a cada cliente, cuánto lleva esperando o cuántos mensajes tiene y su último mensaje.
+- La auxiliar de almacén también tiene la pestaña «Entregados» en «Pedidos» (historial de lo ya entregado), igual que Almacén.
+
 ## Cómo se hace (paso a paso)
 Los botones de un pedido están en su detalle: Ventas lo abre en «Mis ventas»; Dirección en «Ventas».
 - Cotizar y convertir: «Cotizar» (en «Punto de venta» o en el chat). Las cotizaciones por cerrar salen en «Inicio» con «Editar» (crea una cotización nueva con folio nuevo y cancela la anterior) y «Hacer pedido».

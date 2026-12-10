@@ -213,7 +213,8 @@ const SCREENS: Record<string, () => React.ReactNode> = {
       { key: 'cola', label: 'Pedidos listos', render: () => <Cola /> },
       { key: 'despacho', label: 'Despacho', render: () => <Despacho /> },
       { key: 'agenda_entregas', label: 'Horarios', render: () => <AgendaEntregas sinTitulo /> }] },
-    { key: 'para_recoger', label: 'Para recoger', render: () => <ParaRecoger /> }]} />,   // Auxiliar: mismas etapas que Alberto
+    { key: 'para_recoger', label: 'Para recoger', render: () => <ParaRecoger /> },
+    { key: 'entregados', label: 'Entregados', render: () => <Seguimiento soloEtapas={SOLO_ENTREGADOS} /> }]} />,   // Auxiliar: mismas etapas que Alberto (+ historial de entregados, 10 dic)
   g_pedidos: () => <Pestanas grupo="g_pedidos" pestanas={[
     { key: 'surtido', label: 'Preparar', render: () => <Surtido /> },
     { key: 'etapa_enviar', label: ETAPAS_PEDIDOS.etapa_enviar, hijos: [
