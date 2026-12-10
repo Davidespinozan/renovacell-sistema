@@ -310,35 +310,6 @@ function ProductModal({ product, unidadesUsadas, onClose, onSave }: {
   )
 }
 
-// ---- Editor de la landing (todas las secciones, data-driven) ----------------
-const fInput: React.CSSProperties = { width: '100%', padding: '9px 11px', border: '1px solid var(--line)', borderRadius: 14, fontFamily: 'inherit', fontSize: 13.5, outline: 'none', backgroundColor: 'var(--cp-surface)', marginTop: 5 }
-const fLabel: React.CSSProperties = { display: 'block', fontSize: 11, fontWeight: 700, letterSpacing: '.04em', textTransform: 'uppercase', color: 'var(--ink-3)', marginTop: 12 }
-
-function Fld({ label, value, onChange, hint, mono, type }: { label: string; value: string; onChange: (v: string) => void; hint?: string; mono?: boolean; type?: string }) {
-  return (
-    <label style={{ display: 'block' }}>
-      <span style={fLabel}>{label}</span>
-      <input type={type} style={{ ...fInput, fontFamily: mono ? 'monospace' : 'inherit' }} value={value} onChange={(e) => onChange(e.target.value)} />
-      {hint && <span style={{ fontSize: 10.5, color: 'var(--ink-3)' }}>{hint}</span>}
-    </label>
-  )
-}
-function Area({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
-  return (
-    <label style={{ display: 'block' }}>
-      <span style={fLabel}>{label}</span>
-      <textarea style={{ ...fInput, minHeight: 60, resize: 'vertical' }} value={value} onChange={(e) => onChange(e.target.value)} />
-    </label>
-  )
-}
-function SecCard({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <div className="card">
-      <div className="eyebrow" style={{ margin: '0 0 4px' }}>{title}</div>
-      {children}
-    </div>
-  )
-}
 
 // CALIDAD VISUAL (7 nov) · los títulos de la landing guardan HTML (<br>, <span class="green">). El personal de oficina ya no lo
 // ve: Enter = salto de línea y *entre asteriscos* = en verde. Si el campo trae otro HTML, se muestra tal cual (no se pierde nada).
@@ -350,13 +321,67 @@ export function amigableAHtml(t: string): string {
   return (t ?? '').replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>').replace(/\*([^*\n]+)\*/g, '<span class="green">$1</span>').replace(/\r?\n/g, '<br>')
 }
 
+// SITIO WEB v2 (10 dic 2026, David: «puede mejorar muchísimo»). Antes: 13 tarjetas apiladas en una sola
+// columna larguísima con la barra de guardar tapando lo que se escribía. Ahora: índice de secciones a la
+// izquierda (cada una con su resumen: encendida/apagada, n.º de fotos…) y SOLO la sección elegida a la
+// derecha, con sus campos en dos columnas. La barra de guardar va arriba y dice si hay cambios sin guardar.
+// «Restaurar» publicaba al instante el texto original sin preguntar: ahora «Deshacer cambios» solo regresa
+// a lo publicado, y «Volver al texto original» vive aparte y pide confirmación.
+
+function sinHtml(s: string | undefined, max = 46): string {
+  const t = (s ?? '').replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]+>/g, '').replace(/\*+/g, '').replace(/\s+/g, ' ').trim()
+  return t.length > max ? t.slice(0, max - 1) + '…' : t
+}
+
+// Campo de una línea. Fuera del render a propósito: definido adentro, React lo recreaba en cada tecla.
+function T({ label, value, onChange, hint, placeholder, ancho, type }: {
+  label: string; value: string; onChange: (v: string) => void; hint?: string; placeholder?: string; ancho?: boolean; type?: string
+}) {
+  return (
+    <label className={'sw-campo' + (ancho ? ' sw-ancho' : '')}>
+      <span className="sw-et">{label}</span>
+      <input className="sw-in" type={type} value={value ?? ''} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
+      {hint && <span className="sw-hint">{hint}</span>}
+    </label>
+  )
+}
+// Campo largo. Si el texto trae solo <br>/<b>/verde, se edita en forma amigable (Enter, *verde*, **negritas**).
+function A({ label, value, onChange, html, hint, corto }: {
+  label: string; value: string; onChange: (v: string) => void; html?: boolean; hint?: string; corto?: boolean
+}) {
+  const amigable = html ? htmlAAmigable(value) : null
+  return (
+    <label className={'sw-campo' + (corto ? '' : ' sw-ancho')}>
+      <span className="sw-et">{label}</span>
+      {amigable !== null
+        ? <textarea className="sw-in sw-area" value={amigable} onChange={(e) => onChange(amigableAHtml(e.target.value))} />
+        : <textarea className="sw-in sw-area" value={value ?? ''} onChange={(e) => onChange(e.target.value)} />}
+      {amigable !== null
+        ? <span className="sw-hint">Enter = salto de línea · <b>*un asterisco*</b> = en verde · <b>**dos asteriscos**</b> = negritas.</span>
+        : hint && <span className="sw-hint">{hint}</span>}
+    </label>
+  )
+}
+function Sub({ titulo, children, accion }: { titulo: string; children: React.ReactNode; accion?: React.ReactNode }) {
+  return (
+    <div className="sw-sub">
+      <div className="sw-sub-head"><span>{titulo}</span>{accion}</div>
+      <div className="sw-campos">{children}</div>
+    </div>
+  )
+}
+
+type SeccionSitio = { key: string; titulo: string; donde: string; resumen: string; aviso?: boolean; cuerpo: React.ReactNode }
+
 function LandingTab() {
   const { data, saveLanding, resetLanding } = useLanding()
   const [draft, setDraft] = useState<LandingContent>(data)
+  const [cambios, setCambios] = useState(false)
   const [saved, setSaved] = useState(false)
+  const [sec, setSec] = useState('banda')
 
   const upSec = (k: keyof LandingContent, patch: Record<string, unknown>) => {
-    setDraft((d) => ({ ...d, [k]: { ...(d[k] as object), ...patch } })); setSaved(false)
+    setDraft((d) => ({ ...d, [k]: { ...(d[k] as object), ...patch } })); setSaved(false); setCambios(true)
   }
   const upSlide = (i: number, patch: Partial<HeroSlide>) =>
     upSec('hero', { slides: draft.hero.slides.map((sl, j) => (j === i ? { ...sl, ...patch } : sl)) })
@@ -369,253 +394,315 @@ function LandingTab() {
   const setCat = (i: number, v: string) =>
     upSec('pie', { categorias: draft.pie.categorias.map((x, j) => (j === i ? v : x)) })
 
-  const lbl: React.CSSProperties = { display: 'block', fontSize: 11, fontWeight: 700, letterSpacing: '.04em', textTransform: 'uppercase', color: 'var(--ink-3)', marginTop: 14 }
-  const inp: React.CSSProperties = { width: '100%', padding: '10px 12px', border: '1px solid var(--line)', borderRadius: 14, fontFamily: 'inherit', fontSize: 13.5, outline: 'none', backgroundColor: 'var(--cp-surface)', marginTop: 6 }
-  const area: React.CSSProperties = { ...inp, minHeight: 74, resize: 'vertical' }
-
-  // Campo de texto de una línea.
-  const T = ({ label, value, onChange, hint, placeholder }: {
-    label: string; value: string; onChange: (v: string) => void; hint?: string; placeholder?: string
-  }) => (
-    <div>
-      <label style={lbl}>{label}</label>
-      <input style={inp} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />
-      {hint && <div style={{ fontSize: 11, color: 'var(--ink-3)', marginTop: 5 }}>{hint}</div>}
-    </div>
-  )
-  // Campo de texto largo.
-  const A = ({ label, value, onChange, hint }: {
-    label: string; value: string; onChange: (v: string) => void; hint?: string
-  }) => {
-    const conHtml = !!hint && /^Admite HTML/.test(hint)
-    const amigable = conHtml ? htmlAAmigable(value) : null
-    return (
-      <div>
-        <label style={lbl}>{label}</label>
-        {amigable !== null
-          ? <textarea style={area} value={amigable} onChange={(e) => onChange(amigableAHtml(e.target.value))} />
-          : <textarea style={area} value={value} onChange={(e) => onChange(e.target.value)} />}
-        {amigable !== null
-          ? <div style={{ fontSize: 12, color: 'var(--ink-3)', marginTop: 5 }}>Enter = salto de línea · <b>*un asterisco*</b> = en verde · <b>**dos asteriscos**</b> = negritas.</div>
-          : hint && <div style={{ fontSize: 12, color: 'var(--ink-3)', marginTop: 5 }}>{hint}</div>}
-      </div>
-    )
-  }
-
-  return (
-    <div className="grid" style={{ gap: 14 }}>
-      <div className="sysnote" style={{ alignItems: 'flex-start' }}>
-        <span>
-          Las secciones de abajo son <b>las mismas que ves en la página pública</b>, en el mismo orden.
-          Lo que escribas aquí se publica al guardar. Las imágenes se suben desde aquí.
-        </span>
-      </div>
-
-      <SecCard title="Banda de anuncios (arriba de todo)">
-        <div style={{ fontSize: 12.5, color: 'var(--ink-3)', marginBottom: 10 }}>
-          Cinta animada en la parte superior, para promociones, festejos o avisos. Si dejas las fechas
-          vacías se muestra siempre mientras esté encendida; si las pones, <b>se enciende y se apaga sola</b>.
-        </div>
-        <label style={{ display: 'flex', alignItems: 'center', gap: 9, fontSize: 13.5, cursor: 'pointer' }}>
-          <input type="checkbox" checked={draft.announcement.enabled}
-            onChange={(e) => upSec('announcement', { enabled: e.target.checked })} />
-          Mostrar la banda en la página pública
-        </label>
-        <T label="Mensaje" value={draft.announcement.text} onChange={(v) => upSec('announcement', { text: v })} />
-        <T label="Enlace al hacer clic (opcional)" value={draft.announcement.link} onChange={(v) => upSec('announcement', { link: v })} />
-        <div className="form-grid-2">
-          <div><label style={lbl}>Desde (opcional)</label>
-            <input type="date" style={inp} value={draft.announcement.startsAt} onChange={(e) => upSec('announcement', { startsAt: e.target.value })} /></div>
-          <div><label style={lbl}>Hasta (opcional)</label>
-            <input type="date" style={inp} value={draft.announcement.endsAt} onChange={(e) => upSec('announcement', { endsAt: e.target.value })} /></div>
-        </div>
-      </SecCard>
-
-      <SecCard title="Marca y menú">
-        <div className="form-grid-2">
-          <T label="Nombre" value={draft.brand.name} onChange={(v) => upSec('brand', { name: v })} hint="Las etiquetas <sup>…</sup> hacen que el ® se vea pequeño y arriba en la página; déjalas como están." />
-          <T label="Bajada" value={draft.brand.tagline} onChange={(v) => upSec('brand', { tagline: v })} />
-        </div>
-        <ImageField label="Isotipo (ícono de marca)" value={draft.brand.logoUrl} onChange={(v) => upSec('brand', { logoUrl: v })} folder="landing" ratio="1 / 1"
-          hint="El ícono verde de la marca. Se usa en el menú, el pie de página, el favicon y al compartir el enlace. El nombre RENOVACELL va como texto (campo Nombre)." />
-        <div className="form-grid-2">
-          <T label="Menú · Ciencia" value={draft.nav.ciencia} onChange={(v) => upSec('nav', { ciencia: v })} />
-          <T label="Menú · Cumplimiento" value={draft.nav.cumplimiento} onChange={(v) => upSec('nav', { cumplimiento: v })} />
-          <T label="Menú · Catálogo" value={draft.nav.catalogo} onChange={(v) => upSec('nav', { catalogo: v })} />
-          <T label="Menú · El acceso" value={draft.nav.acceso} onChange={(v) => upSec('nav', { acceso: v })} />
-        </div>
-        <T label="Botón del menú" value={draft.nav.cta} onChange={(v) => upSec('nav', { cta: v })} hint="Lleva al sistema (/sistema). Es para quien ya tiene cuenta." />
-      </SecCard>
-
-      <SecCard title="Hero (lo primero que se ve)">
-        <T label="Antetítulo" value={draft.hero.eyebrow} onChange={(v) => upSec('hero', { eyebrow: v })} />
-        <A label="Título" value={draft.hero.title} onChange={(v) => upSec('hero', { title: v })}
-          hint="Admite HTML: <br> corta línea y <span class=&quot;green&quot;>…</span> pinta de verde." />
-        <A label="Subtítulo" value={draft.hero.subtitle} onChange={(v) => upSec('hero', { subtitle: v })} />
-        <T label="Botón" value={draft.hero.ctaPrimary} onChange={(v) => upSec('hero', { ctaPrimary: v })} hint="Lleva al catálogo." />
-
-        <div style={{ marginTop: 18, paddingTop: 14, borderTop: '1px solid var(--line)' }}>
-          <div style={{ fontSize: 12.5, color: 'var(--ink-3)', marginBottom: 10 }}>
-            <b>Fotos del hero.</b> El texto de arriba es fijo; lo que cambia son las <b>fotos</b>. Con dos o más
-            el hero rota solo; con una, se queda fija. Cada foto lleva su versión de escritorio (16:9) y la de
-            celular (1:1). Solo fotos — sin títulos por foto.
+  const an = draft.announcement
+  const secciones: SeccionSitio[] = [
+    {
+      key: 'banda', titulo: 'Banda de anuncios', donde: 'La cinta animada arriba de todo, para promociones, festejos o avisos.',
+      resumen: an.enabled ? 'Encendida' + (an.endsAt ? ` · hasta ${an.endsAt.split('-').reverse().join('/')}` : '') : 'Apagada', aviso: an.enabled,
+      cuerpo: (
+        <>
+          <label className="sw-switch">
+            <input type="checkbox" checked={an.enabled} onChange={(e) => upSec('announcement', { enabled: e.target.checked })} />
+            <span><b>Mostrar la banda en la página pública</b><br />
+              <small>Sin fechas se ve siempre mientras esté encendida; con fechas se enciende y se apaga sola.</small></span>
+          </label>
+          <div className="sw-campos">
+            <T ancho label="Mensaje" value={an.text} onChange={(v) => upSec('announcement', { text: v })} />
+            <T ancho label="Enlace al hacer clic (opcional)" value={an.link} placeholder="https://…" onChange={(v) => upSec('announcement', { link: v })} />
+            <T type="date" label="Desde (opcional)" value={an.startsAt} onChange={(v) => upSec('announcement', { startsAt: v })} />
+            <T type="date" label="Hasta (opcional)" value={an.endsAt} onChange={(v) => upSec('announcement', { endsAt: v })} />
           </div>
-          {draft.hero.slides.map((sl, i) => (
-            <div key={i} className="card" style={{ marginBottom: 10 }}>
-              <div style={{ display: 'flex', alignItems: 'center', marginBottom: 6 }}>
-                <div className="eyebrow" style={{ margin: 0 }}>Foto {i + 1}</div>
-                <button className="btn ghost sm" type="button" style={{ marginLeft: 'auto', color: 'var(--danger)' }}
-                  onClick={() => upSec('hero', { slides: draft.hero.slides.filter((_, j) => j !== i) })}>
-                  <Trash2 size={13} /> Quitar
-                </button>
-              </div>
-              <div className="form-grid-2">
-                <ImageField label="Escritorio (16:9)" value={sl.imageUrl} onChange={(v) => upSlide(i, { imageUrl: v })} folder="landing" ratio="16 / 9" />
-                <ImageField label="Celular (1:1)" value={sl.imageMobileUrl} onChange={(v) => upSlide(i, { imageMobileUrl: v })} folder="landing" ratio="1 / 1" />
-              </div>
+        </>
+      ),
+    },
+    {
+      key: 'marca', titulo: 'Marca y menú', donde: 'El nombre, el ícono y los textos del menú de arriba.', resumen: sinHtml(draft.brand.name),
+      cuerpo: (
+        <>
+          <div className="sw-marca">
+            <ImageField label="Isotipo (ícono de marca)" value={draft.brand.logoUrl} onChange={(v) => upSec('brand', { logoUrl: v })} folder="landing" ratio="1 / 1"
+              hint="Se usa en el menú, el pie, el favicon y al compartir el enlace." />
+            <div className="sw-campos sw-campos-1">
+              <T label="Nombre" value={draft.brand.name} onChange={(v) => upSec('brand', { name: v })} hint="Las etiquetas <sup>…</sup> hacen que el ® se vea pequeño y arriba; déjalas como están." />
+              <T label="Bajada" value={draft.brand.tagline} onChange={(v) => upSec('brand', { tagline: v })} />
             </div>
-          ))}
-          <button className="btn ghost sm" type="button"
-            onClick={() => upSec('hero', { slides: [...draft.hero.slides, { eyebrow: '', title: '', subtitle: '', imageUrl: '', imageMobileUrl: '' }] })}>
-            <Plus size={14} /> Agregar foto
-          </button>
-        </div>
-      </SecCard>
-
-      <SecCard title="Ciencia">
-        <T label="Rótulo pequeño" value={draft.ciencia.small} onChange={(v) => upSec('ciencia', { small: v })} hint="El rótulo chico sobre el título (p. ej. Stem Cell Released Molecules)." />
-        <A label="Título" value={draft.ciencia.title} onChange={(v) => upSec('ciencia', { title: v })} hint="Admite HTML." />
-        <A label="Texto" value={draft.ciencia.body} onChange={(v) => upSec('ciencia', { body: v })} hint="Admite HTML." />
-        <div className="eyebrow" style={{ marginTop: 16, marginBottom: 0 }}>Etiquetas de los 3 iconos</div>
-        <div className="form-grid-2">
-          {[0, 1, 2].map((i) => (   // 23 nov 2026 · se quitó «Regeneración tejidual» (dueño): quedan 3
-            <T key={i} label={`Icono ${i + 1}`} value={(draft.ciencia.iconos ?? [])[i] ?? ''}
-              onChange={(v) => { const arr = [...(draft.ciencia.iconos ?? ['', '', ''])]; arr[i] = v; upSec('ciencia', { iconos: arr }) }} />
-          ))}
-        </div>
-      </SecCard>
-
-      <SecCard title="Cumplimiento">
-        <T label="Nota a la derecha" value={draft.cumplimiento.meta} onChange={(v) => upSec('cumplimiento', { meta: v })} />
-        <A label="Título" value={draft.cumplimiento.title} onChange={(v) => upSec('cumplimiento', { title: v })} hint="Admite HTML." />
-        {draft.cumplimiento.certs.map((c, i) => (
-          <div key={i} style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid var(--line)' }}>
-            <div className="eyebrow" style={{ margin: 0 }}>Certificación {i + 1}</div>
-            <div className="form-grid-2">
-              <T label="Sigla" value={c.codigo} onChange={(v) => setCert(i, { codigo: v })} />
-              <T label="Estado" value={c.estado} onChange={(v) => setCert(i, { estado: v })} hint="P. ej. Vigente, En trámite." />
-            </div>
-            <T label="Nombre" value={c.nombre} onChange={(v) => setCert(i, { nombre: v })} />
-            <A label="Descripción" value={c.texto} onChange={(v) => setCert(i, { texto: v })} />
           </div>
-        ))}
-      </SecCard>
-
-      <SecCard title="Catálogo">
-        <A label="Título" value={draft.catalogo.title} onChange={(v) => upSec('catalogo', { title: v })} />
-        <A label="Texto de entrada" value={draft.catalogo.body} onChange={(v) => upSec('catalogo', { body: v })} />
-        <div style={{ fontSize: 11.5, color: 'var(--ink-3)', marginTop: 10 }}>
-          Los productos que aparecen abajo salen del <b>Catálogo</b>, no de aquí.
+          <Sub titulo="Textos del menú">
+            <T label="Ciencia" value={draft.nav.ciencia} onChange={(v) => upSec('nav', { ciencia: v })} />
+            <T label="Cumplimiento" value={draft.nav.cumplimiento} onChange={(v) => upSec('nav', { cumplimiento: v })} />
+            <T label="Catálogo" value={draft.nav.catalogo} onChange={(v) => upSec('nav', { catalogo: v })} />
+            <T label="El acceso" value={draft.nav.acceso} onChange={(v) => upSec('nav', { acceso: v })} />
+            <T ancho label="Botón del menú" value={draft.nav.cta} onChange={(v) => upSec('nav', { cta: v })} hint="Lleva al sistema (/sistema). Es para quien ya tiene cuenta." />
+          </Sub>
+        </>
+      ),
+    },
+    {
+      key: 'hero', titulo: 'Portada', donde: 'Lo primero que se ve: título, subtítulo, botón y las fotos que rotan.',
+      resumen: `${draft.hero.slides.length} foto${draft.hero.slides.length === 1 ? '' : 's'} · ${sinHtml(draft.hero.title, 30)}`,
+      cuerpo: (
+        <>
+          <div className="sw-campos">
+            <T ancho label="Antetítulo" value={draft.hero.eyebrow} onChange={(v) => upSec('hero', { eyebrow: v })} />
+            <A html label="Título" value={draft.hero.title} onChange={(v) => upSec('hero', { title: v })} corto />
+            <A label="Subtítulo" value={draft.hero.subtitle} onChange={(v) => upSec('hero', { subtitle: v })} corto />
+            <T ancho label="Botón" value={draft.hero.ctaPrimary} onChange={(v) => upSec('hero', { ctaPrimary: v })} hint="Lleva al catálogo." />
+          </div>
+          <div className="sw-sub">
+            <div className="sw-sub-head">
+              <span>Fotos de la portada</span>
+              <button className="btn ghost sm" type="button"
+                onClick={() => upSec('hero', { slides: [...draft.hero.slides, { eyebrow: '', title: '', subtitle: '', imageUrl: '', imageMobileUrl: '' }] })}>
+                <Plus size={14} /> Agregar foto
+              </button>
+            </div>
+            <p className="sw-nota">Con dos o más, la portada rota sola; con una, se queda fija. Cada foto lleva versión de escritorio (16:9) y de celular (1:1).</p>
+            <div className="sw-fotos">
+              {draft.hero.slides.map((sl, i) => (
+                <div key={i} className="sw-foto">
+                  <div className="sw-foto-head">
+                    <b>Foto {i + 1}</b>
+                    <button className="btn ghost sm" type="button" style={{ color: 'var(--danger)' }} aria-label={`Quitar foto ${i + 1}`}
+                      onClick={() => upSec('hero', { slides: draft.hero.slides.filter((_, j) => j !== i) })}>
+                      <Trash2 size={13} /> Quitar
+                    </button>
+                  </div>
+                  <div className="sw-foto-par">
+                    <ImageField label="Escritorio (16:9)" value={sl.imageUrl} onChange={(v) => upSlide(i, { imageUrl: v })} folder="landing" ratio="16 / 9" />
+                    <ImageField label="Celular (1:1)" value={sl.imageMobileUrl} onChange={(v) => upSlide(i, { imageMobileUrl: v })} folder="landing" ratio="1 / 1" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </>
+      ),
+    },
+    {
+      key: 'ciencia', titulo: 'Ciencia', donde: 'La explicación de la tecnología con sus 3 iconos.', resumen: sinHtml(draft.ciencia.title),
+      cuerpo: (
+        <>
+          <div className="sw-campos">
+            <T ancho label="Rótulo pequeño" value={draft.ciencia.small} onChange={(v) => upSec('ciencia', { small: v })} hint="El rótulo chico sobre el título (p. ej. Stem Cell Released Molecules)." />
+            <A html label="Título" value={draft.ciencia.title} onChange={(v) => upSec('ciencia', { title: v })} corto />
+            <A html label="Texto" value={draft.ciencia.body} onChange={(v) => upSec('ciencia', { body: v })} corto />
+          </div>
+          <Sub titulo="Etiquetas de los 3 iconos">
+            {[0, 1, 2].map((i) => (   // 23 nov 2026 · se quitó «Regeneración tejidual» (dueño): quedan 3
+              <T key={i} label={`Icono ${i + 1}`} value={(draft.ciencia.iconos ?? [])[i] ?? ''}
+                onChange={(v) => { const arr = [...(draft.ciencia.iconos ?? ['', '', ''])]; arr[i] = v; upSec('ciencia', { iconos: arr }) }} />
+            ))}
+          </Sub>
+        </>
+      ),
+    },
+    {
+      key: 'cumplimiento', titulo: 'Cumplimiento', donde: 'Las certificaciones y su estado.',
+      resumen: `${draft.cumplimiento.certs.length} certificaci${draft.cumplimiento.certs.length === 1 ? 'ón' : 'ones'}`,
+      cuerpo: (
+        <>
+          <div className="sw-campos">
+            <A html label="Título" value={draft.cumplimiento.title} onChange={(v) => upSec('cumplimiento', { title: v })} corto />
+            <T label="Nota a la derecha" value={draft.cumplimiento.meta} onChange={(v) => upSec('cumplimiento', { meta: v })} />
+          </div>
+          <div className="sw-tarjetas">
+            {draft.cumplimiento.certs.map((c, i) => (
+              <div key={i} className="sw-tarjeta">
+                <div className="sw-tarjeta-head">Certificación {i + 1}{c.codigo ? ` · ${c.codigo}` : ''}</div>
+                <div className="sw-campos">
+                  <T label="Sigla" value={c.codigo} onChange={(v) => setCert(i, { codigo: v })} />
+                  <T label="Estado" value={c.estado} onChange={(v) => setCert(i, { estado: v })} placeholder="Vigente, En trámite…" />
+                  <T ancho label="Nombre" value={c.nombre} onChange={(v) => setCert(i, { nombre: v })} />
+                  <A label="Descripción" value={c.texto} onChange={(v) => setCert(i, { texto: v })} />
+                </div>
+              </div>
+            ))}
+          </div>
+        </>
+      ),
+    },
+    {
+      key: 'catalogo', titulo: 'Catálogo', donde: 'El texto de entrada. Los productos salen de la pestaña Catálogo, no de aquí.', resumen: sinHtml(draft.catalogo.title),
+      cuerpo: (
+        <div className="sw-campos">
+          <A html label="Título" value={draft.catalogo.title} onChange={(v) => upSec('catalogo', { title: v })} corto />
+          <A label="Texto de entrada" value={draft.catalogo.body} onChange={(v) => upSec('catalogo', { body: v })} corto />
         </div>
-      </SecCard>
-
-      <SecCard title="Recursos clínicos">
-        <div className="form-grid-2">
+      ),
+    },
+    {
+      key: 'recursos', titulo: 'Recursos clínicos', donde: 'El bloque de recursos para el médico.', resumen: sinHtml(draft.recursos.display || draft.recursos.title),
+      cuerpo: (
+        <div className="sw-campos">
           <T label="Antetítulo" value={draft.recursos.kicker} onChange={(v) => upSec('recursos', { kicker: v })} />
           <T label="Nota a la derecha" value={draft.recursos.meta} onChange={(v) => upSec('recursos', { meta: v })} />
+          <T ancho label="Rótulo grande" value={draft.recursos.display} onChange={(v) => upSec('recursos', { display: v })} />
+          <A html label="Título" value={draft.recursos.title} onChange={(v) => upSec('recursos', { title: v })} />
         </div>
-        <T label="Rótulo grande" value={draft.recursos.display} onChange={(v) => upSec('recursos', { display: v })} />
-        <A label="Título" value={draft.recursos.title} onChange={(v) => upSec('recursos', { title: v })} hint="Admite HTML." />
-      </SecCard>
-
-      <SecCard title="El acceso (los tres pasos)">
-        <A label="Título" value={draft.acceso.title} onChange={(v) => upSec('acceso', { title: v })} hint="Admite HTML." />
-        <A label="Texto de entrada" value={draft.acceso.body} onChange={(v) => upSec('acceso', { body: v })} />
-        {draft.acceso.pasos.map((ps, i) => (
-          <div key={i} style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid var(--line)' }}>
-            <div className="eyebrow" style={{ margin: 0 }}>Paso {i + 1}</div>
-            <T label="Título" value={ps.titulo} onChange={(v) => setPaso(i, { titulo: v })} />
-            <A label="Texto" value={ps.texto} onChange={(v) => setPaso(i, { texto: v })} />
+      ),
+    },
+    {
+      key: 'acceso', titulo: 'El acceso', donde: 'Los tres pasos para que un médico obtenga acceso.', resumen: `${draft.acceso.pasos.length} pasos`,
+      cuerpo: (
+        <>
+          <div className="sw-campos">
+            <A html label="Título" value={draft.acceso.title} onChange={(v) => upSec('acceso', { title: v })} corto />
+            <A label="Texto de entrada" value={draft.acceso.body} onChange={(v) => upSec('acceso', { body: v })} corto />
           </div>
-        ))}
-        <T label="Botón" value={draft.acceso.cta} onChange={(v) => upSec('acceso', { cta: v })} />
-        <A label="Frase de cierre" value={draft.acceso.nota} onChange={(v) => upSec('acceso', { nota: v })} hint="Admite HTML." />
-      </SecCard>
-
-      <SecCard title="Cierre (franja verde)">
-        <T label="Rótulo grande" value={draft.cierre.display} onChange={(v) => upSec('cierre', { display: v })} />
-        <A label="Título" value={draft.cierre.title} onChange={(v) => upSec('cierre', { title: v })} hint="Admite HTML." />
-        <A label="Texto" value={draft.cierre.body} onChange={(v) => upSec('cierre', { body: v })} />
-        <div className="form-grid-2">
+          <div className="sw-tarjetas sw-tarjetas-3">
+            {draft.acceso.pasos.map((ps, i) => (
+              <div key={i} className="sw-tarjeta">
+                <div className="sw-tarjeta-head"><span className="sw-num">{i + 1}</span> Paso {i + 1}</div>
+                <div className="sw-campos sw-campos-1">
+                  <T label="Título" value={ps.titulo} onChange={(v) => setPaso(i, { titulo: v })} />
+                  <A label="Texto" value={ps.texto} onChange={(v) => setPaso(i, { texto: v })} />
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="sw-campos" style={{ marginTop: 14 }}>
+            <T label="Botón" value={draft.acceso.cta} onChange={(v) => upSec('acceso', { cta: v })} />
+            <A html label="Frase de cierre" value={draft.acceso.nota} onChange={(v) => upSec('acceso', { nota: v })} corto />
+          </div>
+        </>
+      ),
+    },
+    {
+      key: 'cierre', titulo: 'Cierre', donde: 'La franja verde del final con sus dos botones.', resumen: sinHtml(draft.cierre.title),
+      cuerpo: (
+        <div className="sw-campos">
+          <T ancho label="Rótulo grande" value={draft.cierre.display} onChange={(v) => upSec('cierre', { display: v })} />
+          <A html label="Título" value={draft.cierre.title} onChange={(v) => upSec('cierre', { title: v })} corto />
+          <A label="Texto" value={draft.cierre.body} onChange={(v) => upSec('cierre', { body: v })} corto />
           <T label="Botón principal" value={draft.cierre.btnPrimary} onChange={(v) => upSec('cierre', { btnPrimary: v })} />
           <T label="Botón secundario" value={draft.cierre.btnSecondary} onChange={(v) => upSec('cierre', { btnSecondary: v })} />
+          <T ancho label="Sello bajo los botones" value={draft.cierre.sello} onChange={(v) => upSec('cierre', { sello: v })} />
         </div>
-        <T label="Sello bajo los botones" value={draft.cierre.sello} onChange={(v) => upSec('cierre', { sello: v })} />
-      </SecCard>
-
-      <SecCard title="Verificación de cédula (el formulario)">
-        <T label="Antetítulo" value={draft.verificacion.kicker} onChange={(v) => upSec('verificacion', { kicker: v })} />
-        <A label="Título" value={draft.verificacion.title} onChange={(v) => upSec('verificacion', { title: v })} hint="Admite HTML." />
-        <A label="Texto" value={draft.verificacion.body} onChange={(v) => upSec('verificacion', { body: v })} />
-        <T label="Botón" value={draft.verificacion.boton} onChange={(v) => upSec('verificacion', { boton: v })} />
-        <A label="Nota al pie del formulario" value={draft.verificacion.nota} onChange={(v) => upSec('verificacion', { nota: v })} />
-      </SecCard>
-
-      <SecCard title="Contacto">
-        <div className="form-grid-2">
+      ),
+    },
+    {
+      key: 'verificacion', titulo: 'Verificación de cédula', donde: 'El formulario donde el médico pide su verificación.', resumen: sinHtml(draft.verificacion.title),
+      cuerpo: (
+        <div className="sw-campos">
+          <T label="Antetítulo" value={draft.verificacion.kicker} onChange={(v) => upSec('verificacion', { kicker: v })} />
+          <T label="Botón" value={draft.verificacion.boton} onChange={(v) => upSec('verificacion', { boton: v })} />
+          <A html label="Título" value={draft.verificacion.title} onChange={(v) => upSec('verificacion', { title: v })} corto />
+          <A label="Texto" value={draft.verificacion.body} onChange={(v) => upSec('verificacion', { body: v })} corto />
+          <A label="Nota al pie del formulario" value={draft.verificacion.nota} onChange={(v) => upSec('verificacion', { nota: v })} />
+        </div>
+      ),
+    },
+    {
+      key: 'contacto', titulo: 'Contacto', donde: 'WhatsApp y correo que aparecen en la página.', resumen: draft.contacto.whatsapp ? `WhatsApp ${draft.contacto.whatsapp}` : 'Sin WhatsApp',
+      cuerpo: (
+        <div className="sw-campos">
           <T label="WhatsApp" value={draft.contacto.whatsapp} onChange={(v) => upSec('contacto', { whatsapp: v })} hint="Solo dígitos con clave de país, p. ej. 526675310910" />
           <T label="Correo" value={draft.contacto.email} onChange={(v) => upSec('contacto', { email: v })} />
+          <T ancho label="Enlace de la barra superior" value={draft.topbar.link} onChange={(v) => upSec('topbar', { link: v })} />
         </div>
-        <T label="Enlace de la barra superior" value={draft.topbar.link} onChange={(v) => upSec('topbar', { link: v })} />
-      </SecCard>
-
-      <SecCard title="Pie de página">
-        <A label="Descripción de la marca" value={draft.pie.desc} onChange={(v) => upSec('pie', { desc: v })} />
-        <div className="eyebrow" style={{ marginTop: 14, marginBottom: 0 }}>Sellos</div>
-        {draft.pie.regs.map((x, i) => (
-          <div key={i} className="form-grid-2">
-            <T label={`Sello ${i + 1}`} value={x.nombre} onChange={(v) => setReg(i, { nombre: v })} />
-            <T label="Valor" value={x.valor} onChange={(v) => setReg(i, { valor: v })} />
+      ),
+    },
+    {
+      key: 'pie', titulo: 'Pie de página', donde: 'Descripción, sellos, categorías, sedes y aviso legal.', resumen: `${draft.pie.regs.length} sellos · 2 sedes`,
+      cuerpo: (
+        <>
+          <div className="sw-campos"><A label="Descripción de la marca" value={draft.pie.desc} onChange={(v) => upSec('pie', { desc: v })} /></div>
+          <Sub titulo="Sellos">
+            {draft.pie.regs.map((x, i) => (
+              <React.Fragment key={i}>
+                <T label={`Sello ${i + 1}`} value={x.nombre} onChange={(v) => setReg(i, { nombre: v })} />
+                <T label="Valor" value={x.valor} onChange={(v) => setReg(i, { valor: v })} />
+              </React.Fragment>
+            ))}
+          </Sub>
+          <Sub titulo="Columna 1 · categorías">
+            <T ancho label="Título de la columna" value={draft.pie.col1Titulo} onChange={(v) => upSec('pie', { col1Titulo: v })} />
+            {draft.pie.categorias.map((c, i) => (
+              <T key={i} label={`Categoría ${i + 1}`} value={c} onChange={(v) => setCat(i, v)} />
+            ))}
+          </Sub>
+          <Sub titulo="Columna 2 · sede México">
+            <T ancho label="Título de la columna" value={draft.pie.col2Titulo} onChange={(v) => upSec('pie', { col2Titulo: v })} />
+            <T label="Nombre" value={draft.pie.mxNombre} onChange={(v) => upSec('pie', { mxNombre: v })} />
+            <T label="Dirección" value={draft.pie.mxDir} onChange={(v) => upSec('pie', { mxDir: v })} hint="Admite <br> para cortar línea." />
+          </Sub>
+          <Sub titulo="Columna 3 · sede Europa">
+            <T ancho label="Título de la columna" value={draft.pie.col3Titulo} onChange={(v) => upSec('pie', { col3Titulo: v })} />
+            <T label="Nombre" value={draft.pie.euNombre} onChange={(v) => upSec('pie', { euNombre: v })} />
+            <T label="Dirección" value={draft.pie.euDir} onChange={(v) => upSec('pie', { euDir: v })} hint="Admite <br>." />
+            <T label="Certificación · nombre" value={draft.pie.euCertNombre} onChange={(v) => upSec('pie', { euCertNombre: v })} />
+            <T label="Certificación · texto" value={draft.pie.euCert} onChange={(v) => upSec('pie', { euCert: v })} hint="Admite <br>." />
+          </Sub>
+          <Sub titulo="Al final">
+            <T ancho label="Aviso legal" value={draft.footer.text} onChange={(v) => upSec('footer', { text: v })} />
+            <T ancho label="Crédito" value={draft.pie.credito} onChange={(v) => upSec('pie', { credito: v })} hint="Admite HTML." />
+          </Sub>
+        </>
+      ),
+    },
+    {
+      key: 'seo', titulo: 'Buscadores (Google)', donde: 'Cómo aparece la página en Google y en la pestaña del navegador.', resumen: sinHtml(draft.seo.title),
+      cuerpo: (
+        <>
+          <div className="sw-google" aria-label="Así se ve en Google">
+            <div className="sw-google-url">renovacell.mx</div>
+            <div className="sw-google-tit">{draft.seo.title || 'Título de pestaña'}</div>
+            <div className="sw-google-desc">{draft.seo.description || 'Descripción'}</div>
           </div>
-        ))}
-        <T label="Columna 1 · título" value={draft.pie.col1Titulo} onChange={(v) => upSec('pie', { col1Titulo: v })} />
-        <div className="form-grid-2">
-          {draft.pie.categorias.map((c, i) => (
-            <T key={i} label={`Categoría ${i + 1}`} value={c} onChange={(v) => setCat(i, v)} />
-          ))}
-        </div>
-        <T label="Columna 2 · título" value={draft.pie.col2Titulo} onChange={(v) => upSec('pie', { col2Titulo: v })} />
-        <div className="form-grid-2">
-          <T label="Sede México · nombre" value={draft.pie.mxNombre} onChange={(v) => upSec('pie', { mxNombre: v })} />
-          <T label="Sede México · dirección" value={draft.pie.mxDir} onChange={(v) => upSec('pie', { mxDir: v })} hint="Admite <br> para cortar línea." />
-        </div>
-        <T label="Columna 3 · título" value={draft.pie.col3Titulo} onChange={(v) => upSec('pie', { col3Titulo: v })} />
-        <div className="form-grid-2">
-          <T label="Sede Europa · nombre" value={draft.pie.euNombre} onChange={(v) => upSec('pie', { euNombre: v })} />
-          <T label="Sede Europa · dirección" value={draft.pie.euDir} onChange={(v) => upSec('pie', { euDir: v })} hint="Admite <br>." />
-          <T label="Certificación · nombre" value={draft.pie.euCertNombre} onChange={(v) => upSec('pie', { euCertNombre: v })} />
-          <T label="Certificación · texto" value={draft.pie.euCert} onChange={(v) => upSec('pie', { euCert: v })} hint="Admite <br>." />
-        </div>
-        <T label="Aviso legal" value={draft.footer.text} onChange={(v) => upSec('footer', { text: v })} />
-        <T label="Crédito" value={draft.pie.credito} onChange={(v) => upSec('pie', { credito: v })} hint="Admite HTML." />
-      </SecCard>
+          <div className="sw-campos">
+            <T ancho label="Título de pestaña" value={draft.seo.title} onChange={(v) => upSec('seo', { title: v })} hint={`${(draft.seo.title ?? '').length} caracteres · Google muestra unos 60.`} />
+            <A label="Descripción" value={draft.seo.description} onChange={(v) => upSec('seo', { description: v })} hint={`${(draft.seo.description ?? '').length} caracteres · Google muestra unos 155.`} />
+          </div>
+        </>
+      ),
+    },
+  ]
+  const actual = secciones.find((s) => s.key === sec) ?? secciones[0]
 
-      <SecCard title="Buscadores (SEO)">
-        <T label="Título de pestaña" value={draft.seo.title} onChange={(v) => upSec('seo', { title: v })} />
-        <A label="Descripción" value={draft.seo.description} onChange={(v) => upSec('seo', { description: v })} />
-      </SecCard>
-
-      {/* Barra de guardar pegajosa: la posición y el alto libre sobre la barra inferior del
-          teléfono viven en pulido-admin.css (.pa-savebar); en línea quedaba detrás de ella. */}
-      <div className="card pa-savebar">
-        <button className="btn ghost sm" type="button" onClick={() => { setDraft(resetLanding()); setSaved(false) }}>
-          <RotateCcw size={14} /> Restaurar
-        </button>
-        <span className="pa-savebar-hint">Los cambios se ven en la página pública al recargarla.</span>
-        {saved && <span className="pa-savebar-ok">Guardado ✓</span>}
-        <button className="btn" type="button" style={{ marginLeft: 'auto' }} onClick={() => { saveLanding(draft); setSaved(true) }}>
+  return (
+    <div className="sw" data-testid="sitio-web">
+      <div className="sw-barra">
+        <span className={'sw-estado' + (cambios ? ' sw-estado--pend' : '')} data-testid="sw-estado">
+          <span className="sw-punto" aria-hidden />
+          {cambios ? 'Cambios sin guardar' : saved ? 'Publicado' : 'Todo publicado'}
+        </span>
+        <a className="btn ghost sm sw-ver" href="/" target="_blank" rel="noreferrer"><Eye size={14} /> Ver la página</a>
+        {cambios && (
+          <button className="btn ghost sm" type="button" onClick={() => { setDraft(data); setCambios(false) }}>
+            <RotateCcw size={14} /> Deshacer cambios
+          </button>
+        )}
+        <button className="btn sm" type="button" disabled={!cambios} onClick={() => { saveLanding(draft); setSaved(true); setCambios(false) }}>
           Guardar y publicar
         </button>
+      </div>
+
+      <div className="sw-cuerpo">
+        <nav className="sw-indice" aria-label="Secciones de la página">
+          <div className="sw-indice-tit">Secciones, en el orden de la página</div>
+          {secciones.map((s) => (
+            <button key={s.key} type="button" className={'sw-item' + (s.key === actual.key ? ' on' : '')} aria-current={s.key === actual.key ? 'true' : undefined}
+              onClick={() => setSec(s.key)}>
+              <span className="sw-item-tit">{s.titulo}</span>
+              <span className={'sw-item-res' + (s.aviso ? ' sw-item-res--on' : '')}>{s.resumen || '—'}</span>
+            </button>
+          ))}
+          <button className="btn ghost sm sw-original" type="button"
+            onClick={async () => {
+              if (!(await confirmar('¿Regresar TODA la página pública al texto original? Se publica de inmediato y se pierde lo que hayan escrito.'))) return
+              setDraft(resetLanding()); setCambios(false); setSaved(true)
+            }}>
+            Volver al texto original
+          </button>
+        </nav>
+
+        <section className="card sw-panel" aria-label={actual.titulo}>
+          <header className="sw-panel-head">
+            <h3>{actual.titulo}</h3>
+            <p>{actual.donde}</p>
+          </header>
+          {actual.cuerpo}
+        </section>
       </div>
     </div>
   )

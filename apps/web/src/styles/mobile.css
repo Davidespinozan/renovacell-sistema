@@ -91,7 +91,7 @@ button.taskrow:focus-visible { outline: 2px solid rgba(0, 115, 17, .6); outline-
   .kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
   /* Tarjetas más livianas y con menos aire muerto */
-  .card { padding: 14px; box-shadow: 0 1px 2px rgba(11, 18, 32, .04), 0 8px 20px -16px rgba(11, 18, 32, .16); }
+  .card { padding: 14px; box-shadow: var(--ds-shadow-card); border-radius: 18px; }
   .canvas #content > .grid { gap: 12px !important; }
 
   /* Filtros: una sola fila que se desliza con el dedo (no dos filas de píldoras) */

@@ -17,7 +17,10 @@
 
 /* ── Lienzo y tarjetas: planas, una sola superficie por bloque ───────────────────────────────────── */
 body,.main{background:var(--ux-bg)}
-.card{border-radius:var(--r-ui-lg);border-color:var(--ux-line);box-shadow:var(--ux-shadow);animation:none}
+.card{border-radius:var(--ds-r-card);border-color:var(--ds-card-line);box-shadow:var(--ds-shadow-card);animation:none}
+/* RECUADROS ESTILO STRYV RESTAURANT (10 dic 2026, David): todas las tarjetas-contenedor del sistema con la misma
+   línea casi invisible y la sombra amplia y suave. Las variantes de color (aviso, activa, destacada) conservan su borde. */
+.pd-kpi:not(.pd-kpi--warn):not(.pd-kpi--on),.pd-card,.tasklist,.rh-card:not(.rh-card--destacada),.rh-producto,.care-card,.syscard,.poscard,.pcard,.baja-card,.rc-chat--embebido{border-color:var(--ds-card-line);box-shadow:var(--ds-shadow-card)}
 .card .card,.card .rol-card,.card .kcard{box-shadow:none;border-color:transparent;background:transparent;padding-left:0;padding-right:0}
 .canvas #content > .grid > .card,.canvas #content > .grid > *{animation:none}
 #content{animation:none}
