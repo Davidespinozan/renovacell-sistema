@@ -801,6 +801,11 @@ button.pc-tira:hover{background:var(--hueso)}
 .ae-form textarea{flex:1;resize:none;padding:8px 10px;border:1px solid var(--line);border-radius:10px;font:inherit;font-size:13.5px;background:var(--card,#fff);color:inherit}
 .ae-enviar{border:0;border-radius:10px;background:var(--green-deep);color:#fff;min-width:44px;cursor:pointer}
 .ae-enviar:disabled{opacity:.5;cursor:default}
+/* ROBOT (10 dic 2026): burbuja con el robotsito de la marca */
+.ae-lanzador{background:#E9F6EE !important;border:1.5px solid rgba(0,90,13,.35) !important;padding:0;transition:transform .15s ease,box-shadow .15s ease}
+.ae-lanzador:hover{transform:scale(1.06);box-shadow:0 8px 22px rgba(0,90,13,.22)}
+.ae-robot{width:46px;height:46px;object-fit:contain;pointer-events:none}
+.ae-robot-mini{width:26px;height:26px;object-fit:contain}
 /* HISTORIAL (10 dic 2026) */
 .ae-acciones{display:flex;align-items:center;gap:2px}
 .ae-ico{display:grid;place-items:center;color:var(--ink-3)}.ae-ico:hover,.ae-ico.on{background:var(--bg-2);color:var(--ink)}

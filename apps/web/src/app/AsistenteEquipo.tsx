@@ -4,7 +4,9 @@
 // 10 dic 2026 (David): burbuja abajo a la derecha (ya no en el encabezado), scroll arreglado e HISTORIAL: cada plática se
 // guarda en la base (ia_eq_consultas.conversacion) y cada quien ve y retoma solo las suyas.
 import React, { useEffect, useRef, useState } from 'react'
-import { Sparkles, Send, X, History, SquarePen, ChevronRight } from 'lucide-react'
+import { Send, X, History, SquarePen, ChevronRight } from 'lucide-react'
+/** 10 dic 2026 · el robotsito de Renovacell (Higgsfield, opción 5 elegida por David) en lugar de las estrellitas. */
+const ROBOT = '/brand/robot-asistente.png'
 import { supabase } from '../lib/supabase'
 import { useRole } from '../auth/RoleContext'
 
@@ -86,12 +88,12 @@ export function AsistenteEquipo({ invocar = invocarPorDefecto, pantalla, leerHis
     setMsgs((m) => [...m, { rol: 'asistente', texto: d.respuesta!, error: d.ok === false }])
   }
   if (!abierto) return (
-    <button type="button" className="ae-lanzador" onClick={() => setAbierto(true)} aria-label="Pregúntale al sistema" title="Pregúntale al sistema" data-testid="ae-abrir"><Sparkles size={22} /></button>
+    <button type="button" className="ae-lanzador" onClick={() => setAbierto(true)} aria-label="Pregúntale al sistema" title="Pregúntale al sistema" data-testid="ae-abrir"><img src={ROBOT} alt="" className="ae-robot" draggable={false} /></button>
   )
   return (
     <section className="ae-panel" role="dialog" aria-label="Pregúntale al sistema" data-testid="ae-panel" onKeyDown={(e) => { if (e.key === 'Escape') setAbierto(false) }}>
       <header className="ae-head">
-        <span><Sparkles size={16} aria-hidden /> <b>Pregúntale al sistema</b></span>
+        <span><img src={ROBOT} alt="" className="ae-robot-mini" /> <b>Pregúntale al sistema</b></span>
         <span className="ae-acciones">
           <button type="button" className={'ae-ico' + (verHistorial ? ' on' : '')} onClick={() => (verHistorial ? setVerHistorial(false) : void abrirHistorial())} aria-label="Historial" title="Historial" data-testid="ae-historial"><History size={18} /></button>
           <button type="button" className="ae-ico" onClick={nueva} aria-label="Nueva plática" title="Nueva plática" data-testid="ae-nueva"><SquarePen size={17} /></button>
