@@ -42,6 +42,11 @@ Renovacell es una distribuidora de productos médicos y antiedad para doctores (
 - Y en el «Inicio» de Ventas: «Clientes esperando asesor» y «Asesorías con mensajes sin leer» muestran a cada cliente, cuánto lleva esperando o cuántos mensajes tiene y su último mensaje.
 - La auxiliar de almacén también tiene la pestaña «Entregados» en «Pedidos» (historial de lo ya entregado), igual que Almacén.
 
+## Ventana del pedido (en «Ventas»)
+- Arriba los botones del pedido: «Modificar pedido», «Cambiar entrega u horario», «Facturar», «Nota de venta». Debajo una tira con Total, Cobrado y Debe (con la fecha en que vence; en rojo si ya venció).
+- Luego las secciones Productos, Entrega (cómo y a dónde va, y su seguimiento), Cobro (crédito, pagos y devoluciones), Notas y avisos al cliente.
+- Hasta abajo, en «Otras acciones»: «Cambio de producto», «Devolver / Corregir» y «Cancelar pedido».
+
 ## Cómo se hace (paso a paso)
 Los botones de un pedido están en su detalle: Ventas lo abre en «Mis ventas»; Dirección en «Ventas».
 - Cotizar y convertir: «Cotizar» (en «Punto de venta» o en el chat). Las cotizaciones por cerrar salen en «Inicio» con «Editar» (crea una cotización nueva con folio nuevo y cancela la anterior) y «Hacer pedido».

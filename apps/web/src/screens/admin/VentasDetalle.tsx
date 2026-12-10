@@ -386,7 +386,7 @@ function EntregaDeLaVenta({ order }: { order: OrderWithItems }) {
   const extras = extrasDe(order)
   return (
     <div className="sysnote" style={{ marginBottom: 14, display: 'grid', gap: 4 }} data-testid="venta-detalle-entrega">
-      <div><b>Entrega:</b> {ev.corto}{ev.promesa ? ` · ${ev.promesa}` : ''}{e && typeof e.flete === 'number' ? ` · envío ${e.flete > 0 ? money(e.flete) : 'gratis'}` : ''}</div>
+      <div><b>{ev.corto}</b>{ev.promesa ? ` · ${ev.promesa}` : ''}{e && typeof e.flete === 'number' ? ` · envío ${e.flete > 0 ? money(e.flete) : 'gratis'}` : ''}</div>
       {dir && <div style={{ color: 'var(--ink-2)' }}>{formatAddress(dir)}</div>}
       {extras.map((x) => (
         <div key={x.paquete} style={{ color: 'var(--ink-2)' }}>Envío extra {x.paquete}{nombrePaqueteriaExtra(x.paqueteria) ? ` (${nombrePaqueteriaExtra(x.paqueteria)})` : ''}: {formatAddress(x.address)}{x.flete > 0 ? ` · ${money(x.flete)}` : ''}</div>
@@ -450,124 +450,138 @@ function SaleDetail({ order, productsById, clientName, channel, dinero = null, o
     window.addEventListener('keydown', f)
     return () => window.removeEventListener('keydown', f)
   }, [acoplado, onClose])
+  const placedBy = (order.shipping_meta as { placed_by?: string } | null)?.placed_by
+  const envio = Number((order as { shipping_cost?: number | null }).shipping_cost ?? 0)
+  const cancelado = order.status === 'cancelled'
+  const vencido = !!dinero && creditoVencido(dinero)
+  // VENTANA DEL PEDIDO V2 (10 dic 2026, David): una sola tarjeta por secciones (Productos · Entrega · Cobro · Notas y
+  // avisos); los botones del pedido arriba en una sola fila y los que deshacen o corrigen abajo en «Otras acciones».
+  // El color solo aparece cuando algo pide atención.
   return (
     <div className={'overlay' + (acoplado ? ' overlay--acoplado' : '')} onClick={acoplado ? undefined : onClose} data-testid="venta-detalle">
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
+      <div className="modal vd2" onClick={(e) => e.stopPropagation()}>
         <div className="mhead">
-          <div>
-            <h3>{order.external_ref}</h3>
-            <div className="ms">{clientName} · {CANAL_TEXTO[channel]}{(order.shipping_meta as { placed_by?: string } | null)?.placed_by && channel !== 'portal' && channel !== 'mostrador' ? ` · ${(order.shipping_meta as { placed_by?: string }).placed_by}` : ''} · {fmtDate(order.created_at)}</div>
+          <div style={{ minWidth: 0 }}>
+            <h3>{order.external_ref} <span className="vd2-cliente">· {clientName}</span></h3>
+            <div className="ms">{CANAL_TEXTO[channel]}{placedBy && channel !== 'portal' && channel !== 'mostrador' ? ` · ${placedBy}` : ''} · {fmtDate(order.created_at)}</div>
+            <div className="vd2-pills">
+              <span className={'pill ' + p.pill}>{p.label}</span>
+              <span className={'pill ' + sv.pill}>{sv.label}</span>
+              {order.invoice_requested && <span className="pill p-blue"><FileText size={12} /> Pidió factura</span>}
+            </div>
           </div>
           <button className="mclose" type="button" onClick={onClose}><X size={16} /></button>
         </div>
         <div className="mbody">
-          <div style={{ display: 'flex', gap: 8, marginBottom: 14, flexWrap: 'wrap', alignItems: 'center' }}>
-            <span className={'pill ' + p.pill}>{p.label}</span>
-            <span className={'pill ' + sv.pill}>{sv.label}</span>
-            {order.invoice_requested && <span className="pill p-blue"><FileText size={12} /> CFDI solicitado</span>}
-            <span style={{ marginLeft: 'auto', display: 'inline-flex', gap: 8, flexWrap: 'wrap' }}>{!soloLectura && <BotonModificarPedido order={order} />}{!soloLectura && <BotonCambiarEntrega order={order} />}{!soloLectura && <BotonCambiarAEnvio order={order} />}<BotonNotaVenta order={order} /></span>
+          {!soloLectura
+            ? <div className="vd2-acciones" data-testid="vd2-acciones"><BotonModificarPedido order={order} /><BotonCambiarEntrega order={order} /><BotonCambiarAEnvio order={order} /><BotonFacturar order={order} /><BotonNotaVenta order={order} /></div>
+            : <div className="vd2-acciones"><BotonNotaVenta order={order} /></div>}
+
+          <div className="vd2-resumen" data-testid="vd2-resumen">
+            <div><span>Total</span><b className="mono">{money(order.total)}</b></div>
+            {dinero && !cancelado && <div><span>Cobrado</span><b className="mono">{money(dinero.cobrado_neto)}</b></div>}
+            {dinero && !cancelado && <div className={dinero.saldo > 0.0001 ? (vencido ? 'vd2-mal' : 'vd2-debe') : 'vd2-bien'}><span>{dinero.saldo > 0.0001 ? 'Debe' : 'Saldo'}</span><b className="mono">{dinero.saldo > 0.0001 ? money(dinero.saldo) : 'Pagado'}</b>
+              {dinero.saldo > 0.0001 && dinero.due_date && <small>{vencido ? 'venció' : 'vence'} {fmtDate(dinero.due_date)}</small>}</div>}
+            {dinero && cancelado && <div><span>Cobrado neto</span><b className="mono">{money(dinero.cobrado_neto)}</b></div>}
           </div>
 
-          <EntregaDeLaVenta order={order} />
-          {avisoRepetida && <div className="sysnote" style={{ marginBottom: 14, color: 'var(--warn, #b54708)' }} data-testid="venta-detalle-ref-repetida"><b>Referencia repetida:</b> {avisoRepetida}. Revisa que no sea el mismo pago registrado dos veces.</div>}
-          {seguimientoDe(order) && <SeguimientoDeLaVenta order={order} />}
-          <NotasDelPedido orderId={order.id} />
-          {/* CAMBIO DE PRODUCTO (10 dic 2026): la historia completa del cambio y, si ya salió, el botón para abrir uno */}
-          <TrazaCambios orderId={order.id} />
-          {!soloLectura && <div style={{ margin: '4px 0' }}><BotonFacturar order={order} /></div>}
-          {!soloLectura && <div style={{ margin: '4px 0' }}><BotonCambioProducto order={order} nombreProducto={Object.fromEntries(Object.entries(productsById).map(([k, v]) => [k, v?.name ?? 'Producto']))} /></div>}
-          <AvisosDelPedido orderId={order.id} />
+          {avisoRepetida && <div className="sysnote vd2-alerta" data-testid="venta-detalle-ref-repetida"><b>Referencia repetida:</b> {avisoRepetida}. Revisa que no sea el mismo pago registrado dos veces.</div>}
 
-          {dinero && (
-            <div className="sysnote" style={{ marginBottom: 14 }}>
-              <span style={{ flex: 1 }}>
-                {order.status === 'cancelled'
-                  // Cancelado: ya no se cobra; lo único que importa es si queda dinero del cliente por devolver.
-                  ? <>Pedido cancelado · cobrado neto <b>{money(dinero.cobrado_neto)}</b>{dinero.cobrado_neto > 0.0001 && dinero.reembolso_pendiente <= 0.0001 ? ' · falta autorizar su reembolso' : dinero.cobrado_neto <= 0.0001 ? ' · nada por cobrar ni por devolver' : ''}</>
-                  : <>Cobrado <b>{money(dinero.cobrado_neto)}</b> de {money(dinero.total)} · saldo <b>{money(dinero.saldo)}</b>
-                    {lib && <> · {lib.texto}{lib.detalle ? ` (${lib.detalle})` : ''}</>}</>}
-                {dinero.reembolso_pendiente > 0.0001 && <> · <b style={{ color: 'var(--warn)' }}>reembolso autorizado sin pagar: {money(dinero.reembolso_pendiente)}</b></>}
-              </span>
-            </div>
-          )}
+          <section className="vd2-sec">
+            <h4>Productos</h4>
+            <table className="tbl-cards">
+              <thead><tr><th>Producto</th><th>Cant.</th><th>Precio</th><th>Importe</th></tr></thead>
+              <tbody>
+                {order.items.map((it) => (
+                  <tr key={it.id}>
+                    <td data-label="Producto">{productsById[it.product_id ?? '']?.name ?? 'Producto'}</td>
+                    {/* CAJAS-MEDIOS: cantidad y precio por caja para la media caja; el importe no cambia */}
+                    <td data-label="Cant." className="mono">{cantidadVista(productsById[it.product_id ?? ''], it.qty)}</td>
+                    <td data-label="Precio" className="mono">{money(precioVista(productsById[it.product_id ?? ''], it.unit_price ?? 0))}{esMediaCaja(productsById[it.product_id ?? '']) ? ' por caja' : ''}</td>
+                    <td data-label="Importe" className="mono">{money((it.unit_price ?? 0) * it.qty)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {envio > 0 && <div className="cototal" style={{ marginTop: 10, fontSize: 13 }} data-testid="detalle-envio"><span>Envío</span><b>{money(envio)}</b></div>}
+            <div className="cototal" style={{ marginTop: 10 }}><span>Total</span><b>{money(order.total)}</b></div>
+            {yaDevuelto > 0 && (
+              <>
+                <div className="cototal" style={{ color: 'var(--danger)' }}><span>Devoluciones</span><b>− {money(yaDevuelto)}</b></div>
+                <div className="cototal" style={{ borderTop: '1px solid var(--line)', paddingTop: 8 }}><span>Neto cobrado</span><b>{money(restante)}</b></div>
+              </>
+            )}
+            {/* CAMBIO DE PRODUCTO (10 dic 2026): la historia completa del cambio */}
+            <TrazaCambios orderId={order.id} />
+          </section>
 
-          <PagosDelPedido orderId={order.id} recargar={Number(dinero?.cobrado_neto ?? 0)} />
-          {/* DESHACER ENTREGA (5 dic 2026): si se marcó entregado por error, Almacén o Dirección lo regresan a «Pedidos listos». */}
-          {!soloLectura && deshacible(order, role) && (
-            <div className="sysnote" style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }} data-testid="vd-deshacer-entrega">
-              <span>¿Se marcó como entregado por error?</span>
-              <span style={{ marginLeft: 'auto' }}><BotonDeshacerEntrega orderId={order.id} folio={order.external_ref ?? 'Pedido'} /></span>
-            </div>
-          )}
-          {dinero && role === 'admin' && order.status !== 'cancelled' && dinero.saldo > 0.0001 && (
-            <CreditoAcciones order={order} dinero={dinero} />
-          )}
+          <section className="vd2-sec">
+            <h4>Entrega</h4>
+            <EntregaDeLaVenta order={order} />
+            {seguimientoDe(order) ? <SeguimientoDeLaVenta order={order} /> : null}
+            {/* DESHACER ENTREGA (5 dic 2026): si se marcó entregado por error, Almacén o Dirección lo regresan a «Pedidos listos». */}
+            {!soloLectura && deshacible(order, role) && (
+              <div className="sysnote" style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }} data-testid="vd-deshacer-entrega">
+                <span>¿Se marcó como entregado por error?</span>
+                <span style={{ marginLeft: 'auto' }}><BotonDeshacerEntrega orderId={order.id} folio={order.external_ref ?? 'Pedido'} /></span>
+              </div>
+            )}
+            {!soloLectura && order.status === 'packed' && <GuiaManualVoid orderId={order.id} />}
+          </section>
 
-          <table className="tbl-cards">
-            <thead><tr><th>Producto</th><th>Cant.</th><th>Precio</th><th>Importe</th></tr></thead>
-            <tbody>
-              {order.items.map((it) => (
-                <tr key={it.id}>
-                  <td data-label="Producto">{productsById[it.product_id ?? '']?.name ?? 'Producto'}</td>
-                  {/* CAJAS-MEDIOS: cantidad y precio por caja para la media caja; el importe no cambia */}
-                  <td data-label="Cant." className="mono">{cantidadVista(productsById[it.product_id ?? ''], it.qty)}</td>
-                  <td data-label="Precio" className="mono">{money(precioVista(productsById[it.product_id ?? ''], it.unit_price ?? 0))}{esMediaCaja(productsById[it.product_id ?? '']) ? ' por caja' : ''}</td>
-                  <td data-label="Importe" className="mono">{money((it.unit_price ?? 0) * it.qty)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <section className="vd2-sec">
+            <h4>Cobro</h4>
+            {dinero && (cancelado || !dinero.credito_autorizado || dinero.reembolso_pendiente > 0.0001) && (
+              <div className={'sysnote' + (!cancelado && lib?.tono === 'bad' ? ' vd2-alerta' : '')}>
+                <span style={{ flex: 1 }}>
+                  {cancelado
+                    // Cancelado: ya no se cobra; lo único que importa es si queda dinero del cliente por devolver.
+                    ? <>Pedido cancelado · cobrado neto <b>{money(dinero.cobrado_neto)}</b>{dinero.cobrado_neto > 0.0001 && dinero.reembolso_pendiente <= 0.0001 ? ' · falta autorizar su reembolso' : dinero.cobrado_neto <= 0.0001 ? ' · nada por cobrar ni por devolver' : ''}</>
+                    : <>{lib ? lib.texto : ''}{lib && !dinero.credito_autorizado && lib.detalle ? ` · ${lib.detalle}` : ''}</>}
+                  {dinero.reembolso_pendiente > 0.0001 && <> · <b style={{ color: 'var(--warn)' }}>reembolso autorizado sin pagar: {money(dinero.reembolso_pendiente)}</b></>}
+                </span>
+              </div>
+            )}
+            {dinero && role === 'admin' && !cancelado && dinero.saldo > 0.0001 && <CreditoAcciones order={order} dinero={dinero} />}
+            <PagosDelPedido orderId={order.id} recargar={Number(dinero?.cobrado_neto ?? 0)} />
+            {misDevs.length > 0 && (
+              <div style={{ marginTop: 10 }}>
+                <div className="eyebrow" style={{ marginBottom: 8 }}>Devoluciones y correcciones</div>
+                {misDevs.map((r) => {
+                  const pagado = reembolsoPagado(entries as PaymentEntry[], r.id)
+                  return (
+                  <div key={r.id} style={{ display: 'flex', gap: 10, alignItems: 'baseline', fontSize: 13, padding: '6px 0', borderBottom: '1px solid var(--line)', flexWrap: 'wrap' }}>
+                    <span className={'pill ' + (r.tipo === 'devolucion' ? 'p-neu' : 'p-warn')}>{({ devolucion: 'Devolución', correccion: 'Corrección', cortesia: 'Cortesía' } as Record<string, string>)[r.tipo] ?? 'Devolución'}</span>
+                    <span className="mono" style={{ color: 'var(--danger)' }}>− {money(r.monto)}</span>
+                    <span className={'pill ' + (pagado ? 'p-ok' : 'p-warn')}>{pagado ? 'dinero entregado' : 'autorizado · sin pagar'}</span>
+                    <span style={{ color: 'var(--ink-2)', flex: 1 }}>{r.motivo}</span>
+                    <span style={{ color: 'var(--ink-3)', fontSize: 11.5, whiteSpace: 'nowrap' }}>{fmtDate(r.created_at)} · {r.usuario}</span>
+                    {!pagado && role === 'admin' && <PagarReembolso refundId={r.id} monto={r.monto} usuario={user?.name ?? 'Administración'} />}
+                    {!pagado && role === 'admin' && <AnularReembolso refundId={r.id} monto={r.monto} />}
+                  </div>
+                )})}
+              </div>
+            )}
+            {puedeDevolver && showForm && (
+              <DevolverForm order={order} restante={topeReembolso} usuario={user?.name ?? 'Administración'} productsById={productsById} onClose={() => setShowForm(false)} />
+            )}
+          </section>
 
-          {(() => { const envio = Number((order as { shipping_cost?: number | null }).shipping_cost ?? 0); return envio > 0 ? <div className="cototal" style={{ marginTop: 12, fontSize: 13 }} data-testid="detalle-envio"><span>Envío</span><b>{money(envio)}</b></div> : null })()}
-          <div className="cototal" style={{ marginTop: 12 }}><span>Total</span><b>{money(order.total)}</b></div>
-          {yaDevuelto > 0 && (
-            <>
-              <div className="cototal" style={{ color: 'var(--danger)' }}><span>Devoluciones</span><b>− {money(yaDevuelto)}</b></div>
-              <div className="cototal" style={{ borderTop: '1px solid var(--line)', paddingTop: 8 }}><span>Neto cobrado</span><b>{money(restante)}</b></div>
-            </>
-          )}
+          <section className="vd2-sec">
+            <h4>Notas y avisos al cliente</h4>
+            <NotasDelPedido orderId={order.id} />
+            <AvisosDelPedido orderId={order.id} />
+          </section>
 
-          {misDevs.length > 0 && (
-            <div style={{ marginTop: 14 }}>
-              <div className="eyebrow" style={{ marginBottom: 8 }}>Devoluciones y correcciones</div>
-              {misDevs.map((r) => {
-                const pagado = reembolsoPagado(entries as PaymentEntry[], r.id)
-                return (
-                <div key={r.id} style={{ display: 'flex', gap: 10, alignItems: 'baseline', fontSize: 13, padding: '6px 0', borderBottom: '1px solid var(--line)', flexWrap: 'wrap' }}>
-                  <span className={'pill ' + (r.tipo === 'devolucion' ? 'p-neu' : 'p-warn')}>{({ devolucion: 'Devolución', correccion: 'Corrección', cortesia: 'Cortesía' } as Record<string, string>)[r.tipo] ?? 'Devolución'}</span>
-                  <span className="mono" style={{ color: 'var(--danger)' }}>− {money(r.monto)}</span>
-                  <span className={'pill ' + (pagado ? 'p-ok' : 'p-warn')}>{pagado ? 'dinero entregado' : 'autorizado · sin pagar'}</span>
-                  <span style={{ color: 'var(--ink-2)', flex: 1 }}>{r.motivo}</span>
-                  <span style={{ color: 'var(--ink-3)', fontSize: 11.5, whiteSpace: 'nowrap' }}>{fmtDate(r.created_at)} · {r.usuario}</span>
-                  {!pagado && role === 'admin' && <PagarReembolso refundId={r.id} monto={r.monto} usuario={user?.name ?? 'Administración'} />}
-                  {!pagado && role === 'admin' && <AnularReembolso refundId={r.id} monto={r.monto} />}
-                </div>
-              )})}
-            </div>
-          )}
-
-          {puedeDevolver && !showForm && (
-            <div style={{ marginTop: 14 }}>
-              <button className="btn ghost sm" type="button" onClick={() => setShowForm(true)}><Undo2 size={14} /> {order.status === 'cancelled' ? 'Reembolsar al cliente' : 'Devolver / Corregir'}</button>
-            </div>
-          )}
-          {puedeDevolver && showForm && (
-            <DevolverForm order={order} restante={topeReembolso} usuario={user?.name ?? 'Administración'} productsById={productsById} onClose={() => setShowForm(false)} />
-          )}
-
-          {order.invoice_requested && (
-            <div className="sysnote" style={{ marginTop: 14 }}>
-              <FileText size={16} />
-              <span>El cliente pidió factura: se timbra con el botón <b>Facturar</b> de esta venta.</span>
-            </div>
-          )}
-
-          {!soloLectura && order.status === 'packed' && <GuiaManualVoid orderId={order.id} />}
-
-          {!soloLectura && isCancelable(order.status) && (
-            <div style={{ marginTop: 16, textAlign: 'right' }}>
-              <button className="btn ghost sm" type="button" style={{ color: 'var(--danger)' }} onClick={onCancel}>Cancelar pedido</button>
-            </div>
+          {!soloLectura && (
+            <section className="vd2-sec vd2-otras" data-testid="vd2-otras">
+              <h4>Otras acciones</h4>
+              <div className="vd2-acciones">
+                <BotonCambioProducto order={order} nombreProducto={Object.fromEntries(Object.entries(productsById).map(([k, v]) => [k, v?.name ?? 'Producto']))} />
+                {puedeDevolver && !showForm && <button className="btn ghost sm" type="button" onClick={() => setShowForm(true)}><Undo2 size={14} /> {cancelado ? 'Reembolsar al cliente' : 'Devolver / Corregir'}</button>}
+                {isCancelable(order.status) && <button className="btn ghost sm vd2-peligro" type="button" onClick={onCancel}>Cancelar pedido</button>}
+              </div>
+            </section>
           )}
         </div>
       </div>
@@ -726,10 +740,9 @@ function CreditoAcciones({ order, dinero }: { order: OrderWithItems; dinero: Ord
 
   if (dinero.credito_autorizado) {
     return (
-      <div className="sysnote" style={{ marginBottom: 14, background: 'var(--warn-bg)', borderColor: '#EEDDB6', color: 'var(--warn)' }}>
+      <div className={'sysnote' + (creditoVencido(dinero) ? ' vd2-alerta' : '')} style={{ marginBottom: 14, alignItems: 'center' }} data-testid="credito-autorizado">
         <span style={{ flex: 1 }}>
-          <b>Crédito autorizado{creditoVencido(dinero) ? ' y VENCIDO' : ''}.</b> El pedido se puede surtir, pero <b>sigue debiendo {money(dinero.saldo)}</b>
-          {dinero.due_date ? ` · fecha límite ${fmtDate(dinero.due_date)}` : ''}.
+          <b>Crédito autorizado{creditoVencido(dinero) ? ' y vencido' : ''}.</b> Se puede surtir aunque deba {money(dinero.saldo)}{dinero.due_date ? ` · ${creditoVencido(dinero) ? 'venció' : 'vence'} el ${fmtDate(dinero.due_date)}` : ''}.
         </span>
         <button className="btn ghost sm" type="button" onClick={() => void revocar()}>Revocar crédito</button>
       </div>
