@@ -17,7 +17,7 @@
 // IMPORTANTE al desplegar: --no-verify-jwt (Meta no manda JWT de Supabase).
 import { createClient } from 'jsr:@supabase/supabase-js@2'
 import { observador } from '../_shared/observa.ts'
-import { extraerWhatsApp, extraerEstados, codigoVinculo } from '../_shared/whatsapp.ts'
+import { extraerWhatsApp, extraerEstados, codigoVinculo, TEXTO_REENVIO } from '../_shared/whatsapp.ts'
 import { descargarArchivoWA, descargarMedia, despacharWhatsApp, mostrarEscribiendo } from '../_shared/whatsappEnvio.ts'
 import { guardarArchivoWA, guardarImagenWA } from '../_shared/adjuntos.ts'
 import { extraerMeta } from '../_shared/meta.ts'
@@ -142,6 +142,18 @@ Deno.serve(async (req) => {
           if (!guardado) diag({ canal: 'whatsapp', etapa: 'wa_archivo', causa: 'excepcion', codigo: `${arc ? 'no_guardado' : 'no_descargado'}_${m.archivo.tipo}`, http: 200, correlacion: correlacion(m.wamid), cuenta })
         }
         await avisarPush(admin, r.conversation_id, r.actor, m.texto)
+        // NO VISIBLE (10 dic 2026, David): Meta no entrega fotos de una sola vista, notas de video ni encuestas. Se le pide al
+        // cliente al instante que lo mande de otra forma (aviso de sistema por el canal, una vez por mensaje y máximo uno cada 10 min).
+        if (m.noVisible) {
+          try {
+            const desde = new Date(Date.now() - 10 * 60_000).toISOString()
+            const { data: reciente } = await admin.from('cc_messages').select('id').eq('conversation_id', r.conversation_id).like('client_message_id', 'sys:wa:reenvio:%').gte('created_at', desde).limit(1)
+            if (!reciente?.length) {
+              const { error: eR } = await admin.rpc('_cc_sistema', { p_conv: r.conversation_id, p_texto: TEXTO_REENVIO, p_client_id: 'sys:wa:reenvio:' + m.wamid })
+              if (!eR) await despacharWhatsApp(admin)
+            }
+          } catch { /* el aviso nunca tumba la entrada del mensaje */ }
+        }
         if (IA_PUEDE(r.modo as never) && !m.sinRespuesta) {   // a una reacción o un sticker suelto la IA no contesta
           // LIVE C1 · canal 'whatsapp': la IA opera con audiencia PÚBLICA aunque el número coincida con un doctor (la conversación
           // y su cartera siguen siendo del doctor para el asesor humano; la elevación solo existe con sesión en el portal).

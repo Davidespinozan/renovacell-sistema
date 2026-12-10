@@ -1,6 +1,8 @@
 // STICKERS, REACCIONES Y GIFS DE WHATSAPP (17 nov 2026)
 import { describe, expect, it } from 'vitest'
-import { extraerWhatsApp } from '../../../../../supabase/functions/_shared/whatsapp'
+import { extraerWhatsApp, TEXTO_REENVIO } from '../../../../../supabase/functions/_shared/whatsapp'
+import chatUi from '../../screens/chat/ChatCanonico.tsx?raw'
+import webhook from '../../../../../supabase/functions/meta-webhook/index.ts?raw'
 import { esMensajeConImagen } from '../../../../../supabase/functions/_shared/adjuntos'
 import sql from '../../../../../supabase/migrations/20270407230000_wa_stickers_gif.sql?raw'
 
@@ -30,4 +32,16 @@ describe('WhatsApp: stickers, reacciones y lo que no se puede ver', () => {
     expect(sql).toMatch(/'image\/webp', 'image\/gif'/)
     expect(sql).toMatch(/Envió un sticker por WhatsApp\.%/)
   })
+  it('NO VISIBLE: lo marca para pedir reenvío; el webhook lo pide una vez por mensaje y máximo cada 10 min', () => {
+    const m = extraerWhatsApp(evento({ type: 'unsupported', errors: [{ code: 131051 }] }))[0]
+    expect(m.noVisible).toBe(true); expect(m.sinRespuesta).toBe(true)
+    expect(extraerWhatsApp(evento({ type: 'text', text: { body: 'hola' } }))[0].noVisible).toBeUndefined()
+    expect(webhook).toMatch(/if \(m\.noVisible\)/)
+    expect(webhook).toMatch(/'sys:wa:reenvio:' \+ m\.wamid/)
+    expect(webhook).toMatch(/10 \* 60_000/)
+    expect(TEXTO_REENVIO).toMatch(/una sola vista/)
+    expect(chatUi).toContain(TEXTO_REENVIO)   // el botón del chat manda el mismo texto
+    expect(chatUi).toMatch(/Pedir que lo reenvíe/)
+  })
 })
+

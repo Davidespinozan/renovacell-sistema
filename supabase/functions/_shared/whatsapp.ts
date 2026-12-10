@@ -11,6 +11,9 @@ export interface ArchivoWA { id: string; mime: string; tipo: 'audio' | 'video' |
 export interface EntranteWA { wa_id: string; nombre: string; wamid: string; texto: string; media?: MediaWA; archivo?: ArchivoWA
   /** STICKERS (17 nov 2026) · reacción, sticker o algo que WhatsApp no entrega: se muestra, pero la IA no contesta a eso solo. */
   sinRespuesta?: boolean
+  /** NO VISIBLE (10 dic 2026, David): foto de una sola vista, nota de video, encuesta… Meta no entrega el contenido; el sistema
+   *  le pide al cliente al instante que lo mande de otra forma (TEXTO_REENVIO). */
+  noVisible?: boolean
   /** RESPONDER · el cliente respondió citando este mensaje (wamid). */
   citado?: string }
 
@@ -20,6 +23,10 @@ const ETIQUETA: Record<string, string> = {
   location: 'Compartió una ubicación por WhatsApp.', contacts: 'Compartió un contacto por WhatsApp.',
   unsupported: 'Mandó algo que WhatsApp no deja ver fuera del teléfono (una encuesta, una foto de una sola vista u otro). Pídele que lo mande de otra forma.',
 }
+
+/** Lo que el sistema le contesta solo al cliente cuando manda algo que no se puede ver (y lo que manda el botón del chat). */
+export const TEXTO_REENVIO = 'Disculpa, no alcancé a ver lo último que me enviaste: aquí no se abren las fotos o videos de una sola vista, las notas de video ni las encuestas. ¿Me lo mandas como foto normal o por escrito, por favor?'
+export const PREFIJO_NO_VISIBLE = 'Mandó algo que WhatsApp no deja ver'
 
 export const MIME_IMAGEN = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
 export const MIME_AUDIO_WA = ['audio/ogg', 'audio/mpeg', 'audio/aac', 'audio/amr', 'audio/mp4']
@@ -84,9 +91,10 @@ export function extraerWhatsApp(payload: unknown): EntranteWA[] {
           : tipo === 'document' && MIME_DOC_WA.includes(mime) ? { id: mediaId, mime, tipo: 'document', ...(nombreDoc ? { nombre: nombreDoc } : {}) }
           : undefined
         const sinRespuesta = tipo === 'reaction' || tipo === 'sticker' || tipo === 'unsupported'
+        const noVisible = tipo === 'unsupported'
         const ctxId = String((m.context as Record<string, unknown> | undefined)?.id ?? '')
         const citado = tipo !== 'reaction' && ctxId.length >= 8 && ctxId.length <= 200 ? ctxId : ''
-        out.push({ wa_id, nombre: (nombres.get(wa_id) ?? '').trim().slice(0, 120), wamid: wamid.slice(0, 200), texto: texto.slice(0, 4000), ...(media ? { media } : {}), ...(archivo ? { archivo } : {}), ...(sinRespuesta ? { sinRespuesta } : {}), ...(citado ? { citado } : {}) })
+        out.push({ wa_id, nombre: (nombres.get(wa_id) ?? '').trim().slice(0, 120), wamid: wamid.slice(0, 200), texto: texto.slice(0, 4000), ...(media ? { media } : {}), ...(archivo ? { archivo } : {}), ...(sinRespuesta ? { sinRespuesta } : {}), ...(noVisible ? { noVisible } : {}), ...(citado ? { citado } : {}) })
       }
     }
   }

@@ -884,3 +884,6 @@ body:has(.rc-composer) .ae-lanzador, body:has(.av-composer) .ae-lanzador{display
 .ae-boton:hover{background:var(--ds-brand-soft)}
 body:has(.overlay) .ae-aviso,body:has(.sheet-wrap) .ae-aviso,body.drawer-open .ae-aviso,body:has(.rc-composer) .ae-aviso,body:has(.av-composer) .ae-aviso,body:has(.sw-barra) .ae-aviso{display:none}
 @media (max-width:760px){.ae-aviso{right:76px;bottom:calc(88px + env(safe-area-inset-bottom,0px))}}
+/* NO VISIBLE (10 dic 2026): botón para pedirle al cliente que reenvíe lo que WhatsApp no deja ver */
+.rc-reenvio{align-self:flex-start;margin-top:4px;padding:6px 12px;border:1px solid var(--ds-brand-ring);border-radius:999px;background:var(--ds-surface);color:var(--ds-brand-strong);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}
+.rc-reenvio:disabled{opacity:.6;cursor:default}
