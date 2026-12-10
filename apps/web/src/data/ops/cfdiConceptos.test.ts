@@ -90,9 +90,31 @@ describe('comprobante completo', () => {
   it('lo que falta se dice y no se timbra: sin validar, envío, público en general, total que no cuadra', () => {
     expect(armarConceptos(base({ lineas: [{ ...base().lineas[0], validado: false }] }))).toMatchObject({ ok: false })
     expect(armarConceptos(base({ order: { ...base().order, shipping_cost: 290, total: 2610 } }))).toMatchObject({ ok: false, faltantes: expect.arrayContaining([expect.stringMatching(/^Envío/)]) })
-    expect(armarConceptos(base({ receiver: { ...base().receiver, rfc: 'XAXX010101000' } }))).toMatchObject({ ok: false })
+    expect(armarConceptos(base({ receiver: { ...base().receiver, rfc: 'XEXX010101000' } }))).toMatchObject({ ok: false })
     expect(armarConceptos(base({ order: { ...base().order, total: 2400 } }))).toMatchObject({ ok: false, faltantes: [expect.stringMatching(/no se timbra/)] })
     expect(armarConceptos(base({ faltantes: ['El pedido debe estar pagado.'] }))).toMatchObject({ ok: false, faltantes: ['El pedido debe estar pagado.'] })
+  })
+})
+
+// PÚBLICO EN GENERAL INDIVIDUAL (10 dic 2026): una venta sola = global diaria con un concepto por venta.
+describe('una venta a público en general', () => {
+  const pg = { rfc: 'XAXX010101000', razon_social: 'PUBLICO EN GENERAL', regimen: '616', cp: '80020', uso_cfdi: 'S01', email_facturacion: 'f@p.mx' }
+  it('un concepto 01010101 · ACT con el folio, IVA desglosado y total exacto; InformacionGlobal diaria del mes del timbrado', () => {
+    const p = base({ receiver: pg, lineas: [...base().lineas, { ...base().lineas[0], product_id: 'p2', sku: 'X2', qty: 1, unit_price: 580 }], order: { ...base().order, total: 2900 } })
+    const a = armarConceptos(p)
+    expect(a).toMatchObject({ ok: true, total: 2900, subtotal: 2500, iva: 400, formaPago: '03' })
+    if (!a.ok) throw new Error('no armó')
+    expect(a.items).toHaveLength(1)
+    expect(a.items[0]).toMatchObject({ ProductCode: '01010101', UnitCode: 'ACT', IdentificationNumber: 'S1', Quantity: 1, Total: 2900 })
+    const c = comprobante({ serie: 'REN', folio: '30', provider_date_sent: '2026-12-10T12:00:00', order_number: 'o1' }, p, a)
+    expect(c.Receiver).toMatchObject({ Rfc: 'XAXX010101000', Name: 'PUBLICO EN GENERAL', CfdiUse: 'S01', FiscalRegime: '616', TaxZipCode: '80020' })
+    expect(c.GlobalInformation).toEqual({ Periodicity: '01', Months: '12', Year: 2026 })
+    expect(c).toMatchObject({ PaymentMethod: 'PUE', PaymentForm: '03', ExpeditionPlace: '80020' })
+  })
+  it('pide crédito o débito si se cobró con tarjeta; no va en partes', () => {
+    expect(armarConceptos(base({ receiver: pg, cobros: [{ method: 'tarjeta', amount: 2320 }] }))).toMatchObject({ ok: false, faltantes: [expect.stringMatching(/crédito \(04\) o débito \(28\)/)] })
+    expect(armarConceptos(base({ receiver: pg, cobros: [{ method: 'tarjeta', amount: 2320 }] }), '28')).toMatchObject({ ok: true, formaPago: '28' })
+    expect(armarConceptos(base({ receiver: pg, parte: { n: 1, total: 1000, envio: 0, forma_pago: '03' } }))).toMatchObject({ ok: false })
   })
 })
 

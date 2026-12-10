@@ -7,7 +7,8 @@ import { orderClientName } from '../../data/ops/orderClient'
 import { tomarFiltro, verFiltro } from '../../data/store/filtroInicial'
 import { avisar, pedirTexto } from '../../app/dialogos'   // CALIDAD VISUAL · diálogos del sistema
 import { Vacio } from '../../app/EmptyState'
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { subscribe as subscribeCompany, getSnapshot as getCompany, currentCompany } from '../../data/store/companyStore'   // público en general: CP y correo del emisor
 import { Receipt, FileText, FileCheck2, BadgeDollarSign, Clock, X, Download, Mail, Ban, RefreshCw, MessageCircle, AlertTriangle } from 'lucide-react'
 import { money, fmtDate } from '../../lib/format'
 import { cantidadVista } from '../../lib/cajas'   // CAJAS-MEDIOS
@@ -469,13 +470,22 @@ export function BillDetail({ order, productsById, clientName, clientEmail = '', 
     })()
     return () => { vivo = false }
   }, [order.customer_id])
+  // PÚBLICO EN GENERAL INDIVIDUAL (10 dic 2026): esta venta sola se factura a público en general (RFC genérico) y ya no
+  // entra a la global del mes. El CP es el del emisor; el correo, el que ya tenga el pedido o el de Renovacell.
+  useSyncExternalStore(subscribeCompany, getCompany); const empresa = currentCompany()
+  const esPG = fiscal.rfc.trim().toUpperCase() === 'XAXX010101000'
+  const usarPublicoGeneral = () => {
+    setFiscal((f) => ({ rfc: 'XAXX010101000', razon_social: 'PUBLICO EN GENERAL', regimen: '616', cp: empresa.cp, uso_cfdi: 'S01',
+      email_facturacion: f.email_facturacion || snapshot.email_facturacion || empresa.email }))
+    setSaveMaster(false); setDelExpediente(false); setEditingFiscal(true)
+  }
   const guardarFiscal = async () => {
     if (!isFiscalProfileComplete(fiscal)) { setShowFiscalErr(true); return }
     setSavingFiscal(true)
     try {
       const res = await setOrderFiscalSnapshot(order.id, fiscal) // por default: SOLO este pedido
       if (!res.ok) { void avisar(res.error ?? 'No se pudo guardar el snapshot.'); return }
-      if (saveMaster && order.customer_id) await upsertCustomerFiscal(order.customer_id, fiscal) // acción explícita
+      if (saveMaster && !esPG && order.customer_id) await upsertCustomerFiscal(order.customer_id, fiscal) // acción explícita (nunca público en general)
       setEditingFiscal(false)
     } finally { setSavingFiscal(false) }
   }
@@ -660,11 +670,18 @@ export function BillDetail({ order, productsById, clientName, clientEmail = '', 
               {delExpediente && !snapOk && !emitida && <div className="ms" style={{ marginTop: 6, color: 'var(--green-deep)' }} data-testid="fact-del-expediente">Estos datos vienen del expediente del cliente. Revísalos y guárdalos para este pedido.</div>}
               {editingFiscal && !emitida ? (
                 <div style={{ marginTop: 8 }}>
+                  {esPG ? (
+                    <div className="sysnote" style={{ display: 'block' }} data-testid="fact-pg-aviso">
+                      <b>Factura a público en general.</b> Esta venta se factura sola a público en general (RFC XAXX010101000) y ya no entra a la factura global del mes. Ya no se podrá facturar a nombre del cliente, salvo que se cancele esta. El correo es a donde se manda el PDF.
+                    </div>
+                  ) : (
+                    <button className="btn ghost sm" type="button" style={{ marginBottom: 8 }} onClick={usarPublicoGeneral} data-testid="fact-pg">Facturar a público en general</button>
+                  )}
                   <FiscalFields value={fiscal} onChange={setFiscal} showErrors={showFiscalErr} />
-                  <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10, fontSize: 12.5, cursor: 'pointer' }}>
+                  {!esPG && <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10, fontSize: 12.5, cursor: 'pointer' }}>
                     <input type="checkbox" checked={saveMaster} onChange={(e) => setSaveMaster(e.target.checked)} />
                     Guardar también para futuras compras (actualiza la ficha del cliente)
-                  </label>
+                  </label>}
                   <div style={{ display: 'flex', gap: 8, marginTop: 10, justifyContent: 'flex-end' }}>
                     {(order.invoice_requested || snapOk) && <button className="btn ghost sm" type="button" disabled={savingFiscal} onClick={() => { setEditingFiscal(false); setFiscal(snapshot) }}>Cancelar</button>}
                     <button className="btn sm" type="button" disabled={savingFiscal} onClick={guardarFiscal}>{savingFiscal ? 'Guardando…' : 'Guardar datos fiscales'}</button>
@@ -673,7 +690,10 @@ export function BillDetail({ order, productsById, clientName, clientEmail = '', 
               ) : (
                 <div style={{ marginTop: 8 }}>
                   <FiscalSummary value={snapshot} />
-                  {!emitida && <button className="btn ghost sm" type="button" style={{ marginTop: 8 }} onClick={() => setEditingFiscal(true)}>Editar datos fiscales</button>}
+                  {!emitida && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+                    <button className="btn ghost sm" type="button" onClick={() => setEditingFiscal(true)}>Editar datos fiscales</button>
+                    {!esPG && <button className="btn ghost sm" type="button" onClick={usarPublicoGeneral} data-testid="fact-pg-resumen">Facturar a público en general</button>}
+                  </div>}
                 </div>
               )}
             </div>
