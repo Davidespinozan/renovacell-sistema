@@ -277,7 +277,7 @@ function DoctoresRiesgo() {
       </div>
       <div style={{ padding: '0 14px 8px', maxHeight: 640, overflowY: 'auto', overscrollBehavior: 'contain' }}>
         {enRiesgo.length === 0 ? (
-          <div style={{ padding: '14px 4px', color: 'var(--ink-3)', fontSize: 13 }}>Ningún doctor con +{days} días sin pedir. 👍</div>
+          <div style={{ padding: '14px 4px', color: 'var(--ink-3)', fontSize: 13 }}>Ningún doctor con +{days} días sin pedir.</div>
         ) : (
           <table className="tbl-cards">
             <thead><tr><th>Doctor</th><th>Sin pedir</th><th>Histórico</th><th>Contacto</th></tr></thead>

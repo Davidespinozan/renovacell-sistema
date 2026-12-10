@@ -8,7 +8,7 @@ import { tomarFiltro, verFiltro } from '../../data/store/filtroInicial'
 import { avisar, pedirTexto } from '../../app/dialogos'   // CALIDAD VISUAL · diálogos del sistema
 import { Vacio } from '../../app/EmptyState'
 import React, { useEffect, useMemo, useState } from 'react'
-import { Receipt, FileText, FileCheck2, BadgeDollarSign, Clock, X, Download, Mail, Ban, RefreshCw, MessageCircle } from 'lucide-react'
+import { Receipt, FileText, FileCheck2, BadgeDollarSign, Clock, X, Download, Mail, Ban, RefreshCw, MessageCircle, AlertTriangle } from 'lucide-react'
 import { money, fmtDate } from '../../lib/format'
 import { cantidadVista } from '../../lib/cajas'   // CAJAS-MEDIOS
 import { useAllOrders, type OrderWithItems } from '../../data/hooks/useOrders'
@@ -729,7 +729,7 @@ export function BillDetail({ order, productsById, clientName, clientEmail = '', 
               // vuelve a emitir, y la UI no debe ofrecer lo que el servidor prohíbe.
               // TIMBRADO REAL · tampoco aquí se reintenta: "Conciliar" primero busca la factura por su serie y folio.
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6 }}>
-                <span className="ms" style={{ color: 'var(--warn)', maxWidth: 420, textAlign: 'right' }}>⚠ {mensajeEstadoFiscal(fis)}</span>
+                <span className="ms" style={{ color: 'var(--warn)', maxWidth: 420, textAlign: 'right' }}><AlertTriangle size={14} aria-hidden style={{ verticalAlign: '-2px', marginRight: 5 }} />{mensajeEstadoFiscal(fis)}</span>
                 {fis.doc_id && <TimbrarCFDI docId={fis.doc_id} modo="conciliar" onCambio={() => { void estadoFiscalPedido(order.id).then(setFis) }} />}
               </div>
             ) : fis.status === 'en_proceso' ? (

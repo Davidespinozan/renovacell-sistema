@@ -131,7 +131,7 @@ describe('el chat: archivo que aún no llega o ya no llegó', () => {
     expect(pieArchivoWA('Envió una imagen por WhatsApp. «quiero 3\nde estas»')).toBe('quiero 3\nde estas')
     expect(pieArchivoWA('Envió un documento por WhatsApp.')).toBeNull()
     expect(pieArchivoWA('hola «x»')).toBeNull()
-    expect(textoCita('Envió un documento por WhatsApp.')).toBe('📄 Documento')
+    expect(textoCita('Envió un documento por WhatsApp.')).toBe('Documento')
   })
 })
 

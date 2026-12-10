@@ -54,7 +54,7 @@ export function pesoLegible(b: number | null | undefined): string {
 /** Lo que se ve en la lista de chats y en el aviso cuando el mensaje es solo un archivo. */
 export function etiquetaAdjunto(a: Adjunto | null | undefined): string {
   if (!a) return ''
-  return a.clase === 'imagen' ? '📷 Imagen' : a.clase === 'video' ? '🎥 Video' : `📄 ${a.nombre}`
+  return a.clase === 'imagen' ? 'Imagen' : a.clase === 'video' ? 'Video' : a.nombre
 }
 
 // Enlaces firmados (1 h) en memoria: cada archivo se firma una vez por sesión, no en cada render.

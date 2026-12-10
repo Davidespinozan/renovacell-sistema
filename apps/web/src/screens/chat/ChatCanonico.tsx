@@ -10,7 +10,7 @@ import { MARCA_PROMO } from '../../data/ops/promociones'
 import { MARCA_DIFUSION } from '../../data/ops/difusiones'
 import { TarjetaDifusion } from './TarjetaDifusion'
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Check, CheckCheck, ChevronDown, ChevronUp, Download, FileText, Image as ImageIcon, MapPin, Paperclip, Pencil, Plus, Reply, Search, Send, X, Zap } from 'lucide-react'
+import { Check, CheckCheck, ChevronDown, ChevronUp, Download, FileText, Image as ImageIcon, MapPin, Paperclip, Pencil, Plus, Reply, Search, Send, X, Zap, Megaphone, Bot } from 'lucide-react'
 import { enlaceMaps, leerUbicacion } from '../../../../../supabase/functions/_shared/ubicacion'   // UBICACIÓN EN EL CHAT
 import { ACEPTA, claseDe, pesoLegible, problemaArchivo, tipoDe } from '../../data/ops/adjuntosEquipo'
 import { normalizar, partesResaltadas } from '../../data/ops/busqueda'
@@ -742,7 +742,7 @@ export function ChatCanonico({ embebido = false, conversationId, asesor = false,
       if (handoffVivo && m.seq === seqTarjeta) hilo.push(<React.Fragment key={m.id}>{tarjetaHandoff}</React.Fragment>)
       else if (MARCA_PROMO.test(m.content)) hilo.push(<TarjetaPromoChat key={m.id} content={m.content} onCatalogo={!asesor ? onIrCatalogo : undefined} />)   // PROMO-6
       else if (MARCA_DIFUSION.test(m.content)) hilo.push(<TarjetaDifusion key={m.id} content={m.content} />)   // DIFUSIONES del vendedor
-      else if (m.id.startsWith('aviso-')) hilo.push(<div key={m.id} className="rc-sys rc-sys--aviso" data-testid="msg-aviso">📣 {m.content}</div>)
+      else if (m.id.startsWith('aviso-')) hilo.push(<div key={m.id} className="rc-sys rc-sys--aviso" data-testid="msg-aviso"><Megaphone size={14} aria-hidden style={{ verticalAlign: '-2px', marginRight: 5 }} />{m.content}</div>)
       else hilo.push(<div key={m.id} className="rc-sys" data-testid="msg-system">{m.content}</div>)
       actorPrevio = null
       continue
@@ -916,7 +916,7 @@ export function ChatCanonico({ embebido = false, conversationId, asesor = false,
       {/* BOT DETECTADO · el freno vio respuestas automáticas de otro sistema: se avisa al personal (el contacto no lo ve). */}
       {canal?.bot && (
         <div className="rc-wa-aviso rc-wa-aviso--bot" role="status" data-testid="aviso-bot">
-          🤖 <b>Parece un bot</b>: {canal.bot.motivo === 'numero_empresa' ? 'escribe desde un número 800 de empresa y su mensaje no trae texto' : 'manda respuestas automáticas de otro sistema'}. La IA dejó de contestarle para no gastar. Si es una persona, contéstale tú.
+          <Bot size={14} aria-hidden style={{ verticalAlign: '-2px', marginRight: 5 }} /><b>Parece un bot</b>: {canal.bot.motivo === 'numero_empresa' ? 'escribe desde un número 800 de empresa y su mensaje no trae texto' : 'manda respuestas automáticas de otro sistema'}. La IA dejó de contestarle para no gastar. Si es una persona, contéstale tú.
         </div>
       )}
       {/* WA-2 · el cliente escribe por WhatsApp: qué le llega y qué no (solo lo ve el personal). */}

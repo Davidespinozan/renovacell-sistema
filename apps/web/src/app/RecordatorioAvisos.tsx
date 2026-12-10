@@ -32,7 +32,7 @@ export function RecordatorioAvisos({ estado = estadoPorDefecto, activar = activa
       <span style={{ flex: '1 1 220px' }}>
         <b>Activa los avisos</b> para enterarte de mensajes aunque tengas el sistema cerrado.
         {e === 'requiere_instalar' && ' En iPhone: Compartir → Agregar a inicio, y ábrelo desde ahí.'}
-        {e === 'denegado' && ' Están bloqueados: actívalos en el candado 🔒 junto a la dirección.'}
+        {e === 'denegado' && ' Están bloqueados: actívalos en el candado junto a la dirección.'}
         {msg && <span role="status" style={{ display: 'block', marginTop: 4 }}>{msg}</span>}
       </span>
       {e === 'inactivo' && <button className="btn sm" type="button" onClick={() => void tocar()} disabled={ocupado} data-testid="recordatorio-activar">{ocupado ? 'Activando…' : 'Activar'}</button>}

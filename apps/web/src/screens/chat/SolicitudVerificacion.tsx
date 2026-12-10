@@ -1,5 +1,6 @@
 // VERIFICACIÓN POR WHATSAPP (2 nov 2026) · tarjeta en el chat del personal: lo que la IA juntó (nombre, cédula, correo,
 // fotos que mandó) y los dos botones. Las fotos se revisan en la conversación misma (son mensajes del cliente).
+import { IdCard } from 'lucide-react'
 import React, { useCallback, useEffect, useState } from 'react'
 import { pedirTexto } from '../../app/dialogos'   // CALIDAD VISUAL · diálogos del sistema
 import { verificacionWa as porDefecto, type ClienteVerificacionWa, type SolicitudAlta } from '../../data/ops/verificacionWa'
@@ -29,7 +30,7 @@ export function useSolicitudVerificacion(conversationId: string, cliente: Client
   }
   return (
     <div className="pc-verif" data-testid="solicitud-verificacion" style={{ border: '2px solid var(--green-deep)', borderRadius: 12, padding: '10px 12px', margin: '8px 0', background: 'var(--ok-bg)' }}>
-      <div style={{ fontWeight: 700 }}>🪪 Pide verificarse para comprar</div>
+      <div style={{ fontWeight: 700 }}><IdCard size={14} aria-hidden style={{ verticalAlign: '-2px', marginRight: 5 }} />Pide verificarse para comprar</div>
       <div style={{ fontSize: 13, marginTop: 4 }}>{s.nombre} · cédula {s.cedula} · {s.email}{s.especialidad ? ` · ${s.especialidad}` : ''}{s.ciudad ? ` · ${s.ciudad}` : ''}</div>
       <div style={{ fontSize: 12, color: 'var(--ink-3)', marginTop: 2 }}>
         {s.adjuntos.length ? `${s.adjuntos.length} foto(s) en la conversación: revísalas antes de aprobar.` : 'Todavía no manda foto de su cédula.'}

@@ -151,10 +151,10 @@ export function pieArchivoWA(content: string): string | null {
 
 /** RESPONDER · cómo se ve un mensaje citado (las fotos y archivos, por lo que son). */
 export function textoCita(content: string): string {
-  if (/^Envió una imagen/.test(content)) return '📷 Foto'
+  if (/^Envió una imagen/.test(content)) return 'Foto'
   if (/^Envió un sticker/.test(content)) return 'Sticker'
-  if (/^Envió un audio/.test(content)) return '🎤 Nota de voz'
-  if (/^Envió un video/.test(content)) return '🎥 Video'
-  if (/^Envió un documento/.test(content)) return '📄 Documento'
+  if (/^Envió un audio/.test(content)) return 'Nota de voz'
+  if (/^Envió un video/.test(content)) return 'Video'
+  if (/^Envió un documento/.test(content)) return 'Documento'
   return content.replace(/\s+/g, ' ').trim().slice(0, 160)
 }

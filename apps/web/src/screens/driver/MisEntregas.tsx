@@ -1,7 +1,7 @@
 // CHOFER: solo SUS entregas (driver_id = chofer logueado). Marca entregado con la
 // FIRMA de quien recibe (23 nov 2026: antes era foto). Al confirmar, envío y pedido pasan a Entregado (cierra el ciclo).
 import { Vacio } from '../../app/EmptyState'
-import { Phone, Navigation } from 'lucide-react'
+import { Phone, Navigation, Fuel, MapPin } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { RegistrarGasto } from '../logistics/CostosEnvio'
 // Orden de la ruta elegido por el chofer, persistido por chofer (sobrevive recargas del día).
@@ -309,7 +309,7 @@ export function MisEntregas() {
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
         <div className="eyebrow" style={{ margin: 0 }}>{comoDueno ? 'Todas las rutas' : `Mi ruta · ${driverName(driverId)}`}</div>
         {/* COSTOS DE ENVÍO (28 nov 2026) · el chofer registra su gasolina en el momento; Almacén y Dirección también pueden */}
-        {!comoDueno && <button type="button" className="btn ghost sm" style={{ marginLeft: 'auto' }} onClick={() => { setAvisoGasto(null); setGasto(true) }} data-testid="chofer-registrar-gasolina">⛽ Registrar gasolina</button>}
+        {!comoDueno && <button type="button" className="btn ghost sm" style={{ marginLeft: 'auto' }} onClick={() => { setAvisoGasto(null); setGasto(true) }} data-testid="chofer-registrar-gasolina"><Fuel size={14} aria-hidden style={{ verticalAlign: '-2px', marginRight: 5 }} />Registrar gasolina</button>}
       </div>
       {avisoGasto && <div className="pc-msg ok" role="status">{avisoGasto}</div>}
       <RegistrarGasto abierto={gasto} esChofer onCerrar={() => setGasto(false)} onListo={(t) => { setGasto(false); setAvisoGasto(t) }} />
@@ -317,12 +317,12 @@ export function MisEntregas() {
       {/* CHOFER EN EL MAPA · aviso honesto de que se comparte la ubicación (solo en ruta) */}
       {enRuta && rastreo === 'activo' && (
         <div className="rastreo-aviso" data-testid="rastreo-activo">
-          📍 La oficina ve tu ubicación mientras estás en ruta. {pantallaSoportada && pantalla ? 'La pantalla se queda encendida hasta que termines.' : 'Deja esta pantalla abierta.'}
+          <MapPin size={14} aria-hidden style={{ verticalAlign: '-2px', marginRight: 5 }} />La oficina ve tu ubicación mientras estás en ruta. {pantallaSoportada && pantalla ? 'La pantalla se queda encendida hasta que termines.' : 'Deja esta pantalla abierta.'}
           {pantallaSoportada && <> <button type="button" className="rc-link" onClick={() => { const v = !pantalla; guardarPantallaEncendida(v); setPantalla(v) }} data-testid="rastreo-pantalla">{pantalla ? 'Dejar que se apague' : 'Mantener encendida'}</button></>}
         </div>
       )}
-      {enRuta && rastreo === 'denegado' && <div className="rastreo-aviso rastreo-mal" data-testid="rastreo-denegado">📍 Activa la ubicación para esta página: toca el candado junto a la dirección (o Ajustes → Ubicación del navegador) y elige «Permitir».</div>}
-      {enRuta && rastreo === 'no_disponible' && <div className="rastreo-aviso rastreo-mal">📍 No se pudo leer tu ubicación. Revisa que el GPS del teléfono esté encendido.</div>}
+      {enRuta && rastreo === 'denegado' && <div className="rastreo-aviso rastreo-mal" data-testid="rastreo-denegado"><MapPin size={14} aria-hidden style={{ verticalAlign: '-2px', marginRight: 5 }} />Activa la ubicación para esta página: toca el candado junto a la dirección (o Ajustes → Ubicación del navegador) y elige «Permitir».</div>}
+      {enRuta && rastreo === 'no_disponible' && <div className="rastreo-aviso rastreo-mal"><MapPin size={14} aria-hidden style={{ verticalAlign: '-2px', marginRight: 5 }} />No se pudo leer tu ubicación. Revisa que el GPS del teléfono esté encendido.</div>}
 
       {despachadas.length > 1 && (
         <div className="card carga-toda" data-testid="carga-toda">
@@ -490,13 +490,13 @@ export function MisEntregas() {
                 <div className="sysnote" role="alert" style={{ background: 'var(--warn-bg, #FFF7E6)', borderColor: 'var(--warn)', color: 'var(--ink)', marginTop: 8, display: 'flex', flexDirection: 'column', alignItems: 'stretch', gap: 8 }} data-testid="ubic-falta" data-motivo={sinUbic[s.id] || undefined}>
                   {sinUbic[s.id] === 'permiso' ? (
                     <>
-                      <b style={{ display: 'block' }}>📍 Esta página no tiene permiso de usar tu ubicación.</b>
+                      <b style={{ display: 'block' }}><MapPin size={14} aria-hidden style={{ verticalAlign: '-2px', marginRight: 5 }} />Esta página no tiene permiso de usar tu ubicación.</b>
                       <span style={{ display: 'block', fontSize: 13 }}>Aunque la ubicación del teléfono esté encendida, el navegador también debe dar permiso a la página. <b>Android (Chrome):</b> toca el ícono junto a la dirección (arriba) → Permisos → Ubicación → <b>Permitir</b>.</span>
                       <span style={{ display: 'block', fontSize: 13 }}><b>iPhone:</b> Ajustes → Privacidad → Localización → Safari → <b>Al usar la app</b>.</span>
                     </>
                   ) : (
                     <>
-                      <b style={{ display: 'block' }}>📍 El teléfono no encontró tu ubicación a tiempo.</b>
+                      <b style={{ display: 'block' }}><MapPin size={14} aria-hidden style={{ verticalAlign: '-2px', marginRight: 5 }} />El teléfono no encontró tu ubicación a tiempo.</b>
                       <span style={{ display: 'block', fontSize: 13 }}>El permiso está bien; pasa cuando el GPS no tiene señal (dentro de una casa, edificio o estacionamiento). Sal a donde se vea el cielo unos segundos y vuelve a intentar. En Android revisa también que la ubicación esté en <b>alta precisión</b>.</span>
                     </>
                   )}

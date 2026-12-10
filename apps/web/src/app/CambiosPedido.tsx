@@ -2,6 +2,7 @@
 //   · TrazaCambios: la historia completa del cambio (lo que regresó, la decisión, el reenvío y con qué pedido viajó,
 //     y los reembolsos anulados) — se ve igual desde el pedido original, el reenvío o el pedido que lo llevó.
 //   · BotonCambioProducto: Ventas (su pedido) o Dirección abren el cambio de un pedido que ya salió.
+import { Repeat } from 'lucide-react'
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { Hoja } from './Hoja'
 import { money } from '../lib/format'
@@ -38,7 +39,7 @@ export function TrazaCambios({ orderId, cliente = porDefecto }: { orderId: strin
         return (
           <div key={c.id} className="sysnote" style={{ display: 'block', background: 'var(--cp-surface-2, #f4f6f3)' }} data-testid="cambio-pedido">
             <div style={{ fontWeight: 600, marginBottom: 4 }}>
-              🔁 Cambio de producto{r ? ` · reenvío ${r.folio}` : ''}{r?.status ? ` · ${ESTADO[r.status] ?? r.status}` : ''}
+              <Repeat size={14} aria-hidden style={{ verticalAlign: '-2px', marginRight: 5 }} />Cambio de producto{r ? ` · reenvío ${r.folio}` : ''}{r?.status ? ` · ${ESTADO[r.status] ?? r.status}` : ''}
             </div>
             <div style={{ fontSize: 12, color: 'var(--ink-3)', marginBottom: 6 }}>No es devolución de dinero ni venta nueva: la venta original sigue igual. {TEXTO_REGRESO[c.regreso_paga]}.</div>
             {pasos.map((p, i) => (
@@ -69,7 +70,7 @@ export function BotonCambioProducto({ order, pedidos, cliente = porDefecto, clas
   if (!cambioPosible(order)) return null
   return (
     <>
-      <button type="button" className={className} onClick={() => { setHecho(null); setAbierto(true) }} data-testid="cambio-abrir">🔁 Cambio de producto</button>
+      <button type="button" className={className} onClick={() => { setHecho(null); setAbierto(true) }} data-testid="cambio-abrir"><Repeat size={14} aria-hidden style={{ verticalAlign: '-2px', marginRight: 5 }} />Cambio de producto</button>
       {hecho && <div className="sysnote" role="status" style={{ background: 'var(--ok-bg)', color: 'var(--green-deep)' }} data-testid="cambio-hecho"><span>{hecho}</span></div>}
       {abierto && <FormCambio order={order} pedidos={pedidos} cliente={cliente} nombreProducto={nombreProducto} onClose={() => setAbierto(false)}
         onHecho={(t) => { setAbierto(false); setHecho(t); avisarCambios(); reloadOrders() }} />}

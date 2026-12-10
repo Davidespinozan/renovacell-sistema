@@ -27,8 +27,8 @@ describe('reglas de adjuntos', () => {
   })
   it('ruta <conversación>/<quien sube>/<id>-<nombre limpio> y etiquetas', () => {
     expect(rutaAdjunto('C', 'U', 'M', 'Cotización Dra. Pérez (final).pdf')).toBe('C/U/M-Cotizacion_Dra._Perez_final_.pdf')
-    expect(etiquetaAdjunto({ path: 'p', nombre: 'Lista.pdf', tipo: 'application/pdf', tamano: 1, clase: 'documento' })).toBe('📄 Lista.pdf')
-    expect(etiquetaAdjunto({ path: 'p', nombre: 'a.jpg', tipo: 'image/jpeg', tamano: 1, clase: 'imagen' })).toBe('📷 Imagen')
+    expect(etiquetaAdjunto({ path: 'p', nombre: 'Lista.pdf', tipo: 'application/pdf', tamano: 1, clase: 'documento' })).toBe('Lista.pdf')
+    expect(etiquetaAdjunto({ path: 'p', nombre: 'a.jpg', tipo: 'image/jpeg', tamano: 1, clase: 'imagen' })).toBe('Imagen')
     expect(pesoLegible(1536 * 1024)).toBe('1.5 MB'); expect(pesoLegible(3000)).toBe('3 KB')
   })
 })
@@ -48,7 +48,7 @@ describe('<Chat> con adjuntos', () => {
     expect(within(hilo).getByTestId('adjunto-documento')).toHaveTextContent('PDF · 300 KB')
     await waitFor(() => expect(within(hilo).getByTestId('adjunto-video').querySelector('video')).toBeTruthy())
     expect((screen.getByPlaceholderText(/Mensaje a Todos/i) as HTMLTextAreaElement).value).toBe('')
-    expect(document.querySelector('.tc-row.on')).toHaveTextContent('🎥 Video')
+    expect(document.querySelector('.tc-row.on')).toHaveTextContent('Video')
   })
   it('un archivo no permitido no se manda y se dice por qué', async () => {
     renderWithRole(<Chat />)

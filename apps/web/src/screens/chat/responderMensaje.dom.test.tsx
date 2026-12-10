@@ -37,8 +37,8 @@ describe('Responder a un mensaje (pantalla)', () => {
     expect(screen.queryByTestId('respondiendo')).toBeNull()
   })
   it('las fotos y archivos citados se ven por lo que son', () => {
-    expect(textoCita('Envió una imagen por WhatsApp.')).toBe('📷 Foto')
-    expect(textoCita('Envió un audio por WhatsApp.')).toBe('🎤 Nota de voz')
+    expect(textoCita('Envió una imagen por WhatsApp.')).toBe('Foto')
+    expect(textoCita('Envió un audio por WhatsApp.')).toBe('Nota de voz')
     expect(textoCita('hola\n\nqué tal')).toBe('hola qué tal')
   })
 })

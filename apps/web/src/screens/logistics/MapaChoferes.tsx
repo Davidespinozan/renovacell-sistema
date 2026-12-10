@@ -1,6 +1,7 @@
 // CHOFERES EN RUTA (21 nov 2026, dueño: «ver en tiempo real al chofer cuando entrega»). Mapa OpenStreetMap (sin Google):
 // última ubicación de cada chofer, su recorrido de hoy y sus entregas (las entregadas, en el punto donde se marcaron).
 // Se actualiza cada minuto. La ubicación llega solo mientras el chofer está en ruta con la app abierta.
+import { AlertTriangle } from 'lucide-react'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
@@ -132,7 +133,7 @@ export function MapaChoferes() {
                   // GPS EN LA ENTREGA · con entregas pendientes y la ubicación bloqueada o sin señal: que alguien le llame.
                   const g = gps.gps.find((x) => x.driver_id === c.driver_id)
                   if (!g || g.estado === 'activo' || pendientes === 0) return null
-                  return <div className="mapa-lejos" data-testid="mapa-gps-apagado">⚠ {g.estado === 'denegado' ? 'Ubicación bloqueada en su teléfono' : 'Su teléfono no da ubicación'} desde las {new Date(g.desde).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })}. Llámale para que la active.</div>
+                  return <div className="mapa-lejos" data-testid="mapa-gps-apagado"><AlertTriangle size={14} aria-hidden style={{ verticalAlign: '-2px', marginRight: 5 }} />{g.estado === 'denegado' ? 'Ubicación bloqueada en su teléfono' : 'Su teléfono no da ubicación'} desde las {new Date(g.desde).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })}. Llámale para que la active.</div>
                 })()}
                 {sel === c.driver_id && c.entregas.map((e) => (
                   <div key={e.shipment_id} className="mapa-entrega">
@@ -140,7 +141,7 @@ export function MapaChoferes() {
                     {e.estado !== 'delivered' && e.destino?.fuente === 'osm' && <> · <span className="mapa-aprox">destino aproximado</span></>}
                     {e.estado !== 'delivered' && !e.destino && <> · <span className="mapa-aprox">sin ubicar</span></>}
                     {e.lat != null && e.lng != null && <> · <a href={enlaceMapa(e.lat, e.lng)} target="_blank" rel="noreferrer">dónde se entregó</a></>}
-                    {e.lejos && <div className="mapa-lejos" data-testid="mapa-lejos">⚠ Se marcó entregado a {e.distancia_m != null && e.distancia_m >= 1000 ? `${(e.distancia_m / 1000).toFixed(1)} km` : `${e.distancia_m ?? '?'} m`} del destino</div>}
+                    {e.lejos && <div className="mapa-lejos" data-testid="mapa-lejos"><AlertTriangle size={14} aria-hidden style={{ verticalAlign: '-2px', marginRight: 5 }} />Se marcó entregado a {e.distancia_m != null && e.distancia_m >= 1000 ? `${(e.distancia_m / 1000).toFixed(1)} km` : `${e.distancia_m ?? '?'} m`} del destino</div>}
                   </div>
                 ))}
               </div>

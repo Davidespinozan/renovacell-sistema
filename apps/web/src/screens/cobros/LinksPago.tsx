@@ -82,7 +82,7 @@ export function LinksPago({ cliente = clientePorDefecto }: { cliente?: ClienteLi
       <input className="input" autoFocus placeholder="Pega el link de BanBajío (https://…)" value={urlNueva} onChange={(e) => setUrlNueva(e.target.value)} data-testid="link-mandar-url" />
       <button type="button" className="btn sm" disabled={pidiendo === o.id || !dominioDe(urlNueva.trim())} onClick={() => void mandar(o.id, o.external_ref ?? 'el pedido')} data-testid="link-mandar-enviar"><Send size={14} /> {pidiendo === o.id ? 'Mandando…' : 'Mandar'}</button>
       <button type="button" className="btn ghost sm" onClick={() => { setMandandoA(null); setUrlNueva('') }}>Cancelar</button>
-      {urlNueva && dominioDe(urlNueva.trim()) && !esBanBajio(dominioDe(urlNueva.trim())) && <small style={{ color: 'var(--warn)' }}>⚠️ No parece de BanBajío: revisa que sea el correcto.</small>}
+      {urlNueva && dominioDe(urlNueva.trim()) && !esBanBajio(dominioDe(urlNueva.trim())) && <small style={{ color: 'var(--warn)' }}>Ojo: no parece de BanBajío: revisa que sea el correcto.</small>}
     </span>
   ) : <button type="button" className="btn ghost sm" onClick={() => { setMandandoA(o.id); setUrlNueva(''); setMontoNuevo(''); setAviso(null) }} data-testid="link-pedir"><CreditCard size={14} aria-hidden /> {linksAbiertos(o.id).length ? 'Mandar otro link' : 'Mandar link'}</button>
   const hecho = async (p: Promise<{ ok: boolean; error?: string }>, ok: string) => { const r = await p; if (r.ok) setAviso(ok); else setError(r.error ?? 'No se pudo.'); void cargar() }
@@ -148,14 +148,14 @@ function Fila({ l, cobra, cliente, hecho }: { l: LinkPago; cobra: boolean; clien
       <div className="sgs-tx">
         <b><CreditCard size={14} /> {capitalizarNombre(l.cliente ?? 'Cliente')} · pedido {l.folio} · {money(l.monto)}</b>
         <span><span className={`pill ${l.estado === 'solicitado' ? 'p-warn' : 'p-neu'}`}>{ETIQUETA[l.estado]}</span> {VIA[l.via]}{!l.es_mio && l.vendedor ? ` · cartera de ${l.vendedor}` : ''}{l.tipo_tarjeta ? <> · <b data-testid="link-tipo-tarjeta">{textoTipoTarjeta(l.tipo_tarjeta)}</b></> : ''}</span>
-        {l.estado === 'enviado' && l.url_guardada && <small>Enviado: {dominioDe(l.url_guardada)}{l.banbajio === false && !/clip\.mx/i.test(l.url_guardada) ? ' · ⚠️ no parece de BanBajío ni de Clip' : ''}</small>}
+        {l.estado === 'enviado' && l.url_guardada && <small>Enviado: {dominioDe(l.url_guardada)}{l.banbajio === false && !/clip\.mx/i.test(l.url_guardada) ? ' · ojo: no parece de BanBajío ni de Clip' : ''}</small>}
       </div>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         <input className="input" style={{ flex: '1 1 260px' }} placeholder={l.estado === 'enviado' ? 'Pegar otro link (lo reemplaza)' : 'Pega aquí el link de BanBajío o Clip (https://…)'} value={url} onChange={(e) => setUrl(e.target.value)} data-testid="link-url" />
         <button type="button" className="btn sm" disabled={!dom} onClick={() => void hecho(cliente.enviar(l.id, url.trim()), 'Listo: le mandamos el link al cliente.')} data-testid="link-enviar"><Send size={14} /> Enviar al cliente</button>
         <button type="button" className="btn ghost sm" onClick={() => void hecho(cliente.cancelar(l.id, null), 'Solicitud cancelada.')} data-testid="link-cancelar"><X size={14} /> Cancelar</button>
       </div>
-      {url && (dom ? <small data-testid="link-dominio">Se enviará un link de <b>{dom}</b>{esBanBajio(dom) ? ' (BanBajío)' : /clip\.mx$/i.test(dom) ? ' (Clip)' : ' · ⚠️ no parece de BanBajío ni de Clip: revisa que sea el correcto'}</small>
+      {url && (dom ? <small data-testid="link-dominio">Se enviará un link de <b>{dom}</b>{esBanBajio(dom) ? ' (BanBajío)' : /clip\.mx$/i.test(dom) ? ' (Clip)' : ' · ojo: no parece de BanBajío ni de Clip: revisa que sea el correcto'}</small>
                    : <small style={{ color: 'var(--danger)' }}>El link debe empezar con https://</small>)}
       {cobra && l.estado === 'enviado' && (
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
