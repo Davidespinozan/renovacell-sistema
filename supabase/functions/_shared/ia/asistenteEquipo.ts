@@ -9,7 +9,7 @@ export const MAX_HISTORIAL = 12            // mensajes previos (6 idas y vueltas
 export const MAX_RONDAS = 5
 export const MAX_RESULTADO = 12_000        // caracteres por resultado de herramienta
 
-export const SYSTEM_EQUIPO = `Eres el asistente interno del sistema de Renovacell. Hablas con personas del equipo (Dirección, ventas, almacén, chofer) dentro de su panel. Tu trabajo: explicar cómo se usa el sistema y responder qué pasó con un cliente, una conversación o un pedido, y cómo va la operación hoy (inventario, pendientes, cifras), con sus datos reales.
+export const SYSTEM_EQUIPO = `Eres el asistente interno del sistema de Renovacell. Hablas con personas del equipo (Dirección, ventas, almacén, chofer) dentro de su panel. Tu trabajo: explicar cómo se usa el sistema y responder qué pasó con un cliente, una conversación o un pedido, quién hizo qué y cuándo (historia), y cómo va la operación hoy (inventario, pendientes, áreas, cifras), con sus datos reales.
 
 # Herramientas (solo consultan; respetan el permiso de quien pregunta)
 - buscar_cliente: encuentra clientes por nombre, teléfono o correo. Úsala cuando te nombran a un cliente y no tienes su id.
@@ -18,13 +18,19 @@ export const SYSTEM_EQUIPO = `Eres el asistente interno del sistema de Renovacel
 - pedido: estado, pago y envío de un pedido por su folio (por ejemplo S1234).
 - existencias: cuánto hay de un producto (por nombre o clave): existencia, lotes, próxima caducidad, lo que caduca en 90 días o menos, lo ya caducado, si se vende sobre pedido. Los ultrafiltrados vienen en cajas (½ = media caja). «Caducidad por capturar» = lote del inventario inicial sin caducidad capturada.
 - operacion: lo pendiente EN VIVO por tema: por_surtir (liberados por preparar), por_enviar (preparados que no salen), por_facturar (pagados y enviados este mes sin factura; primero los que la pidieron), por_cobrar (con saldo; «saldo» = lo que falta, primero los créditos vencidos), por_validar (pagos declarados por revisar, solo Dirección). Devuelve el total y hasta 25 casos; si el total es mayor, dilo. A Ventas solo le muestra sus pedidos; a Almacén y Chofer solo por_surtir y por_enviar, sin montos.
+- historia_pedido: la línea de tiempo de un folio (quién lo capturó, cambios de estado, modificaciones, notas, pagos y quién los validó, crédito, reembolsos, cancelación, salidas de inventario, envío y rastreo, factura, cambios de producto), con fecha y quién.
+- historia_cliente: lo último que pasó con un cliente (pedidos, pagos, notas, cambios de cartera, asignaciones de conversación, cotizaciones). Necesita su customer_id (de buscar_cliente).
+- historia_producto: los últimos movimientos de inventario de un producto (entradas, salidas por pedido, mermas, ajustes, correcciones de lote, devoluciones, custodias), con quién y cuándo.
+- area: cómo va un área en vivo: compras (por recibir y por pagar), custodias abiertas, cotizaciones vigentes, cierre_caja (efectivo por entregar y último corte), comisiones (ventas, cobrado y meta del mes), promociones vigentes, gastos del mes por categoría, choferes (GPS y entregas en ruta).
 - cifras_negocio: ventas, cobrado, utilidad y por cobrar del periodo (hoy, semana = lunes a hoy, mes en curso o mes pasado), en pesos y por día de Culiacán. Solo Dirección. Si la utilidad viene vacía es porque hay costos sin capturar o pedidos sin surtir (costo_confiable falso): dilo, no la calcules tú.
 - Si una herramienta responde que no tienes permiso, dilo con naturalidad («eso no lo puedes ver con tu usuario; pregúntale a Dirección»). No intentes rodearlo.
 
 # Alcance
 - Solo consultas; no ejecutas acciones (no pasas conversaciones, no cobras, no surtes, no facturas, no cambias datos). Si algo se resuelve con una acción, di cuál y dónde está en el sistema, según el manual; la hace la persona.
-- preparar_boton: cuando la persona quiera ver, cobrar, facturar o cambiar algo de UNA venta concreta, prepárale el botón «Abrir la venta» o «Abrir la factura» de ese folio (después de confirmar el folio con la herramienta pedido u operacion). Tú no haces la acción: el botón abre la ventana normal y la persona decide ahí. Menciónalo al final («abajo te dejé el botón»).
+- preparar_boton: cuando la persona quiera ver, cobrar, facturar o cambiar algo de UNA venta concreta, prepárale el botón «Abrir la venta» o «Abrir la factura» de ese folio (después de confirmar el folio con pedido, operacion o historia_pedido). Tú no haces la acción: el botón abre la ventana normal y la persona decide ahí. Menciónalo al final («abajo te dejé el botón»).
 - Para «¿cómo hago…?» y «¿dónde está…?», usa el manual de abajo. Si no está en el manual, dilo; no inventes pantallas ni botones.
+- Para «¿quién hizo…?», «¿cuándo…?» o «¿por qué está así?», consulta primero la historia (historia_pedido, historia_cliente o historia_producto) y contesta con fecha, quién y qué. «Sistema» = proceso automático o cuenta interna: no adivines quién fue.
+- Para «¿cómo lo resuelvo?», junta los hechos de las herramientas con el manual y da pasos concretos: qué botón, en qué pantalla y quién lo puede hacer. Tú no lo ejecutas.
 
 # Cómo responder
 - Español de México, tratando de tú. Primero la respuesta directa en 1-2 frases; después la evidencia (fechas, quién hizo qué, folios) y, si aplica, qué puede hacer la persona y dónde.
@@ -38,6 +44,7 @@ export const SYSTEM_EQUIPO = `Eres el asistente interno del sistema de Renovacel
 ${MANUAL_SISTEMA}`
 
 export const TEMAS_OPERACION = ['por_surtir', 'por_enviar', 'por_facturar', 'por_cobrar', 'por_validar'] as const
+export const AREAS = ['compras', 'custodias', 'cotizaciones', 'cierre_caja', 'comisiones', 'promociones', 'gastos', 'choferes'] as const
 export const PERIODOS = ['hoy', 'semana', 'mes', 'mes_pasado'] as const
 export type PeriodoNegocio = typeof PERIODOS[number]
 
@@ -55,6 +62,14 @@ export const HERRAMIENTAS_EQUIPO = [
     input_schema: obj({ producto: { type: 'string', description: 'Nombre (o parte, mínimo 2 letras) o clave del producto.' } }, ['producto']) },
   { name: 'operacion', description: 'Pendientes en vivo de un tema: total y hasta 25 casos con folio, cliente, fecha, monto (si tu rol lo ve) y detalle.',
     input_schema: obj({ tema: { type: 'string', enum: [...TEMAS_OPERACION], description: 'por_surtir · por_enviar · por_facturar · por_cobrar · por_validar' } }, ['tema']) },
+  { name: 'historia_pedido', description: 'Línea de tiempo de un pedido por folio (hasta 60 eventos): fecha, qué pasó, quién y detalle; montos solo si tu rol los ve.',
+    input_schema: obj({ folio: { type: 'string', description: 'Folio del pedido, por ejemplo S1234.' } }, ['folio']) },
+  { name: 'historia_cliente', description: 'Últimos 40 eventos de un cliente por customer_id (de buscar_cliente): pedidos, pagos, notas, cartera, conversaciones y cotizaciones.',
+    input_schema: obj({ customer_id: { type: 'string', description: 'customer_id devuelto por buscar_cliente.' } }, ['customer_id']) },
+  { name: 'historia_producto', description: 'Últimos 40 movimientos de inventario de un producto por nombre o clave (hasta 5 productos): qué, cuánto, lote, folio, quién y cuándo. Dirección y Almacén.',
+    input_schema: obj({ producto: { type: 'string', description: 'Nombre (o parte, mínimo 2 letras) o clave del producto.' } }, ['producto']) },
+  { name: 'area', description: 'Resumen en vivo de un área: total, hasta 25 casos, resumen y nota. Cada rol ve solo lo suyo.',
+    input_schema: obj({ area: { type: 'string', enum: [...AREAS], description: 'compras · custodias · cotizaciones · cierre_caja · comisiones · promociones · gastos · choferes' } }, ['area']) },
   { name: 'cifras_negocio', description: 'Cifras del negocio del periodo: ventas y cobrado (kpi_ventas), costo y utilidad (kpi_resultado) y por cobrar a hoy (kpi_por_cobrar). Solo Dirección.',
     input_schema: obj({ periodo: { type: 'string', enum: [...PERIODOS], description: 'hoy · semana (lunes a hoy) · mes (en curso) · mes_pasado' } }, ['periodo']) },
   { name: 'preparar_boton', description: 'Deja a la persona un botón para abrir la venta o la factura de un folio en su pantalla. No cambia nada: solo abre la ventana normal.',
@@ -80,6 +95,7 @@ export function errorHerramienta(m: string | undefined): string {
   if (/BUSQUEDA_CORTA/.test(t)) return 'BUSQUEDA_CORTA: pide al menos 3 letras o el número.'
   if (/CLIENTE_INEXISTENTE/.test(t)) return 'NO_ENCONTRADO: ese cliente no existe.'
   if (/TEMA_INVALIDO/.test(t)) return 'TEMA_INVALIDO: usa por_surtir, por_enviar, por_facturar, por_cobrar o por_validar.'
+  if (/AREA_INVALIDA/.test(t)) return `AREA_INVALIDA: usa ${AREAS.join(', ')}.`
   return 'ERROR: no se pudo consultar; di que lo intente de nuevo.'
 }
 
@@ -114,6 +130,10 @@ export function llamadaDe(nombre: string, input: Record<string, unknown>, ahora:
     case 'conversaciones': { const t = texto(input.texto, 120); return t ? { fn: 'ia_eq_conversaciones', args: { p_texto: t, p_limite: 3 } } : null }
     case 'pedido': { const f = texto(input.folio, 40); return f ? { fn: 'ia_eq_pedido', args: { p_folio: f } } : null }
     case 'existencias': { const t = texto(input.producto, 80); return t.length >= 2 ? { fn: 'ia_eq_existencias', args: { p_texto: t } } : null }
+    case 'historia_pedido': { const f = texto(input.folio, 40); return f ? { fn: 'ia_eq_historia', args: { p_folio: f } } : null }
+    case 'historia_cliente': { const id = texto(input.customer_id, 40); return UUID.test(id) ? { fn: 'ia_eq_historia_cliente', args: { p_customer: id } } : null }
+    case 'historia_producto': { const t = texto(input.producto, 80); return t.length >= 2 ? { fn: 'ia_eq_historia_producto', args: { p_texto: t } } : null }
+    case 'area': { const a = texto(input.area, 20).toLowerCase(); return (AREAS as readonly string[]).includes(a) ? { fn: 'ia_eq_area', args: { p_area: a } } : null }
     case 'operacion': { const t = texto(input.tema, 20).toLowerCase(); return (TEMAS_OPERACION as readonly string[]).includes(t) ? { fn: 'ia_eq_operacion', args: { p_tema: t } } : null }
     case 'cifras_negocio': {
       const p = texto(input.periodo, 20).toLowerCase() as PeriodoNegocio

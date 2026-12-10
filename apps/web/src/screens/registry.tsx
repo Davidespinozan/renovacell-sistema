@@ -69,6 +69,7 @@ const Doctores = lazyPantalla(() => import('./admin/Doctores').then((m) => m.Doc
 const Facturacion = lazyPantalla(() => import('./admin/Facturacion').then((m) => m.Facturacion))
 const PagosPorValidar = lazyPantalla(() => import('./admin/PagosPorValidar').then((m) => m.PagosPorValidar))
 const RevisionEconomica = lazyPantalla(() => import('./admin/RevisionEconomica').then((m) => m.RevisionEconomica))   // PAY-EXP-01A-3
+const ExamenRobot = lazyPantalla(() => import('./admin/ExamenRobot').then((m) => m.ExamenRobot))   // EXAMEN DEL ROBOTSITO (10 dic 2026)
 const Finanzas = lazyPantalla(() => import('./admin/Finanzas').then((m) => m.Finanzas))
 const CierreCaja = lazyPantalla(() => import('./admin/CierreCaja').then((m) => m.CierreCaja))
 const Bitacora = lazyPantalla(() => import('./admin/Bitacora').then((m) => m.Bitacora))
@@ -237,7 +238,7 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   g_cobros: () => <Pestanas grupo="g_cobros" pestanas={[{ key: 'av_pagos', label: 'Pagos por validar', render: () => <PagosPorValidar /> }, { key: 'av_links', label: 'Cobrar pedidos', render: () => <LinksPago /> }, { key: 'av_revision', label: 'Revisión económica', render: () => <RevisionEconomica /> }]} />,
   g_facturacion: () => <Pestanas grupo="g_facturacion" pestanas={[{ key: 'av_fin', label: 'Facturación', render: () => <Facturacion /> }, { key: 'av_global', label: 'Factura global', render: () => <FacturaGlobalPantalla /> }, { key: 'av_fiscal', label: 'Revisión fiscal', render: () => <RevisionFiscal /> }]} />,
   g_equipo: () => <Pestanas grupo="g_equipo" pestanas={[{ key: 'av_equipo', label: 'Personas', render: () => <Equipo /> }, { key: 'av_cartera', label: 'Carteras', render: () => <Carteras /> }, { key: 'av_comisiones', label: 'Metas y comisiones', render: () => <Comisiones /> }]} />,
-  g_sistema: () => <Pestanas grupo="g_sistema" pestanas={[{ key: 'av_config', label: 'Configuración', render: () => <Configuracion /> }, { key: 'av_audit', label: 'Bitácora', render: () => <Bitacora /> }, { key: 'sistema_errores', label: 'Errores', render: () => <ErroresApp /> }]} />,
+  g_sistema: () => <Pestanas grupo="g_sistema" pestanas={[{ key: 'av_config', label: 'Configuración', render: () => <Configuracion /> }, { key: 'av_audit', label: 'Bitácora', render: () => <Bitacora /> }, { key: 'sistema_errores', label: 'Errores', render: () => <ErroresApp /> }, { key: 'examen_robot', label: 'Examen del robot', render: () => <ExamenRobot /> }]} />,
 }
 
 // UX-1 · Enlaces/recuerdos a la pantalla retirada 'asist' caen en la conversación canónica (sin segunda implementación).

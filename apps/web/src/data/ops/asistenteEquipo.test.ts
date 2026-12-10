@@ -1,7 +1,7 @@
 // ASISTENTE DEL EQUIPO · bucle con proveedor FALSO (nunca la API real): herramientas con la base del usuario, errores de
 // permiso en palabras, historial seguro, prompt fijo en caché y manual que solo nombra pantallas que existen.
 import { describe, it, expect, vi } from 'vitest'
-import { ejecutarAsistente, historialValido, llamadaDe, errorHerramienta, SYSTEM_EQUIPO, HERRAMIENTAS_EQUIPO, contextoTurno, rangoPeriodo, rpcVarias } from '../../../../../supabase/functions/_shared/ia/asistenteEquipo'
+import { ejecutarAsistente, historialValido, llamadaDe, errorHerramienta, SYSTEM_EQUIPO, HERRAMIENTAS_EQUIPO, contextoTurno, rangoPeriodo, rpcVarias, AREAS } from '../../../../../supabase/functions/_shared/ia/asistenteEquipo'
 import { MANUAL_SISTEMA } from '../../../../../supabase/functions/_shared/ia/manualSistema'
 import { crearProveedorFalso, cuerpoAnthropic, respuestaTexto, respuestaHerramientas } from '../../../../../supabase/functions/_shared/ia/proveedor'
 import roles from '../../app/roles.ts?raw'
@@ -73,7 +73,8 @@ describe('piezas', () => {
     expect(llamadaDe('buscar_cliente', { texto: 'Vea' })).toEqual({ fn: 'buscar_clientes_pos', args: { q: 'Vea', limite: 8 } })
     expect(llamadaDe('ficha_cliente', { customer_id: '80902675-84a1-4c5e-993a-11074cfab684' })).toEqual({ fn: 'cliente_360', args: { p_customer: '80902675-84a1-4c5e-993a-11074cfab684' } })
     expect(llamadaDe('pedido', { folio: ' S1234 ' })).toEqual({ fn: 'ia_eq_pedido', args: { p_folio: 'S1234' } })
-    expect(HERRAMIENTAS_EQUIPO.map((h) => h.name)).toEqual(['buscar_cliente', 'ficha_cliente', 'conversaciones', 'pedido', 'existencias', 'operacion', 'cifras_negocio', 'preparar_boton'])
+    expect(HERRAMIENTAS_EQUIPO.map((h) => h.name)).toEqual(['buscar_cliente', 'ficha_cliente', 'conversaciones', 'pedido', 'existencias', 'operacion',
+      'historia_pedido', 'historia_cliente', 'historia_producto', 'area', 'cifras_negocio', 'preparar_boton'])
   })
   it('operación en vivo: existencias y pendientes por tema; lo inválido no llega a la base', () => {
     expect(llamadaDe('existencias', { producto: ' Golden ' })).toEqual({ fn: 'ia_eq_existencias', args: { p_texto: 'Golden' } })
@@ -82,6 +83,41 @@ describe('piezas', () => {
     for (const t of ['por_surtir', 'por_enviar', 'por_cobrar', 'por_validar']) expect(llamadaDe('operacion', { tema: t })).toEqual({ fn: 'ia_eq_operacion', args: { p_tema: t } })
     expect(llamadaDe('operacion', { tema: 'borrar' })).toBeNull()
     expect(llamadaDe('cifras_negocio', { periodo: 'año' })).toBeNull()
+  })
+  it('historia y áreas (fase 4): cada herramienta a su función; lo inválido no llega a la base', () => {
+    expect(llamadaDe('historia_pedido', { folio: ' s580724 ' })).toEqual({ fn: 'ia_eq_historia', args: { p_folio: 's580724' } })
+    expect(llamadaDe('historia_pedido', { folio: '  ' })).toBeNull()
+    expect(llamadaDe('historia_pedido', {})).toBeNull()
+    const id = '80902675-84a1-4c5e-993a-11074cfab684'
+    expect(llamadaDe('historia_cliente', { customer_id: id })).toEqual({ fn: 'ia_eq_historia_cliente', args: { p_customer: id } })
+    expect(llamadaDe('historia_cliente', { customer_id: 'Dra. Vea' })).toBeNull()
+    expect(llamadaDe('historia_producto', { producto: ' Golden ' })).toEqual({ fn: 'ia_eq_historia_producto', args: { p_texto: 'Golden' } })
+    expect(llamadaDe('historia_producto', { producto: 'G' })).toBeNull()
+    for (const a of AREAS) expect(llamadaDe('area', { area: a })).toEqual({ fn: 'ia_eq_area', args: { p_area: a } })
+    expect(llamadaDe('area', { area: ' CIERRE_CAJA ' })).toEqual({ fn: 'ia_eq_area', args: { p_area: 'cierre_caja' } })
+    expect(llamadaDe('area', { area: 'ventas' })).toBeNull()
+    expect(llamadaDe('area', { area: 42 })).toBeNull()
+    const area = HERRAMIENTAS_EQUIPO.find((h) => h.name === 'area')!
+    expect((area.input_schema.properties as { area: { enum: string[] } }).area.enum).toEqual([...AREAS])
+  })
+  it('prompt: historia para «¿quién/cuándo/por qué?» y pasos concretos sin ejecutar', () => {
+    expect(SYSTEM_EQUIPO).toMatch(/«¿quién hizo…\?», «¿cuándo…\?» o «¿por qué está así\?», consulta primero la historia/)
+    expect(SYSTEM_EQUIPO).toMatch(/da pasos concretos: qué botón, en qué pantalla y quién lo puede hacer\. Tú no lo ejecutas\./)
+  })
+  it('bucle: historia_pedido y area van a la base con el JWT; AREA_INVALIDA y permiso en palabras', async () => {
+    const prov = crearProveedorFalso([respuestaHerramientas([{ name: 'historia_pedido', input: { folio: 'S580724' } }, { name: 'area', input: { area: 'gastos' } }, { name: 'area', input: { area: 'compras' } }]), respuestaTexto('ok')])
+    const rpc = vi.fn(async (fn: string, args: Record<string, unknown>) =>
+      fn === 'ia_eq_historia' ? { data: { encontrado: true, eventos: [{ que: 'Pedido creado', quien: 'Alejandra' }] }, error: null }
+        : args.p_area === 'gastos' ? { data: null, error: { message: 'NO_AUTORIZADO: tu rol no consulta esa área' } }
+        : { data: null, error: { message: 'AREA_INVALIDA: usa compras…' } })
+    const r = await ejecutarAsistente({ ...base, quien: { nombre: 'Alberto', rol: 'warehouse' }, pregunta: '¿Quién preparó el S580724?' }, { proveedor: prov, rpc })
+    expect(rpc).toHaveBeenCalledWith('ia_eq_historia', { p_folio: 'S580724' })
+    expect(rpc).toHaveBeenCalledWith('ia_eq_area', { p_area: 'gastos' })
+    expect(r.herramientas.map((h) => [h.nombre, h.ok])).toEqual([['historia_pedido', true], ['area', false], ['area', false]])
+    const res = prov.solicitudes[1].messages[prov.solicitudes[1].messages.length - 1].content as unknown as Array<{ content: string }>
+    expect(res[0].content).toMatch(/Pedido creado/)
+    expect(res[1].content).toMatch(/^SIN_PERMISO/)
+    expect(res[2].content).toMatch(/^AREA_INVALIDA: usa compras, custodias, cotizaciones, cierre_caja, comisiones, promociones, gastos, choferes\./)
   })
   it('cifras_negocio: tres KPIs del servidor con el periodo en días de Culiacán', () => {
     // 10 dic 2026 04:30 UTC = 9 dic 21:30 en Culiacán (miércoles): el día del negocio todavía es el 9
@@ -127,6 +163,8 @@ describe('piezas', () => {
     expect(errorHerramienta('permission denied for function x')).toMatch(/^SIN_PERMISO/)
     expect(errorHerramienta('algo raro')).toMatch(/^ERROR/)
     expect(errorHerramienta('TEMA_INVALIDO: usa por_surtir')).toMatch(/^TEMA_INVALIDO/)
+    expect(errorHerramienta('AREA_INVALIDA: usa compras…')).toMatch(/^AREA_INVALIDA: usa compras, .*choferes\./)
+    expect(errorHerramienta('CLIENTE_INEXISTENTE')).toMatch(/^NO_ENCONTRADO/)
   })
   it('caché: todo el system fijo en un solo bloque; el canal sigue partiéndolo', () => {
     const s = { system: SYSTEM_EQUIPO, systemFijo: SYSTEM_EQUIPO.length, messages: [], tools: HERRAMIENTAS_EQUIPO, max_tokens: 100, timeoutMs: 1 }
