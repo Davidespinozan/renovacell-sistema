@@ -3,11 +3,15 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { FileText } from 'lucide-react'
 import { hasSupabase, supabase } from '../../lib/supabase'
+import { subirArchivoCompra } from '../../data/ops/compraFactura'
+import { pedirTexto, avisar } from '../../app/dialogos'
 import { fmtDate, money } from '../../lib/format'
 
 export interface FacturaProveedor {
   id: string; proveedor: string | null; rfc: string | null; folio: string | null; uuid: string | null; fecha: string | null
   subtotal: number | null; total: number | null; origen: string | null; archivo: string | null; notas: string | null
+  /** 8 dic 2026 · Claudia (proveedor internacional): aduana, pedimento y lo que haga falta, además de la factura. */
+  documentos?: Array<{ path: string; nombre: string; at?: string }>
   creada: string; registro: string | null
   productos: Array<{ producto: string; pedido: number; llego: number; estado: string }>
   recepcion: 'recibida' | 'parcial' | 'por_recibir' | 'sin_renglones'; pagado: number
@@ -22,6 +26,15 @@ const abrirPorDefecto = async (path: string): Promise<string | null> => {
   const { data } = await supabase.storage.from('compras').createSignedUrl(path, 600)
   return data?.signedUrl ?? null
 }
+/** Sube un documento más a una compra y lo anota (Dirección / Facturación). */
+export type AgregarDoc = (compraId: string, file: File, nombre: string) => Promise<{ ok: true; documentos: Array<{ path: string; nombre: string }> } | { ok: false; error: string }>
+const agregarPorDefecto: AgregarDoc = async (compraId, file, nombre) => {
+  const up = await subirArchivoCompra(file)
+  if (!up.ok) return up
+  const { data, error } = await supabase.rpc('compra_agregar_documento' as never, { p_compra: compraId, p_path: up.path, p_nombre: nombre } as never)
+  if (error) return { ok: false, error: /NO_AUTORIZADO/.test(error.message ?? '') ? 'Solo Dirección o Facturación agregan documentos.' : 'No se pudo guardar el documento.' }
+  return { ok: true, documentos: (data ?? []) as unknown as Array<{ path: string; nombre: string }> }
+}
 const RECEPCION: Record<FacturaProveedor['recepcion'], { t: string; c: string }> = {
   recibida: { t: 'Llegó completa', c: 'p-ok' }, parcial: { t: 'Llegó una parte', c: 'p-warn' },
   por_recibir: { t: 'Por recibir', c: 'p-neu' }, sin_renglones: { t: 'Sin productos', c: 'p-neu' },
@@ -35,7 +48,7 @@ export function pagoDe(f: Pick<FacturaProveedor, 'total' | 'pagado'>): { t: stri
   return { t: 'Por pagar', c: 'p-dang' }
 }
 
-export function FacturasProveedor({ cargar = cargarPorDefecto, abrir = abrirPorDefecto }: { cargar?: Cargar; abrir?: (path: string) => Promise<string | null> }) {
+export function FacturasProveedor({ cargar = cargarPorDefecto, abrir = abrirPorDefecto, agregar = agregarPorDefecto }: { cargar?: Cargar; abrir?: (path: string) => Promise<string | null>; agregar?: AgregarDoc }) {
   const [lista, setLista] = useState<FacturaProveedor[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busca, setBusca] = useState('')
@@ -50,6 +63,17 @@ export function FacturasProveedor({ cargar = cargarPorDefecto, abrir = abrirPorD
     const l = lista ?? []
     return q ? l.filter((f) => sinAcentos(`${f.proveedor ?? ''} ${f.rfc ?? ''} ${f.folio ?? ''} ${f.productos.map((p) => p.producto).join(' ')}`).includes(q)) : l
   }, [lista, busca])
+  const [subiendo, setSubiendo] = useState<string | null>(null)
+  const agregarDoc = async (f: FacturaProveedor, file: File | undefined) => {
+    if (!file) return
+    const nombre = await pedirTexto('¿Qué documento es? (por ejemplo: Pedimento, Aduana, Guía)', '')
+    if (!nombre || !nombre.trim()) return
+    setSubiendo(f.id)
+    const r = await agregar(f.id, file, nombre.trim())
+    setSubiendo(null)
+    if (!r.ok) { void avisar(r.error); return }
+    setLista((l) => (l ?? []).map((x) => (x.id === f.id ? { ...x, documentos: r.documentos } : x)))
+  }
   const ver = async (path: string) => {
     const url = await abrir(path)
     if (url) window.open(url, '_blank', 'noopener')
@@ -64,7 +88,7 @@ export function FacturasProveedor({ cargar = cargarPorDefecto, abrir = abrirPorD
           style={{ marginLeft: 'auto', minWidth: 0, flex: '0 1 280px', padding: '8px 11px', border: '1px solid var(--line)', borderRadius: 14, fontFamily: 'inherit', fontSize: 13 }} />
       </div>
       <div style={{ padding: '0 16px 10px', fontSize: 12.5, color: 'var(--ink-3)' }}>
-        Cada factura que entró de un proveedor, de la más nueva a la más vieja: qué llegó a Almacén y cuánto se le ha pagado. Toca una para ver sus productos.
+        Cada factura que entró de un proveedor, de la más nueva a la más vieja: qué llegó a Almacén y cuánto se le ha pagado. Toca una para ver sus productos y sus documentos (ahí agregas pedimento, aduana, etc.).
       </div>
       {error && <div className="pce-error" role="alert" style={{ margin: '0 16px 10px' }}>{error}</div>}
       {lista === null && !error && <div style={{ padding: '0 16px 16px', color: 'var(--ink-3)' }}>Cargando…</div>}
@@ -88,6 +112,7 @@ export function FacturasProveedor({ cargar = cargarPorDefecto, abrir = abrirPorD
                     <td data-label="Pago"><span className={`pill ${pago.c}`} style={{ fontSize: 10.5 }}>{pago.t}</span></td>
                     <td data-label="">
                       {f.archivo && <button type="button" className="btn ghost sm" onClick={(e) => { e.stopPropagation(); void ver(f.archivo as string) }} data-testid="factura-proveedor-ver"><FileText size={13} /> Ver factura</button>}
+                      {(f.documentos?.length ?? 0) > 0 && <small style={{ display: 'block', color: 'var(--ink-3)', marginTop: 2 }}>+{f.documentos!.length} {f.documentos!.length === 1 ? 'documento' : 'documentos'}</small>}
                     </td>
                   </tr>
                   {abierto && (
@@ -104,6 +129,19 @@ export function FacturasProveedor({ cargar = cargarPorDefecto, abrir = abrirPorD
                             {f.subtotal != null && <>Subtotal {money(Number(f.subtotal))} · </>}Total {money(Number(f.total ?? 0))}{f.registro ? ` · registró ${f.registro}` : ''}{f.uuid ? ` · folio fiscal ${f.uuid}` : ''}
                           </div>
                           {f.notas && <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>{f.notas}</div>}
+                          {/* DOCUMENTOS (8 dic 2026, Claudia): factura + aduana, pedimento… los que hagan falta */}
+                          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginTop: 6 }} data-testid="factura-proveedor-docs">
+                            <span style={{ fontSize: 12, color: 'var(--ink-3)' }}>Documentos:</span>
+                            {f.archivo && <button type="button" className="btn ghost sm" onClick={() => void ver(f.archivo as string)}><FileText size={13} /> Factura</button>}
+                            {(f.documentos ?? []).map((d, i) => (
+                              <button key={i} type="button" className="btn ghost sm" onClick={() => void ver(d.path)} data-testid="factura-proveedor-doc"><FileText size={13} /> {d.nombre}</button>
+                            ))}
+                            <label className="btn sm" style={{ cursor: 'pointer' }} data-testid="factura-proveedor-agregar">
+                              {subiendo === f.id ? 'Subiendo…' : '+ Agregar documento'}
+                              <input type="file" accept=".pdf,.xml,image/png,image/jpeg" hidden disabled={subiendo === f.id}
+                                onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ''; void agregarDoc(f, file) }} />
+                            </label>
+                          </div>
                         </div>
                       </td>
                     </tr>

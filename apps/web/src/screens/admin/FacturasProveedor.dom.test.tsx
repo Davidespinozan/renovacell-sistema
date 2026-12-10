@@ -4,6 +4,8 @@ import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { FacturasProveedor, pagoDe, type FacturaProveedor } from './FacturasProveedor'
 
+vi.mock('../../app/dialogos', () => ({ pedirTexto: vi.fn(async () => 'Pedimento'), avisar: vi.fn() }))
+
 const f = (over: Partial<FacturaProveedor>): FacturaProveedor => ({
   id: 'a', proveedor: 'ARAMIX COMERCIALIZADORA', rfc: 'ACO150813FA4', folio: '5972', uuid: null, fecha: '2026-11-27',
   subtotal: 100, total: 116, origen: 'pdf', archivo: 'u/x.pdf', notas: null, creada: '2026-11-27T10:00:00Z', registro: 'Claudia',
@@ -29,5 +31,19 @@ describe('Facturas de proveedores (historial)', () => {
     fireEvent.click(screen.getByTestId('factura-proveedor-ver'))
     await waitFor(() => expect(abrir).toHaveBeenCalledWith('u/x.pdf'))
     expect(await screen.findByRole('alert')).toBeTruthy()
+  })
+  it('8 dic · Claudia: varios documentos por compra (pedimento, aduana…) y se ven todos', async () => {
+    const cargar = vi.fn(async () => ({ data: [f({ documentos: [{ path: 'u/aduana.pdf', nombre: 'Aduana' }] })], error: null }))
+    const abrir = vi.fn(async () => null)
+    const agregar = vi.fn(async () => ({ ok: true as const, documentos: [{ path: 'u/aduana.pdf', nombre: 'Aduana' }, { path: 'u/ped.pdf', nombre: 'Pedimento' }] }))
+    render(<FacturasProveedor cargar={cargar} abrir={abrir} agregar={agregar} />)
+    fireEvent.click(await screen.findByTestId('factura-proveedor-fila'))
+    expect(screen.getAllByTestId('factura-proveedor-doc')).toHaveLength(1)
+    const input = screen.getByTestId('factura-proveedor-agregar').querySelector('input') as HTMLInputElement
+    fireEvent.change(input, { target: { files: [new File(['x'], 'ped.pdf', { type: 'application/pdf' })] } })
+    await waitFor(() => expect(screen.getAllByTestId('factura-proveedor-doc')).toHaveLength(2))
+    expect(agregar).toHaveBeenCalledWith('a', expect.any(File), 'Pedimento')
+    fireEvent.click(screen.getAllByTestId('factura-proveedor-doc')[1])
+    await waitFor(() => expect(abrir).toHaveBeenCalledWith('u/ped.pdf'))
   })
 })

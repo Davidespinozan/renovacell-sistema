@@ -7,7 +7,7 @@ const api = efectivoChofer()
 
 export function MiEfectivo({ recarga = 0 }: { recarga?: number }) {
   const [d, setD] = useState<Dato | null>(null)
-  const [abierto, setAbierto] = useState(false)
+  const [abierto, setAbierto] = useState(true)   // 8 dic · Claudia: el desglose se ve de entrada
   useEffect(() => { let vivo = true; void api.mio().then((r) => { if (vivo && r.ok) setD(r.data) }); return () => { vivo = false } }, [recarga])
   if (!d || (d.pendiente <= 0 && !d.ultima_entrega)) return null
   return (
@@ -23,7 +23,7 @@ export function MiEfectivo({ recarga = 0 }: { recarga?: number }) {
         <button className="rc-link" type="button" onClick={() => setAbierto((a) => !a)}>{abierto ? 'Ocultar cobros' : `Ver ${d.cobros.length} ${d.cobros.length === 1 ? 'cobro' : 'cobros'}`}</button>
       )}
       {abierto && d.cobros.map((c, i) => (
-        <div key={i} className="lrow"><span className="mono">{c.folio || 'Pedido'}</span><span className="mono">{money(c.monto)}</span></div>
+        <div key={i} className="lrow" data-testid="mi-efectivo-cobro"><span><span className="mono">{c.folio || 'Pedido'}</span>{c.cliente ? <> · {c.cliente}</> : null}</span><span className="mono">{money(c.monto)}</span></div>
       ))}
     </div>
   )

@@ -4,8 +4,10 @@
 import { hasSupabase, supabase } from '../../lib/supabase'
 import { newOpId } from './w1Command'
 
-export interface MiEfectivo { pendiente: number; desde: string; ultima_entrega: { at: string; contado: number } | null; cobros: Array<{ folio: string; monto: number; at: string }> }
-export interface EfectivoDeChofer { driver_id: string; nombre: string; pendiente: number; cobros: number; desde: string }
+export interface MiEfectivo { pendiente: number; desde: string; ultima_entrega: { at: string; contado: number } | null; cobros: Array<{ folio: string; cliente?: string; monto: number; at: string }> }
+export interface EfectivoDeChofer { driver_id: string; nombre: string; pendiente: number; cobros: number; desde: string
+  /** 8 dic 2026 · Claudia: cada cobro con folio, cliente y monto. */
+  detalle?: Array<{ folio: string; cliente?: string; monto: number; at: string }> }
 type Res<T> = { ok: true; data: T } | { ok: false; error: string }
 type Rpc = (fn: string, args?: Record<string, unknown>) => PromiseLike<{ data: unknown; error: { message?: string } | null }>
 const rpcPorDefecto: Rpc = (fn, args) => supabase.rpc(fn as never, (args ?? {}) as never) as unknown as PromiseLike<{ data: unknown; error: { message?: string } | null }>

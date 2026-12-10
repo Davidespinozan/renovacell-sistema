@@ -46,9 +46,15 @@ export function EfectivoChoferes({ alRecibir }: { alRecibir?: () => void }) {
       <div className="lt" style={{ marginBottom: 8 }}>Lo que cobraron al entregar y todavía no entregan en la oficina. Al recibirlo, pasa a la caja del día.</div>
       {lista.map((c) => (
         <div key={c.driver_id} className="lrow">
-          <div>
+          <div style={{ flex: 1, minWidth: 0 }}>
             <div className="nm">{c.nombre}</div>
             <div className="lt">{c.cobros > 0 ? `${c.cobros} ${c.cobros === 1 ? 'cobro' : 'cobros'} desde ${fmtDate(c.desde)}` : 'Sin cobros pendientes'}</div>
+            {/* 8 dic · Claudia: desglose por pedido (folio · cliente · monto) */}
+            {(c.detalle ?? []).map((d, i) => (
+              <div key={i} className="lt" data-testid="efectivo-chofer-cobro" style={{ display: 'flex', gap: 8 }}>
+                <span className="mono">{d.folio || 'Pedido'}</span><span style={{ flex: 1 }}>{d.cliente || ''}</span><b className="mono">{money(d.monto)}</b>
+              </div>
+            ))}
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <b className="mono">{money(c.pendiente)}</b>
