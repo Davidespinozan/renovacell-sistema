@@ -6,13 +6,16 @@ import { money } from '../lib/format'
 import { MOTIVO_ENTREGA, NOMBRE_PAQUETERIA, esAutobusConChofer, fechaCorta, avisoEnvioGratis, faltantePara, fleteTexto, localBajoMinimo, opcionDe, opcionesEntrega, promesaDe, requiereHorario, textoLlegada, type EleccionEntregaServidor, type HorarioElegido, type OpcionEntrega, type OpcionesEntrega, type ServicioElegido } from '../data/ops/entrega'
 import { HorarioEntregaPicker } from './HorarioEntregaPicker'
 import { AvisoEnvioGratisVista } from './AvisoEnvioGratis'
-import { usePromesaDhl } from './PromesaPaqueteria'   // PAQ-SIMPLE · solo la paquetería; DHL promete con su cotización en vivo
+import { usePromesaDhl } from './PromesaPaqueteria'
+import { consultarCobertura, siguienteHabil, type Cobertura } from '../data/ops/cobertura'   // 10 dic · misma consulta que Almacén   // PAQ-SIMPLE · solo la paquetería; DHL promete con su cotización en vivo
 import { diasEntre, sumarDias } from '../data/periodo'   // SALIDA PROGRAMADA · fechas del negocio
 
 /** ENT-H · el horario elegido viaja solo cuando existe (sin la llave en null). */
 const hor = (v: EleccionEntregaServidor | null | undefined): { horario?: HorarioElegido; servicio?: ServicioElegido; salida_programada?: string; lleva_asesor?: boolean; lleva_asesor_hora?: string } => ({ ...(v?.lleva_asesor ? { lleva_asesor: true, ...(v.lleva_asesor_hora ? { lleva_asesor_hora: v.lleva_asesor_hora } : {}) } : {}), ...(v?.horario ? { horario: v.horario } : {}), ...(v?.servicio ? { servicio: v.servicio } : {}), ...(v?.salida_programada ? { salida_programada: v.salida_programada } : {}) })   // SALIDA PROGRAMADA · también se conserva   // ENTREGA-SERVICIO · el servicio elegido también se conserva
 
-export function SelectorEntrega({ subtotal, cp, value, onChange, cargar = opcionesEntrega, cargarHorarios, piezas = 0, destino, cargarServicios, preferida = null }: {
+export function SelectorEntrega({ subtotal, cp, value, onChange, cargar = opcionesEntrega, cargarHorarios, piezas = 0, destino, cargarServicios, preferida = null, cargarCobertura = consultarCobertura }: {
+  /** 10 dic 2026 (Alberto) · la misma consulta por C.P. que ve Almacén («¿llega mañana?»): DHL en vivo y Estafeta. */
+  cargarCobertura?: typeof consultarCobertura
   /** ENTREGA PREFERIDA (26 nov 2026) · opción que el cliente ya tiene establecida: se elige sola si está disponible. */
   preferida?: string | null
   subtotal: number
@@ -79,10 +82,36 @@ export function SelectorEntrega({ subtotal, cp, value, onChange, cargar = opcion
     const { servicio: _s, ...resto } = value; void _s
     onChange({ ...resto, ...(servicioQuiere ? { servicio: servicioQuiere } : {}) }, ops)
   }, [servicioQuiere?.cotizacion_id, value?.opcion, value?.servicio?.cotizacion_id])   // eslint-disable-line react-hooks/exhaustive-deps
-  /** Línea de llegada de una opción foránea: la fecha de DHL cotizada o el rango de la regla. */
-  const llegadaForanea = (o: OpcionEntrega) => o.paqueteria === 'dhl' && promesaDhl.llega_fecha ? textoLlegada(promesaDhl.llega_fecha, promesaDhl.llega_fecha, hoy)
-    : o.paqueteria === 'dhl' && promesaDhl.estado === 'cargando' ? 'Consultando la fecha con DHL…'
-    : textoLlegada(o.llega_desde, o.llega_hasta, hoy)
+  // MISMA RESPUESTA QUE ALMACÉN (10 dic 2026, Alberto: «a los vendedores les indica una cosa y a mí otra; se supone que
+  // debe indicar lo mismo»). Se consulta la misma cobertura por C.P. que «¿Llega mañana?»: DHL con su fecha real y
+  // Estafeta con día siguiente si lo tiene. Si la consulta falla, queda el rango de la regla.
+  const [cobertura, setCobertura] = useState<Cobertura | null>(null)
+  const hayForanea = !!ops?.opciones.some((o) => o.tipo === 'foraneo' && o.permitido && o.disponible)
+  useEffect(() => {
+    let vivo = true
+    setCobertura(null)
+    if (!hayForanea || !cp || !/^\d{5}$/.test(cp)) return
+    void cargarCobertura(cp).then((r) => { if (vivo && r.ok) setCobertura(r.cobertura) }).catch(() => {})
+    return () => { vivo = false }
+  }, [cp, hayForanea])   // eslint-disable-line react-hooks/exhaustive-deps
+  const dhlCobertura = (() => {
+    const fs = (cobertura?.dhl.servicios ?? []).map((s) => s.llega_fecha).filter(Boolean).sort()
+    return fs.length ? fs[fs.length - 1] : null
+  })()
+  /** Línea de llegada de una opción foránea: la fecha real (DHL cotizado / Estafeta día siguiente) o el rango de la regla. */
+  const llegadaForanea = (o: OpcionEntrega) => {
+    if (o.paqueteria === 'dhl') {
+      const f = promesaDhl.llega_fecha ?? dhlCobertura
+      if (f) return textoLlegada(f, f, hoy)
+      if (promesaDhl.estado === 'cargando') return 'Consultando la fecha con DHL…'
+    }
+    if (o.paqueteria === 'estafeta' && cobertura?.estafeta.ok) {
+      const e = cobertura.estafeta
+      if (e.ocurreForzoso) return `${textoLlegada(o.llega_desde, o.llega_hasta, hoy)} · ocurre forzoso: lo recoge en sucursal`
+      if (e.diaSiguiente) return `Tiene día siguiente: ${textoLlegada(siguienteHabil(cobertura.salida), siguienteHabil(cobertura.salida), hoy).replace(/^Llega/, 'llega')} si sale así`
+    }
+    return textoLlegada(o.llega_desde, o.llega_hasta, hoy)
+  }
   useEffect(() => {
     if (!preferida || tocado.current || !ops || value?.opcion === preferida) return
     const o = opcionDe(ops, preferida)
