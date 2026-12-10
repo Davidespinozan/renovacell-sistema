@@ -24,7 +24,8 @@ import { useOpId } from '../../data/hooks/useOpId'
 import { autorizarCreditoDePedido, revocarCreditoDePedido } from '../../data/store/ordersStore'
 import { useIntentoVentas, consumirIntentoVentas } from '../../data/store/ventasIntentStore'   // PAY-EXP-01A-3
 import { METODOS, reembolsoPagado, referenciasRepetidas, type OrderMoney, type PaymentEntry, type PaymentMethod } from '../../data/ops/money'
-import { BotonCambioProducto, TrazaCambios } from '../../app/CambiosPedido'   // CAMBIO DE PRODUCTO (10 dic 2026)
+import { BotonCambioProducto, TrazaCambios } from '../../app/CambiosPedido'
+import { BotonFacturar } from './FacturarDesdeVenta'   // FACTURAR DESDE LA VENTA (10 dic 2026)   // CAMBIO DE PRODUCTO (10 dic 2026)
 import { anularReembolso } from '../../data/store/refundsStore'
 import { creditoAbierto, creditoVencido, etiquetaLiberacion } from '../../data/ops/moneyView'
 import { AMBIGUO_MSG, newOpId } from '../../data/ops/w1Command'
@@ -473,6 +474,7 @@ function SaleDetail({ order, productsById, clientName, channel, dinero = null, o
           <NotasDelPedido orderId={order.id} />
           {/* CAMBIO DE PRODUCTO (10 dic 2026): la historia completa del cambio y, si ya salió, el botón para abrir uno */}
           <TrazaCambios orderId={order.id} />
+          {!soloLectura && <div style={{ margin: '4px 0' }}><BotonFacturar order={order} /></div>}
           {!soloLectura && <div style={{ margin: '4px 0' }}><BotonCambioProducto order={order} nombreProducto={Object.fromEntries(Object.entries(productsById).map(([k, v]) => [k, v?.name ?? 'Producto']))} /></div>}
           <AvisosDelPedido orderId={order.id} />
 
@@ -556,7 +558,7 @@ function SaleDetail({ order, productsById, clientName, channel, dinero = null, o
           {order.invoice_requested && (
             <div className="sysnote" style={{ marginTop: 14 }}>
               <FileText size={16} />
-              <span>El cliente solicitó factura. La generación del CFDI se hace en <b>Facturación</b> (diferido); aquí solo se refleja la solicitud.</span>
+              <span>El cliente pidió factura: se timbra con el botón <b>Facturar</b> de esta venta.</span>
             </div>
           )}
 

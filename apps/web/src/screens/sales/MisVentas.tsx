@@ -6,6 +6,7 @@
 // principal son los pedidos ACREDITADOS a él (vendedorDe, la misma regla que el Panel de Inicio y Metas y comisiones),
 // no todo lo que la base le deja ver. Lo que capturó para otro vendedor no desaparece: va aparte, rotulado
 // «Capturadas por ti para otro vendedor», y no suma a su total. Dirección (y sin sesión) ve todo como antes.
+import { BotonFacturar } from '../admin/FacturarDesdeVenta'   // FACTURAR DESDE LA VENTA (10 dic 2026)
 import React, { useMemo, useState } from 'react'
 import { useRoleOpcional } from '../../auth/RoleContext'
 import { vendedorDe } from '../../data/comisiones'
@@ -197,7 +198,7 @@ function TablaVentas({ lista, seg, nombreProducto, abierto, setAbierto, capturad
                         <td colSpan={6} data-label="">
                           <div style={{ display: 'grid', gap: 4, padding: '4px 0 8px', fontSize: 13 }}>
                             {/* NOTA DE VENTA: el comprobante para el cliente, con el QR para pedir su factura */}
-                            <div style={{ justifySelf: 'start', marginBottom: 4, display: 'flex', gap: 8, flexWrap: 'wrap' }}><BotonModificarPedido order={o} /><BotonCambiarEntrega order={o} /><BotonCambioProducto order={o} nombreProducto={nombreProducto} /><BotonNotaVenta order={o} /><CancelarDesdeMisVentas o={o} /></div>
+                            <div style={{ justifySelf: 'start', marginBottom: 4, display: 'flex', gap: 8, flexWrap: 'wrap' }}><BotonFacturar order={o} /><BotonModificarPedido order={o} /><BotonCambiarEntrega order={o} /><BotonCambioProducto order={o} nombreProducto={nombreProducto} /><BotonNotaVenta order={o} /><CancelarDesdeMisVentas o={o} /></div>
                             <ResumenVenta o={o} />
                             <TrazaCambios orderId={o.id} />
                             <NotasDelPedido orderId={o.id} />
