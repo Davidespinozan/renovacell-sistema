@@ -49,5 +49,5 @@ Deno.serve(conCors(async (req) => {
   if (usados > 8000) await limitar(admin, 'ia_equipo_tokens_dia', 'global', { costo: usados - 8000 }).catch(() => {})
   await admin.from('ia_eq_consultas').insert({ profile_id: q.quien.uid, rol: q.quien.role, pregunta, conversacion, respuesta: r.texto, herramientas: r.herramientas, modelo: model,
     input_tokens: r.usage.input, output_tokens: r.usage.output, error: r.error ?? null }).then(() => {}, () => {})
-  return json(200, { ok: r.ok, respuesta: r.texto })
+  return json(200, { ok: r.ok, respuesta: r.texto, ...(r.botones?.length ? { botones: r.botones } : {}) })
 }))

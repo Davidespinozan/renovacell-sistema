@@ -48,6 +48,21 @@ describe('bucle del asistente', () => {
   })
 })
 
+describe('botones preparados (fase 3)', () => {
+  it('preparar_boton no toca la base: devuelve el botón y valida tipo y folio', async () => {
+    const prov = crearProveedorFalso([respuestaHerramientas([{ name: 'preparar_boton', input: { tipo: 'abrir_factura', folio: 's580724' } }, { name: 'preparar_boton', input: { tipo: 'borrar', folio: 'S1' } }]), respuestaTexto('Abajo te dejé el botón.')])
+    const rpc = vi.fn()
+    const r = await ejecutarAsistente({ pregunta: 'factura S580724', historial: [], quien: { nombre: 'Claudia', rol: 'admin' }, ahora: new Date() }, { proveedor: prov, rpc })
+    expect(rpc).not.toHaveBeenCalled()
+    expect(r.botones).toEqual([{ tipo: 'abrir_factura', folio: 'S580724' }])
+    expect(r.herramientas.map((h) => h.ok)).toEqual([true, false])
+  })
+  it('el Edge devuelve los botones y el prompt dice que no hace la acción', () => {
+    expect(edge).toMatch(/botones: r\.botones/)
+    expect(SYSTEM_EQUIPO).toMatch(/Tú no haces la acción/)
+  })
+})
+
 describe('piezas', () => {
   it('historial: solo texto, empieza con la persona, alterna y no deja la última pregunta colgada', () => {
     expect(historialValido([{ rol: 'asistente', texto: 'hola' }, { rol: 'persona', texto: 'a' }, { rol: 'persona', texto: 'b' }, { rol: 'asistente', texto: 'c' }, { rol: 'sistema', texto: 'x' }, { rol: 'persona', texto: 'd' }]))
@@ -58,7 +73,7 @@ describe('piezas', () => {
     expect(llamadaDe('buscar_cliente', { texto: 'Vea' })).toEqual({ fn: 'buscar_clientes_pos', args: { q: 'Vea', limite: 8 } })
     expect(llamadaDe('ficha_cliente', { customer_id: '80902675-84a1-4c5e-993a-11074cfab684' })).toEqual({ fn: 'cliente_360', args: { p_customer: '80902675-84a1-4c5e-993a-11074cfab684' } })
     expect(llamadaDe('pedido', { folio: ' S1234 ' })).toEqual({ fn: 'ia_eq_pedido', args: { p_folio: 'S1234' } })
-    expect(HERRAMIENTAS_EQUIPO.map((h) => h.name)).toEqual(['buscar_cliente', 'ficha_cliente', 'conversaciones', 'pedido', 'existencias', 'operacion', 'cifras_negocio'])
+    expect(HERRAMIENTAS_EQUIPO.map((h) => h.name)).toEqual(['buscar_cliente', 'ficha_cliente', 'conversaciones', 'pedido', 'existencias', 'operacion', 'cifras_negocio', 'preparar_boton'])
   })
   it('operación en vivo: existencias y pendientes por tema; lo inválido no llega a la base', () => {
     expect(llamadaDe('existencias', { producto: ' Golden ' })).toEqual({ fn: 'ia_eq_existencias', args: { p_texto: 'Golden' } })

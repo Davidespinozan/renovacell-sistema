@@ -30,6 +30,7 @@ import { diaNegocio, hoyNegocio } from '../../data/periodo'
 import { statusView, seSurteSinPago } from '../doctor/orderStatus'
 import { etapaSeguimiento, fechaHora, useSeguimiento } from '../../data/ops/seguimientoVenta'   // TRAZABILIDAD (26 nov)
 import { Cargando, Vacio } from '../../app/EmptyState'
+import { tomarFiltro } from '../../data/store/filtroInicial'
 import { fmtDate, money } from '../../lib/format'
 
 export type FiltroVentas = 'mes' | 'cobrar' | 'todos'
@@ -99,9 +100,11 @@ const FILTROS: Array<{ k: FiltroVentas; label: string }> = [
 export function MisVentas() {
   const { data: pedidos, loading } = useAllOrders()
   const { data: productos } = useProducts()
-  const [filtro, setFiltro] = useState<FiltroVentas>(filtroInicial)
+  // ROBOTSITO (10 dic 2026): «Abrir la venta S123» llega como 'buscar:S123': abre Mis ventas ya filtrada a ese folio.
+  const [llegada] = useState(() => { const f = tomarFiltro('mis_ventas'); return f?.startsWith('buscar:') ? f.slice(7) : '' })
+  const [filtro, setFiltro] = useState<FiltroVentas>(llegada ? 'todos' : filtroInicial)
   const [abierto, setAbierto] = useState<string | null>(null)
-  const [buscar, setBuscar] = useState('')
+  const [buscar, setBuscar] = useState(llegada)
   const mes = hoyNegocio().slice(0, 7)
 
   const nombreProducto = useMemo(() => {

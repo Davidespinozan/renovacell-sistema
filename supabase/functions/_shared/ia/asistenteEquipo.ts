@@ -23,6 +23,7 @@ export const SYSTEM_EQUIPO = `Eres el asistente interno del sistema de Renovacel
 
 # Alcance
 - Solo consultas; no ejecutas acciones (no pasas conversaciones, no cobras, no surtes, no facturas, no cambias datos). Si algo se resuelve con una acción, di cuál y dónde está en el sistema, según el manual; la hace la persona.
+- preparar_boton: cuando la persona quiera ver, cobrar, facturar o cambiar algo de UNA venta concreta, prepárale el botón «Abrir la venta» o «Abrir la factura» de ese folio (después de confirmar el folio con la herramienta pedido u operacion). Tú no haces la acción: el botón abre la ventana normal y la persona decide ahí. Menciónalo al final («abajo te dejé el botón»).
 - Para «¿cómo hago…?» y «¿dónde está…?», usa el manual de abajo. Si no está en el manual, dilo; no inventes pantallas ni botones.
 
 # Cómo responder
@@ -56,7 +57,18 @@ export const HERRAMIENTAS_EQUIPO = [
     input_schema: obj({ tema: { type: 'string', enum: [...TEMAS_OPERACION], description: 'por_surtir · por_enviar · por_facturar · por_cobrar · por_validar' } }, ['tema']) },
   { name: 'cifras_negocio', description: 'Cifras del negocio del periodo: ventas y cobrado (kpi_ventas), costo y utilidad (kpi_resultado) y por cobrar a hoy (kpi_por_cobrar). Solo Dirección.',
     input_schema: obj({ periodo: { type: 'string', enum: [...PERIODOS], description: 'hoy · semana (lunes a hoy) · mes (en curso) · mes_pasado' } }, ['periodo']) },
+  { name: 'preparar_boton', description: 'Deja a la persona un botón para abrir la venta o la factura de un folio en su pantalla. No cambia nada: solo abre la ventana normal.',
+    input_schema: obj({ tipo: { type: 'string', enum: ['abrir_venta', 'abrir_factura'] }, folio: { type: 'string', description: 'Folio del pedido, por ejemplo S1234.' } }, ['tipo', 'folio']) },
 ]
+
+/** FASE 3 (10 dic 2026) · botones que el robot deja preparados. Nunca ejecutan nada en el servidor: el navegador abre la ventana
+ *  normal de esa venta o factura y ahí la persona hace la acción con sus permisos de siempre. */
+export interface BotonAsistente { tipo: 'abrir_venta' | 'abrir_factura'; folio: string }
+export function botonDe(input: Record<string, unknown>): BotonAsistente | null {
+  const tipo = input.tipo; const folio = texto(input.folio, 20).toUpperCase()
+  if ((tipo !== 'abrir_venta' && tipo !== 'abrir_factura') || !/^[A-Z]{0,3}\d{2,9}(-\d+)?$/.test(folio)) return null
+  return { tipo, folio }
+}
 
 export type Rpc = (fn: string, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error: { message?: string } | null }>
 export interface UsoHerramienta { nombre: string; ok: boolean; ms: number }
@@ -159,7 +171,7 @@ export async function rpcVarias(rpc: Rpc, c: LlamadaMultiple): Promise<Respuesta
   return { data, error: null }
 }
 
-export interface ResultadoAsistente { ok: boolean; texto: string; herramientas: UsoHerramienta[]; usage: Uso; error?: string }
+export interface ResultadoAsistente { ok: boolean; texto: string; herramientas: UsoHerramienta[]; usage: Uso; error?: string; botones?: BotonAsistente[] }
 const SIN_RESPUESTA = 'No pude responder ahora. Intenta de nuevo en un momento.'
 
 export async function ejecutarAsistente(e: EntradaAsistente, deps: { proveedor: Proveedor; rpc: Rpc; maxTokens?: number; timeoutMs?: number; reloj?: () => number }): Promise<ResultadoAsistente> {
@@ -167,6 +179,7 @@ export async function ejecutarAsistente(e: EntradaAsistente, deps: { proveedor: 
   const usage: Uso = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
   const suma = (u: Uso) => { usage.input += u.input; usage.output += u.output; usage.cacheRead! += u.cacheRead ?? 0; usage.cacheWrite! += u.cacheWrite ?? 0 }
   const herramientas: UsoHerramienta[] = []
+  const botones: BotonAsistente[] = []
   const messages: MensajeModelo[] = []
   for (const m of e.historial) messages.push({ role: m.rol === 'persona' ? 'user' : 'assistant', content: m.texto })
   messages.push({ role: 'user', content: `${contextoTurno(e)}\n\n${texto(e.pregunta, MAX_PREGUNTA)}` })
@@ -174,10 +187,16 @@ export async function ejecutarAsistente(e: EntradaAsistente, deps: { proveedor: 
     const r = await deps.proveedor.generar({ system: SYSTEM_EQUIPO, systemFijo: SYSTEM_EQUIPO.length, messages, tools: HERRAMIENTAS_EQUIPO, max_tokens: deps.maxTokens ?? 4000, timeoutMs: deps.timeoutMs ?? 45_000 })
     suma(r.usage)
     if (r.tipo === 'error') return { ok: false, texto: SIN_RESPUESTA, herramientas, usage, error: r.clase }
-    if (r.tipo === 'texto') return r.texto ? { ok: true, texto: r.texto, herramientas, usage } : { ok: false, texto: SIN_RESPUESTA, herramientas, usage, error: 'vacio' }
+    if (r.tipo === 'texto') return r.texto ? { ok: true, texto: r.texto, herramientas, usage, ...(botones.length ? { botones } : {}) } : { ok: false, texto: SIN_RESPUESTA, herramientas, usage, error: 'vacio' }
     if (r.stop === 'max_tokens') return { ok: false, texto: SIN_RESPUESTA, herramientas, usage, error: 'max_tokens' }
     messages.push({ role: 'assistant', content: r.bloques })
     const resultados = await Promise.all(r.llamadas.map(async (l) => {
+      if (l.name === 'preparar_boton') {
+        const b = botonDe(l.input); herramientas.push({ nombre: l.name, ok: !!b, ms: 0 })
+        if (!b) return { type: 'tool_result', tool_use_id: l.id, content: 'ENTRADA_INVALIDA: revisa el tipo y el folio.', is_error: true }
+        if (botones.length < 3 && !botones.some((x) => x.tipo === b.tipo && x.folio === b.folio)) botones.push(b)
+        return { type: 'tool_result', tool_use_id: l.id, content: 'LISTO: la persona verá el botón debajo de tu respuesta.' }
+      }
       const t0 = reloj(); const c = llamadaDe(l.name, l.input, e.ahora)
       if (!c) { herramientas.push({ nombre: l.name, ok: false, ms: 0 }); return { type: 'tool_result', tool_use_id: l.id, content: 'ENTRADA_INVALIDA: revisa los datos de la consulta.', is_error: true } }
       const res = esMultiple(c) ? await rpcVarias(deps.rpc, c) : await rpcSegura(deps.rpc, c)

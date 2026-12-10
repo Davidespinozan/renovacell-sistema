@@ -48,6 +48,9 @@ Renovacell es una distribuidora de productos médicos y antiedad para doctores (
 - Luego las secciones Productos, Entrega (cómo y a dónde va, y su seguimiento), Cobro (crédito, pagos y devoluciones), Notas y avisos al cliente.
 - Hasta abajo, en «Otras acciones»: «Cambio de producto», «Devolver / Corregir» y «Cancelar pedido».
 
+## El robot («Pregúntale al sistema», botón abajo a la derecha)
+Responde cómo se usa el sistema y datos al momento (cifras del negocio para Dirección, existencias y caducidades, pendientes por surtir, enviar, facturar, cobrar o validar), cada quien con lo que su rol ve. Al entrar, una vez al día, muestra junto al robot un aviso «Para hoy» con lo urgente; tocar un renglón le pregunta al robot por esos casos. El robot no cambia nada: cuando hace falta actuar en una venta deja un botón para abrir la venta o la factura, que abre la ventana normal, y ahí la persona hace la acción.
+
 ## Finanzas (Dirección · Finanzas → «Finanzas»)
 Arriba se elige el periodo («Este mes», «Mes pasado», «Todo») y está «Exportar» (el estado de resultados). Luego 4 cifras: Vendido, Cobrado (dinero que entró en el periodo), Por cobrar (a hoy; en rojo si hay vencido) y Por pagar (compras a proveedor sin pagar). Debajo, a la izquierda el estado de resultados (ventas, costo, utilidad bruta, gastos, mermas, utilidad neta) y a la derecha la cobranza (porcentaje cobrado de lo vendido y su desglose). Si falta costo de algo vendido sale una línea amarilla «Costo incompleto» con «Ver detalle»: mientras falte, la utilidad no es confiable. Hasta abajo, «Gastos» (con «Registrar gasto» y el total por categoría) y «Por pagar a proveedores» con su botón «Pagar».
 

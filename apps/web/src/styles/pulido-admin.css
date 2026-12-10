@@ -206,7 +206,7 @@ tr.vd-elegida > td:first-child{box-shadow:inset 3px 0 0 var(--green-deep)}
 .sw-switch{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;margin-bottom:16px;border:1px solid var(--line);border-radius:12px;cursor:pointer;font-size:13.5px}
 .sw-switch input{margin-top:3px}
 .sw-switch small{color:var(--ink-3);font-size:12px}
-.sw-marca{display:grid;grid-template-columns:200px minmax(0,1fr);gap:20px;align-items:start}
+.sw-marca{display:grid;grid-template-columns:minmax(360px,440px) minmax(0,1fr);gap:24px;align-items:start}.sw-marca > *{min-width:0}@media (max-width:1250px){.sw-marca{grid-template-columns:minmax(0,1fr)}}
 .sw-fotos{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:14px}
 .sw-foto,.sw-tarjeta{border:1px solid var(--line);border-radius:14px;padding:12px 14px;background:var(--ds-surface-2,#fafafa)}
 .sw-foto-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;font-size:13px}

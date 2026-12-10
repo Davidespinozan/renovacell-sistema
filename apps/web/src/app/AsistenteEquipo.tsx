@@ -3,16 +3,47 @@
 // `asistente-equipo` responde con los permisos de quien pregunta.
 // 10 dic 2026 (David): burbuja abajo a la derecha (ya no en el encabezado), scroll arreglado e HISTORIAL: cada plática se
 // guarda en la base (ia_eq_consultas.conversacion) y cada quien ve y retoma solo las suyas.
-import React, { useEffect, useRef, useState } from 'react'
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { Send, X, History, SquarePen, ChevronRight } from 'lucide-react'
 /** 10 dic 2026 · el robotsito de Renovacell (Higgsfield, opción 5 elegida por David) en lugar de las estrellitas. */
 const ROBOT = '/brand/robot-asistente.png'
-import { supabase } from '../lib/supabase'
+import { supabase, currentUserId } from '../lib/supabase'
 import { useRole } from '../auth/RoleContext'
+import { hoyNegocio } from '../data/periodo'
+import { getSnapshotAll } from '../data/store/ordersStore'
+import { pedirFiltro } from '../data/store/filtroInicial'
+import type { OrderWithItems } from '../data/hooks/useOrders'
+const VentanaFactura = lazy(() => import('../screens/admin/FacturarDesdeVenta').then((m) => ({ default: m.VentanaFactura })))
 
 export type Invocar = (fn: string, opts: { body: Record<string, unknown> }) => Promise<{ data: unknown; error: unknown }>
 const invocarPorDefecto: Invocar = (fn, opts) => supabase.functions.invoke(fn, opts) as unknown as Promise<{ data: unknown; error: unknown }>
-interface Msg { rol: 'persona' | 'asistente'; texto: string; error?: boolean }
+/** FASE 3 (10 dic 2026): botón que el robot deja preparado. Solo abre la ventana normal; la acción la hace la persona. */
+export interface BotonAsistente { tipo: 'abrir_venta' | 'abrir_factura'; folio: string }
+interface Msg { rol: 'persona' | 'asistente'; texto: string; error?: boolean; botones?: BotonAsistente[] }
+const botonesValidos = (v: unknown): BotonAsistente[] => (Array.isArray(v) ? v : [])
+  .filter((b): b is BotonAsistente => !!b && (b.tipo === 'abrir_venta' || b.tipo === 'abrir_factura') && typeof b.folio === 'string' && /^[A-Z0-9-]{2,20}$/.test(b.folio)).slice(0, 3)
+export const textoBoton = (b: BotonAsistente) => (b.tipo === 'abrir_factura' ? `Abrir la factura de ${b.folio}` : `Abrir la venta ${b.folio}`)
+
+/** FASE 2 (10 dic 2026): al entrar, el robot avisa lo urgente del día (una vez por día). Mismas consultas que usa al responder. */
+export interface AvisoDia { tema: string; total: number; texto: string; pregunta: string }
+export type LeerPendientes = (rol: string) => Promise<AvisoDia[]>
+type TemaAviso = { tema: string; uno: string; varios: string; pregunta: string }
+const T = (tema: string, uno: string, varios: string, pregunta: string): TemaAviso => ({ tema, uno, varios, pregunta })
+export const TEMAS_AVISO: Record<string, TemaAviso[]> = {
+  admin: [T('por_validar', 'pago por validar', 'pagos por validar', '¿Qué pagos faltan por validar?'), T('por_facturar', 'venta por facturar', 'ventas por facturar', '¿Qué ventas faltan por facturar este mes?'), T('por_surtir', 'pedido por surtir', 'pedidos por surtir', '¿Qué pedidos faltan por surtir?')],
+  pos: [T('por_facturar', 'venta tuya por facturar', 'ventas tuyas por facturar', '¿Qué ventas mías faltan por facturar?'), T('por_cobrar', 'venta tuya por cobrar', 'ventas tuyas por cobrar', '¿Qué ventas mías faltan por cobrar?')],
+  warehouse: [T('por_surtir', 'pedido por surtir', 'pedidos por surtir', '¿Qué pedidos faltan por surtir?'), T('por_enviar', 'pedido empacado por enviar', 'pedidos empacados por enviar', '¿Qué pedidos empacados faltan por enviar?')],
+  packing: [T('por_surtir', 'pedido por surtir', 'pedidos por surtir', '¿Qué pedidos faltan por surtir?'), T('por_enviar', 'pedido empacado por enviar', 'pedidos empacados por enviar', '¿Qué pedidos empacados faltan por enviar?')],
+}
+type RpcSuelta = { rpc: (fn: string, a: Record<string, unknown>) => PromiseLike<{ data: unknown; error: unknown }> }
+const leerPendientesPorDefecto: LeerPendientes = async (rol) => {
+  const r = await Promise.all((TEMAS_AVISO[rol] ?? []).map(async (t) => {
+    const { data, error } = await (supabase as unknown as RpcSuelta).rpc('ia_eq_operacion', { p_tema: t.tema })
+    const total = error ? 0 : Number((data as { total?: number } | null)?.total ?? 0)
+    return { tema: t.tema, total, texto: `${total} ${total === 1 ? t.uno : t.varios}`, pregunta: t.pregunta }
+  }))
+  return r.filter((a) => a.total > 0)
+}
 export interface Platica { id: string; titulo: string; at: string; msgs: Msg[] }
 export type LeerHistorial = () => Promise<Platica[]>
 interface FilaConsulta { conversacion: string | null; pregunta: string; respuesta: string | null; error: string | null; created_at: string }
@@ -63,8 +94,21 @@ export function mensajeError(e: unknown): string {
   return 'No pude responder ahora. Intenta de nuevo.'
 }
 
-export function AsistenteEquipo({ invocar = invocarPorDefecto, pantalla, leerHistorial = leerPorDefecto }: { invocar?: Invocar; pantalla?: string | null; leerHistorial?: LeerHistorial }) {
+export function AsistenteEquipo({ invocar = invocarPorDefecto, pantalla, leerHistorial = leerPorDefecto, rol, uid, nombre, leerPendientes = leerPendientesPorDefecto, abrirBoton }: {
+  invocar?: Invocar; pantalla?: string | null; leerHistorial?: LeerHistorial
+  rol?: string; uid?: string | null; nombre?: string; leerPendientes?: LeerPendientes; abrirBoton?: (b: BotonAsistente) => void
+}) {
   const [abierto, setAbierto] = useState(false)
+  const [avisos, setAvisos] = useState<AvisoDia[]>([])
+  const [burbuja, setBurbuja] = useState(false)
+  const claveAviso = `ae-aviso:${uid ?? 'yo'}:${hoyNegocio()}`
+  useEffect(() => {
+    if (!rol || !TEMAS_AVISO[rol]) return
+    let vivo = true
+    leerPendientes(rol).then((a) => { if (!vivo) return; setAvisos(a); try { if (a.length && !localStorage.getItem(claveAviso)) setBurbuja(true) } catch { /* sin almacenamiento */ } }, () => {})
+    return () => { vivo = false }
+  }, [rol, uid])   // eslint-disable-line react-hooks/exhaustive-deps
+  const cerrarBurbuja = () => { setBurbuja(false); try { localStorage.setItem(claveAviso, '1') } catch { /* sin almacenamiento */ } }
   const [msgs, setMsgs] = useState<Msg[]>([])
   const [conv, setConv] = useState<string>(nuevoId)
   const [verHistorial, setVerHistorial] = useState(false)
@@ -75,7 +119,7 @@ export function AsistenteEquipo({ invocar = invocarPorDefecto, pantalla, leerHis
   const [texto, setTexto] = useState(''); const [pensando, setPensando] = useState(false)
   const fin = useRef<HTMLDivElement | null>(null); const campo = useRef<HTMLTextAreaElement | null>(null)
   useEffect(() => { fin.current?.scrollIntoView?.({ block: 'end' }) }, [msgs, pensando])
-  useEffect(() => { if (abierto) campo.current?.focus() }, [abierto])
+  useEffect(() => { if (abierto) { campo.current?.focus(); if (burbuja) cerrarBurbuja() } }, [abierto])   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { const abrir = () => setAbierto(true); window.addEventListener(EVENTO_ABRIR, abrir); return () => window.removeEventListener(EVENTO_ABRIR, abrir) }, [])
   const preguntar = async (q: string) => {
     const pregunta = q.trim(); if (!pregunta || pensando) return
@@ -83,13 +127,22 @@ export function AsistenteEquipo({ invocar = invocarPorDefecto, pantalla, leerHis
     setMsgs((m) => [...m, { rol: 'persona', texto: pregunta }]); setTexto(''); setPensando(true)
     const { data, error } = await invocar('asistente-equipo', { body: { pregunta, historial, pantalla: pantalla ?? null, conversacion: conv } })
     setPensando(false)
-    const d = data as { ok?: boolean; respuesta?: string } | null
+    const d = data as { ok?: boolean; respuesta?: string; botones?: unknown } | null
     if (error || !d?.respuesta) { setMsgs((m) => [...m, { rol: 'asistente', texto: mensajeError(error), error: true }]); return }
-    setMsgs((m) => [...m, { rol: 'asistente', texto: d.respuesta!, error: d.ok === false }])
+    const botones = abrirBoton ? botonesValidos(d.botones) : []
+    setMsgs((m) => [...m, { rol: 'asistente', texto: d.respuesta!, error: d.ok === false, ...(botones.length ? { botones } : {}) }])
   }
-  if (!abierto) return (
-    <button type="button" className="ae-lanzador" onClick={() => setAbierto(true)} aria-label="Pregúntale al sistema" title="Pregúntale al sistema" data-testid="ae-abrir"><img src={ROBOT} alt="" className="ae-robot" draggable={false} /></button>
-  )
+  const preguntarAviso = (a: AvisoDia) => { setAbierto(true); setVerHistorial(false); void preguntar(a.pregunta) }
+  if (!abierto) return (<>
+    {burbuja && avisos.length > 0 && (
+      <div className="ae-aviso" role="status" data-testid="ae-aviso">
+        <button type="button" className="ae-aviso-x" onClick={cerrarBurbuja} aria-label="Cerrar aviso"><X size={14} /></button>
+        <b>{nombre ? `Hola, ${nombre}.` : 'Hola.'} Para hoy:</b>
+        {avisos.map((a) => <button key={a.tema} type="button" className="ae-aviso-item" onClick={() => { cerrarBurbuja(); preguntarAviso(a) }} data-testid="ae-aviso-item">{a.texto}<ChevronRight size={14} aria-hidden /></button>)}
+      </div>
+    )}
+    <button type="button" className="ae-lanzador" onClick={() => setAbierto(true)} aria-label="Pregúntale al sistema" title="Pregúntale al sistema" data-testid="ae-abrir"><img src={ROBOT} alt="" className="ae-robot" draggable={false} />{avisos.length > 0 && <span className="ae-punto" aria-hidden />}</button>
+  </>)
   return (
     <section className="ae-panel" role="dialog" aria-label="Pregúntale al sistema" data-testid="ae-panel" onKeyDown={(e) => { if (e.key === 'Escape') setAbierto(false) }}>
       <header className="ae-head">
@@ -117,11 +170,15 @@ export function AsistenteEquipo({ invocar = invocarPorDefecto, pantalla, leerHis
       <div className="ae-hilo" aria-live="polite">
         {msgs.length === 0 && (
           <div className="ae-vacio">
-            <p>Pregunta cómo se hace algo en el sistema o qué pasó con un cliente, una conversación o un pedido. Solo consulto: no cambio nada, y veo lo mismo que tú puedes ver.</p>
+            <p>Pregunta cómo se hace algo, qué pasó con un cliente o un pedido, o cómo va el día (ventas, existencias, pendientes). Yo no cambio nada: si hace falta, te dejo el botón para abrir la venta o la factura. Veo lo mismo que tú puedes ver.</p>
+            {avisos.length > 0 && <div className="ae-hoy"><div className="ae-hist-tit">Lo de hoy</div>{avisos.map((a) => <button key={a.tema} type="button" className="ae-ejemplo ae-ejemplo--hoy" onClick={() => void preguntar(a.pregunta)} data-testid="ae-hoy">{a.texto}</button>)}</div>}
             {EJEMPLOS.map((x) => <button key={x} type="button" className="ae-ejemplo" onClick={() => void preguntar(x)} data-testid="ae-ejemplo">{x}</button>)}
           </div>
         )}
-        {msgs.map((m, i) => <div key={i} className={`ae-msg ae-msg--${m.rol}${m.error ? ' ae-msg--error' : ''}`} data-testid={`ae-msg-${m.rol}`}>{m.rol === 'asistente' ? textoRico(m.texto) : m.texto}</div>)}
+        {msgs.map((m, i) => <React.Fragment key={i}>
+          <div className={`ae-msg ae-msg--${m.rol}${m.error ? ' ae-msg--error' : ''}`} data-testid={`ae-msg-${m.rol}`}>{m.rol === 'asistente' ? textoRico(m.texto) : m.texto}</div>
+          {m.botones && abrirBoton && <div className="ae-botones">{m.botones.map((b) => <button key={b.tipo + b.folio} type="button" className="ae-boton" data-testid="ae-boton" onClick={() => { abrirBoton(b); setAbierto(false) }}>{textoBoton(b)}<ChevronRight size={15} aria-hidden /></button>)}</div>}
+        </React.Fragment>)}
         {pensando && <div className="ae-msg ae-msg--asistente ae-pensando" data-testid="ae-pensando">Buscando…</div>}
         <div ref={fin} />
       </div>
@@ -137,7 +194,20 @@ export function AsistenteEquipo({ invocar = invocarPorDefecto, pantalla, leerHis
 
 /** Solo personal con sesión. */
 export function AsistenteEquipoPuerta() {
-  const { role, user, screen } = useRole()
+  const { role, user, screen, setScreen } = useRole()
+  const [factura, setFactura] = useState<OrderWithItems | null>(null)
   if (!user || !role || !ROLES_EQUIPO.includes(role)) return null
-  return <AsistenteEquipo pantalla={screen} />
+  // Abre la ventana normal de esa venta o factura en la pantalla que le toca a cada rol; ahí se hace la acción.
+  const abrirBoton = (b: BotonAsistente) => {
+    const o = getSnapshotAll().find((x) => (x.external_ref ?? '').toUpperCase() === b.folio)
+    if (b.tipo === 'abrir_factura' && o && (role === 'admin' || role === 'pos')) { setFactura(o); return }
+    if (role === 'admin') { if (o) pedirFiltro('av_ventas', 'pedido:' + o.id); setScreen('av_ventas'); return }
+    if (role === 'pos') { pedirFiltro('mis_ventas', 'buscar:' + b.folio); setScreen('mis_ventas'); return }
+    if (role === 'warehouse' || role === 'packing') { if (o) pedirFiltro('seguimiento', 'pedido:' + o.id); setScreen('seguimiento') }
+  }
+  const nombre = (user.name ?? '').trim().split(/\s+/)[0] ?? ''
+  return (<>
+    <AsistenteEquipo pantalla={screen} rol={role} uid={currentUserId()} nombre={nombre} abrirBoton={role === 'driver' ? undefined : abrirBoton} />
+    {factura && <Suspense fallback={null}><VentanaFactura order={factura} onClose={() => setFactura(null)} /></Suspense>}
+  </>)
 }
