@@ -32,6 +32,8 @@ Deno.serve(conCors(async (req) => {
   if (!pregunta) return json(400, { error: 'sin_pregunta', message: 'Escribe tu pregunta.' })
   if (pregunta.length > MAX_PREGUNTA) return json(400, { error: 'pregunta_larga', message: `Máximo ${MAX_PREGUNTA} caracteres.` })
 
+  // HISTORIAL (10 dic 2026): a qué plática pertenece la pregunta (la genera el navegador; solo se acepta un uuid).
+  const conversacion = typeof p?.conversacion === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(p.conversacion) ? p.conversacion : null
   const sujeto = 'uid:' + q.quien.uid
   const v = await limitarTodas(admin, [{ scope: 'ia_equipo_hora', sujeto }, { scope: 'ia_equipo_tokens_dia', sujeto: 'global', costo: 8000 }])
   if (!v.permitido) return json(429, { error: 'limite', message: 'Hiciste muchas preguntas seguidas. Espera un rato e intenta de nuevo.' })
@@ -45,7 +47,7 @@ Deno.serve(conCors(async (req) => {
   )
   const usados = r.usage.input + r.usage.output
   if (usados > 8000) await limitar(admin, 'ia_equipo_tokens_dia', 'global', { costo: usados - 8000 }).catch(() => {})
-  await admin.from('ia_eq_consultas').insert({ profile_id: q.quien.uid, rol: q.quien.role, pregunta, respuesta: r.texto, herramientas: r.herramientas, modelo: model,
+  await admin.from('ia_eq_consultas').insert({ profile_id: q.quien.uid, rol: q.quien.role, pregunta, conversacion, respuesta: r.texto, herramientas: r.herramientas, modelo: model,
     input_tokens: r.usage.input, output_tokens: r.usage.output, error: r.error ?? null }).then(() => {}, () => {})
   return json(200, { ok: r.ok, respuesta: r.texto })
 }))
