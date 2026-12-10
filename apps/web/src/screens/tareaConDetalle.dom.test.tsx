@@ -4,6 +4,7 @@
 import React from 'react'
 import { describe, it, expect, afterEach, vi } from 'vitest'
 import { render, screen, cleanup, fireEvent } from '@testing-library/react'
+vi.mock('./admin/FacturarDesdeVenta', () => ({ VentanaFactura: ({ order }: { order: { external_ref: string } }) => <div data-testid="ventana-factura-falsa">{order.external_ref}</div> }))
 import { ListaTareas, type Task } from './Bandeja'
 import { tomarFiltro } from '../data/store/filtroInicial'
 
@@ -33,5 +34,15 @@ describe('pendientes de Inicio con qué hacer', () => {
     fireEvent.click(screen.getByText('Envíos atorados'))
     fireEvent.click(screen.getByTestId('tarea-ver-todo'))
     expect(onGo).toHaveBeenLastCalledWith('seguimiento')
+  })
+  it('«Ventas por facturar»: tocar una venta abre su factura ahí mismo, sin cambiar de pantalla', async () => {
+    const onGo = vi.fn()
+    const pedido = { id: 'o9', external_ref: 'S9' } as never
+    render(<ListaTareas tareas={[{ id: 'cfdi', icon: 'receipt', title: 'Ventas por facturar', detail: 'z', count: 1, tone: 'warn', screen: 'mis_ventas', queHacer: 'Toca cada venta.',
+      items: [{ id: 'o9', titulo: 'S9 · Carla', motivo: 'Pagada · lista para timbrar', facturar: pedido }] }]} onGo={onGo} />)
+    fireEvent.click(screen.getByText('Ventas por facturar'))
+    fireEvent.click(screen.getByText('S9 · Carla'))
+    expect(await screen.findByTestId('ventana-factura-falsa')).toHaveTextContent('S9')
+    expect(onGo).not.toHaveBeenCalled()
   })
 })

@@ -4,7 +4,8 @@
 // el siguiente pendiente). Es la funcionalidad "Muy Alta" pedida por todos.
 // CHV2-B · El constructor de tareas (`useBandeja`) es ÚNICO: Mi bandeja muestra la cola completa e
 // Inicio muestra su subconjunto superior con el MISMO resultado — no pueden contradecirse.
-import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react'
+const VentanaFactura = lazy(() => import('./admin/FacturarDesdeVenta').then((m) => ({ default: m.VentanaFactura })))
 import { pedirFiltro } from '../data/store/filtroInicial'
 import { Icon, type IconName } from '../app/icons'
 import { useRole } from '../auth/RoleContext'
@@ -23,11 +24,12 @@ import { useSaludSistema } from '../data/hooks/useSaludSistema'
 import { useAtencionComercial, fuenteComercial, type EstadoAtencionComercial } from '../data/store/atencionStore'   // CHV2-B
 import { solicitudesVendedor, activasVendedor, intervencionDireccion, TEXTO_HORARIO_PENDIENTE } from '../data/ops/atencionComercial'
 import { tieneCfdi } from '../data/ops/cfdi'
+import { vendedorDe } from '../data/comisiones'
 import type { ColaItem } from '../data/ops/chat'
 import { clasificarDeclaraciones } from '../data/ops/pagosPendientes'
 import { useRevisionEconomica } from '../data/hooks/useRevisionEconomica'
 import { useSolicitudesCancelacion } from '../data/ops/cancelacionSolicitud'
-import { hasSupabase } from '../lib/supabase'
+import { hasSupabase, currentUserId } from '../lib/supabase'
 import { isSurtible, diagnoseShipment } from '../data/ops/seguimiento'
 import { metodoPrometido, diagnosticoEnAlmacen } from '../data/ops/seguimientoVista'
 import { driverName } from '../data/mock/shipments'
@@ -49,9 +51,20 @@ export interface Task { id: string; icon: IconName; title: string; detail: strin
   /** QUÉ HACER (10 dic 2026, David: «les picas y no te dejan claro qué hay que decidir o vigilar»): con `items`, tocar el
    *  renglón abre una hoja con qué hacer y los casos exactos, cada uno con su motivo y su botón para abrirlo. */
   queHacer?: string; items?: TaskItem[]; verTodo?: string }
-export interface TaskItem { id: string; titulo: string; detalle?: string; motivo?: string; abrir?: { screen: string; filtro?: string } }
+export interface TaskItem { id: string; titulo: string; detalle?: string; motivo?: string; abrir?: { screen: string; filtro?: string }
+  /** VENTAS POR FACTURAR (10 dic 2026): el caso abre directo la ventana de la factura de esa venta, sin cambiar de pantalla. */
+  facturar?: OrderWithItems }
 
 const isEmitida = (o: OrderWithItems) => tieneCfdi(o) // reconoce 'emitida' Y 'timbrada' (fuente única)
+// VENTAS POR FACTURAR (10 dic 2026, Dirección: «ponme en mis pendientes las ventas pendientes de facturar»; aplica también
+// a Ventas porque ellos facturan): el cliente pidió factura y todavía no se timbra.
+const porFacturar = (o: OrderWithItems) => o.status !== 'cancelled' && o.status !== 'draft' && !!o.invoice_requested && !isEmitida(o)
+const QUE_HACER_FACTURAR = 'Estos clientes pidieron factura y todavía no se timbra. Toca cada venta: se abre su factura. Revisa o captura los datos fiscales y usa «Timbrar factura». Solo se timbra lo que ya está pagado.'
+function casoFacturar(o: OrderWithItems, pagado: boolean): TaskItem {
+  const rfc = ((o.invoice_meta ?? {}) as { receiver?: { rfc?: string } }).receiver?.rfc
+  return { id: o.id, titulo: `${o.external_ref ?? 'Pedido'} · ${capitalizarNombre(clienteDePedido(o).name || '') || 'Cliente'}`, detalle: money(Number(o.total ?? 0)),
+    motivo: !pagado ? 'Falta que quede pagada' : !rfc ? 'Pagada · faltan sus datos fiscales' : 'Pagada · lista para timbrar', facturar: o }
+}
 const notCancelled = (o: OrderWithItems) => o.status !== 'cancelled'
 const PESO: Record<Tone, number> = { dang: 0, warn: 1, neu: 2 }
 /** Orden de urgencia estable (Inicio): primero lo crítico, luego advertencias, luego informativo. */
@@ -123,7 +136,7 @@ function useTareasBase(): Task[] {
       const pedidoItem = (o: OrderWithItems | undefined, id: string, motivo: string, screen = 'av_ventas', detalle?: string): TaskItem =>
         ({ id, titulo: `${o?.external_ref ?? 'Pedido'} · ${cliente(o)}`, detalle: detalle ?? (o ? money(Number(o.total ?? 0)) : undefined), motivo, abrir: { screen, filtro: `pedido:${id}` } })
       const atorados = orders.filter((o) => ['packed', 'shipped'].includes(o.status ?? '') && diagnoseShipment(o, shipments.find((s) => s.order_id === o.id && (s.paquete ?? 0) === 0)).stuck)
-      const porEmitir = orders.filter((o) => notCancelled(o) && o.invoice_requested && !isEmitida(o))
+      const porEmitir = orders.filter(porFacturar)
       const porCobrar = orders.filter((o) => notCancelled(o) && (byOrder[o.id]?.saldo ?? (o.payment_status === 'paid' ? 0 : o.total ?? 0)) > 0.0001)
 
       if (cancelaciones.length) t.push({ id: 'cancelaciones', icon: 'receipt', title: 'Solicitudes de cancelación', detail: 'Alguien del equipo pidió cancelar un pedido: apruébalo o recházalo con nota.', count: cancelaciones.length, tone: 'dang', screen: 'av_ventas', filtro: 'todo',
@@ -138,9 +151,9 @@ function useTareasBase(): Task[] {
       if (atorados.length) t.push({ id: 'atorados', icon: 'truck', title: 'Envíos atorados', detail: 'Ya pasó su fecha o están preparados sin salir.', count: atorados.length, tone: 'dang', screen: 'seguimiento',
         queHacer: 'Estos envíos ya pasaron su fecha o están preparados y no han salido. Abre cada uno: si la paquetería marca incidencia, revisa el rastreo y avísale al cliente; si sigue en Almacén, pide que salga hoy.',
         items: atorados.map((o) => pedidoItem(o, o.id, diagnoseShipment(o, shipments.find((s) => s.order_id === o.id && (s.paquete ?? 0) === 0)).reason || 'Atrasado', 'seguimiento')), verTodo: 'Ver todo el seguimiento' })
-      if (porEmitir.length) t.push({ id: 'cfdi', icon: 'receipt', title: 'CFDI por emitir', detail: 'El cliente pidió factura y todavía no se timbra.', count: porEmitir.length, tone: 'warn', screen: 'av_fin', filtro: 'por_emitir',
-        queHacer: 'Estos clientes pidieron factura y todavía no se timbra. Abre cada uno y usa «Timbrar factura»; si faltan datos fiscales, captúralos primero. Solo se timbra lo que ya está pagado.',
-        items: porEmitir.map((o) => pedidoItem(o, o.id, o.payment_status === 'paid' ? 'Pagado: listo para timbrar' : 'Falta que quede pagado', 'av_fin')), verTodo: 'Ver Facturación' })
+      if (porEmitir.length) t.push({ id: 'cfdi', icon: 'receipt', title: 'Ventas por facturar', detail: 'El cliente pidió factura y todavía no se timbra.', count: porEmitir.length, tone: 'warn', screen: 'av_fin', filtro: 'por_emitir',
+        queHacer: QUE_HACER_FACTURAR,
+        items: porEmitir.map((o) => casoFacturar(o, (byOrder[o.id]?.estado_pago ?? o.payment_status) === 'paid')), verTodo: 'Ver Facturación' })
       if (porCobrar.length) t.push({ id: 'cobrar', icon: 'receipt', title: 'Por cobrar', detail: 'Pedidos con saldo pendiente de pago.', count: porCobrar.length, tone: 'neu', screen: 'av_fin', filtro: 'por_cobrar',
         queHacer: 'Pedidos con dinero pendiente. Revisa con el vendedor si ya pagaron (se registra en «Cobrar pedidos») o si hay que darle seguimiento al cliente.',
         items: porCobrar.map((o) => pedidoItem(o, o.id, `Falta ${money(byOrder[o.id]?.saldo ?? Number(o.total ?? 0))}${byOrder[o.id]?.credito_autorizado ? ` · crédito${byOrder[o.id]?.due_date ? ` vence ${fmtDate(byOrder[o.id]!.due_date!)}` : ''}` : ''}`)), verTodo: 'Ver Facturación' })
@@ -184,6 +197,14 @@ function useTareasBase(): Task[] {
     }
 
     if (role === 'pos') {
+      // Sus ventas (acreditadas a él o capturadas por él) que el cliente pidió facturar y no se han timbrado.
+      const email = (user?.email ?? '').trim().toLowerCase()
+      const uid = email ? currentUserId() : null
+      const mias = orders.filter((o) => porFacturar(o) && ((!!email && (vendedorDe(o, [{ id: uid ?? undefined, email, name: '' }]) ?? '').toLowerCase() === email)
+        || (!!uid && ((o.shipping_meta ?? {}) as { placed_by_id?: string | null }).placed_by_id === uid)))
+      if (mias.length) t.push({ id: 'cfdi', icon: 'receipt', title: 'Ventas por facturar', detail: 'Tus clientes pidieron factura y todavía no se timbra.', count: mias.length, tone: 'warn', screen: 'mis_ventas',
+        queHacer: QUE_HACER_FACTURAR,
+        items: mias.map((o) => casoFacturar(o, (byOrder[o.id]?.estado_pago ?? o.payment_status) === 'paid')), verTodo: 'Ir a Mis ventas' })
     }
 
     return t
@@ -264,9 +285,10 @@ export function ListaTareas({ tareas, limite, onGo }: { tareas: Task[]; limite?:
 /** Renglón que, si trae casos, abre la hoja «qué hacer + casos»; si no, va directo a su pantalla. */
 function TareaConDetalle({ task, onGo }: { task: Task; onGo: (screen: string) => void }) {
   const [abierta, setAbierta] = useState(false)
+  const [facturando, setFacturando] = useState<OrderWithItems | null>(null)
   const ir = (screen: string, filtro?: string) => { setAbierta(false); if (filtro) pedirFiltro(screen, filtro); onGo(screen) }
   const verTodo = () => ir(task.screen!, task.filtro)
-  if (!task.items?.length) return <TaskRow task={task} onGo={verTodo} />
+  if (!task.items?.length && !facturando) return <TaskRow task={task} onGo={verTodo} />
   return (
     <>
       <TaskRow task={task} onGo={() => setAbierta(true)} />
@@ -277,7 +299,7 @@ function TareaConDetalle({ task, onGo }: { task: Task; onGo: (screen: string) =>
             <div className="tarea-quehacer" data-testid="tarea-quehacer"><b>Qué hacer</b><span>{task.queHacer}</span></div>
           )}
           <div className="tasklist">
-            {task.items.map((it) => {
+            {(task.items ?? []).map((it) => {
               const cuerpo = (
                 <>
                   <span className="taskrow-tx">
@@ -285,9 +307,10 @@ function TareaConDetalle({ task, onGo }: { task: Task; onGo: (screen: string) =>
                     {it.motivo && <span className="taskrow-d" style={{ color: toneFg[task.tone] }}>{it.motivo}</span>}
                   </span>
                   {it.detalle && <span className="ms" style={{ whiteSpace: 'nowrap' }}>{it.detalle}</span>}
-                  {it.abrir && <span className="taskrow-ch" aria-hidden><Icon name="chevronRight" /></span>}
+                  {(it.abrir || it.facturar) && <span className="taskrow-ch" aria-hidden><Icon name="chevronRight" /></span>}
                 </>
               )
+              if (it.facturar) { const o = it.facturar; return <button key={it.id} type="button" className="taskrow clickrow" onClick={() => { setAbierta(false); setFacturando(o) }} data-testid="tarea-caso">{cuerpo}</button> }
               return it.abrir
                 ? <button key={it.id} type="button" className="taskrow clickrow" onClick={() => ir(it.abrir!.screen, it.abrir!.filtro)} data-testid="tarea-caso">{cuerpo}</button>
                 : <div key={it.id} className="taskrow" data-testid="tarea-caso">{cuerpo}</div>
@@ -295,6 +318,7 @@ function TareaConDetalle({ task, onGo }: { task: Task; onGo: (screen: string) =>
           </div>
         </div>
       </Hoja>
+      {facturando && <Suspense fallback={null}><VentanaFactura order={facturando} onClose={() => setFacturando(null)} /></Suspense>}
     </>
   )
 }

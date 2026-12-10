@@ -26,7 +26,8 @@ export function BotonFacturar({ order, className = 'btn ghost sm' }: { order: Or
   )
 }
 
-function VentanaFactura({ order, onClose }: { order: OrderWithItems; onClose: () => void }) {
+/** La ventana de factura sola (también la abre Inicio desde «Ventas por facturar»). */
+export function VentanaFactura({ order, onClose }: { order: OrderWithItems; onClose: () => void }) {
   const { data: products } = useProducts()
   const { data: doctors } = useDoctors()
   const { byOrder } = useOrderMoney()
