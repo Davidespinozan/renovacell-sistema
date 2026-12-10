@@ -3,6 +3,7 @@
 import { describe, it, expect } from 'vitest'
 import { armarGlobal, comprobanteGlobal, seleccionarGlobal, type PreparadoGlobal, type LineaFiscal } from '../../../../../supabase/functions/_shared/cfdiConceptos'
 import mig from '../../../../../supabase/migrations/20270408030000_factura_global.sql?raw'
+import migSel from '../../../../../supabase/migrations/20270409170000_global_seleccion.sql?raw'
 import edgeSrc from '../../../../../supabase/functions/cfdi/index.ts?raw'
 
 const ok = { clave_prod_serv: '53131619', clave_unidad: 'H87', objeto_imp: '02', descripcion_fiscal: 'x', validado: true }
@@ -57,7 +58,10 @@ describe('factura global mensual', () => {
       const r = seleccionarGlobal(base([v('a', 1160)]), ['a', 'zz'])
       expect(r.ok).toBe(false)
     })
-    it('timbrar exige la lista de ventas marcadas', () => {
+    it('timbrar exige la lista; un mes puede tener varias globales; nada automático', () => {
+      expect(migSel).toContain('drop index if exists public.uq_fg_mes_vivo')
+      expect(migSel).not.toMatch(/GLOBAL_YA_EXISTE/)
+      expect(migSel).toContain('except select public._fg_elegibles(p_anio, p_mes)')
       expect(edgeSrc).toContain("accion === 'global_timbrar' && (!marcadas || !marcadas.length)")
     })
   })
