@@ -93,7 +93,9 @@ function FormCambio({ order, pedidos: dados, cliente, nombreProducto, onClose, o
   const [opId] = useState(() => crypto.randomUUID())
   const clienteId = (order as { customer_id?: string | null }).customer_id ?? null
   const candidatos = useMemo(() => pedidos.filter((p) => p.id !== order.id && clienteId && (p as { customer_id?: string | null }).customer_id === clienteId
-    && !['cancelled', 'shipped', 'delivered', 'fulfilled', 'draft'].includes(p.status ?? '')), [pedidos, order.id, clienteId])
+    && !['cancelled', 'draft'].includes(p.status ?? '')), [pedidos, order.id, clienteId])
+  // «Registrar después»: si el reenvío ya viajó en la caja de otro pedido que ya salió, también se puede elegir.
+  const yaSalio = (p: { status?: string | null }) => ['shipped', 'delivered', 'fulfilled'].includes(p.status ?? '')
   const items = order.items.filter((i) => (qty[i.id] ?? 0) > 0).map((i) => ({ order_item_id: i.id, qty: qty[i.id] }))
   const monto = cobro === 'cobrar' ? Number(flete.replace(/[$,\s]/g, '')) : 0
   const listo = items.length > 0 && motivo.trim().length > 2 && (cobro !== 'cobrar' || (Number.isFinite(monto) && monto > 0))
@@ -153,9 +155,9 @@ function FormCambio({ order, pedidos: dados, cliente, nombreProducto, onClose, o
         <label><b>¿Va en la caja de otro pedido?</b>
           <select value={juntoCon} onChange={(e) => setJuntoCon(e.target.value)} style={fld} data-testid="cambio-junto">
             <option value="">No, sale solo</option>
-            {candidatos.map((c) => <option key={c.id} value={c.id}>{c.external_ref} · {money(Number(c.total ?? 0))}</option>)}
+            {candidatos.map((c) => <option key={c.id} value={c.id}>{c.external_ref} · {money(Number(c.total ?? 0))}{yaSalio(c) ? ' (ya salió)' : ''}</option>)}
           </select>
-          {candidatos.length === 0 && <small style={{ color: 'var(--ink-3)' }}>Este cliente no tiene otro pedido por salir.</small>}
+          {candidatos.length === 0 && <small style={{ color: 'var(--ink-3)' }}>Este cliente no tiene otro pedido vigente.</small>}
         </label>
         {err && <div className="pce-error" role="alert">{err}</div>}
       </div>
