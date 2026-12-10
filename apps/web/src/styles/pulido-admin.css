@@ -156,3 +156,14 @@ tr.vd-elegida > td:first-child{box-shadow:inset 3px 0 0 var(--green-deep)}
 .fg-fila input{width:18px;height:18px;flex:none;accent-color:var(--green-deep)}
 .fg-fila-tx{display:grid;gap:2px;flex:1;min-width:0}
 .fg-fila-tx small{color:var(--ink-3);font-size:12px}
+/* FACTURACIÓN MENOS SATURADA (10 dic 2026) · cifras que llevan a su lista; buscador + «Descargar» en una fila */
+.vd-resumen-cifras > .fact-kpi{display:grid;gap:2px;min-width:0;text-align:left;background:none;border:0;padding:6px 8px;margin:-6px -8px;border-radius:12px;cursor:pointer;font:inherit;color:inherit}
+.vd-resumen-cifras > .fact-kpi:hover{background:var(--bg-2,#f4f6f3)}
+.vd-resumen-cifras > .fact-kpi:not(:first-child) b{font-size:var(--ds-fs-xl)}
+.fact-barra{display:flex;gap:10px;align-items:center}
+.fact-barra .op-search{flex:1;min-width:0}
+.fact-descargar{position:relative;flex:none}
+.fact-descargar>summary{list-style:none;cursor:pointer}
+.fact-descargar>summary::-webkit-details-marker{display:none}
+.fact-descargar-menu{position:absolute;right:0;top:calc(100% + 6px);z-index:20;display:grid;gap:6px;padding:8px;background:var(--cp-surface);border:1px solid var(--line);border-radius:14px;box-shadow:var(--sh-pop);min-width:180px}
+.fact-descargar-menu .btn{width:100%;justify-content:flex-start}

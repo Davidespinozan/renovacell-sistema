@@ -9,7 +9,7 @@ import { money, fmtDate } from '../../lib/format'
 import { avisar, confirmar } from '../../app/dialogos'
 import { cfdiTimbrado as clientePorDefecto, FORMAS_TARJETA, type RespuestaCfdi, type ClienteCfdiTimbrado } from '../../data/ops/cfdiTimbrado'
 import { hoyNegocio } from '../../data/periodo'
-import type { OrderWithItems } from '../../data/hooks/useOrders'
+import { useAllOrders, type OrderWithItems } from '../../data/hooks/useOrders'
 import { clienteDePedido } from '../../data/mock/profiles'
 import { capitalizarNombre } from '../../lib/nombres'
 
@@ -151,4 +151,10 @@ export function FacturaGlobal({ cliente = clientePorDefecto, pedidos = [] }: { c
       )}
     </section>
   )
+}
+
+/** PESTAÑA «Factura global» (10 dic 2026, David: «la facturación del mes pudiéramos convertirla en una pestaña aparte»). */
+export function FacturaGlobalPantalla() {
+  const { data: pedidos } = useAllOrders()
+  return <FacturaGlobal pedidos={pedidos} />
 }

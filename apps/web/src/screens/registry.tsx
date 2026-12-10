@@ -82,6 +82,7 @@ const SitioWeb = lazyPantalla(() => import('./admin/Contenido').then((m) => m.Si
 const Precios = lazyPantalla(() => import('./admin/Precios').then((m) => m.Precios))
 const HorariosLibres = lazyPantalla(() => import('./pos/HorariosLibres').then((m) => m.HorariosLibres))   // 4 dic 2026 (Roberto)
 const Promociones = lazyPantalla(() => import('./admin/Promociones').then((m) => m.Promociones))
+const FacturaGlobalPantalla = lazyPantalla(() => import('./admin/FacturaGlobal').then((m) => m.FacturaGlobalPantalla))
 const RevisionFiscal = lazyPantalla(() => import('./admin/RevisionFiscal').then((m) => m.RevisionFiscal))
 const Comunicaciones = lazyPantalla(() => import('./admin/Comunicaciones').then((m) => m.Comunicaciones))
 const Comisiones = lazyPantalla(() => import('./admin/Comisiones').then((m) => m.Comisiones))
@@ -234,7 +235,7 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   g_diseno: () => <Pestanas grupo="g_diseno" pestanas={[{ key: 'dis_solicitudes', label: 'Solicitudes de recurso', render: () => <Solicitudes /> }, { key: 'dis_calendario', label: 'Calendario', render: () => <Calendario /> }]} />,   // MENÚ SIN DUPLICADOS (26 nov 2026) · Diseño de Dirección en una entrada
   g_finanzas: () => <Pestanas grupo="g_finanzas" pestanas={[{ key: 'av_finanzas', label: 'Finanzas', render: () => <Finanzas /> }, { key: 'av_cierre', label: 'Cierre de caja', render: () => <CierreCaja /> }]} />,
   g_cobros: () => <Pestanas grupo="g_cobros" pestanas={[{ key: 'av_pagos', label: 'Pagos por validar', render: () => <PagosPorValidar /> }, { key: 'av_links', label: 'Cobrar pedidos', render: () => <LinksPago /> }, { key: 'av_revision', label: 'Revisión económica', render: () => <RevisionEconomica /> }]} />,
-  g_facturacion: () => <Pestanas grupo="g_facturacion" pestanas={[{ key: 'av_fin', label: 'Facturación', render: () => <Facturacion /> }, { key: 'av_fiscal', label: 'Revisión fiscal', render: () => <RevisionFiscal /> }]} />,
+  g_facturacion: () => <Pestanas grupo="g_facturacion" pestanas={[{ key: 'av_fin', label: 'Facturación', render: () => <Facturacion /> }, { key: 'av_global', label: 'Factura global', render: () => <FacturaGlobalPantalla /> }, { key: 'av_fiscal', label: 'Revisión fiscal', render: () => <RevisionFiscal /> }]} />,
   g_equipo: () => <Pestanas grupo="g_equipo" pestanas={[{ key: 'av_equipo', label: 'Personas', render: () => <Equipo /> }, { key: 'av_cartera', label: 'Carteras', render: () => <Carteras /> }, { key: 'av_comisiones', label: 'Metas y comisiones', render: () => <Comisiones /> }]} />,
   g_sistema: () => <Pestanas grupo="g_sistema" pestanas={[{ key: 'av_config', label: 'Configuración', render: () => <Configuracion /> }, { key: 'av_audit', label: 'Bitácora', render: () => <Bitacora /> }, { key: 'sistema_errores', label: 'Errores', render: () => <ErroresApp /> }]} />,
 }

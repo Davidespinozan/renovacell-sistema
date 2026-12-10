@@ -288,7 +288,7 @@ export const SUBPANTALLAS: Record<string, Array<{ key: string; label: string }>>
   g_pedidos: [{ key: 'surtido', label: 'Preparar' }, { key: 'cola', label: 'Pedidos listos' }, { key: 'guia', label: 'Guías' }, { key: 'despacho', label: 'Despacho' }, { key: 'agenda_entregas', label: 'Horarios' }, { key: 'costos_envio', label: 'Costos de envío' }, { key: 'seguimiento', label: 'Seguimiento' }, { key: 'mapa_choferes', label: 'Choferes en ruta' }, { key: 'entregados', label: 'Entregados' }, { key: 'para_recoger', label: 'Para recoger' }],   // Almacén (Alberto) · ETAPAS 1 dic: Preparar · Por enviar (listos, guías, despacho, horarios, costos) · En camino (seguimiento, choferes) · Para recoger
   g_finanzas: [{ key: 'av_finanzas', label: 'Finanzas' }, { key: 'av_cierre', label: 'Cierre de caja' }],
   g_cobros: [{ key: 'av_pagos', label: 'Pagos por validar' }, { key: 'av_links', label: 'Cobrar pedidos' }, { key: 'av_revision', label: 'Revisión económica' }],
-  g_facturacion: [{ key: 'av_fin', label: 'Facturación' }, { key: 'av_fiscal', label: 'Revisión fiscal' }],
+  g_facturacion: [{ key: 'av_fin', label: 'Facturación' }, { key: 'av_global', label: 'Factura global' }, { key: 'av_fiscal', label: 'Revisión fiscal' }],
   g_equipo: [{ key: 'av_equipo', label: 'Personas' }, { key: 'av_cartera', label: 'Carteras' }, { key: 'av_comisiones', label: 'Metas y comisiones' }],
   g_sistema: [{ key: 'av_config', label: 'Configuración' }, { key: 'av_audit', label: 'Bitácora' }, { key: 'sistema_errores', label: 'Errores' }],
   // MENÚ CORTO de Almacén (26 nov 2026)

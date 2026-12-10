@@ -33,7 +33,6 @@ import { FacturarEnPartes } from './FacturarEnPartes'   // FACTURAR EN PARTES (2
 import { CorregirFactura } from './CorregirFactura'   // CORREGIR Y VOLVER A TIMBRAR (4 dic 2026)
 import { explicarFallo, sePuedeCorregir } from '../../data/ops/facturaCorregir'
 import { hayPartesVivas, partesFiscales, type ParteFiscal } from '../../data/ops/facturaPartes'
-import { FacturaGlobal } from './FacturaGlobal'   // FACTURA GLOBAL MENSUAL (26 nov 2026)
 import { downloadCfdi } from '../../data/ops/cfdiDownload'
 import { sendCfdi, emailValido } from '../../data/ops/cfdiSend'
 import { enlacesFactura, textoFacturaWhatsApp, type EnlaceFactura } from '../../data/ops/autofactura'
@@ -56,7 +55,7 @@ import type { ProductSafe, Profile } from '../../data/types'
 
 const last4 = (s?: string | null): string => { const d = (s ?? '').replace(/\D/g, ''); return d ? d.slice(-4) : '' }
 
-type Filter = 'todos' | 'por_emitir' | 'emitidos' | 'por_cobrar' | 'transfer' | 'folios'
+type Filter = 'todos' | 'por_emitir' | 'emitidos' | 'por_cobrar' | 'transfer' | 'folios' | 'adeudo'
 
 // Reconoce CFDI emitido (simulado 'emitida' Y timbre real 'timbrada') vía la fuente única
 // tieneCfdi → un CFDI ya timbrado no puede volver a timbrarse (fix doble timbrado).
@@ -98,6 +97,9 @@ export function Facturacion() {
   const { data: doctors } = useDoctors()
   // Llegada desde un pendiente de Inicio («CFDI por emitir», «Por cobrar»): abre ya con ese filtro.
   const [filter, setFilter] = useState<Filter>(() => { const f = verFiltro('av_fin'); return f === 'por_emitir' || f === 'por_cobrar' ? f : 'todos' })
+  // MENOS SATURADO (10 dic 2026, David): la factura global es su propia PESTAÑA («Factura global») y las cuentas por cobrar
+  // por cliente un filtro más («Adeudo por cliente»): la pantalla queda con el resumen, el buscador, los filtros y UNA lista.
+  const irA = (f: Filter) => setFilter(f)
   useEffect(() => { tomarFiltro('av_fin') }, [])   // ya se usó: que no reaparezca la próxima vez
   // Desde un caso de Inicio («CFDI por emitir», «Por cobrar»): abre directo ese pedido.
   const [selected, setSelected] = useState<string | null>(() => { const f = verFiltro('av_fin'); return f?.startsWith('pedido:') ? f.slice(7) : null })
@@ -188,8 +190,9 @@ export function Facturacion() {
     { k: 'emitidos', label: 'Emitidos' },
     ...(docs.length ? [{ k: 'folios' as Filter, label: 'Por folio' }] : []),
     { k: 'por_cobrar', label: 'Por cobrar' },
+    { k: 'adeudo', label: 'Adeudo por cliente' },
     { k: 'transfer', label: `Pagos por validar${transferPend ? ` · ${transferPend}` : ''}` },
-  ].filter((c): c is { k: Filter; label: string } => !esVentas || c.k !== 'transfer')
+  ].filter((c): c is { k: Filter; label: string } => !esVentas || (c.k !== 'transfer' && c.k !== 'adeudo'))
 
   return (
     <div className="grid" style={{ gap: 16 }}>
@@ -201,9 +204,9 @@ export function Facturacion() {
           igual que en Ventas. Antes eran cinco tarjetas que en el celular ocupaban la pantalla completa. Mismas cifras. */}
       <div className="card vd-resumen" data-testid="fact-resumen">
         <div className="vd-resumen-cifras">
-          <div><b className={'mono' + (porEmitir > 0 ? ' vd-warn' : '')} data-testid="fact-por-emitir">{porEmitir}</b><span>Por emitir · solicitados sin CFDI</span></div>
-          <div><b className="mono" data-testid="fact-emitidos">{emitidos}</b><span>{docs.length ? `Facturas timbradas${resFolios.ultimo ? ` · último folio ${resFolios.ultimo}` : ''}` : 'Emitidos'}</span></div>
-          {!esVentas && <div><b className="mono" data-testid="fact-por-cobrar">{cifra(kCxc, (c) => money(c.total))}</b><span>{kCxc.data ? `Por cobrar · saldo a hoy · ${kCxc.data.pedidos} ${kCxc.data.pedidos === 1 ? 'pedido' : 'pedidos'}` : 'Por cobrar · saldo a hoy'}</span></div>}
+          <button type="button" className="fact-kpi" onClick={() => irA('por_emitir')}><b className={'mono' + (porEmitir > 0 ? ' vd-warn' : '')} data-testid="fact-por-emitir">{porEmitir}</b><span>Por emitir · solicitados sin CFDI</span></button>
+          <button type="button" className="fact-kpi" onClick={() => irA('emitidos')}><b className="mono" data-testid="fact-emitidos">{emitidos}</b><span>{docs.length ? `Facturas timbradas${resFolios.ultimo ? ` · último folio ${resFolios.ultimo}` : ''}` : 'Emitidos'}</span></button>
+          {!esVentas && <button type="button" className="fact-kpi" onClick={() => irA('adeudo')}><b className="mono" data-testid="fact-por-cobrar">{cifra(kCxc, (c) => money(c.total))}</b><span>{kCxc.data ? `Por cobrar · saldo a hoy · ${kCxc.data.pedidos} ${kCxc.data.pedidos === 1 ? 'pedido' : 'pedidos'}` : 'Por cobrar · saldo a hoy'}</span></button>}
         </div>
         {!esVentas && <div className="vd-resumen-extra">
           {docs.length > 0 && (resFolios.sinTimbrar > 0 || resFolios.canceladas > 0) && <span>Folios que no se timbraron <b>{resFolios.sinTimbrar}</b>{resFolios.canceladas ? <> · canceladas <b>{resFolios.canceladas}</b></> : null} <button type="button" className="rc-link" onClick={() => setFilter('folios')} data-testid="fact-ver-folios">Ver por folio</button></span>}
@@ -213,16 +216,13 @@ export function Facturacion() {
       </div>
 
       {/* BUSCADOR (7 dic 2026, Claudia): pedido, cliente, RFC o folio de factura (REN-12). */}
+      <div className="fact-barra">
       <span className="searchbox op-search"><Search size={15} aria-hidden /><input value={buscar} onChange={(e) => setBuscar(e.target.value)} placeholder="Buscar por cliente, RFC, pedido o folio de factura (REN-12)" aria-label="Buscar en facturación" data-testid="fact-buscar" /></span>
-
-      {/* Filtros */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-        <div className="fchips">
-          {CHIPS.map((c) => (
-            <button key={c.k} type="button" className={'fchip' + (filter === c.k ? ' on' : '')} onClick={() => setFilter(c.k)}>{c.label}</button>
-          ))}
-        </div>
-        <ExportButton name="facturacion" label="Por factura" rows={rows} style={{ marginLeft: 'auto' }} columns={[
+      {/* Las dos descargas en un solo botón (antes eran dos botones más en la fila de filtros). */}
+      <details className="fact-descargar" data-testid="fact-descargar">
+        <summary className="btn ghost sm"><Download size={15} /> Descargar</summary>
+        <div className="fact-descargar-menu">
+        <ExportButton name="facturacion" label="Por factura" rows={rows} columns={[
           { key: 'external_ref', label: 'Pedido' },
           { key: 'id', label: 'Folio de factura', format: (_v, o) => folioFacturaDe(o) },
           { key: 'created_at', label: 'Fecha', format: (v) => (v ? fmtDate(v as string) : '') },
@@ -263,12 +263,18 @@ export function Facturacion() {
             { key: 'uuid', label: 'UUID' },
           ]}
         />
+        </div>
+      </details>
       </div>
 
-      {/* FACTURA GLOBAL · lo que nadie facturó en el mes, a público en general */}
-      {hasSupabase && !esVentas && <FacturaGlobal pedidos={orders} />}
+      {/* Filtros */}
+      <div className="fchips">
+        {CHIPS.map((c) => (
+          <button key={c.k} type="button" className={'fchip' + (filter === c.k ? ' on' : '')} onClick={() => setFilter(c.k)}>{c.label}</button>
+        ))}
+      </div>
 
-      {filter === 'folios' ? <TablaFolios filas={filasFolio} ordenPorId={ordenPorId} onAbrir={(id) => setSelected(id)} /> : <>
+      {filter === 'adeudo' ? null : filter === 'folios' ? <TablaFolios filas={filasFolio} ordenPorId={ordenPorId} onAbrir={(id) => setSelected(id)} /> : <>
       {/* Tabla */}
       <div className="card" style={{ padding: 0 }}>
         <div style={{ padding: '8px 14px 0' }}>
@@ -298,8 +304,8 @@ export function Facturacion() {
       </div>
       </>}
 
-      {/* Cuentas por cobrar por cliente (alertas de adeudo) */}
-      <div className="card" style={{ padding: 0 }}>
+      {/* Cuentas por cobrar por cliente (alertas de adeudo) · filtro «Adeudo por cliente» en Dirección; en Ventas sigue abajo */}
+      {(filter === 'adeudo' || esVentas) && <div className="card" style={{ padding: 0 }}>
         <div style={{ padding: '16px 16px 6px', display: 'flex', alignItems: 'center', gap: 10 }}>
           <div className="eyebrow" style={{ margin: 0 }}>Cuentas por cobrar · por cliente</div>
           {debtTotal > 0 && <span className="pill p-warn" style={{ marginLeft: 'auto' }}>Adeudo total {money(debtTotal)}</span>}
@@ -323,7 +329,7 @@ export function Facturacion() {
             </tbody>
           </table>
         </div>
-      </div>
+      </div>}
 
       {selectedOrder && (
         <BillDetail order={selectedOrder} productsById={productsById} clientName={clientName(selectedOrder)} clientEmail={selectedOrder.doctor_id ? doctorsById[selectedOrder.doctor_id]?.email ?? '' : ''} clientPhone={selectedOrder.doctor_id ? ((doctorsById[selectedOrder.doctor_id]?.meta ?? {}) as { phone?: string }).phone ?? '' : ''} dinero={byOrder[selectedOrder.id] ?? null} claim={claimByOrder[selectedOrder.id] ?? null} onClose={() => setSelected(null)} />
