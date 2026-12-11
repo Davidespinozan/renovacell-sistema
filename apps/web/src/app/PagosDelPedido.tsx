@@ -5,20 +5,24 @@ import React, { useEffect, useState } from 'react'
 import { hasSupabase, supabase } from '../lib/supabase'
 import { money2, fmtDate } from '../lib/format'
 import { useBankAccounts } from '../data/hooks/useBankAccounts'
+import { CorregirFormaCobro } from './CorregirFormaCobro'   // CORREGIR FORMA DE PAGO (10 dic 2026)
 
-interface Pago { id: string; value_date: string; direction: 'in' | 'out'; method: string | null; amount: number; evidence_ref: string | null; bank_account_id: string | null; recorded_by: string | null }
+interface Pago { id: string; value_date: string; direction: 'in' | 'out'; method: string | null; amount: number; evidence_ref: string | null; bank_account_id: string | null; recorded_by: string | null; reversal_of?: string | null; refund_id?: string | null; notes?: string | null }
 const FORMA: Record<string, string> = { efectivo: 'Efectivo', tarjeta: 'Tarjeta', transferencia: 'Transferencia', stripe: 'Tarjeta en línea', cash: 'Efectivo', card: 'Tarjeta', transfer: 'Transferencia' }
 const CANAL: Record<string, string> = { caja: 'Caja (efectivo)', clip: 'Clip', terminal: 'Terminal BanBajío', link: 'Link BanBajío', link_clip: 'Link Clip', transferencia: 'Transferencia' }
 
-export function PagosDelPedido({ orderId, recargar = 0 }: { orderId: string; recargar?: number }) {
+export function PagosDelPedido({ orderId, recargar = 0, puedeCorregir = true, onCambio }: { orderId: string; recargar?: number; puedeCorregir?: boolean; onCambio?: () => void }) {
   const [pagos, setPagos] = useState<Pago[] | null>(null)
+  const [corrigiendo, setCorrigiendo] = useState<Pago | null>(null)
+  const [aviso, setAviso] = useState('')
+  const [vuelta, setVuelta] = useState(0)
   const [nombres, setNombres] = useState<Record<string, string>>({})
   const { data: cuentas } = useBankAccounts()
   useEffect(() => {
     if (!hasSupabase) { setPagos([]); return }
     let vivo = true
     void (async () => {
-      const { data } = await supabase.from('payment_entries').select('id, value_date, direction, method, amount, evidence_ref, bank_account_id, recorded_by').eq('order_id', orderId).order('created_at')
+      const { data } = await supabase.from('payment_entries').select('id, value_date, direction, method, amount, evidence_ref, bank_account_id, recorded_by, reversal_of, refund_id, notes').eq('order_id', orderId).order('created_at')
       if (!vivo) return
       const lista = (data ?? []) as unknown as Pago[]
       setPagos(lista.map((p) => ({ ...p, amount: Number(p.amount) })))
@@ -26,7 +30,7 @@ export function PagosDelPedido({ orderId, recargar = 0 }: { orderId: string; rec
       if (ids.length) { const { data: ps } = await supabase.from('profiles').select('id, full_name').in('id', ids); if (vivo) setNombres(Object.fromEntries(((ps ?? []) as Array<{ id: string; full_name: string }>).map((p) => [p.id, p.full_name]))) }
     })()
     return () => { vivo = false }
-  }, [orderId, recargar])
+  }, [orderId, recargar, vuelta])
   if (!pagos || pagos.length === 0) return null
   const destino = (p: Pago) => {
     const canal = /canal=([a-z_]+)/.exec(p.evidence_ref ?? '')?.[1]
@@ -39,6 +43,10 @@ export function PagosDelPedido({ orderId, recargar = 0 }: { orderId: string; rec
     if (medio && cuenta) return `${medio} → ${cuenta}`
     return cuenta ?? medio ?? 'Sin cuenta registrada'
   }
+  const reversados = new Set(pagos.map((p) => p.reversal_of).filter(Boolean) as string[])
+  const esCorreccion = (p: Pago) => !!p.reversal_of && /^Corrección de forma de pago/.test(p.notes ?? '')
+  const corregible = (p: Pago) => puedeCorregir && p.direction === 'in' && !p.reversal_of && !p.refund_id && !reversados.has(p.id) && p.method !== 'stripe'
+  const nombreForma = (p: Pago) => FORMA[p.method ?? ''] ?? p.method ?? '—'
   return (
     <div className="pdp" data-testid="pagos-del-pedido">
       <div className="pdp-t">Pagos de este pedido</div>
@@ -46,11 +54,20 @@ export function PagosDelPedido({ orderId, recargar = 0 }: { orderId: string; rec
         <div key={p.id} className="pdp-fila" data-testid="pago-fila">
           <span className="pdp-f">{fmtDate(p.value_date)}</span>
           <b className="pdp-m" style={p.direction === 'out' ? { color: 'var(--danger)' } : undefined}>{p.direction === 'out' ? '−' : ''}{money2(p.amount)}</b>
-          <span>{p.direction === 'out' ? 'Devolución' : FORMA[p.method ?? ''] ?? p.method ?? '—'}</span>
-          <span className={'pdp-d' + (destino(p) === 'Sin cuenta registrada' ? ' is-sin' : '')}>{destino(p)}</span>
-          <span className="pdp-q">{p.recorded_by ? nombres[p.recorded_by] ?? '' : ''}</span>
+          <span style={reversados.has(p.id) ? { textDecoration: 'line-through', color: 'var(--ink-3)' } : undefined}>{esCorreccion(p) ? 'Corrección' : p.direction === 'out' ? 'Devolución' : nombreForma(p)}</span>
+          <span className={'pdp-d' + (destino(p) === 'Sin cuenta registrada' && !esCorreccion(p) ? ' is-sin' : '')} title={p.notes ?? undefined}>{esCorreccion(p) ? (p.notes ?? '').replace(/^Corrección de forma de pago /, '') : destino(p)}</span>
+          <span className="pdp-q">
+            {p.recorded_by ? nombres[p.recorded_by] ?? '' : ''}
+            {corregible(p) && <button type="button" className="btn ghost sm" style={{ marginLeft: 6 }} onClick={() => { setAviso(''); setCorrigiendo(p) }} data-testid="pago-corregir-forma">Corregir forma</button>}
+          </span>
         </div>
       ))}
+      {aviso && <div className="ms" style={{ marginTop: 6, color: 'var(--green-deep)' }} data-testid="pago-corregido">{aviso}</div>}
+      {corrigiendo && (
+        <CorregirFormaCobro entryId={corrigiendo.id} monto={corrigiendo.amount} formaActual={nombreForma(corrigiendo)}
+          onCerrar={() => setCorrigiendo(null)}
+          onListo={(msg) => { setCorrigiendo(null); setAviso(msg); setVuelta((v) => v + 1); onCambio?.() }} />
+      )}
     </div>
   )
 }

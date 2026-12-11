@@ -543,7 +543,7 @@ function SaleDetail({ order, productsById, clientName, channel, dinero = null, o
               </div>
             )}
             {dinero && role === 'admin' && !cancelado && dinero.saldo > 0.0001 && <CreditoAcciones order={order} dinero={dinero} />}
-            <PagosDelPedido orderId={order.id} recargar={Number(dinero?.cobrado_neto ?? 0)} />
+            <PagosDelPedido orderId={order.id} recargar={Number(dinero?.cobrado_neto ?? 0)} puedeCorregir={role === 'admin' || role === 'pos'} />
             {misDevs.length > 0 && (
               <div style={{ marginTop: 10 }}>
                 <div className="eyebrow" style={{ marginBottom: 8 }}>Devoluciones y correcciones</div>
