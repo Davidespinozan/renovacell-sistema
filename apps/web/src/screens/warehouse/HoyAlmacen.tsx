@@ -3,6 +3,7 @@
 // decisión" con cada pedido: productos a empacar, dirección, cómo se vendió (ENT) y el botón de lo que toca ahora
 // (Preparar → Asignar envío), sin cambiar de pestaña. Las pestañas de detalle (Preparar pedidos, Por enviar, Guías,
 // Despacho, Seguimiento) siguen para consultar; esta es la de trabajar.
+import { esEnvioACentral } from '../../data/ops/autobusCentral'   // AUTOBÚS · ya en la central
 import { ContactoCliente } from '../../app/ContactoCliente'
 import React, { useMemo, useState } from 'react'
 import { Icon } from '../../app/icons'
@@ -147,8 +148,10 @@ export function HoyAlmacen() {
   const esperanCobro = useMemo(() => orders.filter((o) => o.status !== 'cancelled' && !(byOrder[o.id]?.liberado ?? o.payment_status === 'paid') && isSurtible(o, { liberado: true })), [orders, byOrder])
   const recogerIds = useMemo(() => new Set(recoger.map((o) => o.id)), [recoger])
   const enCamino = useMemo(() => orders.filter((o) => o.status === 'shipped' && !recogerIds.has(o.id)), [orders, recogerIds])
-  const choferesCamino = [...new Set(enCamino.map((o) => envioDe[o.id]?.driver_id).filter((d): d is string => !!d))]
-  const conChofer = enCamino.filter((o) => !!envioDe[o.id]?.driver_id).length
+  // AUTOBÚS (11 dic 2026): lo que ya se dejó en la central viaja en autobús, no «con el chofer».
+  const vaConChofer = (o: OrderWithItems) => { const e = envioDe[o.id]; return !!e?.driver_id && !(e.status === 'in_transit' && esEnvioACentral(e)) }
+  const choferesCamino = [...new Set(enCamino.filter(vaConChofer).map((o) => envioDe[o.id]?.driver_id).filter((d): d is string => !!d))]
+  const conChofer = enCamino.filter(vaConChofer).length
   const sinGuia = casos.filter((c) => c.__accion.tipo === 'enviar' && metodoSugerido(entregaDe(c)) === 'paqueteria').length
   const porCaducar = useMemo(() => lots.filter((l) => l.quantity > 0 && l.expiry_date).map((l) => daysUntil(l.expiry_date)).filter((d): d is number => d != null && d <= 60).sort((a, b) => a - b), [lots])
   const verCamino = filtro === 'camino'
@@ -261,19 +264,25 @@ export function HoyAlmacen() {
   const detalleOtro = (o: OrderWithItems) => {
     const espera = esperanCobro.some((x) => x.id === o.id)
     const envio = envioDe[o.id]
+    // AUTOBÚS (11 dic 2026, Alberto: «los de la central ya los marqué y sale que siguen en camino, que van conmigo»):
+    // dejado en la central = ya no va con el chofer, viaja en el autobús; Almacén lo cierra cuando el cliente lo recoge.
+    const enAutobus = !!envio && envio.status === 'in_transit' && esEnvioACentral(envio)
+    const conChoferVivo = !!envio?.driver_id && !enAutobus
     return (
       <div className="hoy-detalle-cuerpo" data-testid={`hoy-detalle-${o.id}`}>
         <div className="hoy-detalle-cab">
           <div className="hoy-detalle-nombre">{nombreDe(o)}</div>
-          <div className="hoy-detalle-sub"><span className="mono">{o.external_ref}</span><span className={'pill ' + (espera ? 'p-neu' : 'p-blue')}>{espera ? 'Espera cobro' : envio?.driver_id ? `En camino con ${driverName(envio.driver_id)}` : 'En camino'}</span></div>
+          <div className="hoy-detalle-sub"><span className="mono">{o.external_ref}</span><span className={'pill ' + (espera ? 'p-neu' : 'p-blue')}>{espera ? 'Espera cobro' : enAutobus ? `En autobús${envio?.carrier ? ` · ${envio.carrier}` : ''}` : conChoferVivo && envio?.driver_id ? `En camino con ${driverName(envio.driver_id)}` : 'En camino'}</span></div>
         </div>
         <NotasDelPedido orderId={o.id} />
-        {espera ? <EntregaPill e={entregaDe(o)} /> : envio && <div className="hoy-detalle-prod" data-testid="hoy-salio">Salió el {fmtDate(envio.created_at)}{envio.driver_id ? ` con ${driverName(envio.driver_id)}` : envio.carrier ? ` por ${envio.carrier.replace(/\s*\(T1\)/i, '')}` : ''}{envio.tracking_number ? <> · guía <span className="mono">{envio.tracking_number}</span>{rastreoUrl(envio) && <> · <a href={rastreoUrl(envio)!} target="_blank" rel="noopener noreferrer" data-testid="hoy-rastrear">rastrear</a></>}</> : null}</div>}
+        {espera ? <EntregaPill e={entregaDe(o)} /> : envio && <div className="hoy-detalle-prod" data-testid="hoy-salio">Salió el {fmtDate(envio.created_at)}{enAutobus && envio.driver_id ? ` · ${driverName(envio.driver_id)} lo dejó en la central${envio.carrier ? ` (${envio.carrier})` : ''}` : envio.driver_id ? ` con ${driverName(envio.driver_id)}` : envio.carrier ? ` por ${envio.carrier.replace(/\s*\(T1\)/i, '')}` : ''}{envio.tracking_number ? <> · guía <span className="mono">{envio.tracking_number}</span>{rastreoUrl(envio) && <> · <a href={rastreoUrl(envio)!} target="_blank" rel="noopener noreferrer" data-testid="hoy-rastrear">rastrear</a></>}</> : null}</div>}
         <div><h4>Productos</h4>{o.items.filter((it) => cantidadQueSale(o, it) > 0).map((it) => <div key={it.id} className="hoy-detalle-prod"><b>{cantidadVista(byId[it.product_id ?? ''], cantidadQueSale(o, it))}</b> × {byId[it.product_id ?? '']?.name ?? 'Producto'}</div>)}<AvisoParcial o={o} nombre={(id) => byId[id]?.name ?? 'Producto'} /></div>
         {espera
           ? <div className="hoy-le-toca">Todavía no se registra el pago. Pasa a «Preparar» en cuanto Ventas lo confirme.</div>
-          : envio?.driver_id
+          : conChoferVivo
             ? <div className="hoy-le-toca">Va con el chofer. Se cierra cuando él marque la entrega.</div>
+            : enAutobus
+            ? <><div className="hoy-le-toca" data-testid="hoy-en-autobus">Ya se dejó en la central y viaja en el autobús. Cuando el cliente lo recoja, ciérralo aquí.</div>{envio && <CerrarEntrega o={o} envio={envio} />}</>
             : envio
               ? <CerrarEntrega o={o} envio={envio} />
               : <div className="hoy-le-toca">Ya salió.</div>}
