@@ -484,7 +484,7 @@ export function BillDetail({ order, productsById, clientName, clientEmail = '', 
   useSyncExternalStore(subscribeCompany, getCompany); const empresa = currentCompany()
   const esPG = fiscal.rfc.trim().toUpperCase() === 'XAXX010101000'
   const usarPublicoGeneral = () => {
-    setFiscal((f) => ({ rfc: 'XAXX010101000', razon_social: 'PUBLICO EN GENERAL', regimen: '616', cp: empresa.cp, uso_cfdi: 'S01',
+    setFiscal((f) => ({ rfc: 'XAXX010101000', razon_social: 'VENTA PUBLICO EN GENERAL', regimen: '616', cp: empresa.cp, uso_cfdi: 'S01',
       email_facturacion: f.email_facturacion || snapshot.email_facturacion || empresa.email }))
     setSaveMaster(false); setDelExpediente(false); setEditingFiscal(true)
   }
