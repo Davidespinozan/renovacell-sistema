@@ -240,10 +240,18 @@ export function armarGlobal(p: PreparadoGlobal, formaElegida?: string | null): A
     if (!okPedido) continue
     let totPedido = 0
     for (const g of grupos.values()) {
-      const b = r2(g.base); const v = r2(g.iva)
+      // 11 dic 2026 (S206741, Facturama: «Base por Rate debe ser igual al Total»): sumar bases e IVAs ya redondeados
+      // por renglón deja el IVA del concepto un centavo fuera de Base × Tasa. El concepto se desglosa desde SU total,
+      // igual que un renglón normal (baseDesdeTotal: al centavo si cuadra; si no, a 6 decimales).
+      let b = r2(g.base); let v = r2(g.iva)
+      if (g.objeto === '02' && (g.rate ?? 0) > 0) {
+        const d = baseDesdeTotal(r2(g.base + g.iva), g.rate as number)
+        if (!d) { falta.push(`Venta ${o.folio ?? o.order_id}: no se pudo desglosar el IVA al centavo.`); continue }
+        b = d.base; v = d.iva
+      }
       items.push({ ProductCode: '01010101', IdentificationNumber: (o.folio ?? o.order_id).slice(0, 100), Description: 'Venta', Unit: 'Actividad', UnitCode: 'ACT',
         UnitPrice: b, Quantity: 1, Subtotal: b, TaxObject: g.objeto,
-        ...(g.objeto === '02' ? { Taxes: [{ Total: v, Name: 'IVA' as const, Base: b, Rate: g.rate ?? 0, IsRetention: false as const }] } : {}), Total: r2(b + v) })
+        ...(g.objeto === '02' ? { Taxes: [{ Total: v, Name: 'IVA' as const, Base: b, Rate: g.rate ?? 0, IsRetention: false as const }] } : {}), Total: r6(b + v) })
       base += b; iva += v; totPedido += b + v
     }
     if (Math.abs(r2(totPedido) - r2(Number(o.total))) > 0.01) falta.push(`Venta ${o.folio ?? o.order_id}: los conceptos suman ${r2(totPedido).toFixed(2)} y la venta ${Number(o.total).toFixed(2)}.`)

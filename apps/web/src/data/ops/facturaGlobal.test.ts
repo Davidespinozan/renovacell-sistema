@@ -28,6 +28,20 @@ describe('factura global mensual', () => {
     expect(c.Receiver).toEqual({ Rfc: 'XAXX010101000', Name: 'PUBLICO EN GENERAL', CfdiUse: 'S01', FiscalRegime: '616', TaxZipCode: '80020' })
     expect(c.GlobalInformation).toEqual({ Periodicity: '04', Months: '11', Year: 2026 })
   })
+  // 11 dic 2026 · S206741 (2 × $900 + envío $600 = $2,400) rechazada: «Base por Rate debe ser igual al Total».
+  it('cada concepto cumple Base × Tasa = IVA (venta con envío que no cuadra al centavo)', () => {
+    const p = { ...base([{ order_id: 'a', folio: 'S206741', total: 2400, shipping_cost: 600, lineas: [g16('BOTA', 2, 900)], cobros: [{ method: 'transferencia', amount: 2400 }] }]),
+      envio: { ...ok, clave_prod_serv: '78102203', clave_unidad: 'E48', tratamiento_iva: 'gravado', iva_tasa: 0.16 } } as PreparadoGlobal
+    const a = armarGlobal(p)
+    expect(a.ok).toBe(true); if (!a.ok) return
+    expect(a.items).toHaveLength(1)
+    for (const i of a.items) {
+      const t = i.Taxes![0]
+      expect(Math.abs(t.Base * t.Rate - t.Total)).toBeLessThan(1e-5)
+      expect(Math.abs(i.Total - (i.Subtotal + t.Total))).toBeLessThan(1e-5)
+    }
+    expect(a.total).toBe(2400)
+  })
   it('sin claves validadas no se timbra y dice qué falta', () => {
     const a = armarGlobal(base([{ order_id: 'a', folio: 'S1', total: 100, shipping_cost: 0, lineas: [{ ...g16('NAB', 1, 100), validado: false }], cobros: [{ method: 'efectivo', amount: 100 }] }]))
     expect(a.ok).toBe(false)
