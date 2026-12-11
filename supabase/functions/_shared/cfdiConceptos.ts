@@ -126,14 +126,15 @@ export function formaDePago(cobros: Cobro[], elegida?: string | null): { ok: tru
 /** Una factura de contado (PUE) no sale con forma 99 (cobro «Otro», o elegida así). */
 export const FORMA_99_EN_PUE = 'La forma de pago quedó en «99 · Por definir», pero el pedido ya está pagado y la factura va de contado (PUE): usa «Corregir y volver a timbrar» y elige cómo pagó el cliente (efectivo, transferencia, tarjeta de crédito o débito, cheque).'
 
-const GENERICO = /^X[AE]XX010101000$/
+const EXTRANJERO = /^XEXX010101000$/
 /** Todos los conceptos del pedido (productos + envío) y la forma de pago, o la lista de lo que falta. */
 export function armarConceptos(p: Preparado, formaElegida?: string | null): Armado {
   const falta: string[] = [...(p.faltantes ?? [])]
-  // PÚBLICO EN GENERAL INDIVIDUAL (10 dic 2026): una venta sola a público en general = global de periodicidad diaria con
-  // un concepto por venta (01010101 · ACT), igual que la global del mes. El receptor y la InformacionGlobal los pone comprobante().
-  if (esPublicoGeneral(p.receiver)) return armarPublicoGeneral(p, formaElegida)
-  if (GENERICO.test(p.receiver?.rfc ?? '')) falta.push('Factura a extranjero (XEXX010101000) aún no soportada: captura el RFC del cliente.')
+  // PÚBLICO EN GENERAL INDIVIDUAL (10 dic 2026; 11 dic: con los PRODUCTOS). Una venta sola con RFC genérico es una factura
+  // NORMAL con sus conceptos reales; el receptor no se llama «PUBLICO EN GENERAL» (ese nombre la vuelve global y obliga
+  // a 01010101 «Venta»), sino «VENTA PUBLICO EN GENERAL» o el nombre del cliente. No va en partes.
+  if (esPublicoGeneral(p.receiver) && p.parte) return { ok: false, faltantes: ['Una factura en partes no puede ir a público en general: factura el pedido completo.'] }
+  if (EXTRANJERO.test(p.receiver?.rfc ?? '')) falta.push('Factura a extranjero (XEXX010101000) aún no soportada: captura el RFC del cliente.')
   const items: ItemFacturama[] = []; let base = 0; let iva = 0
   // SIN COSTO (7 dic 2026, conectores RapidFill): un renglón en $0 es un regalo; el SAT no acepta conceptos en $0, así que no
   // va en la factura (sí va en el pedido y se empaca). Antes se les ponía $0.01 y dejaba centavos en el total.
@@ -162,26 +163,23 @@ export function armarConceptos(p: Preparado, formaElegida?: string | null): Arma
 export const RFC_PUBLICO_GENERAL = 'XAXX010101000'
 export const esPublicoGeneral = (r?: { rfc?: string | null } | null): boolean => (r?.rfc ?? '').trim().toUpperCase() === RFC_PUBLICO_GENERAL
 
-function armarPublicoGeneral(p: Preparado, formaElegida?: string | null): Armado {
-  if (p.parte) return { ok: false, faltantes: ['Una factura en partes no puede ir a público en general: factura el pedido completo.'] }
-  const fp = formaDePago(p.cobros, formaElegida || p.forma_pago)
-  if (!fp.ok) return { ok: false, faltantes: [...(p.faltantes ?? []), fp.error] }
-  if (fp.forma === '99') return { ok: false, faltantes: [...(p.faltantes ?? []), FORMA_99_EN_PUE] }
-  const g = armarGlobal({ anio: 0, mes: 0, periodo_fin: '', emisor: p.emisor, envio: p.envio, faltantes: p.faltantes ?? [],
-    pedidos: [{ order_id: p.order.id, folio: p.order.folio, total: Number(p.order.total), shipping_cost: Number(p.order.shipping_cost), lineas: p.lineas, cobros: [] }] }, fp.forma)
-  if (!g.ok) return { ok: false, faltantes: g.faltantes.filter((f) => f !== 'El pedido no tiene cobros registrados.') }
-  return { ok: true, items: g.items, subtotal: g.subtotal, iva: g.iva, total: g.total, formaPago: fp.forma }
+/** Nombre del receptor de una venta individual a público en general: nunca el de la global. */
+export const NOMBRE_VENTA_PUBLICO = 'VENTA PUBLICO EN GENERAL'
+export function nombreReceptorPublico(nombre?: string | null): string {
+  const n = (nombre ?? '').trim().replace(/\s+/g, ' ')
+  const llano = n.toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  return !n || llano === 'PUBLICO EN GENERAL' ? NOMBRE_VENTA_PUBLICO : n.toUpperCase()
 }
 
 /** Sobre completo para POST /3/cfdis con la identidad congelada (serie, folio y Date del reclamo). */
 export function comprobante(id: { serie: string; folio: string; provider_date_sent: string; order_number: string }, p: Preparado, a: Extract<Armado, { ok: true }>): Record<string, unknown> {
   if (esPublicoGeneral(p.receiver)) {
+    // RFC genérico: régimen 616, uso S01 y el CP del emisor; sin InformacionGlobal (no es global).
     const identPG: IdentidadCFDI = {
       serie: id.serie, folio: id.folio, providerDateSent: id.provider_date_sent, orderNumber: id.order_number, expeditionPlace: p.emisor.cp, currency: p.order.currency || 'MXN',
-      receiver: { ...RECEPTOR_PUBLICO_GENERAL, TaxZipCode: p.emisor.cp },
+      receiver: { ...RECEPTOR_PUBLICO_GENERAL, Name: nombreReceptorPublico(p.receiver?.razon_social), TaxZipCode: p.emisor.cp },
     }
-    return { NameId: '1', ...construirCFDI(identPG, a.items), PaymentForm: a.formaPago, PaymentMethod: 'PUE', Exportation: '01',
-      GlobalInformation: { Periodicity: '01', Months: id.provider_date_sent.slice(5, 7), Year: Number(id.provider_date_sent.slice(0, 4)) } }
+    return { NameId: '1', ...construirCFDI(identPG, a.items), PaymentForm: a.formaPago, PaymentMethod: 'PUE', Exportation: '01' }
   }
   const ident: IdentidadCFDI = {
     serie: id.serie, folio: id.folio, providerDateSent: id.provider_date_sent, orderNumber: id.order_number, expeditionPlace: p.emisor.cp, currency: p.order.currency || 'MXN',
