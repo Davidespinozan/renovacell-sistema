@@ -222,7 +222,7 @@ function TarjetaParte({ orderId, parte: p, nombre, onCambio }: { orderId: string
       {(p.status === 'pendiente' || (p.status === 'fallido' && p.corregible)) && (
         <div style={{ marginTop: 8 }}>
           <button className={p.status === 'fallido' ? 'btn sm' : 'btn ghost sm'} type="button" onClick={() => setCorrigiendo(true)} data-testid={`fact-parte-${p.n}-corregir`}>
-            <RefreshCw size={14} /> Corregir y volver a timbrar
+            <RefreshCw size={14} /> {p.status === 'fallido' ? 'Corregir y volver a timbrar' : 'Corregir datos de la factura'}
           </button>
         </div>
       )}

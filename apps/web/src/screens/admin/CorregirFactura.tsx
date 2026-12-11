@@ -54,7 +54,7 @@ export function CorregirFactura({ docId, onListo, onCerrar, cliente = clientePor
       <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 560 }} data-testid="corregir-factura">
         <div className="mhead">
           <div>
-            <h3>Corregir y volver a timbrar</h3>
+            <h3>Corregir datos de la factura</h3>
             {s?.pedido?.folio && <div className="ms">{s.pedido.folio}{s.en_partes && s.parte ? ` · Factura ${s.parte.n} de la división · ${money(s.parte.total)}` : ''}</div>}
           </div>
           <button className="mclose" type="button" onClick={cerrar} disabled={busy} aria-label="Cerrar"><X size={16} /></button>

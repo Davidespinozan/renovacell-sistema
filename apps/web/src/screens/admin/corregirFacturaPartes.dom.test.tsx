@@ -69,7 +69,8 @@ describe('<FacturarEnPartes> · corregir cada parte', () => {
     render(<FacturarEnPartes orderId="o1" renglones={[{ product_id: 'p1', nombre: 'Botox', qty: 4, importe: 4000 }]} envio={0} receptorPedido={receiver}
       partes={partes} pagado onCambio={() => {}} />)
     expect(screen.getByTestId('timbrar-b')).toBeInTheDocument()
-    expect(screen.getByTestId('fact-parte-2-corregir')).toHaveTextContent('Corregir y volver a timbrar')
+    expect(screen.getByTestId('fact-parte-2-corregir')).toHaveTextContent('Corregir datos de la factura')
+    expect(screen.getByTestId('fact-parte-3-corregir')).toHaveTextContent('Corregir y volver a timbrar')
     expect(screen.getByTestId('fact-parte-3-fallo')).toHaveTextContent('código postal fiscal')
     expect(screen.getByTestId('fact-parte-3-corregir')).toBeInTheDocument()
     expect(screen.queryByTestId('fact-parte-4')).toBeNull()              // la reemplazada no se ve

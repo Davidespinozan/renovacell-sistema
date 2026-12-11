@@ -684,7 +684,7 @@ export function BillDetail({ order, productsById, clientName, clientEmail = '', 
               {corregida > 0 && <div style={{ marginTop: 4, color: 'var(--green-deep)' }} data-testid="fact-corregida">Corrección guardada. {paid ? 'Ahora usa «Timbrar factura».' : 'Se timbra cuando el pedido quede pagado.'}</div>}
               <div style={{ marginTop: 8 }}>
                 <button className={falloFiscal ? 'btn sm' : 'btn ghost sm'} type="button" onClick={() => setCorrigiendo(true)} data-testid="fact-corregir-btn">
-                  <RefreshCw size={14} /> Corregir y volver a timbrar
+                  <RefreshCw size={14} /> {falloFiscal ? 'Corregir y volver a timbrar' : 'Corregir datos de la factura'}
                 </button>
               </div>
             </div>
