@@ -64,6 +64,18 @@ describe('cambiar a recoger en sucursal', () => {
   })
 })
 
+// 10 dic 2026 (Alberto): el complemento «-2» ya trae su envío incluido; cambiar cómo sale no le cobra flete.
+describe('complemento', () => {
+  it('no ofrece cobrar envío: dice que ya va incluido', () => {
+    const base = pedido() as unknown as { shipping_meta: Record<string, unknown> }
+    render(<BotonCambiarEntrega order={pedido({ external_ref: 'S110352-2', total: 0, shipping_meta: { ...base.shipping_meta, complemento_de: 'o0' } })} cambiar={vi.fn()} selector={Selector} />)
+    fireEvent.click(screen.getByTestId('cambiar-entrega-abrir'))
+    fireEvent.click(screen.getByTestId('sel-estafeta'))
+    expect(screen.queryByTestId('cambiar-entrega-flete')).toBeNull()
+    expect(screen.getByTestId('cambiar-entrega-complemento').textContent).toMatch(/S110352.*ya va incluido/)
+  })
+})
+
 describe('servidor', () => {
   it('llama pedido_cambiar_entrega y traduce los códigos', async () => {
     const rpc = vi.fn(async () => ({ data: null, error: { message: 'HORARIO_OCUPADO: ese horario de entrega ya está ocupado; elige otro' } }))

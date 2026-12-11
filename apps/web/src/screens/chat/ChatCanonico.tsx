@@ -16,6 +16,9 @@ import { ACEPTA, claseDe, pesoLegible, problemaArchivo, tipoDe } from '../../dat
 import { normalizar, partesResaltadas } from '../../data/ops/busqueda'
 import { reducirFoto } from '../../data/ops/verificacion'
 import { BrandLogo } from '../../app/BrandLogo'
+// Mismo texto que manda solo el servidor (supabase/functions/_shared/whatsapp.ts · TEXTO_REENVIO).
+const PREFIJO_NO_VISIBLE = 'Mandó algo que WhatsApp no deja ver'
+const TEXTO_REENVIO = 'Disculpa, no alcancé a ver lo último que me enviaste: aquí no se abren las fotos o videos de una sola vista, las notas de video ni las encuestas. ¿Me lo mandas como foto normal o por escrito, por favor?'
 import { chat as clientePorDefecto, textoCita, archivoPendienteWA, pieArchivoWA, ETIQUETA_MODO, IA_PUEDE, nuevoClientId, type ClienteChat, type Conversacion, type Mensaje, type ModoConversacion, type SesionListada, canalDe, NOMBRE_CANAL } from '../../data/ops/chat'
 import { retomarConversacion } from '../../data/ops/misConversaciones'   // CONV-WHATSAPP · escribir = retomar
 import { telefonoLegible } from '../../lib/telefono'
@@ -553,6 +556,7 @@ export function ChatCanonico({ embebido = false, conversationId, asesor = false,
   const empezarEdicion = (m: Mensaje) => { setEditando(m); setTexto(m.content); setTimeout(() => { if (area.current) { area.current.focus(); autoAlto(area.current) } }, 0) }
   const cancelarEdicion = () => { setEditando(null); setTexto('') }
   const puedoResponder = puedoEscribir && !editando
+  const [pedidos, setPedidos] = useState<Set<string>>(() => new Set())
   const guardarEdicion = async (t: string) => {
     if (!convId || !editando) return
     setEnviando(true); setError(null)
@@ -793,6 +797,13 @@ export function ChatCanonico({ embebido = false, conversationId, asesor = false,
             <div className="rc-archivo-nota" role="note" data-testid="msg-archivo-nota">
               {archivoPendienteWA(m) === 'esperando' ? 'Recibiendo el archivo…' : 'Este archivo no quedó guardado. Pídele que lo mande otra vez.'}
             </div>
+          )}
+          {/* NO VISIBLE (10 dic 2026): foto de una sola vista, nota de video, encuesta… un toque para pedirle que lo reenvíe. */}
+          {asesor && puedoResponder && !m.propio && !m.otro && m.content.startsWith(PREFIJO_NO_VISIBLE) && (
+            <button type="button" className="rc-reenvio" disabled={pedidos.has(m.id)} data-testid="btn-pedir-reenvio"
+              onClick={() => { setPedidos((x) => new Set(x).add(m.id)); void enviarTexto(TEXTO_REENVIO, nuevoClientId()) }}>
+              {pedidos.has(m.id) ? 'Se lo pediste' : 'Pedir que lo reenvíe'}
+            </button>
           )}
           {puedoResponder && !m.otro && (
             <button type="button" className="rc-responder" onClick={() => responderA(m)} aria-label="Responder a este mensaje" title="Responder" data-testid="btn-responder-msg"><Reply size={14} /></button>
