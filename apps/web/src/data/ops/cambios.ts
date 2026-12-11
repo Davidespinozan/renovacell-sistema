@@ -52,6 +52,16 @@ export const cambios = (rpc: Rpc = rpcPorDefecto) => ({
       return { ok: true, data: { folio: d.folio ?? '', flete: Number(d.flete ?? 0) } }
     } catch { return { ok: false, error: 'Sin conexión: revisa tu señal y vuelve a intentarlo.' } }
   },
+  /** Cambios cuyo producto debe regresar (para Almacén · Devoluciones). */
+  conRegreso: async (): Promise<Res<CambioRegistrado[]>> => {
+    if (!hasSupabase && rpc === rpcPorDefecto) return { ok: true, data: [] }
+    try {
+      const { data, error } = await (supabase.from as unknown as (t: string) => { select: (c: string) => { neq: (c: string, v: string) => { order: (c: string, o: { ascending: boolean }) => { limit: (n: number) => PromiseLike<{ data: unknown[] | null; error: { message?: string } | null }> } } } })('order_cambios').select('id, order_id, items, regreso_paga, created_at, motivo')
+        .neq('regreso_paga', 'sin_regreso').order('created_at', { ascending: false }).limit(200)
+      if (error) return { ok: false, error: mensajeCambio(error.message) }
+      return { ok: true, data: (data ?? []) as unknown as CambioRegistrado[] }
+    } catch { return { ok: false, error: 'Sin conexión: revisa tu señal y vuelve a intentarlo.' } }
+  },
   anularReembolso: async (refundId: string, motivo: string): Promise<Res<{ monto: number }>> => {
     try {
       const { data, error } = await rpc('reembolso_anular', { p_refund: refundId, p_motivo: motivo.trim() })
@@ -73,3 +83,17 @@ export function reenvioDeCambio(o: { shipping_meta?: unknown }): { de: string | 
 }
 export const TEXTO_REGRESO: Record<CambioPedido['regreso_paga'], string> = { cliente: 'la guía de regreso la pagó el cliente', empresa: 'la guía de regreso la pagamos nosotros', sin_regreso: 'el producto no regresó' }
 export const TEXTO_COBRO: Record<CambioPedido['reenvio_cobro'], string> = { gratis: 'reenvío sin costo', cobrado: 'reenvío cobrado', cortesia: 'reenvío de cortesía' }
+
+// 11 dic 2026 · Alberto: «no me salió nada para devolver el producto». Cambios cuyo producto aún no se recibe
+// en Almacén: lo devuelto del pedido original (devoluciones registradas) no alcanza las piezas del cambio.
+export interface CambioRegistrado { id: string; order_id: string; items: Array<{ producto: string; qty: number }>; regreso_paga: CambioPedido['regreso_paga']; created_at: string; motivo: string }
+export function cambiosPorRecibir(
+  lista: CambioRegistrado[],
+  devoluciones: Array<{ order_id: string; origin: string; lines: Array<{ qty: number }> }>,
+): CambioRegistrado[] {
+  const devuelto = new Map<string, number>()
+  for (const d of devoluciones) if (d.origin === 'devolucion') devuelto.set(d.order_id, (devuelto.get(d.order_id) ?? 0) + d.lines.reduce((a, l) => a + Number(l.qty || 0), 0))
+  const esperado = new Map<string, number>()
+  for (const c of lista) esperado.set(c.order_id, (esperado.get(c.order_id) ?? 0) + (c.items ?? []).reduce((a, i) => a + Number(i.qty || 0), 0))
+  return lista.filter((c) => c.regreso_paga !== 'sin_regreso' && (devuelto.get(c.order_id) ?? 0) < (esperado.get(c.order_id) ?? 0))
+}

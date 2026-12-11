@@ -5,7 +5,7 @@
 //  2) Recibir devolución: producto que regresó de un pedido ENVIADO/ENTREGADO. Se inspecciona
 //     y se registra; NO vuelve a stock hasta que Dirección decide VENDIBLE o MERMA. El tope
 //     por lote es lo que realmente salió en el pedido (lo impone el servidor).
-import React, { useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { Icon } from '../../app/icons'
 import { PageHead } from '../../app/PageHead'
 import { hasSupabase } from '../../lib/supabase'
@@ -20,6 +20,9 @@ import {
 } from '../../data/store/stockReturnsStore'
 import { Vacio, Cargando } from '../../app/EmptyState'
 import { aInterno, aVista, cantidadVista, esMediaCaja } from '../../lib/cajas'
+import { TrazaCambios, BotonCambioProducto, alRegistrarCambio } from '../../app/CambiosPedido'
+import { cambios as clienteCambios, cambiosPorRecibir, type CambioRegistrado } from '../../data/ops/cambios'
+import { fmtDate } from '../../lib/format'
 
 const fld: React.CSSProperties = { width: '100%', padding: '9px 11px', border: '1px solid var(--line)', borderRadius: 14, fontFamily: 'inherit', fontSize: 14, outline: 'none', backgroundColor: 'var(--cp-surface)' }
 const errBox: React.CSSProperties = { background: 'var(--danger-bg)', borderColor: 'var(--danger-line)', color: 'var(--danger)', marginTop: 10 }
@@ -44,12 +47,14 @@ export function Devoluciones() {
   const names = useNames()
   const reingresos = pendingReingresos(returns)
   const porDisponer = pendingDisposicion(returns)
+  const [pedir, setPedir] = useState<{ folio: string; n: number } | null>(null)
 
   return (
     <div className="grid" style={{ gap: 16 }}>
       <PageHead title="Devoluciones y reingresos">
         Aquí se registra el producto que <b>regresa físicamente</b> al almacén. Nada vuelve al inventario vendible
         sin revisarlo: los reingresos de cancelaciones se confirman aquí y las devoluciones las dispone Dirección.
+        Si al cliente se le manda <b>otro igual</b>, registra aquí mismo el <b>cambio de producto</b> y elige con qué pedido viaja.
       </PageHead>
       {!hasSupabase && <div className="sysnote"><span>Disponible con el sistema conectado.</span></div>}
 
@@ -60,7 +65,9 @@ export function Devoluciones() {
           : reingresos.map((r) => <ReingresoCard key={r.id} ret={r} names={names} />)}
       </div>
 
-      <RecibirDevolucion names={names} />
+      <CambiosPorRecibir returns={returns} names={names} onRecibir={(folio) => setPedir((p) => ({ folio, n: (p?.n ?? 0) + 1 }))} />
+
+      <RecibirDevolucion names={names} pedir={pedir} />
 
       <div className="card">
         <div className="eyebrow">En revisión de Dirección</div>
@@ -128,7 +135,33 @@ function ReingresoCard({ ret, names }: { ret: StockReturn; names: ReturnType<typ
   )
 }
 
-function RecibirDevolucion({ names }: { names: ReturnType<typeof useNames> }) {
+// 11 dic 2026 · Alberto: «no me salió nada para devolver el producto». Los cambios de producto registrados (por
+// Ventas, Dirección o Almacén) cuyo producto todavía no se recibe aparecen aquí con un botón que abre la recepción.
+function CambiosPorRecibir({ returns, names, onRecibir }: { returns: StockReturn[]; names: ReturnType<typeof useNames>; onRecibir: (folio: string) => void }) {
+  const [lista, setLista] = useState<CambioRegistrado[]>([])
+  const cargar = useCallback(async () => { const r = await clienteCambios().conRegreso(); if (r.ok) setLista(r.data) }, [])
+  useEffect(() => { void cargar(); return alRegistrarCambio(() => { void cargar() }) }, [cargar])
+  const pendientes = cambiosPorRecibir(lista, returns)
+  if (pendientes.length === 0) return null
+  return (
+    <div className="card" data-testid="cambios-por-recibir">
+      <div className="eyebrow">Cambios de producto · producto por recibir</div>
+      <p style={{ margin: '4px 0 8px', fontSize: 12.5, color: 'var(--ink-3)' }}>Al cliente se le manda otro igual; cuando llegue lo que regresa, recíbelo aquí.</p>
+      {pendientes.map((c) => {
+        const folio = names.ord.get(c.order_id)?.external_ref ?? c.order_id.slice(0, 8)
+        return (
+          <div key={c.id} style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '8px 0', borderTop: '1px solid var(--line)', flexWrap: 'wrap' }}>
+            <span style={{ flex: 1, minWidth: 200 }}><b>{folio}</b> · {(c.items ?? []).map((i) => `${i.qty} × ${i.producto}`).join(' · ')}
+              <small style={{ display: 'block', color: 'var(--ink-3)' }}>Registrado el {fmtDate(c.created_at)} · {c.motivo}</small></span>
+            <button type="button" className="btn ghost sm" onClick={() => onRecibir(folio)} data-testid="cambio-recibir">Recibir</button>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+function RecibirDevolucion({ names, pedir }: { names: ReturnType<typeof useNames>; pedir?: { folio: string; n: number } | null }) {
   const [folio, setFolio] = useState('')
   const [order, setOrder] = useState<OrderWithItems | null>(null)
   const [rows, setRows] = useState<Returnable[] | null>(null)
@@ -140,9 +173,10 @@ function RecibirDevolucion({ names }: { names: ReturnType<typeof useNames> }) {
   const [done, setDone] = useState<string | null>(null)
   const { opId, renew } = useOpId()
 
-  const buscar = async () => {
-    setErr(null); setDone(null); setRows(null)
-    const f = folio.trim().toLowerCase()
+  const [ultimo, setUltimo] = useState<OrderWithItems | null>(null)
+  const buscar = async (texto: string = folio) => {
+    setErr(null); setDone(null); setRows(null); setUltimo(null)
+    const f = texto.trim().toLowerCase()
     const o = names.orders.find((x) => (x.external_ref ?? '').toLowerCase() === f)
     if (!o) { setErr('No se encontró un pedido con ese folio.'); return }
     if (!['shipped', 'delivered', 'fulfilled'].includes(o.status ?? '')) {
@@ -154,6 +188,9 @@ function RecibirDevolucion({ names }: { names: ReturnType<typeof useNames> }) {
     const rs = await returnableForOrder(o.id)
     setRows(rs); setQty({}); setInsp(Object.fromEntries(rs.map((r) => [r.lot_id, 'ok'])))
   }
+  // «Recibir» desde la lista de cambios: llena el folio y busca.
+  useEffect(() => { if (pedir) { setFolio(pedir.folio); void buscar(pedir.folio) } }, [pedir?.n]) // eslint-disable-line react-hooks/exhaustive-deps
+  const nombres = useMemo(() => Object.fromEntries(names.prod), [names.prod])
 
   const lines = (rows ?? []).filter((r) => (qty[r.lot_id] ?? 0) > 0)
     .map((r) => ({ lot_id: r.lot_id, qty: qty[r.lot_id], inspection: insp[r.lot_id] ?? 'ok' as const }))
@@ -166,8 +203,8 @@ function RecibirDevolucion({ names }: { names: ReturnType<typeof useNames> }) {
     setBusy(false)
     if (!r.ok) { setErr(r.error); return }
     renew()
-    setDone(`Devolución de ${order.external_ref} registrada. Dirección decidirá si regresa a venta o va a merma.`)
-    setOrder(null); setRows(null); setFolio(''); setNotes('')
+    setDone(`Devolución de ${order.external_ref} registrada. Decide en «Destino de devoluciones» si regresa a venta o va a merma.`)
+    setUltimo(order); setOrder(null); setRows(null); setFolio(''); setNotes('')
   }
 
   return (
@@ -178,6 +215,15 @@ function RecibirDevolucion({ names }: { names: ReturnType<typeof useNames> }) {
         <button className="btn ghost sm" type="button" onClick={() => void buscar()} disabled={!folio.trim()}>Buscar</button>
       </div>
       {done && <div className="sysnote" style={{ marginTop: 10 }}><Icon name="check" /><span>{done}</span></div>}
+      {(order ?? ultimo) && (
+        <div style={{ marginTop: 10, display: 'grid', gap: 6 }} data-testid="devol-cambio">
+          <TrazaCambios orderId={(order ?? ultimo)!.id} />
+          <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+            <span style={{ fontSize: 12.5, color: 'var(--ink-3)' }}>¿Al cliente se le manda otro igual?</span>
+            <BotonCambioProducto order={(order ?? ultimo)!} nombreProducto={nombres} />
+          </div>
+        </div>
+      )}
       {order && rows && (
         <div style={{ marginTop: 12 }}>
           {rows.length === 0 ? <div style={{ color: 'var(--ink-3)' }}>No hay salidas registradas para ese pedido.</div> : (

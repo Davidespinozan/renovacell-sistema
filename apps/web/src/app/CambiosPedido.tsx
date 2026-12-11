@@ -1,7 +1,7 @@
 // CAMBIO DE PRODUCTO (10 dic 2026, David · caso Rocío S527983). En el detalle de un pedido:
 //   · TrazaCambios: la historia completa del cambio (lo que regresó, la decisión, el reenvío y con qué pedido viajó,
 //     y los reembolsos anulados) — se ve igual desde el pedido original, el reenvío o el pedido que lo llevó.
-//   · BotonCambioProducto: Ventas (su pedido) o Dirección abren el cambio de un pedido que ya salió.
+//   · BotonCambioProducto: Ventas (su pedido), Almacén (11 dic) o Dirección abren el cambio de un pedido que ya salió.
 import { Repeat } from 'lucide-react'
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { Hoja } from './Hoja'
@@ -15,6 +15,8 @@ type Cliente = ReturnType<typeof clienteCambios>
 const porDefecto = clienteCambios()
 const oyentes = new Set<() => void>()
 const avisarCambios = () => oyentes.forEach((f) => f())
+/** Avisa cuando se registra un cambio (para recargar listas). Devuelve la función para dejar de escuchar. */
+export function alRegistrarCambio(f: () => void): () => void { oyentes.add(f); return () => { oyentes.delete(f) } }
 
 const ESTADO: Record<string, string> = { pending_payment: 'esperando el pago del envío', paid: 'por preparar', picking: 'preparándose', packed: 'preparado', shipped: 'en camino', delivered: 'entregado', fulfilled: 'entregado', cancelled: 'cancelado' }
 
