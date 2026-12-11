@@ -228,7 +228,7 @@ export async function ajustarLote(input: { op_id: string; lot_id: string; delta:
     }, input.op_id)
     if (!r.ok) return { ok: false, error: r.error, ambiguous: r.ambiguous }
     await Promise.all([lotsLive.reload(), movsLive.reload()]); refreshStock()
-    return { ok: true, status: r.status }
+    return { ok: true, status: ((r.data as { status?: string } | undefined)?.status) ?? r.status }   // «pendiente_autorizacion» si lo pidió Almacén
   }
   const cur = lotsLive.current().find((l) => l.id === input.lot_id)
   if (!cur) return { ok: false, error: 'No se encontró el lote.' }

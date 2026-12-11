@@ -27,7 +27,7 @@ describe('UX-2 · terminología', () => {
     // "Inventario" nombra SOLO las existencias del almacén (decisión del dueño, 13 oct 2026); la compra nunca se llama así.
     // MENÚ CORTO: la entrada «Inventario» de Almacén agrupa lo que HAY (Existencias, Por caducar, Devoluciones, Custodia).
     expect([...wh, ...adm].filter((s) => s.label === 'Inventario').map((s) => s.key)).toEqual(['g_inv_alm'])
-    expect(SUBPANTALLAS.g_inv_alm.map((s) => s.label)).toEqual(['Existencias', 'Por caducar', 'Devoluciones', 'Custodia'])
+    expect(SUBPANTALLAS.g_inv_alm.map((s) => s.label)).toEqual(['Existencias', 'Por caducar', 'Devoluciones', 'Destino de devoluciones', 'Custodia'])
     for (const [p, src] of Object.entries(fuentes)) if (!/guard/.test(p)) expect(src, p).not.toMatch(/Registrar entradas/)
     expect(comprasSrc).toMatch(/<PageHead title="Compras a proveedores">/)
     expect(entradasSrc).toMatch(/<PageHead title="Recibir mercancía">/)
