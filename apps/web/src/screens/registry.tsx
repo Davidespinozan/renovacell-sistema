@@ -77,6 +77,7 @@ const MapaChoferes = lazyPantalla(() => import('./logistics/MapaChoferes').then(
 const ErroresApp = lazyPantalla(() => import('./admin/ErroresApp').then((m) => m.ErroresApp))   // BLOQUE1
 const Reabastecimiento = lazyPantalla(() => import('./admin/Reabastecimiento').then((m) => m.Reabastecimiento))
 const ControlInventario = lazyPantalla(() => import('./admin/ControlInventario').then((m) => m.ControlInventario))
+const Disposicion = lazyPantalla(() => import('./admin/ControlInventario').then((m) => m.Disposicion))
 const Equipo = lazyPantalla(() => import('./admin/Equipo').then((m) => m.Equipo))
 const CatalogoAdmin = lazyPantalla(() => import('./admin/Contenido').then((m) => m.CatalogoAdmin))
 const SitioWeb = lazyPantalla(() => import('./admin/Contenido').then((m) => m.SitioWeb))
@@ -172,6 +173,7 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   vev: () => <VentasEvento />,
   consigna: () => <MiCustodia />,
   consigna_alm: () => <Custodia />,
+  disponer_alm: () => <Disposicion almacen />,   // 10 dic 2026: Alberto decide el destino; merma la autoriza Dirección
   av_custodias: () => <Custodias />,
   // CC-2 · conversación canónica
   chat_cc: () => <ChatCanonico embebido barra={<BotonAvisos />} />,
@@ -200,7 +202,7 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   g_seg_ven: () => <Pestanas grupo="g_seg_ven" pestanas={[{ key: 'llamar_hoy', label: 'A quién llamar hoy', render: () => <LlamarHoy /> }, { key: 'seguimientos', label: 'Pendientes', render: () => <Seguimientos /> }, { key: 'cartera_plazos', label: 'Por vencer', render: () => <CarteraPlazos /> }, { key: 'crm_embudo', label: 'Embudo de ventas', render: () => <Embudo /> }]} />,
   g_herr_ven: () => <Pestanas grupo="g_herr_ven" pestanas={[{ key: 'productos_clientes', label: 'Productos', render: () => <ProductosClientes /> }, { key: 'existencias_ven', label: 'Existencias', render: () => <ExistenciasVentas /> }, { key: 'consigna', label: 'Mi inventario', render: () => <MiCustodia /> }, { key: 'difusiones', label: 'Difusiones', render: () => <Difusiones /> }, { key: 'av_promociones', label: 'Promociones', render: () => <Promociones /> }, { key: 'horarios_libres', label: 'Horarios libres', render: () => <HorariosLibres /> }]} />,
   g_equipo_ven: () => <Pestanas grupo="g_equipo_ven" pestanas={[{ key: 'ventas_equipo', label: 'Ventas del equipo', render: () => <VentasEquipo /> }, { key: 'av_comisiones', label: 'Metas y comisiones', render: () => <Comisiones /> }]} />,
-  g_inv_alm: () => <Pestanas grupo="g_inv_alm" pestanas={[{ key: 'stock', label: 'Existencias', render: () => <Existencias /> }, { key: 'caduc', label: 'Por caducar', render: () => <Caducidades /> }, { key: 'devoluciones', label: 'Devoluciones', render: () => <Devoluciones /> }, { key: 'consigna_alm', label: 'Custodia', render: () => <Custodia /> }]} />,
+  g_inv_alm: () => <Pestanas grupo="g_inv_alm" pestanas={[{ key: 'stock', label: 'Existencias', render: () => <Existencias /> }, { key: 'caduc', label: 'Por caducar', render: () => <Caducidades /> }, { key: 'devoluciones', label: 'Devoluciones', render: () => <Devoluciones /> }, { key: 'disponer_alm', label: 'Destino de devoluciones', render: () => <Disposicion almacen /> }, { key: 'consigna_alm', label: 'Custodia', render: () => <Custodia /> }]} />,
   g_ent_alm: () => <Pestanas grupo="g_ent_alm" pestanas={[{ key: 'entradas', label: 'Recibir mercancía', render: () => <Entradas /> }, { key: 'compras', label: 'Compras a proveedores', render: () => <Reabastecimiento /> }, { key: 'carga_inventario', label: 'Cargar inventario (CSV)', render: () => <Importar solo="inventario" /> }, { key: 'proveedores', label: 'Proveedores', render: () => <Proveedores /> }]} />,
   g_promo_alm: () => <Pestanas grupo="g_promo_alm" pestanas={[{ key: 'av_promociones', label: 'Promociones', render: () => <Promociones /> }, { key: 'plantillas_wa', label: 'Plantillas de WhatsApp', render: () => <div className="card" style={{ padding: 16 }}><PlantillasMeta /></div> }]} />,
   g_catsitio: () => <Pestanas grupo="g_catsitio" pestanas={[{ key: 'av_catalogo', label: 'Catálogo', render: () => <CatalogoAdmin /> }, { key: 'av_sitio', label: 'Sitio web', render: () => <SitioWeb /> }]} />,

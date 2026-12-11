@@ -21,8 +21,10 @@ import { useOpId } from '../../data/hooks/useOpId'
 import { w1Message } from '../../data/ops/w1Command'
 import { pendingDisposicion, disponerDevolucion, type StockReturn, type StockReturnLine, type Disposition } from '../../data/store/stockReturnsStore'
 import { cantidadVista, esMediaCaja } from '../../lib/cajas'
+import { toast } from '../../app/Toast'
+import { useAutorizacionesInv, decidirAutorizacion, lineasEnEspera, recargarAutorizaciones, ETIQUETA_TIPO_AUT, TEXTO_ENVIADA, type AutorizacionInv } from '../../data/ops/autorizacionesInv'
 
-type Tab = 'disp' | 'conc' | 'bajas'
+type Tab = 'aut' | 'disp' | 'conc' | 'bajas'
 interface ConcRow { check_id: string; severidad: 'error' | 'alerta' | 'info'; entidad: string; entidad_id: string; detalle: string | null; esperado: number | null; obtenido: number | null }
 interface BajaRow { movement_id: string; created_at: string; actor_email: string | null; actor_role: string | null; motivo: string | null; tipo: string; sku: string; lote: string; cantidad: number }
 
@@ -39,22 +41,89 @@ const CHECK_LABEL: Record<string, string> = {
 }
 
 export function ControlInventario() {
-  const [tab, setTab] = useState<Tab>('disp')
+  // AUTORIZACIONES (10 dic 2026, dueño): si Almacén pidió mermas o correcciones, la vista abre ahí.
+  const aut = useAutorizacionesInv()
+  const pendientes = aut.data.filter((a) => a.estado === 'pendiente').length
+  const [tab, setTab] = useState<Tab | null>(null)
+  const t: Tab = tab ?? (pendientes > 0 ? 'aut' : 'disp')
   return (
     <div className="grid" style={{ gap: 16 }}>
       <QueEs id="control_inventario" sinPartes />
       {!hasSupabase && <div className="sysnote"><span>Disponible con el sistema conectado.</span></div>}
-      <Vistas etiqueta="Control de inventario" valor={tab} onCambio={setTab} opciones={[['disp', 'Devoluciones por disponer'], ['conc', 'Conciliación'], ['bajas', 'Bajas de almacén']] as const} />
-      <QueEsParte id="control_inventario" parte={tab === 'disp' ? 'Devoluciones por disponer' : tab === 'conc' ? 'Conciliación' : 'Bajas de almacén'} />
-      {tab === 'disp' && <Disposicion />}
-      {tab === 'conc' && <Conciliacion />}
-      {tab === 'bajas' && <Bajas />}
+      <Vistas etiqueta="Control de inventario" valor={t} onCambio={setTab} opciones={[['aut', pendientes ? `Por autorizar (${pendientes})` : 'Por autorizar'], ['disp', 'Devoluciones por disponer'], ['conc', 'Conciliación'], ['bajas', 'Bajas de almacén']] as const} />
+      {t !== 'aut' && <QueEsParte id="control_inventario" parte={t === 'disp' ? 'Devoluciones por disponer' : t === 'conc' ? 'Conciliación' : 'Bajas de almacén'} />}
+      {t === 'aut' && <PorAutorizar lista={aut.data} cargando={aut.loading} />}
+      {t === 'disp' && <Disposicion />}
+      {t === 'conc' && <Conciliacion />}
+      {t === 'bajas' && <Bajas />}
     </div>
   )
 }
 
-function Disposicion() {
+/** Solicitudes de Almacén / Auxiliar (mermas y correcciones) que esperan a Dirección. */
+function PorAutorizar({ lista, cargando }: { lista: AutorizacionInv[]; cargando: boolean }) {
+  const pend = lista.filter((a) => a.estado === 'pendiente')
+  const hechas = lista.filter((a) => a.estado !== 'pendiente').slice(0, 15)
+  if (cargando) return <Cargando filas={2} />
+  return (
+    <>
+      <div className="ms">Mermas y correcciones de inventario que pidió Almacén. Al <b>autorizar</b> se aplican en el inventario; al <b>rechazar</b> no se mueve nada y se le avisa por qué.</div>
+      {pend.length === 0 && <div className="pa-vacio-c"><Vacio icono="check" titulo="Nada por autorizar" pista="Cuando Almacén pida una merma o una corrección, aparece aquí y te llega un aviso." /></div>}
+      {pend.map((a) => <AutorizacionCard key={a.id} a={a} />)}
+      {hechas.length > 0 && (
+        <div className="card">
+          <div className="eyebrow" style={{ marginTop: 0 }}>Decididas (últimos 30 días)</div>
+          {hechas.map((a) => (
+            <div key={a.id} style={{ display: 'flex', gap: 10, padding: '6px 0', borderBottom: '1px solid var(--line)', flexWrap: 'wrap', fontSize: 13 }}>
+              <span className={'pill ' + (a.estado === 'aprobada' ? 'p-ok' : 'p-dang')}>{a.estado === 'aprobada' ? 'Autorizada' : 'Rechazada'}</span>
+              <span style={{ flex: 1, minWidth: 200 }}>{a.resumen}{a.nota_decision && <span style={{ color: 'var(--ink-3)' }}> · {a.nota_decision}</span>}</span>
+              <span style={{ color: 'var(--ink-3)' }}>{a.decidido_at ? fmtDate(a.decidido_at) : ''}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </>
+  )
+}
+
+function AutorizacionCard({ a }: { a: AutorizacionInv }) {
+  const [rechazando, setRechazando] = useState(false)
+  const [nota, setNota] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  const decidir = async (aprobar: boolean) => {
+    if (busy) return
+    setBusy(true); setErr(null)
+    const r = await decidirAutorizacion(a.id, aprobar, aprobar ? undefined : nota.trim())
+    setBusy(false)
+    if (!r.ok) { setErr(r.error); return }
+    toast(aprobar ? 'Autorizada: ya se aplicó en el inventario.' : 'Rechazada: se le avisó a Almacén.')
+  }
+  return (
+    <div className="card" data-testid={`inv-aut-${a.id}`}>
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+        <span className="pill p-warn">{ETIQUETA_TIPO_AUT[a.tipo]}</span>
+        <span style={{ fontSize: 12, color: 'var(--ink-3)' }}>Pedida el {fmtDate(a.created_at)}</span>
+      </div>
+      <div style={{ marginTop: 8, fontSize: 14 }}>{a.resumen}</div>
+      {rechazando && <input className="mod-input" style={{ marginTop: 10, width: '100%' }} value={nota} maxLength={300} onChange={(e) => setNota(e.target.value)} placeholder="¿Por qué la rechazas? (Almacén lo ve)" data-testid="inv-aut-nota" />}
+      {err && <div className="sysnote" role="alert" style={{ background: 'var(--danger-bg)', borderColor: 'var(--danger-line)', color: 'var(--danger)', marginTop: 10 }}><span>{err}</span></div>}
+      <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 10 }}>
+        {rechazando
+          ? <><button className="btn ghost sm" type="button" onClick={() => setRechazando(false)} disabled={busy}>Volver</button>
+              <button className="btn sm" type="button" style={{ background: 'var(--danger)' }} disabled={busy || nota.trim().length < 3} onClick={() => void decidir(false)} data-testid="inv-aut-rechazar-ok">{busy ? 'Guardando…' : 'Rechazar'}</button></>
+          : <><button className="btn ghost sm" type="button" onClick={() => setRechazando(true)} disabled={busy} data-testid="inv-aut-rechazar">Rechazar</button>
+              <button className="btn sm" type="button" disabled={busy} onClick={() => void decidir(true)} data-testid="inv-aut-aprobar"><Icon name="check" /> {busy ? 'Aplicando…' : 'Autorizar'}</button></>}
+      </div>
+    </div>
+  )
+}
+
+/** Devoluciones por disponer. `almacen`: la ve Alberto (10 dic 2026) — «Merma» se manda a autorizar a Dirección. */
+export function Disposicion({ almacen = false }: { almacen?: boolean }) {
   const { data: returns, loading } = useStockReturns()
+  const aut = useAutorizacionesInv()
+  const enEspera = useMemo(() => lineasEnEspera(aut.data), [aut.data])
   const groups = useMemo(() => {
     const m = new Map<string, { ret: StockReturn; lines: StockReturnLine[] }>()
     pendingDisposicion(returns).forEach(({ ret, line }) => {
@@ -65,10 +134,15 @@ function Disposicion() {
   }, [returns])
   if (loading) return <Cargando filas={2} />
   if (groups.length === 0) return <div className="pa-vacio-c"><Vacio icono="check" titulo="No hay devoluciones pendientes" pista="Cuando regrese mercancía, aquí decides si vuelve al almacén o se da de baja." /></div>
-  return <>{groups.map((g) => <DisposicionCard key={g.ret.id} ret={g.ret} lines={g.lines} />)}</>
+  return <>
+    {almacen && <div className="ms" data-testid="disp-almacen-ayuda">Decide el destino de lo que regresó: <b>Vendible</b> vuelve al inventario en ese momento; <b>Merma</b> la autoriza Dirección antes de aplicarse.</div>}
+    {groups.map((g) => <DisposicionCard key={g.ret.id} ret={g.ret} lines={g.lines} enEspera={enEspera} almacen={almacen} />)}
+  </>
 }
 
-function DisposicionCard({ ret, lines }: { ret: StockReturn; lines: StockReturnLine[] }) {
+function DisposicionCard({ ret, lines: todas, enEspera, almacen }: { ret: StockReturn; lines: StockReturnLine[]; enEspera: Set<string>; almacen: boolean }) {
+  const lines = todas.filter((l) => !enEspera.has(l.id))
+  const esperando = todas.filter((l) => enEspera.has(l.id))
   const { data: orders } = useAllOrders()
   const { data: lots } = useLots()
   const { data: products } = useProducts()
@@ -83,7 +157,10 @@ function DisposicionCard({ ret, lines }: { ret: StockReturn; lines: StockReturnL
     setBusy(true); setErr(null)
     const r = await disponerDevolucion(opId, lines.map((l) => ({ line_id: l.id, disposition: dest[l.id] })))
     setBusy(false)
-    if (!r.ok) setErr(r.error)
+    if (!r.ok) { setErr(r.error); return }
+    const d = r.data as { status?: string; merma_pendiente?: number } | undefined
+    if (d?.status === 'pendiente_autorizacion' || (d?.merma_pendiente ?? 0) > 0) toast(TEXTO_ENVIADA, 'info')
+    recargarAutorizaciones()
   }
 
   return (
@@ -106,10 +183,16 @@ function DisposicionCard({ ret, lines }: { ret: StockReturn; lines: StockReturnL
           </div>
         )
       })}
+      {esperando.map((l) => (
+        <div key={l.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 0', borderBottom: '1px solid var(--line)', flexWrap: 'wrap' }} data-testid={`disp-espera-${l.id}`}>
+          <span style={{ flex: 1, minWidth: 180 }}>{products.find((p) => p.id === l.product_id)?.name ?? 'Producto'} · <span className="mono">{lots.find((x) => x.id === l.lot_id)?.lot_code ?? '—'}</span> · <b>{cantidadVista(products.find((p) => p.id === l.product_id), l.qty, 'u')}</b></span>
+          <span className="pill p-warn">Merma esperando autorización de Dirección</span>
+        </div>
+      ))}
       {err && <div className="sysnote" role="alert" style={{ background: 'var(--danger-bg)', borderColor: 'var(--danger-line)', color: 'var(--danger)', marginTop: 10 }}><span>{err}</span></div>}
-      <div style={{ textAlign: 'right', marginTop: 10 }}>
-        <button className="btn sm" type="button" disabled={busy} onClick={aplicar}><Icon name="check" /> {busy ? 'Aplicando…' : err ? 'Reintentar' : 'Aplicar destino'}</button>
-      </div>
+      {lines.length > 0 && <div style={{ textAlign: 'right', marginTop: 10 }}>
+        <button className="btn sm" type="button" disabled={busy} onClick={aplicar} data-testid="disp-aplicar"><Icon name="check" /> {busy ? 'Aplicando…' : err ? 'Reintentar' : almacen && lines.some((l) => dest[l.id] === 'merma') ? 'Aplicar y pedir autorización de merma' : 'Aplicar destino'}</button>
+      </div>}
     </div>
   )
 }

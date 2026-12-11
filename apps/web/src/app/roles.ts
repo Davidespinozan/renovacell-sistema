@@ -292,7 +292,7 @@ export const SUBPANTALLAS: Record<string, Array<{ key: string; label: string }>>
   g_equipo: [{ key: 'av_equipo', label: 'Personas' }, { key: 'av_cartera', label: 'Carteras' }, { key: 'av_comisiones', label: 'Metas y comisiones' }],
   g_sistema: [{ key: 'av_config', label: 'Configuración' }, { key: 'av_audit', label: 'Bitácora' }, { key: 'sistema_errores', label: 'Errores' }, { key: 'examen_robot', label: 'Examen del robot' }],
   // MENÚ CORTO de Almacén (26 nov 2026)
-  g_inv_alm: [{ key: 'stock', label: 'Existencias' }, { key: 'caduc', label: 'Por caducar' }, { key: 'devoluciones', label: 'Devoluciones' }, { key: 'consigna_alm', label: 'Custodia' }],
+  g_inv_alm: [{ key: 'stock', label: 'Existencias' }, { key: 'caduc', label: 'Por caducar' }, { key: 'devoluciones', label: 'Devoluciones' }, { key: 'disponer_alm', label: 'Destino de devoluciones' }, { key: 'consigna_alm', label: 'Custodia' }],
   g_ent_alm: [{ key: 'entradas', label: 'Recibir mercancía' }, { key: 'compras', label: 'Compras a proveedores' }, { key: 'carga_inventario', label: 'Cargar inventario (CSV)' }, { key: 'proveedores', label: 'Proveedores' }],
   g_promo_alm: [{ key: 'av_promociones', label: 'Promociones' }, { key: 'plantillas_wa', label: 'Plantillas de WhatsApp' }],
   g_catsitio: [{ key: 'av_catalogo', label: 'Catálogo' }, { key: 'av_sitio', label: 'Sitio web' }],

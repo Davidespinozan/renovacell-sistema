@@ -6,6 +6,8 @@ import React, { useState } from 'react'
 import { Icon } from '../../app/icons'
 import { ajustarLote } from '../../data/store/lotsStore'
 import { useOpId } from '../../data/hooks/useOpId'
+import { toast } from '../../app/Toast'
+import { PENDIENTE_AUTORIZACION, TEXTO_ENVIADA, recargarAutorizaciones } from '../../data/ops/autorizacionesInv'
 import { useRole } from '../../auth/RoleContext'
 import { hasSupabase } from '../../lib/supabase'
 import { aInterno, aVista, cantidadVista, esMediaCaja } from '../../lib/cajas'
@@ -32,6 +34,7 @@ export function AjusteModal({ lot, onClose }: {
   const { role } = useRole()
   // W1 · D-06: el ajuste NEGATIVO lo registra Almacén (inmediato, auditado); el POSITIVO
   // (crea stock) es solo de Dirección — el servidor lo impone igual.
+  const pideAutorizacion = hasSupabase && role !== 'admin'   // 10 dic 2026: Almacén pide autorización a Dirección
   const positivoBloqueado = hasSupabase && delta > 0 && role !== 'admin' && role !== 'warehouse'   // Almacén también registra sobrantes
 
   const aplicar = async () => {
@@ -40,6 +43,8 @@ export function AjusteModal({ lot, onClose }: {
     const r = await ajustarLote({ op_id: opId, lot_id: lot.id, delta, kind: 'ajuste', reason: `${motivo} · ${lot.lot_code} · ${detalle.trim()}` })
     setBusy(false)
     if (!r.ok) { setErr(r.error ?? 'No se pudo ajustar.'); return }
+    // AUTORIZACIÓN (10 dic 2026): si lo pidió Almacén queda esperando a Dirección.
+    if (r.status === PENDIENTE_AUTORIZACION) { toast(TEXTO_ENVIADA, 'info'); recargarAutorizaciones() }
     onClose()
   }
 
@@ -74,11 +79,12 @@ export function AjusteModal({ lot, onClose }: {
           )}
 
           {positivoBloqueado && <div className="sysnote" style={{ marginTop: 12 }}><span>Un ajuste que <b>suma</b> unidades lo registra <b>Dirección</b>. Pídeselo con el conteo.</span></div>}
+          {pideAutorizacion && !positivoBloqueado && <div className="sysnote" style={{ marginTop: 12 }} data-testid="inv-pide-autorizacion"><span>La corrección la <b>autoriza Dirección</b>: se manda como solicitud y el inventario cambia cuando la aprueben.</span></div>}
           {err && <div className="sysnote" role="alert" style={{ background: 'var(--danger-bg)', borderColor: 'var(--danger-line)', color: 'var(--danger)', marginTop: 12 }}><span>{err}</span></div>}
           <div style={{ display: 'flex', gap: 10, marginTop: 18, justifyContent: 'flex-end' }}>
             <button className="btn ghost" type="button" onClick={onClose}>Cancelar</button>
             <button className="btn" type="button" onClick={aplicar} disabled={delta === 0 || busy || positivoBloqueado || !detalleOk} style={delta === 0 || busy || positivoBloqueado || !detalleOk ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}>
-              <Icon name="check" /> {busy ? 'Registrando…' : err ? 'Reintentar' : `Ajustar a ${u(realN)}`}
+              <Icon name="check" /> {busy ? 'Registrando…' : err ? 'Reintentar' : pideAutorizacion ? `Pedir autorización (a ${u(realN)})` : `Ajustar a ${u(realN)}`}
             </button>
           </div>
         </div>
