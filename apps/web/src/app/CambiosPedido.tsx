@@ -10,6 +10,7 @@ import { fechaHora } from '../data/ops/seguimientoVenta'
 import { cambios as clienteCambios, cambioPosible, TEXTO_COBRO, TEXTO_REGRESO, type TrazaCambios as Traza } from '../data/ops/cambios'
 import { reloadOrders } from '../data/store/ordersStore'
 import { useAllOrders, type OrderWithItems } from '../data/hooks/useOrders'
+import { useRoleOpcional } from '../auth/RoleContext'
 
 type Cliente = ReturnType<typeof clienteCambios>
 const porDefecto = clienteCambios()
@@ -64,6 +65,17 @@ export function TrazaCambios({ orderId, cliente = porDefecto }: { orderId: strin
   )
 }
 
+/** Almacén (11 dic 2026): en Preparar pedidos, la historia del cambio a un toque. */
+export function VerHistoriaCambio({ orderId, cliente = porDefecto }: { orderId: string; cliente?: Cliente }) {
+  const [ver, setVer] = useState(false)
+  return (
+    <>
+      <button type="button" className="btn ghost sm" onClick={(e) => { e.stopPropagation(); setVer((v) => !v) }} data-testid="ver-historia-cambio">{ver ? 'Ocultar historia' : 'Ver historia del cambio'}</button>
+      {ver && <div style={{ flexBasis: '100%' }} onClick={(e) => e.stopPropagation()}><TrazaCambios orderId={orderId} cliente={cliente} /></div>}
+    </>
+  )
+}
+
 export function BotonCambioProducto({ order, pedidos, cliente = porDefecto, className = 'btn ghost sm', nombreProducto = {} }: {
   order: OrderWithItems; pedidos?: OrderWithItems[]; cliente?: Cliente; className?: string; nombreProducto?: Record<string, string>
 }) {
@@ -84,6 +96,8 @@ function FormCambio({ order, pedidos: dados, cliente, nombreProducto, onClose, o
   order: OrderWithItems; pedidos?: OrderWithItems[]; cliente: Cliente; nombreProducto: Record<string, string>; onClose: () => void; onHecho: (t: string) => void
 }) {
   const { data: todos } = useAllOrders()
+  // 11 dic 2026: Almacén registra el cambio, pero cobrar el envío lo decide Ventas o Dirección (el servidor lo exige).
+  const esAlmacen = useRoleOpcional()?.role === 'warehouse'
   const pedidos = dados ?? todos ?? []
   const [qty, setQty] = useState<Record<string, number>>(() => Object.fromEntries(order.items.map((i) => [i.id, i.qty])))
   const [motivo, setMotivo] = useState('')
@@ -148,9 +162,10 @@ function FormCambio({ order, pedidos: dados, cliente, nombreProducto, onClose, o
         <label style={campo}><b>Envío del producto nuevo</b>
           <select value={cobro} onChange={(e) => setCobro(e.target.value as typeof cobro)} style={fld} data-testid="cambio-cobro">
             <option value="gratis">Sin costo (aplica envío gratis)</option>
-            <option value="cobrar">Se le cobra el envío</option>
+            {!esAlmacen && <option value="cobrar">Se le cobra el envío</option>}
             <option value="cortesia">Cortesía (no se le cobra)</option>
           </select>
+          {esAlmacen && <small style={ayuda}>Si hay que cobrarle el envío, pídeselo a la vendedora o a Dirección.</small>}
         </label>
         {cobro === 'cobrar' && (
           <label style={campo}><b>¿Cuánto se le cobra de envío?</b>

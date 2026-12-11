@@ -8,7 +8,7 @@
 // entrada física en dos pasos no está disponible (requiere el kardex del servidor).
 import { hasSupabase, supabase } from '../../lib/supabase'
 import { makeLive } from './live'
-import { runW1Command, type W1Result } from '../ops/w1Command'
+import { runW1Command, runInvCommand, type W1Result } from '../ops/w1Command'
 import { reloadInventory } from './lotsStore'
 import { reloadOrders } from './ordersStore'
 import { leerTodo } from './lectura'
@@ -87,6 +87,12 @@ async function after<T>(r: W1Result<T>): Promise<W1Result<T>> {
 export async function recibirDevolucion(opId: string, orderId: string, lines: { lot_id: string; qty: number; inspection: 'ok' | 'dañado'; notes?: string | null }[], notes?: string | null): Promise<W1Result> {
   if (!hasSupabase) return NO_BACKEND
   return after(await runW1Command('recibir_devolucion', { p_op_id: opId, p_order: orderId, p_lines: lines, p_notes: notes ?? undefined }, opId))
+}
+
+// 11 dic 2026: lo que regresa de un CAMBIO DE PRODUCTO; queda ligado al cambio (misma regla que recibir_devolucion).
+export async function recibirDevolucionDeCambio(opId: string, cambioId: string, lines: { lot_id: string; qty: number; inspection: 'ok' | 'dañado'; notes?: string | null }[], notes?: string | null): Promise<W1Result> {
+  if (!hasSupabase) return NO_BACKEND
+  return after(await runInvCommand('cambio_recibir', { p_op_id: opId, p_cambio: cambioId, p_lines: lines, p_notes: notes ?? null }, opId))
 }
 
 // Cancelación de empacado (Almacén): confirma el reacomodo físico de cada renglón.

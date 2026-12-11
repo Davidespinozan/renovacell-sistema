@@ -8,6 +8,8 @@ import type { OrderWithItems } from '../data/hooks/useOrders'
 
 vi.mock('../data/store/ordersStore', () => ({ reloadOrders: vi.fn() }))
 vi.mock('../data/hooks/useOrders', () => ({ useAllOrders: () => ({ data: [] }) }))
+const rol = vi.hoisted(() => ({ role: 'admin' }))
+vi.mock('../auth/RoleContext', () => ({ useRoleOpcional: () => rol }))
 
 const TRAZA: Traza = {
   cambios: [{
@@ -61,5 +63,13 @@ describe('Cambio de producto', () => {
   it('un pedido que no ha salido no ofrece cambio', () => {
     render(<BotonCambioProducto order={pedido({ status: 'packed' })} />)
     expect(screen.queryByTestId('cambio-abrir')).toBeNull()
+  })
+  it('Almacén registra el cambio pero no puede cobrar el envío (11 dic)', () => {
+    rol.role = 'warehouse'
+    render(<BotonCambioProducto order={pedido({})} cliente={{ traza: vi.fn(), crear: vi.fn(), anularReembolso: vi.fn() } as never} />)
+    fireEvent.click(screen.getByTestId('cambio-abrir'))
+    const opciones = Array.from((screen.getByTestId('cambio-cobro') as HTMLSelectElement).options).map((o) => o.value)
+    expect(opciones).toEqual(['gratis', 'cortesia'])
+    rol.role = 'admin'
   })
 })

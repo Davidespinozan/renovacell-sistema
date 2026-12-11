@@ -15,13 +15,13 @@ import { useLots } from '../../data/hooks/useLots'
 import { useProducts } from '../../data/hooks/useProducts'
 import { useOpId } from '../../data/hooks/useOpId'
 import {
-  pendingReingresos, pendingDisposicion, returnableForOrder, recibirDevolucion, confirmarReingreso,
+  pendingReingresos, pendingDisposicion, returnableForOrder, recibirDevolucion, recibirDevolucionDeCambio, confirmarReingreso,
   type StockReturn, type Returnable,
 } from '../../data/store/stockReturnsStore'
 import { Vacio, Cargando } from '../../app/EmptyState'
 import { aInterno, aVista, cantidadVista, esMediaCaja } from '../../lib/cajas'
 import { TrazaCambios, BotonCambioProducto, alRegistrarCambio } from '../../app/CambiosPedido'
-import { cambios as clienteCambios, cambiosPorRecibir, type CambioRegistrado } from '../../data/ops/cambios'
+import { cambios as clienteCambios, cambiosPorRecibir, piezasDelCambioPorLote, type CambioRegistrado } from '../../data/ops/cambios'
 import { fmtDate } from '../../lib/format'
 
 const fld: React.CSSProperties = { width: '100%', padding: '9px 11px', border: '1px solid var(--line)', borderRadius: 14, fontFamily: 'inherit', fontSize: 14, outline: 'none', backgroundColor: 'var(--cp-surface)' }
@@ -48,12 +48,17 @@ export function Devoluciones() {
   const reingresos = pendingReingresos(returns)
   const porDisponer = pendingDisposicion(returns)
   const [pedir, setPedir] = useState<{ folio: string; n: number } | null>(null)
+  const [cambiosLista, setCambiosLista] = useState<{ cambios: CambioRegistrado[]; recibidos: string[] }>({ cambios: [], recibidos: [] })
+  const cargarCambios = useCallback(async () => { const r = await clienteCambios().conRegreso(); if (r.ok) setCambiosLista(r.data) }, [])
+  // Se recarga al registrar un cambio y cada vez que cambia la lista de devoluciones (una recibida ya no está pendiente).
+  useEffect(() => { void cargarCambios(); return alRegistrarCambio(() => { void cargarCambios() }) }, [cargarCambios, returns])
+  const porRecibir = cambiosPorRecibir(cambiosLista.cambios, cambiosLista.recibidos)
 
   return (
     <div className="grid" style={{ gap: 16 }}>
       <PageHead title="Devoluciones y reingresos">
         Aquí se registra el producto que <b>regresa físicamente</b> al almacén. Nada vuelve al inventario vendible
-        sin revisarlo: los reingresos de cancelaciones se confirman aquí y las devoluciones las dispone Dirección.
+        sin revisarlo: los reingresos de cancelaciones se confirman aquí y a las devoluciones se les decide destino (vendible o merma).
         Si al cliente se le manda <b>otro igual</b>, registra aquí mismo el <b>cambio de producto</b> y elige con qué pedido viaja.
       </PageHead>
       {!hasSupabase && <div className="sysnote"><span>Disponible con el sistema conectado.</span></div>}
@@ -65,14 +70,14 @@ export function Devoluciones() {
           : reingresos.map((r) => <ReingresoCard key={r.id} ret={r} names={names} />)}
       </div>
 
-      <CambiosPorRecibir returns={returns} names={names} onRecibir={(folio) => setPedir((p) => ({ folio, n: (p?.n ?? 0) + 1 }))} />
+      <CambiosPorRecibir pendientes={porRecibir} names={names} onRecibir={(folio) => setPedir((p) => ({ folio, n: (p?.n ?? 0) + 1 }))} />
 
-      <RecibirDevolucion names={names} pedir={pedir} />
+      <RecibirDevolucion names={names} pedir={pedir} cambiosPendientes={porRecibir} />
 
       <div className="card">
-        <div className="eyebrow">En revisión de Dirección</div>
+        <div className="eyebrow">Por decidir destino</div>
         {/* 8 dic · Claudia «no lo deja poner nada»: aquí solo se ve; la decisión se toma en otra pantalla. */}
-        {porDisponer.length > 0 && <p style={{ margin: '4px 0 8px', fontSize: 12.5, color: 'var(--ink-3)' }}>Aquí solo se ve. Dirección decide si vuelve a venta o es merma en <b>Inventario → Control de inventario → Devoluciones por disponer</b>.</p>}
+        {porDisponer.length > 0 && <p style={{ margin: '4px 0 8px', fontSize: 12.5, color: 'var(--ink-3)' }}>Aquí solo se ve. Si vuelve a venta o es merma se decide en <b>Inventario → «Destino de devoluciones»</b> (Almacén) o en Control de inventario (Dirección); la merma la autoriza Dirección.</p>}
         {porDisponer.length === 0 ? <div className="op-vacio"><Vacio plano icono="check" titulo="Nada pendiente" /></div> : (
           <table className="tbl-cards">
             <thead><tr><th>Pedido</th><th>Producto</th><th>Lote</th><th>Cant.</th><th>Inspección</th></tr></thead>
@@ -137,11 +142,7 @@ function ReingresoCard({ ret, names }: { ret: StockReturn; names: ReturnType<typ
 
 // 11 dic 2026 · Alberto: «no me salió nada para devolver el producto». Los cambios de producto registrados (por
 // Ventas, Dirección o Almacén) cuyo producto todavía no se recibe aparecen aquí con un botón que abre la recepción.
-function CambiosPorRecibir({ returns, names, onRecibir }: { returns: StockReturn[]; names: ReturnType<typeof useNames>; onRecibir: (folio: string) => void }) {
-  const [lista, setLista] = useState<CambioRegistrado[]>([])
-  const cargar = useCallback(async () => { const r = await clienteCambios().conRegreso(); if (r.ok) setLista(r.data) }, [])
-  useEffect(() => { void cargar(); return alRegistrarCambio(() => { void cargar() }) }, [cargar])
-  const pendientes = cambiosPorRecibir(lista, returns)
+function CambiosPorRecibir({ pendientes, names, onRecibir }: { pendientes: CambioRegistrado[]; names: ReturnType<typeof useNames>; onRecibir: (folio: string) => void }) {
   if (pendientes.length === 0) return null
   return (
     <div className="card" data-testid="cambios-por-recibir">
@@ -161,7 +162,8 @@ function CambiosPorRecibir({ returns, names, onRecibir }: { returns: StockReturn
   )
 }
 
-function RecibirDevolucion({ names, pedir }: { names: ReturnType<typeof useNames>; pedir?: { folio: string; n: number } | null }) {
+function RecibirDevolucion({ names, pedir, cambiosPendientes = [] }: { names: ReturnType<typeof useNames>; pedir?: { folio: string; n: number } | null; cambiosPendientes?: CambioRegistrado[] }) {
+  const [cambio, setCambio] = useState<CambioRegistrado | null>(null)
   const [folio, setFolio] = useState('')
   const [order, setOrder] = useState<OrderWithItems | null>(null)
   const [rows, setRows] = useState<Returnable[] | null>(null)
@@ -175,7 +177,7 @@ function RecibirDevolucion({ names, pedir }: { names: ReturnType<typeof useNames
 
   const [ultimo, setUltimo] = useState<OrderWithItems | null>(null)
   const buscar = async (texto: string = folio) => {
-    setErr(null); setDone(null); setRows(null); setUltimo(null)
+    setErr(null); setDone(null); setRows(null); setUltimo(null); setCambio(null)
     const f = texto.trim().toLowerCase()
     const o = names.orders.find((x) => (x.external_ref ?? '').toLowerCase() === f)
     if (!o) { setErr('No se encontró un pedido con ese folio.'); return }
@@ -186,7 +188,11 @@ function RecibirDevolucion({ names, pedir }: { names: ReturnType<typeof useNames
     if (order?.id !== o.id) renew() // otro pedido = intención nueva
     setOrder(o)
     const rs = await returnableForOrder(o.id)
-    setRows(rs); setQty({}); setInsp(Object.fromEntries(rs.map((r) => [r.lot_id, 'ok'])))
+    setRows(rs); setInsp(Object.fromEntries(rs.map((r) => [r.lot_id, 'ok'])))
+    // Si el pedido tiene un cambio de producto por recibir, la devolución es de ese cambio: se llenan sus piezas.
+    const c = cambiosPendientes.find((x) => x.order_id === o.id) ?? null
+    setCambio(c)
+    setQty(c ? piezasDelCambioPorLote(c.items, rs.map((r) => ({ lot_id: r.lot_id, product_id: names.lot.get(r.lot_id)?.product_id, disponible: r.disponible }))) : {})
   }
   // «Recibir» desde la lista de cambios: llena el folio y busca.
   useEffect(() => { if (pedir) { setFolio(pedir.folio); void buscar(pedir.folio) } }, [pedir?.n]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -199,12 +205,12 @@ function RecibirDevolucion({ names, pedir }: { names: ReturnType<typeof useNames
   const registrar = async () => {
     if (!valid || busy || !order) return
     setBusy(true); setErr(null)
-    const r = await recibirDevolucion(opId, order.id, lines, notes.trim() || null)
+    const r = cambio ? await recibirDevolucionDeCambio(opId, cambio.id, lines, notes.trim() || null) : await recibirDevolucion(opId, order.id, lines, notes.trim() || null)
     setBusy(false)
     if (!r.ok) { setErr(r.error); return }
     renew()
-    setDone(`Devolución de ${order.external_ref} registrada. Decide en «Destino de devoluciones» si regresa a venta o va a merma.`)
-    setUltimo(order); setOrder(null); setRows(null); setFolio(''); setNotes('')
+    setDone(`Devolución de ${order.external_ref} registrada${cambio ? ' y ligada a su cambio de producto' : ''}. Decide en «Destino de devoluciones» si regresa a venta o va a merma.`)
+    setUltimo(order); setOrder(null); setCambio(null); setRows(null); setFolio(''); setNotes('')
   }
 
   return (
@@ -222,6 +228,12 @@ function RecibirDevolucion({ names, pedir }: { names: ReturnType<typeof useNames
             <span style={{ fontSize: 12.5, color: 'var(--ink-3)' }}>¿Al cliente se le manda otro igual?</span>
             <BotonCambioProducto order={(order ?? ultimo)!} nombreProducto={nombres} />
           </div>
+        </div>
+      )}
+      {order && rows && cambio && (
+        <div className="sysnote" style={{ marginTop: 10, display: 'block' }} data-testid="devol-de-cambio">
+          <b>Es lo que regresa del cambio de producto</b> registrado el {fmtDate(cambio.created_at)}: {(cambio.items ?? []).map((i) => `${i.qty} × ${i.producto}`).join(' · ')}. Ya se llenaron las piezas; revisa que coincida con lo que llegó.
+          <div style={{ marginTop: 4 }}><button type="button" className="btn ghost sm" onClick={() => { setCambio(null); setQty({}) }} data-testid="devol-no-es-cambio">No es lo del cambio, es otra devolución</button></div>
         </div>
       )}
       {order && rows && (

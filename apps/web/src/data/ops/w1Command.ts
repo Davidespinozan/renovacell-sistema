@@ -411,6 +411,10 @@ async function run<T>(rpc: string, params: unknown, opId: string,
 export const runW1Command = <T = Record<string, unknown>, F extends W1Rpc = W1Rpc>(rpc: F, params: W1Args<F>, opId: string) =>
   run<T>(rpc, params, opId, 'inv_estado_operacion')
 
+// Comando de inventario sin firma generada (p. ej. cambio_recibir, 11 dic 2026): misma idempotencia W1.
+export const runInvCommand = <T = Record<string, unknown>>(rpc: string, params: Record<string, unknown>, opId: string) =>
+  run<T>(rpc, params, opId, 'inv_estado_operacion')
+
 // Comando de dinero (W2): idempotencia en `money_operations`.
 export const runW2Command = <T = Record<string, unknown>, F extends W2Rpc = W2Rpc>(rpc: F, params: W2Args<F>, opId: string) =>
   run<T>(rpc, params, opId, 'estado_operacion_dinero')
