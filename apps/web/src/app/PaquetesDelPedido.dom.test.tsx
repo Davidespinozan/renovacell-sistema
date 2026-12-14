@@ -2,7 +2,8 @@
 // PAQUETES DEL PEDIDO (14 dic 2026, Alejandra/Alberto): cada paquete con a nombre de quién, domicilio y piezas exactas.
 import React from 'react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, cleanup } from '@testing-library/react'
+import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react'
+vi.mock('../data/store/ordersStore', () => ({ reloadOrders: () => {} }))
 vi.mock('../data/hooks/useProducts', () => ({ useProducts: () => ({ data: [{ id: 'b', name: 'Botox 100 UI', unit: null }, { id: 't', name: 'TOXINA BOTULINICA TIPO A', unit: null }] }) }))
 import { PaquetesDelPedido } from './PaquetesDelPedido'
 
@@ -28,5 +29,32 @@ describe('<PaquetesDelPedido>', () => {
     cleanup()
     render(<PaquetesDelPedido o={pedido([])} />)
     expect(screen.queryByTestId('paquetes-pedido')).toBeNull()
+  })
+  it('«Cambiar quién recibe o domicilio» por paquete: Ocurre DHL con la dirección de la sucursal', async () => {
+    const cambiar = vi.fn(async () => ({ ok: true as const }))
+    render(<PaquetesDelPedido o={pedido([{ paquete: 1, flete: 600, contacto: null, address: { line1: 'Norte 164', cp: '15510', city: 'CDMX' }, lineas: [{ product_id: 'b', qty: 10 }] }])} cambiar={cambiar} />)
+    fireEvent.click(screen.getByTestId('paquete-cambiar-1'))
+    fireEvent.change(screen.getByTestId('cp-recibe'), { target: { value: 'Wendy Martínez Nevarez' } })
+    fireEvent.click(screen.getByTestId('cp-ocurre'))
+    expect((screen.getByTestId('cp-refs') as HTMLInputElement).value).toContain('OCURRE DHL')
+    fireEvent.change(screen.getByTestId('cp-line1'), { target: { value: 'Sucursal DHL Av. Tecnológico 1770' } })
+    fireEvent.click(screen.getByText('Lo pidió el cliente'))
+    fireEvent.click(screen.getByTestId('cp-guardar'))
+    await waitFor(() => expect(cambiar).toHaveBeenCalled())
+    const args = cambiar.mock.calls[0] as unknown as [string, number, string, string | null, Record<string, string>, string]
+    expect(args[1]).toBe(0); expect(args[2]).toBe('Wendy Martínez Nevarez')
+    expect(args[4].line1).toBe('Sucursal DHL Av. Tecnológico 1770'); expect(args[4].cp).toBe('32310'); expect(args[4].refs).toMatch(/^OCURRE DHL/)
+    expect(await screen.findByTestId('paquete-cambiado')).toHaveTextContent('paquete 1')
+  })
+  it('solo el nombre del paquete 2 manda el domicilio sin tocar', async () => {
+    const cambiar = vi.fn(async () => ({ ok: true as const }))
+    render(<PaquetesDelPedido o={pedido([{ paquete: 1, flete: 600, contacto: null, address: { line1: 'Norte 164', cp: '15510', city: 'CDMX' }, lineas: [{ product_id: 'b', qty: 10 }] }])} cambiar={cambiar} />)
+    fireEvent.click(screen.getByTestId('paquete-cambiar-2'))
+    fireEvent.change(screen.getByTestId('cp-recibe'), { target: { value: 'Dra. Laura Pérez' } })
+    fireEvent.change(screen.getByTestId('cp-motivo'), { target: { value: 'Corrección de captura' } })
+    fireEvent.click(screen.getByTestId('cp-guardar'))
+    await waitFor(() => expect(cambiar).toHaveBeenCalled())
+    const args = cambiar.mock.calls[0] as unknown as unknown[]
+    expect(args[1]).toBe(1); expect(args[4]).toBeNull()
   })
 })

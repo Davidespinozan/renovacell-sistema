@@ -1,7 +1,11 @@
 // PAQUETES DEL PEDIDO (14 dic 2026, Alejandra y Alberto: «no sale muy claro cuántas piezas van en cada paquete, a qué
 // nombre, etc.»). Un pedido con envíos extra se arma en varios paquetes: aquí cada uno en su tarjeta con a nombre de
 // quién va, teléfono, domicilio completo, paquetería y las piezas exactas que lleva. Lo ven Ventas y Almacén igual.
-import React from 'react'
+import React, { useState } from 'react'
+import { createPortal } from 'react-dom'
+import { Icon } from './icons'
+import { hasSupabase, supabase } from '../lib/supabase'
+import { reloadOrders } from '../data/store/ordersStore'
 import type { OrderWithItems } from '../data/hooks/useOrders'
 import { useProducts } from '../data/hooks/useProducts'
 import { clienteDePedido } from '../data/mock/profiles'
@@ -11,7 +15,7 @@ import { formatAddress, orderAddress } from '../data/ops/shippingAddress'
 import { capitalizarNombre } from '../lib/nombres'
 import { cantidadVista } from '../lib/cajas'
 
-interface Paquete { n: number; paqueteria: string; lugar: string; domicilio: string; refs: string | null; nombre: string; tel: string | null; lineas: Array<{ product_id: string; qty: number; nombre?: string | null }> }
+interface Paquete { n: number; address: Record<string, string | undefined> | null; recibeGuardado: string; paqueteria: string; lugar: string; domicilio: string; refs: string | null; nombre: string; tel: string | null; lineas: Array<{ product_id: string; qty: number; nombre?: string | null }> }
 
 export function paquetesDelPedido(o: OrderWithItems): Paquete[] {
   const extras = extrasDe(o)
@@ -24,16 +28,19 @@ export function paquetesDelPedido(o: OrderWithItems): Paquete[] {
   for (const x of extras) for (const l of x.lineas) resto.set(l.product_id, (resto.get(l.product_id) ?? 0) - Number(l.qty))
   const paqPrincipal = (e?.paqueteria && NOMBRE_PAQUETERIA[e.paqueteria]) || e?.texto || 'Paquetería'
   return [
-    { n: 1, paqueteria: paqPrincipal, lugar: dir ? [dir.city, dir.state].filter(Boolean).join(', ') : '', domicilio: dir ? formatAddress(dir) : '', refs: dir?.refs ?? null,
+    { n: 1, address: (dir as Record<string, string | undefined> | null) ?? null, recibeGuardado: (dir?.contact ?? '').trim(), paqueteria: paqPrincipal, lugar: dir ? [dir.city, dir.state].filter(Boolean).join(', ') : '', domicilio: dir ? formatAddress(dir) : '', refs: dir?.refs ?? null,
       nombre: capitalizarNombre(dir?.contact ?? '') || cliente, tel: dir?.phone ?? null,
       lineas: [...resto.entries()].filter(([, q]) => q > 0).map(([product_id, qty]) => ({ product_id, qty })) },
-    ...extras.map((x, i) => ({ n: i + 2, paqueteria: nombrePaqueteriaExtra(x.paqueteria) ?? paqPrincipal, lugar: lugarDe(x.address), domicilio: formatAddress(x.address),
+    ...extras.map((x, i) => ({ n: i + 2, address: x.address as unknown as Record<string, string | undefined>, recibeGuardado: (x.contacto ?? '').trim(), paqueteria: nombrePaqueteriaExtra(x.paqueteria) ?? paqPrincipal, lugar: lugarDe(x.address), domicilio: formatAddress(x.address),
       refs: x.address.refs ?? null, nombre: capitalizarNombre(x.contacto ?? '') || cliente, tel: x.address.phone ?? null, lineas: x.lineas.filter((l) => l.qty > 0) })),
   ]
 }
 
-export function PaquetesDelPedido({ o }: { o: OrderWithItems }) {
+export function PaquetesDelPedido({ o, cambiar = cambiarPaquete }: { o: OrderWithItems; cambiar?: CambiarPaqueteFn }) {
   const { data: products } = useProducts()
+  const [editar, setEditar] = useState<Paquete | null>(null)
+  const [hecho, setHecho] = useState<string | null>(null)
+  const editable = !['cancelled', 'draft', 'delivered', 'fulfilled'].includes(String(o.status))
   const paquetes = paquetesDelPedido(o)
   if (!paquetes.length) return null
   const producto = (id: string) => products.find((p) => p.id === id)
@@ -51,8 +58,103 @@ export function PaquetesDelPedido({ o }: { o: OrderWithItems }) {
               {p.lineas.map((l) => <li key={l.product_id}><b className="mono">{cantidadVista(producto(l.product_id), l.qty)}</b> {producto(l.product_id)?.name ?? l.nombre ?? 'Producto'}</li>)}
               {p.lineas.length === 0 && <li>Nada (revisar con Ventas)</li>}
             </ul>
+            {editable && (p.n > 1 || o.status !== 'shipped') && (
+              <button type="button" className="btn ghost sm" style={{ marginTop: 8 }} onClick={() => setEditar(p)} data-testid={`paquete-cambiar-${p.n}`}>
+                <Icon name="usercheck" style={{ width: 13, height: 13 }} /> Cambiar quién recibe o domicilio
+              </button>
+            )}
           </div>
         ))}
+      </div>
+      {hecho && <div className="sysnote" role="status" style={{ marginTop: 8, background: 'var(--ok-bg)', color: 'var(--green-deep)' }} data-testid="paquete-cambiado"><span>{hecho}</span></div>}
+      {editar && createPortal(<ModalCambiarPaquete o={o} p={editar} total={paquetes.length} cambiar={cambiar} onClose={() => setEditar(null)}
+        onHecho={(t) => { setEditar(null); setHecho(t); reloadOrders() }} />, document.body)}
+    </div>
+  )
+}
+
+export type CambiarPaqueteFn = (orderId: string, paquete: number, recibe: string, telefono: string | null, address: Record<string, string> | null, motivo: string) => Promise<{ ok: true } | { ok: false; error: string }>
+export const cambiarPaquete: CambiarPaqueteFn = async (orderId, paquete, recibe, telefono, address, motivo) => {
+  if (!hasSupabase) return { ok: false, error: 'Sin conexión con el servidor.' }
+  const { error } = await supabase.rpc('pedido_cambiar_paquete' as never, { p_order: orderId, p_paquete: paquete, p_recibe: recibe, p_telefono: telefono, p_address: address, p_motivo: motivo } as never)
+  if (error) { const m = error.message ?? ''; const i = m.indexOf(':'); return { ok: false, error: /^[A-Z_]+:/.test(m) && i > 0 ? m.slice(i + 1).trim() : 'No se pudo guardar. Intenta de nuevo.' } }
+  return { ok: true }
+}
+
+const OCURRE = 'OCURRE DHL · recoge en sucursal'
+const MOTIVOS = ['Lo pidió el cliente', 'Corrección de captura']
+const chip = (on: boolean): React.CSSProperties => ({ padding: '6px 12px', borderRadius: 999, border: '1px solid ' + (on ? 'var(--green-deep, #0f5132)' : 'var(--line)'), background: on ? 'var(--ok-bg, #e8f3ec)' : 'var(--cp-surface, #fff)', color: on ? 'var(--green-deep, #0f5132)' : 'var(--ink-2)', fontWeight: on ? 700 : 500, fontSize: 12.5, cursor: 'pointer', fontFamily: 'inherit' })
+const CAMPOS: Array<[string, string, string]> = [['line1', 'Calle y número', 'Ej. Av. Tecnológico 1770 (sucursal DHL)'], ['colonia', 'Colonia', ''], ['cp', 'Código postal', '5 dígitos'], ['city', 'Ciudad o municipio', ''], ['state', 'Estado', ''], ['refs', 'Referencias', '']]
+
+export function ModalCambiarPaquete({ o, p, total, cambiar = cambiarPaquete, onClose, onHecho }: { o: OrderWithItems; p: Paquete; total: number; cambiar?: CambiarPaqueteFn; onClose: () => void; onHecho: (t: string) => void }) {
+  const [recibe, setRecibe] = useState(p.recibeGuardado || p.nombre)
+  const [tel, setTel] = useState(p.tel ?? '')
+  const base = { line1: p.address?.line1 ?? '', colonia: p.address?.colonia ?? '', cp: p.address?.cp ?? '', city: p.address?.city ?? '', state: p.address?.state ?? '', refs: p.address?.refs ?? '' }
+  const [dir, setDir] = useState<Record<string, string>>(base)
+  const [conDomicilio, setConDomicilio] = useState(false)
+  const [motivo, setMotivo] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  const ocurre = dir.refs.startsWith(OCURRE)
+  const marcarOcurre = () => { setConDomicilio(true); setDir((d) => ({ ...d, refs: d.refs.startsWith(OCURRE) ? d.refs : [OCURRE, d.refs.trim()].filter(Boolean).join(' · ') })) }
+  const cambioDir = conDomicilio && Object.keys(base).some((k) => (dir[k] ?? '').trim() !== (base[k as keyof typeof base] ?? '').trim())
+  const cambio = recibe.trim() !== (p.recibeGuardado || p.nombre) || tel.trim() !== (p.tel ?? '').trim() || cambioDir
+  const dirOk = !cambioDir || (dir.line1.trim().length >= 3 && /^\d{5}$/.test(dir.cp.trim()))
+  const listo = recibe.trim().length >= 3 && motivo.trim().length >= 5 && cambio && dirOk
+  const guardar = async () => {
+    if (!listo || busy) return
+    setBusy(true); setErr('')
+    const address = cambioDir ? Object.fromEntries(Object.entries(dir).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v)) : null
+    const r = await cambiar(o.id, p.n - 1, recibe.trim(), tel.trim() || null, address, motivo.trim())
+    setBusy(false)
+    if (!r.ok) { setErr(r.error); return }
+    onHecho(`${o.external_ref ?? 'Pedido'} · paquete ${p.n}: ahora recibe ${recibe.trim()}${cambioDir ? ' en el domicilio nuevo' : ''}. Almacén lo ve en el pedido.`)
+  }
+  return (
+    <div className="overlay" onClick={busy ? undefined : onClose} style={{ zIndex: 60 }}>
+      <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 520 }} data-testid="cambiar-paquete">
+        <div className="mhead">
+          <div><h3>Paquete {p.n} de {total}</h3><div className="ms">{o.external_ref ?? ''} · {p.paqueteria}{p.lugar ? ` · ${p.lugar}` : ''}</div></div>
+          <button className="mclose" type="button" onClick={onClose} disabled={busy} aria-label="Cerrar"><Icon name="x" /></button>
+        </div>
+        <div className="mbody">
+          <div className="sysnote" style={{ display: 'block', fontSize: 13 }}>
+            Hoy va a nombre de <b>{p.nombre}</b>{p.tel ? ` · ${p.tel}` : ''}
+            <div style={{ color: 'var(--ink-3)', fontSize: 12, marginTop: 2 }}>{p.domicilio}{p.refs ? ` · Ref.: ${p.refs}` : ''}</div>
+          </div>
+          <label className="mod-lbl" htmlFor="cp-recibe">Quién recibe este paquete</label>
+          <input id="cp-recibe" className="mod-input" value={recibe} maxLength={200} onChange={(e) => setRecibe(e.target.value)} data-testid="cp-recibe" />
+          <div style={{ marginTop: 8 }}><button type="button" style={chip(false)} onClick={() => setRecibe((r) => (/\by\/o\s*$/i.test(r.trim()) ? r : `${r.trim()} y/o `))}>+ Agregar otra persona (y/o)</button></div>
+          <label className="mod-lbl" htmlFor="cp-tel">Teléfono de quien recibe</label>
+          <input id="cp-tel" className="mod-input" value={tel} maxLength={40} inputMode="tel" onChange={(e) => setTel(e.target.value)} data-testid="cp-tel" />
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 14 }}>
+            <button type="button" style={chip(ocurre)} onClick={marcarOcurre} data-testid="cp-ocurre">Es Ocurre DHL (lo recoge en sucursal)</button>
+            <button type="button" style={chip(conDomicilio)} onClick={() => setConDomicilio((v) => !v)} data-testid="cp-domicilio">Cambiar el domicilio</button>
+          </div>
+          {conDomicilio && (
+            <div data-testid="cp-dir">
+              {ocurre && <div className="ms" style={{ marginTop: 8 }}>Pon la dirección de la <b>sucursal DHL</b> donde lo va a recoger. Quien recibe debe llevar identificación.</div>}
+              {CAMPOS.map(([k, l, ph]) => (
+                <React.Fragment key={k}>
+                  <label className="mod-lbl" htmlFor={`cp-${k}`}>{l}</label>
+                  <input id={`cp-${k}`} className="mod-input" value={dir[k] ?? ''} placeholder={ph} maxLength={200} inputMode={k === 'cp' ? 'numeric' : undefined}
+                    onChange={(e) => setDir((d) => ({ ...d, [k]: e.target.value }))} data-testid={`cp-${k}`} />
+                </React.Fragment>
+              ))}
+            </div>
+          )}
+          <label className="mod-lbl" htmlFor="cp-motivo">¿Por qué se cambia?</label>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
+            {MOTIVOS.map((m) => <button key={m} type="button" style={chip(motivo === m)} onClick={() => setMotivo(m)}>{m}</button>)}
+          </div>
+          <input id="cp-motivo" className="mod-input" value={motivo} maxLength={200} onChange={(e) => setMotivo(e.target.value)} placeholder="O escríbelo aquí" data-testid="cp-motivo" />
+          {!dirOk && <div className="ms" style={{ color: 'var(--warn)', marginTop: 8 }}>El domicilio necesita calle y código postal de 5 dígitos.</div>}
+          {err && <div className="ms" style={{ color: 'var(--danger)', marginTop: 10 }} data-testid="cp-error">{err}</div>}
+          <div style={{ display: 'flex', gap: 10, marginTop: 18, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+            <button className="btn ghost" type="button" onClick={onClose} disabled={busy}>Cancelar</button>
+            <button className="btn" type="button" onClick={guardar} disabled={!listo || busy} data-testid="cp-guardar">{busy ? 'Guardando…' : 'Guardar cambio'}</button>
+          </div>
+        </div>
       </div>
     </div>
   )
