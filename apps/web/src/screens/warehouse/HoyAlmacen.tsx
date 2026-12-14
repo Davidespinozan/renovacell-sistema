@@ -208,7 +208,9 @@ export function HoyAlmacen() {
       ? <span className="hoy-le-toca" data-testid={`hoy-extra-${o.id}`}>El paquete 1 ya salió. Haz la guía del paquete que falta con su botón, en su tarjeta.</span>
       : o.__accion.tipo === 'despacho' && envio
       ? <button className="btn hoy-accion" type="button" disabled={despachando === o.id} onClick={() => void despachar(o, envio)} data-testid={`hoy-despachar-${o.id}`}><Icon name="truck" /> {despachando === o.id ? 'Despachando…' : 'Ya le entregué la carga: despachar'}</button>
-      : <button className="btn hoy-accion" type="button" onClick={() => accion(o, 'enviar')} data-testid={`hoy-enviar-${o.id}`}><Icon name="truck" /> {extrasDe(o).length ? 'Generar guía del paquete 1' : textoSiguientePaso(ent ? metodoSugerido(ent) : null)}</button>
+      : extrasDe(o).length && !leTocaAAlmacen(o)
+      ? <span className="hoy-le-toca" data-testid={`hoy-paquetes-${o.id}`}>Va en {extrasDe(o).length + 1} paquetes: haz la guía de cada uno con el botón de su tarjeta.</span>
+      : <button className="btn hoy-accion" type="button" onClick={() => accion(o, 'enviar')} data-testid={`hoy-enviar-${o.id}`}><Icon name="truck" /> {textoSiguientePaso(ent ? metodoSugerido(ent) : null)}</button>
   }
   const cuerpo = (o: Caso) => {
     const dir = orderAddress(o.shipping_meta, null)
@@ -244,7 +246,9 @@ export function HoyAlmacen() {
             const e0 = envioDe[o.id]
             return e0?.tracking_number && e0.status !== 'cancelado'
               ? <span className="pill p-green"><span className="d" /> Guía {e0.carrier ?? ''} <span className="mono">{e0.tracking_number}</span></span>
-              : <span style={{ color: 'var(--ink-3)' }}>{o.status === 'packed' ? 'Su guía: con el botón verde «Generar guía del paquete 1».' : 'Su guía se hace cuando esté preparado.'}</span>
+              : o.__accion.tipo === 'enviar' && role !== 'packing' && !notas[o.id]?.esperar
+              ? <button className="btn sm" type="button" onClick={() => accion(o, 'enviar')} data-testid={`hoy-extra-guia-${o.id}-1`}><Icon name="truck" /> Generar guía del paquete 1</button>
+              : <span style={{ color: 'var(--ink-3)' }}>{o.status === 'packed' ? 'Su guía se hace desde aquí cuando toque.' : 'Su guía se hace cuando esté preparado.'}</span>
           }
           const x = extrasDe(o)[n - 2]; if (!x) return null
           const env = envioDePaquete(shipments, o.id, x.paquete)
