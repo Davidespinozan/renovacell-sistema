@@ -18,9 +18,11 @@ export const PAQUETERIAS_EXTRA: Array<{ id: PaqueteriaExtra; nombre: string }> =
 export const esPaqueteriaExtra = (x: unknown): x is PaqueteriaExtra => PAQUETERIAS_EXTRA.some((p) => p.id === x)
 export const nombrePaqueteriaExtra = (x: string | null | undefined): string | null => PAQUETERIAS_EXTRA.find((p) => p.id === x)?.nombre ?? null
 
-export interface EnvioExtra { paquete: number; address: ShippingAddress & { cp?: string; state?: string; colonia?: string; refs?: string }; contacto?: string | null; lineas: LineaExtra[]; flete: number; paqueteria?: PaqueteriaExtra | null }
+export interface EnvioExtra { paquete: number; address: ShippingAddress & { cp?: string; state?: string; colonia?: string; refs?: string }; contacto?: string | null; lineas: LineaExtra[]; flete: number; paqueteria?: PaqueteriaExtra | null; guia_cliente?: boolean }
 /** Lo que la vendedora captura (antes de crear el pedido). */
-export interface EnvioExtraBorrador { address: EnvioExtra['address'] | null; lineas: Record<string, number>; paqueteria?: PaqueteriaExtra | null }
+export interface EnvioExtraBorrador { address: EnvioExtra['address'] | null; lineas: Record<string, number>; paqueteria?: PaqueteriaExtra | null; guia_cliente?: boolean }
+/** GUÍA DEL CLIENTE (14 dic 2026, Roberto) · lo que se cobra por los envíos extra: los que traen guía del cliente van sin costo. */
+export const costoDeExtras = (extras: EnvioExtraBorrador[], costo: number): number => extras.filter((x) => !x.guia_cliente).length * costo
 
 export function extrasDe(o: Pick<OrderWithItems, 'shipping_meta'>): EnvioExtra[] {
   const e = (o.shipping_meta as { entrega?: { extras?: unknown } } | null)?.entrega?.extras
@@ -72,6 +74,6 @@ export function faltaEnExtras(cart: Record<string, number>, extras: EnvioExtraBo
 }
 
 /** Lo que viaja al servidor en p_entrega.extras. */
-export function extrasParaServidor(extras: EnvioExtraBorrador[]): Array<{ address: EnvioExtra['address']; lineas: LineaExtra[]; paqueteria?: PaqueteriaExtra }> {
-  return extras.map((x) => ({ address: x.address!, lineas: Object.entries(x.lineas).filter(([, q]) => q > 0).map(([product_id, qty]) => ({ product_id, qty })), ...(esPaqueteriaExtra(x.paqueteria) ? { paqueteria: x.paqueteria } : {}) }))
+export function extrasParaServidor(extras: EnvioExtraBorrador[]): Array<{ address: EnvioExtra['address']; lineas: LineaExtra[]; paqueteria?: PaqueteriaExtra; guia_cliente?: boolean }> {
+  return extras.map((x) => ({ address: x.address!, lineas: Object.entries(x.lineas).filter(([, q]) => q > 0).map(([product_id, qty]) => ({ product_id, qty })), ...(esPaqueteriaExtra(x.paqueteria) ? { paqueteria: x.paqueteria } : {}), ...(x.guia_cliente ? { guia_cliente: true } : {}) }))
 }

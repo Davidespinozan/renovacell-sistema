@@ -39,7 +39,7 @@ export function EnviosExtra({ cart, nombreDe, vista, value, onChange, customer, 
         <div key={i} data-testid={`envio-extra-${i + 1}`} style={{ marginTop: 10, padding: 12, border: '1px solid var(--line)', borderRadius: 12, background: 'var(--surface-2, #fafafa)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
             <b style={{ fontSize: 13.5 }}>Envío extra {i + 1}</b>
-            <span style={{ fontSize: 12, color: 'var(--ink-3)' }}>foráneo · {money(COSTO_ENVIO_EXTRA)}</span>
+            <span style={{ fontSize: 12, color: 'var(--ink-3)' }} data-testid={`envio-extra-${i + 1}-costo`}>foráneo · {x.guia_cliente ? 'sin costo (guía del cliente)' : money(COSTO_ENVIO_EXTRA)}</span>
             <button type="button" className="btn ghost sm" style={{ marginLeft: 'auto' }} aria-label={`Quitar envío extra ${i + 1}`} onClick={() => onChange(value.filter((_, j) => j !== i))} data-testid={`envio-extra-quitar-${i + 1}`}><X size={14} /></button>
           </div>
           <div style={{ fontSize: 12, color: 'var(--ink-3)', marginBottom: 4 }}>¿A dónde va?</div>
@@ -54,6 +54,10 @@ export function EnviosExtra({ cart, nombreDe, vista, value, onChange, customer, 
                 data-testid={`envio-extra-${i + 1}-paq-${p.id}`}>{p.nombre}</button>
             ))}
           </div>
+          <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, marginTop: 10, fontSize: 13, cursor: 'pointer' }}>
+            <input type="checkbox" checked={!!x.guia_cliente} onChange={(e) => cambiar(i, { guia_cliente: e.target.checked })} data-testid={`envio-extra-${i + 1}-guia-cliente`} style={{ marginTop: 3 }} />
+            <span>El cliente manda su propia guía <span style={{ color: 'var(--ink-3)', fontSize: 12 }}>· este envío no se le cobra. Pásale la guía (PDF) a Almacén para que la suba.</span></span>
+          </label>
           <div style={{ fontSize: 12, color: 'var(--ink-3)', margin: '10px 0 4px' }}>¿Qué va en este envío?</div>
           <div style={{ display: 'grid', gap: 6 }}>
             {productos.map(([id]) => {
@@ -72,7 +76,7 @@ export function EnviosExtra({ cart, nombreDe, vista, value, onChange, customer, 
       ))}
       {value.length < MAX_ENVIOS_EXTRA && productos.length > 0 && (
         <button type="button" className="btn ghost sm" style={{ marginTop: 10 }} onClick={() => onChange([...value, { address: null, lineas: {}, paqueteria: inicial }])} data-testid="envio-extra-agregar">
-          <Plus size={14} /> Agregar otro envío (foráneo, {money(COSTO_ENVIO_EXTRA)})
+          <Plus size={14} /> Agregar otro envío (foráneo, {money(COSTO_ENVIO_EXTRA)} o sin costo con guía del cliente)
         </button>
       )}
       {value.length > 0 && (

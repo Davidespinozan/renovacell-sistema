@@ -222,7 +222,7 @@ export function Cola() {
                 {extrasDe(o).map((x) => { const env = envioDePaquete(shipments, o.id, x.paquete); return (
                   <div key={x.paquete} style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }} data-testid={`cola-extra-${x.paquete}`}>
                     <span style={{ flex: 1, minWidth: 200, fontSize: 13 }}>
-                      <b>Extra {x.paquete} · {lugarDe(x.address)}{nombrePaqueteriaExtra(x.paqueteria) ? ` · ${nombrePaqueteriaExtra(x.paqueteria)}` : ''}</b>{x.contacto ? ` · recibe ${x.contacto}` : ''}
+                      <b>Extra {x.paquete} · {lugarDe(x.address)}{nombrePaqueteriaExtra(x.paqueteria) ? ` · ${nombrePaqueteriaExtra(x.paqueteria)}` : ''}</b>{x.contacto ? ` · recibe ${x.contacto}` : ''}{x.guia_cliente ? <span className="pill p-warn" style={{ marginLeft: 6 }} data-testid={`cola-extra-guia-cliente-${x.paquete}`}>Guía del cliente: pídela a Ventas y súbela</span> : null}
                       <span style={{ display: 'block', fontSize: 12, color: 'var(--ink-3)' }}>{x.lineas.map((l) => `${byId[l.product_id]?.name ?? l.nombre ?? 'Producto'} ×${cantidadVista(byId[l.product_id], l.qty)}`).join(' · ')}</span>
                     </span>
                     {env ? <span className="pill p-green"><span className="d" /> Guía {env.carrier ?? ''} <span className="mono">{env.tracking_number}</span></span>
@@ -276,7 +276,7 @@ export function Cola() {
       {cancelando && <CancelOrderModal orderId={cancelando.id} folio={cancelando.external_ref ?? cancelando.id} requireReason actor="Administración" onClose={() => setCancelando(null)} />}
 
       {active && <AsignarModal order={active} onClose={() => setActive(null)} />}
-      {extraActivo && <AsignarModal order={pedidoDePaquete(extraActivo.order, extraActivo.extra)} paquete={extraActivo.extra.paquete} onClose={() => setExtraActivo(null)} />}
+      {extraActivo && <AsignarModal order={pedidoDePaquete(extraActivo.order, extraActivo.extra)} paquete={extraActivo.extra.paquete} guiaCliente={!!extraActivo.extra.guia_cliente} onClose={() => setExtraActivo(null)} />}
     </div>
   )
 }
@@ -290,9 +290,9 @@ export function mensajeProveedor(m: string): string {
   return m
 }
 
-export function AsignarModal({ order, onClose, paquete = 0 }: { order: OrderWithItems; onClose: () => void
+export function AsignarModal({ order, onClose, paquete = 0, guiaCliente = false }: { order: OrderWithItems; onClose: () => void
   /** ENVÍOS EXTRA · 1..n = guía de un envío extra: solo paquetería, al domicilio del extra, sin cambiar el estado del pedido. */
-  paquete?: number }) {
+  paquete?: number; guiaCliente?: boolean }) {
   const { createShipment, dispatchShipment } = useShipments()
   // AUXILIAR DE ALMACÉN (rol packing): empaca y despacha; la guía de paquetería la genera Almacén (Alberto). El servidor
   // también se la niega (Edge shipping), aquí solo se explica en vez de ofrecer un botón que fallaría.
@@ -305,7 +305,7 @@ export function AsignarModal({ order, onClose, paquete = 0 }: { order: OrderWith
   // Almacén puede cambiarla. T1 cotiza varias paqueterías a la vez. Estafeta, por ahora, es guía MANUAL (sin API).
   const [proveedor, setProveedor] = useState<GuiaCon>(entregaPedido?.paqueteria === 't1' ? 't1' : esPaqManual(entregaPedido?.paqueteria) ? entregaPedido!.paqueteria as PaqManual : 'dhl')
   // GUÍA HECHA FUERA (28 nov 2026, Alberto) · DHL o T1 con la guía ya hecha en su portal: se registra a mano.
-  const [aMano, setAMano] = useState(false)
+  const [aMano, setAMano] = useState(!!guiaCliente)   // GUÍA DEL CLIENTE (14 dic 2026): se registra a mano, no se genera
   // EST-1 (1 dic 2026) · Estafeta por API cuando el servidor tiene sus llaves; si no, sigue la guía manual de siempre.
   const [estafetaApi, setEstafetaApi] = useState(false)
   useEffect(() => { let vivo = true; void estadoEstafeta().then((r) => { if (vivo) setEstafetaApi(r.api) }); return () => { vivo = false } }, [])
@@ -569,6 +569,7 @@ export function AsignarModal({ order, onClose, paquete = 0 }: { order: OrderWith
               <button className="mclose" type="button" onClick={onClose}><Icon name="x" /></button>
             </div>
             <div className="mbody">
+              {guiaCliente && <div className="sysnote" style={{ marginBottom: 12 }} data-testid="asignar-guia-cliente"><Icon name="alert" /><span>Este envío va con <b>la guía que mandó el cliente</b>. No la generes: pídele el PDF a Ventas y súbelo aquí (o escribe el número de guía).</span></div>}
               {entregaPedido && (
                 <div className="sysnote" style={{ marginBottom: 12, alignItems: 'flex-start' }} data-testid="asignar-entrega">
                   <Icon name="pkg" />

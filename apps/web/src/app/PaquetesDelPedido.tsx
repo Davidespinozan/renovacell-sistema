@@ -31,7 +31,7 @@ export function paquetesDelPedido(o: OrderWithItems): Paquete[] {
     { n: 1, address: (dir as Record<string, string | undefined> | null) ?? null, recibeGuardado: (dir?.contact ?? '').trim(), paqueteria: paqPrincipal, lugar: dir ? [dir.city, dir.state].filter(Boolean).join(', ') : '', domicilio: dir ? formatAddress(dir) : '', refs: dir?.refs ?? null,
       nombre: capitalizarNombre(dir?.contact ?? '') || cliente, tel: dir?.phone ?? null,
       lineas: [...resto.entries()].filter(([, q]) => q > 0).map(([product_id, qty]) => ({ product_id, qty })) },
-    ...extras.map((x, i) => ({ n: i + 2, address: x.address as unknown as Record<string, string | undefined>, recibeGuardado: (x.contacto ?? '').trim(), paqueteria: nombrePaqueteriaExtra(x.paqueteria) ?? paqPrincipal, lugar: lugarDe(x.address), domicilio: formatAddress(x.address),
+    ...extras.map((x, i) => ({ n: i + 2, address: x.address as unknown as Record<string, string | undefined>, recibeGuardado: (x.contacto ?? '').trim(), paqueteria: (nombrePaqueteriaExtra(x.paqueteria) ?? paqPrincipal) + (x.guia_cliente ? ' · guía del cliente' : ''), lugar: lugarDe(x.address), domicilio: formatAddress(x.address),
       refs: x.address.refs ?? null, nombre: capitalizarNombre(x.contacto ?? '') || cliente, tel: x.address.phone ?? null, lineas: x.lineas.filter((l) => l.qty > 0) })),
   ]
 }

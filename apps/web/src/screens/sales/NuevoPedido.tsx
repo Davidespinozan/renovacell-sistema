@@ -38,7 +38,7 @@ import { clientOf } from '../../data/mock/profiles'
 import type { ShippingAddress } from '../../data/ops/shippingAddress'
 import { useRole } from '../../auth/RoleContext'
 import { EnviosExtra } from './EnviosExtra'   // ENVÍOS EXTRA
-import { COSTO_ENVIO_EXTRA, esPaqueteriaExtra, extrasParaServidor, faltaEnExtras, type EnvioExtraBorrador, type PaqueteriaExtra } from '../../data/ops/enviosExtra'
+import { COSTO_ENVIO_EXTRA, costoDeExtras, esPaqueteriaExtra, extrasParaServidor, faltaEnExtras, type EnvioExtraBorrador, type PaqueteriaExtra } from '../../data/ops/enviosExtra'
 import type { MotivoFallo } from '../../data/store/ordersStore'
 import { DescuentoVenta } from '../../app/DescuentoVenta'   // DESCUENTOS (8 dic 2026)
 import { faltaEnDescuento, seAplicaAlCrear, totalConDescuento, type PeticionDescuento } from '../../data/ops/descuentos'
@@ -156,7 +156,7 @@ export function NuevoPedido({ doctor, customer, placedBy, onClose, initialCart, 
   // ENVÍOS EXTRA · solo en pedidos foráneos: otros domicilios del mismo pedido, $600 cada uno (lo cobra el servidor)
   const [extras, setExtras] = useState<EnvioExtraBorrador[]>([])
   useEffect(() => { if (tipoEntrega !== 'foraneo' && extras.length) setExtras([]) }, [tipoEntrega, extras.length])
-  const costoExtras = hasSupabase ? extras.length * COSTO_ENVIO_EXTRA : 0
+  const costoExtras = hasSupabase ? costoDeExtras(extras, COSTO_ENVIO_EXTRA) : 0
   const faltaExtras = extras.length ? faltaEnExtras(cart, extras, () => false) : null
   const entregaNecesitaDireccion = opsEntrega ? requiereDireccion(tipoEntrega) : true   // sin opciones (demo) se exige dirección como antes
   const entregaLista = hasSupabase ? eleccionCompleta(entrega, opsEntrega) : true
