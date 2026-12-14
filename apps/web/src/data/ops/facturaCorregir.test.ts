@@ -189,3 +189,11 @@ describe('migración 20270408830000: vendedores y partes', async () => {
     expect(m).not.toMatch(/alter table|drop /i)
   })
 })
+
+describe('sin folios en Facturama (14 dic · Claudia)', () => {
+  it('lo dice claro y no culpa a los datos del cliente', () => {
+    const e = explicarFallo('validacion', 'Lo sentimos pero no cuentas con folios suficientes para crear facturas')
+    expect(e.titulo).toMatch(/timbres \(folios\)/)
+    expect(e.campo).toBe('configuracion')
+  })
+})

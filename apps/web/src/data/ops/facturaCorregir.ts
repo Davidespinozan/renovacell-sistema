@@ -93,6 +93,8 @@ export function explicarFallo(code: string | null | undefined, message: string |
   const t = m.toLowerCase()
   const de = (titulo: string, queHacer: string, campo: CampoFallo): ExplicacionFallo => ({ titulo, queHacer, campo, detalle })
   if (code === 'configuracion') return de('Facturama no aceptó las credenciales de la empresa.', 'No es un error de los datos del cliente: avisa a Dirección para que revise la conexión con Facturama. Después vuelve a timbrar.', 'configuracion')
+  // 14 dic 2026 (Claudia: «no encuentro el error»): Facturama sin folios. No es de los datos del cliente.
+  if (/folios? suficientes|sin folios|no cuentas con folios|timbres? suficientes/.test(t)) return de('Se acabaron los timbres (folios) en Facturama.', 'No es un error de los datos del cliente: avisa a Dirección para que compre más folios en Facturama. En cuanto los compre, vuelve a timbrar sin cambiar nada.', 'configuracion')
   if (code === 'descartada') return de('Esta solicitud se descartó (se reemplazó por otra).', 'Revisa la solicitud más reciente del pedido.', null)
   if (/domiciliofiscalreceptor|taxzipcode|c[oó]digo postal/.test(t)) return de('El código postal fiscal no coincide con el que el SAT tiene para ese RFC.', 'Corrige el CP con el de la Constancia de Situación Fiscal del cliente.', 'cp')
   // El uso de CFDI va antes que el régimen: su mensaje del SAT menciona los dos.
