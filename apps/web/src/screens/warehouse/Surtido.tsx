@@ -346,6 +346,14 @@ export function SurtirModal({
             </div>
             <div className="mbody">
               <NotasDelPedido orderId={order.id} />
+              {paquetesDelPedido(order).length > 0 && (
+                <div data-testid="surtir-paquetes">
+                  <div className="sysnote" style={{ display: 'block', fontSize: 13, marginBottom: 8 }}>
+                    <b>Va en {paquetesDelPedido(order).length} paquetes.</b> Aquí se saca del inventario todo junto (una sola vez). Al empacar, arma <b>una caja por paquete</b> con lo que dice cada tarjeta. Después, en Por enviar, haces una guía para cada paquete.
+                  </div>
+                  <PaquetesDelPedido o={order} />
+                </div>
+              )}
               {plans.map((p) => (
                 <ItemPlanRow key={p.item.id} plan={p} name={productsById[p.item.product_id ?? '']?.name ?? 'Producto'} producto={productsById[p.item.product_id ?? '']}
                   entrega={menos ? { valor: menos[p.item.id] ?? planBase.find((b) => b.item.id === p.item.id)!.allocations.reduce((n, a) => n + a.qty, 0), max: planBase.find((b) => b.item.id === p.item.id)!.allocations.reduce((n, a) => n + a.qty, 0), cambiar: (n) => { setConfirmaParcial(false); setErr(null); setMenos((m) => ({ ...(m ?? {}), [p.item.id]: n })) } } : undefined} />
