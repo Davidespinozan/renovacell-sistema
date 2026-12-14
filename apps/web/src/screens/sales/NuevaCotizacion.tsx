@@ -16,6 +16,7 @@ import { cotizaciones as clientePorDefecto, textoCotizacion, type ClienteCotizac
 import type { ClienteChat } from '../../data/ops/chat'
 import { whatsappCon } from '../../data/ops/busqueda'
 import { capitalizarNombre, primerNombre } from '../../lib/nombres'
+import { BotonCotizacionPDF } from '../../app/CotizacionPDF'
 
 export function NuevaCotizacion({ customer, conversationId, chat, onClose, onCreada, cliente = clientePorDefecto, acoplado = false, oculto = false, initialCart, reemplaza }: {
   /** EDITAR COTIZACIÓN (5 dic 2026, Roberto): se arma con lo de esa cotización; al guardar sale una nueva (precios del día,
@@ -150,6 +151,7 @@ export function NuevaCotizacion({ customer, conversationId, chat, onClose, onCre
                 {chat && conversationId ? <button type="button" className="btn" disabled={ocupado} onClick={() => void porChat()} data-testid="cot-chat"><Send size={15} /> Mandar por este chat</button>
                   : <button type="button" className="btn" disabled={ocupado} onClick={porWhatsApp} data-testid="cot-whatsapp"><Send size={15} /> Mandar por WhatsApp</button>}
                 <button type="button" className="btn ghost" disabled={ocupado} onClick={() => void porCorreo()} data-testid="cot-correo"><Mail size={15} /> Mandar por correo</button>
+                <BotonCotizacionPDF cot={hecha} cliente={customer.name} className="btn ghost" etiqueta="Imprimir o guardar PDF" />
               </div>
             </>
           )}

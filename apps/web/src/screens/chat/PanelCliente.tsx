@@ -19,6 +19,7 @@ import { currentUserId } from '../../lib/supabase'
 import { useIne, olvidarIne, olvidarComprobante, marcarVinculada, type UsoFoto } from '../../data/store/ineSeleccion'
 import { abrirHoja, cerrarHoja, useHoja } from '../../data/store/hojaChat'
 import { pagosConversacion, estadoPedidoPago, textoRecibo, type ClientePagos, type MetodoPago, type PedidoCliente } from '../../data/ops/pagoConversacion'
+import { BotonCotizacionPDF } from '../../app/CotizacionPDF'
 import { cotizaciones as cotPorDefecto, estadoVisible, textoCotizacion, type ClienteCotizaciones, type Cotizacion } from '../../data/ops/cotizaciones'
 import { NuevaCotizacion } from '../sales/NuevaCotizacion'
 import { NuevoPedido } from '../sales/NuevoPedido'
@@ -629,6 +630,7 @@ export function usePanelCliente({ conversationId, chat, onCambio, cliente = expe
                   <span className="pc-cot-acc">
                     {chat && <button type="button" className="btn ghost sm" disabled={ocupado} onClick={() => void reenviarCot(c)}>Reenviar</button>}
                     <button type="button" className="btn ghost sm" disabled={ocupado} onClick={() => setModal({ editar: c })} data-testid="pc-editar-cot">Editar</button>
+                    <BotonCotizacionPDF cot={c} cliente={ficha?.nombre} />
                     <button type="button" className="btn sm" disabled={ocupado} onClick={() => setModal({ convertir: c })} data-testid="pc-convertir">Convertir en pedido</button>
                     <button type="button" className="btn ghost sm" onClick={() => void cancelarCot(c)} aria-label={`Cancelar ${c.folio}`}>Cancelar</button>
                   </span>

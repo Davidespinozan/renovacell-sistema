@@ -18,6 +18,7 @@ import { SelectorClienteVentas } from '../pos/SelectorCliente'
 import { NuevaCotizacion } from '../sales/NuevaCotizacion'
 import { NuevoPedido } from '../sales/NuevoPedido'
 import { Seccion } from './primitives'
+import { BotonCotizacionPDF } from '../../app/CotizacionPDF'
 
 // Una sola lista para todo Inicio: al crear una cotización, la sección se entera y recarga.
 const oyentes = new Set<() => void>()
@@ -101,6 +102,7 @@ export function CotizacionesPorCerrar({ equipo = false, cliente = clientePorDefe
                   ? <button type="button" className="btn ghost sm" disabled={ocupado === c.id} onClick={() => void accion(c, () => cliente.extender(c.id, 7), `${c.folio}: 7 días más`)} data-testid="cot-inicio-extender">+7 días</button>
                   : null}
                 {!v.vencida && <button type="button" className="btn ghost sm" onClick={() => porWhatsApp(c)} data-testid="cot-inicio-wa">WhatsApp</button>}
+                <BotonCotizacionPDF cot={c} cliente={c.cliente} />
                 <button type="button" className="btn ghost sm" disabled={ocupado === c.id} onClick={() => setEditar(c)} data-testid="cot-inicio-editar">Editar</button>
                 <button type="button" className="btn sm" disabled={ocupado === c.id || v.vencida} title={v.vencida ? 'Dale más días antes de volverla pedido' : undefined} onClick={() => setPedidoDe(c)} data-testid="cot-inicio-pedido">Hacer pedido</button>
               </span>
