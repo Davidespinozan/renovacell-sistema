@@ -1,6 +1,7 @@
 // Surtido (FEFO): toma un pedido pendiente del store compartido y lo surte
 // asignando lotes por caducidad ascendente. Al confirmar, descuenta lotes,
 // registra movimientos y mueve el pedido a Empacado (se ve en el Portal).
+import { PaquetesDelPedido, paquetesDelPedido } from '../../app/PaquetesDelPedido'
 import { ContactoCliente } from '../../app/ContactoCliente'
 import { Vacio } from '../../app/EmptyState'
 import { recargarInventario } from '../../data/store/lotsStore'
@@ -223,6 +224,7 @@ export function Surtido() {
                   {(() => {
                     const ent = entregaDelPedido(o.shipping_meta); const dir = orderAddress(o.shipping_meta, null)
                     const recoge = ent?.tipo === 'recoge' || ent?.tipo === 'mostrador'
+                    if (paquetesDelPedido(o).length) return <PaquetesDelPedido o={o} />
                     return (
                       <div>
                         <h4>{recoge ? 'Entrega' : 'Dirección'}</h4>

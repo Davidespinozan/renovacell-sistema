@@ -1,6 +1,7 @@
 // Cola de empaque: pedidos en estado "Empacado" (surtidos por Almacén), listos
 // para enviar. Asignar envío por paquetería (carrier+guía) o chofer propio.
 // Al asignar se crea el shipment y el pedido pasa a "En camino".
+import { PaquetesDelPedido } from '../../app/PaquetesDelPedido'
 import type { Shipment } from '../../data/types'
 import { ContactoCliente } from '../../app/ContactoCliente'
 import { clienteDePedido } from '../../data/mock/profiles'   // nombre del cliente junto al folio
@@ -203,8 +204,9 @@ export function Cola() {
               </div>
             </div>
             <EntregaPill e={entregaDe(o)} />
+            <PaquetesDelPedido o={o} />
             <div>
-              <h4>Productos</h4>
+              <h4>{extrasDe(o).length ? 'Productos (todo el pedido)' : 'Productos'}</h4>
             {o.items.filter((it) => cantidadQueSale(o, it) > 0).map((it) => (
               <div key={it.id} className="coitem">
                 <span>{byId[it.product_id ?? '']?.name ?? 'Producto'} <span style={{ color: 'var(--ink-3)' }}>×{cantidadVista(byId[it.product_id ?? ''], cantidadQueSale(o, it))}</span></span>{/* CAJAS-MEDIOS */}

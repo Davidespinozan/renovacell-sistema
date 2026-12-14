@@ -2,6 +2,7 @@
 // Portal + ventas POS (mismo store), filtrable. NO es el Tablero ni Trazabilidad.
 // Agrega de useAllOrders + useProducts + useDoctors vía data/metrics. Migrable a
 // un select sobre Supabase sin tocar la pantalla.
+import { PaquetesDelPedido } from '../../app/PaquetesDelPedido'
 import { PagosDelPedido } from '../../app/PagosDelPedido'   // ABONOS · cada pago y a dónde cayó
 import { orderClientName } from '../../data/ops/orderClient'
 import { escucharFiltro, tomarFiltro, verFiltro } from '../../data/store/filtroInicial'
@@ -519,6 +520,7 @@ function SaleDetail({ order, productsById, clientName, channel, dinero = null, o
           <section className="vd2-sec">
             <h4>Entrega</h4>
             <EntregaDeLaVenta order={order} />
+            <PaquetesDelPedido o={order} />
             {seguimientoDe(order) ? <SeguimientoDeLaVenta order={order} /> : null}
             {/* DESHACER ENTREGA (5 dic 2026): si se marcó entregado por error, Almacén o Dirección lo regresan a «Pedidos listos». */}
             {!soloLectura && deshacible(order, role) && (

@@ -589,3 +589,15 @@ button.cifra-v{cursor:pointer}
 .resumen-venta-falta { color: var(--ds-danger); font-weight: 600; }
 @media (max-width: 640px) { .resumen-venta { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .resumen-venta-tit { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-3); margin: 2px 0 2px; }
+/* PAQUETES DEL PEDIDO (14 dic 2026) · pedido con envíos extra: una tarjeta por paquete */
+.paq-pedido { margin: 8px 0 12px; }
+.paq-pedido-tit { font-size: 12.5px; font-weight: 700; color: var(--ink-2); margin-bottom: 6px; }
+.paq-pedido-lista { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+.paq-card { min-width: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--cp-surface); font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
+.paq-card-cab { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; margin-bottom: 4px; }
+.paq-card-cab span { color: var(--ink-3); font-size: 12.5px; }
+.paq-card-dir { color: var(--ink-2); font-size: 12.5px; margin-top: 2px; }
+.paq-card-lleva { margin-top: 6px; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-3); }
+.paq-card-prods { margin: 2px 0 0; padding: 0; list-style: none; }
+.paq-card-prods li { padding: 2px 0; }
+.paq-card-prods b { display: inline-block; min-width: 2.2em; }

@@ -3,6 +3,7 @@
 // decisión" con cada pedido: productos a empacar, dirección, cómo se vendió (ENT) y el botón de lo que toca ahora
 // (Preparar → Asignar envío), sin cambiar de pestaña. Las pestañas de detalle (Preparar pedidos, Por enviar, Guías,
 // Despacho, Seguimiento) siguen para consultar; esta es la de trabajar.
+import { PaquetesDelPedido, paquetesDelPedido } from '../../app/PaquetesDelPedido'
 import { esEnvioACentral } from '../../data/ops/autobusCentral'   // AUTOBÚS · ya en la central
 import { ContactoCliente } from '../../app/ContactoCliente'
 import React, { useMemo, useState } from 'react'
@@ -232,10 +233,11 @@ export function HoyAlmacen() {
             </div>
           )
         })()}
-        <div>
+        <PaquetesDelPedido o={o} />
+        {!paquetesDelPedido(o).length && <div>
           <h4>{recoge ? 'Entrega' : 'Dirección'}</h4>
           <div className="hoy-detalle-dir">{recoge ? ent?.texto : dir ? formatAddress(dir) : <span style={{ color: 'var(--warn)' }}>Sin dirección en el pedido</span>}{dir?.refs ? `\nRef.: ${dir.refs}` : ''}{dir?.contact ? `\nRecibe: ${dir.contact}` : ''}{dir?.phone ? `\nTel: ${dir.phone}` : ''}</div>
-        </div>
+        </div>}
         <ContactoCliente orderId={o.id} />
         {errDespacho[o.id] && <div role="alert" style={{ fontSize: 12.5, color: 'var(--danger)' }}>{errDespacho[o.id]}</div>}
       </div>
