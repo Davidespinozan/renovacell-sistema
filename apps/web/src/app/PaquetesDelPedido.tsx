@@ -10,12 +10,12 @@ import type { OrderWithItems } from '../data/hooks/useOrders'
 import { useProducts } from '../data/hooks/useProducts'
 import { clienteDePedido } from '../data/mock/profiles'
 import { entregaDelPedido, NOMBRE_PAQUETERIA } from '../data/ops/entrega'
-import { extrasDe, lugarDe, nombrePaqueteriaExtra } from '../data/ops/enviosExtra'
+import { extrasDe, lugarDe, nombrePaqueteriaExtra, subirGuiaCliente, urlGuiaCliente, type EnvioExtra } from '../data/ops/enviosExtra'
 import { formatAddress, orderAddress } from '../data/ops/shippingAddress'
 import { capitalizarNombre } from '../lib/nombres'
 import { cantidadVista } from '../lib/cajas'
 
-interface Paquete { n: number; address: Record<string, string | undefined> | null; recibeGuardado: string; paqueteria: string; lugar: string; domicilio: string; refs: string | null; nombre: string; tel: string | null; lineas: Array<{ product_id: string; qty: number; nombre?: string | null }> }
+interface Paquete { n: number; extra?: EnvioExtra; address: Record<string, string | undefined> | null; recibeGuardado: string; paqueteria: string; lugar: string; domicilio: string; refs: string | null; nombre: string; tel: string | null; lineas: Array<{ product_id: string; qty: number; nombre?: string | null }> }
 
 export function paquetesDelPedido(o: OrderWithItems): Paquete[] {
   const extras = extrasDe(o)
@@ -31,7 +31,7 @@ export function paquetesDelPedido(o: OrderWithItems): Paquete[] {
     { n: 1, address: (dir as Record<string, string | undefined> | null) ?? null, recibeGuardado: (dir?.contact ?? '').trim(), paqueteria: paqPrincipal, lugar: dir ? [dir.city, dir.state].filter(Boolean).join(', ') : '', domicilio: dir ? formatAddress(dir) : '', refs: dir?.refs ?? null,
       nombre: capitalizarNombre(dir?.contact ?? '') || cliente, tel: dir?.phone ?? null,
       lineas: [...resto.entries()].filter(([, q]) => q > 0).map(([product_id, qty]) => ({ product_id, qty })) },
-    ...extras.map((x, i) => ({ n: i + 2, address: x.address as unknown as Record<string, string | undefined>, recibeGuardado: (x.contacto ?? '').trim(), paqueteria: (nombrePaqueteriaExtra(x.paqueteria) ?? paqPrincipal) + (x.guia_cliente ? ' · guía del cliente' : ''), lugar: lugarDe(x.address), domicilio: formatAddress(x.address),
+    ...extras.map((x, i) => ({ n: i + 2, extra: x, address: x.address as unknown as Record<string, string | undefined>, recibeGuardado: (x.contacto ?? '').trim(), paqueteria: (nombrePaqueteriaExtra(x.paqueteria) ?? paqPrincipal) + (x.guia_cliente ? ' · guía del cliente' : ''), lugar: lugarDe(x.address), domicilio: formatAddress(x.address),
       refs: x.address.refs ?? null, nombre: capitalizarNombre(x.contacto ?? '') || cliente, tel: x.address.phone ?? null, lineas: x.lineas.filter((l) => l.qty > 0) })),
   ]
 }
@@ -58,6 +58,7 @@ export function PaquetesDelPedido({ o, cambiar = cambiarPaquete, accion }: { o: 
               {p.lineas.map((l) => <li key={l.product_id}><b className="mono">{cantidadVista(producto(l.product_id), l.qty)}</b> {producto(l.product_id)?.name ?? l.nombre ?? 'Producto'}</li>)}
               {p.lineas.length === 0 && <li>Nada (revisar con Ventas)</li>}
             </ul>
+            {p.extra?.guia_cliente && <GuiaDelCliente o={o} extra={p.extra} puedeSubir={editable} />}
             {accion && <div className="paq-card-guia" data-testid={`paquete-guia-${p.n}`}>{accion(p.n)}</div>}
             {editable && (p.n > 1 || o.status !== 'shipped') && (
               <button type="button" className="btn ghost sm" style={{ marginTop: 8 }} onClick={() => setEditar(p)} data-testid={`paquete-cambiar-${p.n}`}>
@@ -157,6 +158,36 @@ export function ModalCambiarPaquete({ o, p, total, cambiar = cambiarPaquete, onC
           </div>
         </div>
       </div>
+    </div>
+  )
+}
+
+/** GUÍA DEL CLIENTE (14 dic 2026, Roberto): en la tarjeta del paquete, subir el PDF que mandó el cliente o verlo. */
+function GuiaDelCliente({ o, extra, puedeSubir, subir = subirGuiaCliente }: { o: OrderWithItems; extra: EnvioExtra; puedeSubir: boolean; subir?: typeof subirGuiaCliente }) {
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState<{ ok: boolean; t: string } | null>(null)
+  const [subida, setSubida] = useState<boolean>(!!extra.guia_cliente_pdf)
+  const elegir = async (f: File | null | undefined) => {
+    if (!f) return
+    setBusy(true); setMsg(null)
+    const r = await subir(o.id, extra.paquete, f)
+    setBusy(false)
+    if (!r.ok) { setMsg({ ok: false, t: r.error }); return }
+    setSubida(true); setMsg({ ok: true, t: 'Listo: Almacén ya tiene la guía del cliente.' }); reloadOrders()
+  }
+  const ver = async () => { if (!extra.guia_cliente_pdf) return; const u = await urlGuiaCliente(extra.guia_cliente_pdf); if (u) window.open(u, '_blank') }
+  return (
+    <div className="paq-card-guia" data-testid={`paquete-guia-cliente-${extra.paquete + 1}`}>
+      {subida
+        ? <><span className="pill p-ok">Guía del cliente subida</span>{extra.guia_cliente_pdf && <button type="button" className="btn ghost sm" onClick={() => void ver()}>Ver PDF</button>}</>
+        : <span className="pill p-warn">Falta la guía del cliente</span>}
+      {puedeSubir && (
+        <label className="btn ghost sm" style={{ cursor: busy ? 'wait' : 'pointer' }}>
+          <Icon name="download" style={{ width: 13, height: 13 }} /> {busy ? 'Subiendo…' : subida ? 'Cambiar PDF' : 'Subir la guía del cliente (PDF)'}
+          <input type="file" accept="application/pdf" hidden disabled={busy} onChange={(e) => { void elegir(e.target.files?.[0]); e.target.value = '' }} data-testid={`paquete-subir-guia-${extra.paquete + 1}`} />
+        </label>
+      )}
+      {msg && <span style={{ width: '100%', color: msg.ok ? 'var(--green-deep)' : 'var(--danger)' }} role={msg.ok ? 'status' : 'alert'}>{msg.t}</span>}
     </div>
   )
 }

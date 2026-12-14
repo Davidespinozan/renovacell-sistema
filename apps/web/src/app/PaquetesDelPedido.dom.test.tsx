@@ -3,6 +3,8 @@
 import React from 'react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react'
+const sub = vi.hoisted(() => ({ fn: vi.fn(async () => ({ ok: true as const })) }))
+vi.mock('../data/ops/enviosExtra', async (orig) => ({ ...(await orig<object>()), subirGuiaCliente: sub.fn }))
 vi.mock('../data/store/ordersStore', () => ({ reloadOrders: () => {} }))
 vi.mock('../data/hooks/useProducts', () => ({ useProducts: () => ({ data: [{ id: 'b', name: 'Botox 100 UI', unit: null }, { id: 't', name: 'TOXINA BOTULINICA TIPO A', unit: null }] }) }))
 import { PaquetesDelPedido } from './PaquetesDelPedido'
@@ -56,5 +58,14 @@ describe('<PaquetesDelPedido>', () => {
     await waitFor(() => expect(cambiar).toHaveBeenCalled())
     const args = cambiar.mock.calls[0] as unknown as unknown[]
     expect(args[1]).toBe(1); expect(args[4]).toBeNull()
+  })
+  it('guía del cliente: la vendedora sube el PDF en la tarjeta del paquete', async () => {
+    render(<PaquetesDelPedido o={pedido([{ paquete: 1, flete: 0, guia_cliente: true, contacto: null, address: { line1: 'Norte 164', cp: '15510', city: 'CDMX' }, lineas: [{ product_id: 'b', qty: 5 }] }])} />)
+    expect(screen.getByTestId('paquete-guia-cliente-2')).toHaveTextContent('Falta la guía del cliente')
+    const f = new File(['%PDF'], 'guia.pdf', { type: 'application/pdf' })
+    fireEvent.change(screen.getByTestId('paquete-subir-guia-2'), { target: { files: [f] } })
+    await waitFor(() => expect(sub.fn).toHaveBeenCalledWith('o1', 1, f))
+    expect(await screen.findByText(/Almacén ya tiene la guía del cliente/)).toBeTruthy()
+    expect(screen.getByTestId('paquete-guia-cliente-2')).toHaveTextContent('Guía del cliente subida')
   })
 })

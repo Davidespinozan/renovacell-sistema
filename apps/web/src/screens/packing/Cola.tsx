@@ -53,7 +53,7 @@ import { listarEmpaques, medidasTexto, type Empaque } from '../../data/ops/empaq
 import { cantidadVista } from '../../lib/cajas'
 import { ListaDetalle } from '../../app/ListaDetalle'
 import { capitalizarNombre } from '../../lib/nombres'
-import { envioDePaquete, extrasDe, extrasSinGuia, lugarDe, nombrePaqueteriaExtra, pedidoDePaquete, type EnvioExtra } from '../../data/ops/enviosExtra'   // ENVÍOS EXTRA
+import { archivoGuiaCliente, envioDePaquete, extrasDe, extrasSinGuia, lugarDe, nombrePaqueteriaExtra, pedidoDePaquete, type EnvioExtra } from '../../data/ops/enviosExtra'   // ENVÍOS EXTRA
 
 // Destinatario REAL del pedido: sale del snapshot autoritativo del pedido
 // (shipping_meta.address + customer). NUNCA de mock ni con CP placeholder; si
@@ -276,7 +276,7 @@ export function Cola() {
       {cancelando && <CancelOrderModal orderId={cancelando.id} folio={cancelando.external_ref ?? cancelando.id} requireReason actor="Administración" onClose={() => setCancelando(null)} />}
 
       {active && <AsignarModal order={active} onClose={() => setActive(null)} />}
-      {extraActivo && <AsignarModal order={pedidoDePaquete(extraActivo.order, extraActivo.extra)} paquete={extraActivo.extra.paquete} guiaCliente={!!extraActivo.extra.guia_cliente} onClose={() => setExtraActivo(null)} />}
+      {extraActivo && <AsignarModal order={pedidoDePaquete(extraActivo.order, extraActivo.extra)} paquete={extraActivo.extra.paquete} guiaCliente={!!extraActivo.extra.guia_cliente} guiaClientePdf={extraActivo.extra.guia_cliente_pdf ?? null} onClose={() => setExtraActivo(null)} />}
     </div>
   )
 }
@@ -290,9 +290,9 @@ export function mensajeProveedor(m: string): string {
   return m
 }
 
-export function AsignarModal({ order, onClose, paquete = 0, guiaCliente = false }: { order: OrderWithItems; onClose: () => void
+export function AsignarModal({ order, onClose, paquete = 0, guiaCliente = false, guiaClientePdf = null }: { order: OrderWithItems; onClose: () => void
   /** ENVÍOS EXTRA · 1..n = guía de un envío extra: solo paquetería, al domicilio del extra, sin cambiar el estado del pedido. */
-  paquete?: number; guiaCliente?: boolean }) {
+  paquete?: number; guiaCliente?: boolean; guiaClientePdf?: string | null }) {
   const { createShipment, dispatchShipment } = useShipments()
   // AUXILIAR DE ALMACÉN (rol packing): empaca y despacha; la guía de paquetería la genera Almacén (Alberto). El servidor
   // también se la niega (Edge shipping), aquí solo se explica en vez de ofrecer un botón que fallaría.
@@ -569,7 +569,8 @@ export function AsignarModal({ order, onClose, paquete = 0, guiaCliente = false 
               <button className="mclose" type="button" onClick={onClose}><Icon name="x" /></button>
             </div>
             <div className="mbody">
-              {guiaCliente && <div className="sysnote" style={{ marginBottom: 12 }} data-testid="asignar-guia-cliente"><Icon name="alert" /><span>Este envío va con <b>la guía que mandó el cliente</b>. No la generes: pídele el PDF a Ventas y súbelo aquí (o escribe el número de guía).</span></div>}
+              {guiaCliente && <div className="sysnote" style={{ marginBottom: 12 }} data-testid="asignar-guia-cliente"><Icon name="alert" /><span>Este envío va con <b>la guía que mandó el cliente</b>. No la generes: {guiaClientePdf ? 'Ventas ya la subió; tócale abajo para usarla.' : 'pídele el PDF a Ventas y súbelo aquí (o escribe el número de guía).'}</span></div>}
+              {guiaCliente && guiaClientePdf && !subida && <button type="button" className="btn sm" style={{ marginBottom: 12 }} disabled={leyendo} onClick={() => { void archivoGuiaCliente(guiaClientePdf).then((f) => { if (f) void subirGuia(f); else setError('No pude abrir el PDF que subió Ventas. Pídeselo por el chat.') }) }} data-testid="asignar-usar-guia-cliente"><Icon name="download" /> Usar la guía que subió Ventas</button>}
               {entregaPedido && (
                 <div className="sysnote" style={{ marginBottom: 12, alignItems: 'flex-start' }} data-testid="asignar-entrega">
                   <Icon name="pkg" />

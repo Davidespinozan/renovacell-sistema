@@ -2,6 +2,7 @@
 // cada extra cuesta $600 (entrega_config.envio_extra_costo, lo cobra el servidor). Almacén genera una guía por PAQUETE:
 // 0 = el principal (todo lo de siempre), 1..n = los extras (shipping_meta.entrega.extras). Aquí solo lectura y armado.
 import type { Shipment } from '../types'
+import { hasSupabase, supabase } from '../../lib/supabase'
 import type { OrderWithItems } from '../store/ordersStore'
 import type { ShippingAddress } from './shippingAddress'
 
@@ -18,7 +19,7 @@ export const PAQUETERIAS_EXTRA: Array<{ id: PaqueteriaExtra; nombre: string }> =
 export const esPaqueteriaExtra = (x: unknown): x is PaqueteriaExtra => PAQUETERIAS_EXTRA.some((p) => p.id === x)
 export const nombrePaqueteriaExtra = (x: string | null | undefined): string | null => PAQUETERIAS_EXTRA.find((p) => p.id === x)?.nombre ?? null
 
-export interface EnvioExtra { paquete: number; address: ShippingAddress & { cp?: string; state?: string; colonia?: string; refs?: string }; contacto?: string | null; lineas: LineaExtra[]; flete: number; paqueteria?: PaqueteriaExtra | null; guia_cliente?: boolean }
+export interface EnvioExtra { paquete: number; address: ShippingAddress & { cp?: string; state?: string; colonia?: string; refs?: string }; contacto?: string | null; lineas: LineaExtra[]; flete: number; paqueteria?: PaqueteriaExtra | null; guia_cliente?: boolean; guia_cliente_pdf?: string | null }
 /** Lo que la vendedora captura (antes de crear el pedido). */
 export interface EnvioExtraBorrador { address: EnvioExtra['address'] | null; lineas: Record<string, number>; paqueteria?: PaqueteriaExtra | null; guia_cliente?: boolean }
 /** GUÍA DEL CLIENTE (14 dic 2026, Roberto) · lo que se cobra por los envíos extra: los que traen guía del cliente van sin costo. */
@@ -76,4 +77,29 @@ export function faltaEnExtras(cart: Record<string, number>, extras: EnvioExtraBo
 /** Lo que viaja al servidor en p_entrega.extras. */
 export function extrasParaServidor(extras: EnvioExtraBorrador[]): Array<{ address: EnvioExtra['address']; lineas: LineaExtra[]; paqueteria?: PaqueteriaExtra; guia_cliente?: boolean }> {
   return extras.map((x) => ({ address: x.address!, lineas: Object.entries(x.lineas).filter(([, q]) => q > 0).map(([product_id, qty]) => ({ product_id, qty })), ...(esPaqueteriaExtra(x.paqueteria) ? { paqueteria: x.paqueteria } : {}), ...(x.guia_cliente ? { guia_cliente: true } : {}) }))
+}
+
+// GUÍA DEL CLIENTE EN PDF (14 dic 2026, Roberto) · la vendedora sube aquí el PDF que mandó el cliente; Almacén lo usa al
+// registrar la guía del paquete. Bucket privado shipping-labels, carpeta cliente/<pedido>/.
+const errorCorto = (m: string) => { const i = m.indexOf(':'); return /^[A-Z_]+:/.test(m) && i > 0 ? m.slice(i + 1).trim() : 'No se pudo subir. Intenta de nuevo.' }
+export async function subirGuiaCliente(orderId: string, paquete: number, archivo: File): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!hasSupabase) return { ok: false, error: 'Sin conexión con el servidor.' }
+  if (archivo.type && archivo.type !== 'application/pdf') return { ok: false, error: 'Sube la guía en PDF.' }
+  if (archivo.size > 10 * 1024 * 1024) return { ok: false, error: 'El PDF pesa más de 10 MB.' }
+  const path = `cliente/${orderId}/${paquete}-${Date.now()}.pdf`
+  const up = await supabase.storage.from('shipping-labels').upload(path, archivo, { contentType: 'application/pdf', upsert: false })
+  if (up.error) return { ok: false, error: 'No se pudo subir el PDF. Intenta de nuevo.' }
+  const { error } = await supabase.rpc('pedido_guia_cliente' as never, { p_order: orderId, p_paquete: paquete, p_path: path } as never)
+  if (error) return { ok: false, error: errorCorto(error.message ?? '') }
+  return { ok: true }
+}
+export async function urlGuiaCliente(path: string): Promise<string | null> {
+  if (!hasSupabase) return null
+  const { data } = await supabase.storage.from('shipping-labels').createSignedUrl(path, 600)
+  return data?.signedUrl ?? null
+}
+export async function archivoGuiaCliente(path: string): Promise<File | null> {
+  if (!hasSupabase) return null
+  const { data } = await supabase.storage.from('shipping-labels').download(path)
+  return data ? new File([data], 'guia-cliente.pdf', { type: 'application/pdf' }) : null
 }
