@@ -106,14 +106,14 @@ export function CorregirFormaCobro({ entryId, monto, formaActual, onListo, onCer
           {(forma === 'transferencia' || forma === 'tarjeta') && cuentas.length > 0 && (
             <>
               <label style={lbl} htmlFor="cfc-cuenta">¿A qué cuenta cayó?</label>
-              <select id="cfc-cuenta" className="input" value={cuenta} onChange={(e) => setCuenta(e.target.value)} data-testid="cfc-cuenta">
+              <select id="cfc-cuenta" className="mod-input" value={cuenta} onChange={(e) => setCuenta(e.target.value)} data-testid="cfc-cuenta">
                 <option value="">Sin cuenta</option>
                 {cuentas.map((c) => <option key={c.id} value={c.id}>{c.bank_name} ·{(c.clabe ?? c.account_number ?? '').slice(-4)}</option>)}
               </select>
             </>
           )}
           <label style={lbl} htmlFor="cfc-motivo">¿Qué pasó?</label>
-          <input id="cfc-motivo" className="input" style={{ width: '100%' }} value={motivo} maxLength={300} onChange={(e) => setMotivo(e.target.value)} placeholder="Ej. se capturó transferencia y pagó con tarjeta en la terminal" data-testid="cfc-motivo" />
+          <input id="cfc-motivo" className="mod-input" value={motivo} maxLength={300} onChange={(e) => setMotivo(e.target.value)} placeholder="Ej. se capturó transferencia y pagó con tarjeta en la terminal" data-testid="cfc-motivo" />
           {err && <div className="ms" style={{ color: 'var(--danger)', marginTop: 10 }} data-testid="cfc-error">{err}</div>}
           {falta && !err && <div className="ms" style={{ color: 'var(--ink-3)', marginTop: 10 }}>{falta}</div>}
           <div style={{ display: 'flex', gap: 10, marginTop: 18, justifyContent: 'flex-end', flexWrap: 'wrap' }}>

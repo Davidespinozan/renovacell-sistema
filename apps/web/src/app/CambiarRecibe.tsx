@@ -8,6 +8,7 @@ import { hasSupabase, supabase } from '../lib/supabase'
 import { reloadOrders } from '../data/store/ordersStore'
 import { entregaCambiable } from '../data/ops/cambiarEntrega'
 import type { OrderWithItems } from '../data/hooks/useOrders'
+import { clienteDePedido } from '../data/mock/profiles'
 
 type Dir = { contact?: string | null; recibe?: string | null; phone?: string | null; tipo?: string | null; line1?: string | null }
 export type CambiarRecibeFn = (orderId: string, recibe: string, telefono: string | null, motivo: string) => Promise<{ ok: true; folio: string | null } | { ok: false; error: string }>
@@ -43,15 +44,22 @@ export function BotonCambiarRecibe({ order, className = 'btn ghost sm', cambiar 
   )
 }
 
+const MOTIVOS_RAPIDOS = ['Lo pidió el cliente', 'Corrección de captura']
+const chip = (on: boolean): React.CSSProperties => ({ padding: '6px 12px', borderRadius: 999, border: '1px solid ' + (on ? 'var(--green-deep, #0f5132)' : 'var(--line)'), background: on ? 'var(--ok-bg, #e8f3ec)' : 'var(--cp-surface, #fff)', color: on ? 'var(--green-deep, #0f5132)' : 'var(--ink-2)', fontWeight: on ? 700 : 500, fontSize: 12.5, cursor: 'pointer', fontFamily: 'inherit' })
+
 export function ModalCambiarRecibe({ order, cambiar = cambiarRecibe, onClose, onHecho }: { order: OrderWithItems; cambiar?: CambiarRecibeFn; onClose: () => void; onHecho: (texto: string) => void }) {
   const d = dirDe(order)
-  const actual = (d?.tipo === 'terminal' ? d?.recibe : d?.contact) ?? ''
-  const [recibe, setRecibe] = useState(actual)
+  const cliente = (clienteDePedido(order).name ?? '').trim()
+  const guardado = ((d?.tipo === 'terminal' ? d?.recibe : d?.contact) ?? '').trim()
+  const hoy = guardado || cliente
+  const [recibe, setRecibe] = useState(hoy)
   const [tel, setTel] = useState(d?.phone ?? '')
   const [motivo, setMotivo] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
-  const listo = recibe.trim().length >= 3 && motivo.trim().length >= 5 && (recibe.trim() !== actual.trim() || tel.trim() !== (d?.phone ?? '').trim())
+  const cambio = recibe.trim() !== guardado || tel.trim() !== (d?.phone ?? '').trim()
+  const listo = recibe.trim().length >= 3 && motivo.trim().length >= 5 && cambio
+  const otraPersona = () => setRecibe((r) => (/\by\/o\s*$/i.test(r.trim()) ? r : `${r.trim()} y/o `))
   const guardar = async () => {
     if (!listo || busy) return
     setBusy(true); setErr('')
@@ -60,26 +68,32 @@ export function ModalCambiarRecibe({ order, cambiar = cambiarRecibe, onClose, on
     if (!r.ok) { setErr(r.error); return }
     onHecho(`${r.folio ?? 'Pedido'}: ahora recibe ${recibe.trim()}. Almacén lo ve en el pedido.`)
   }
-  const lbl: React.CSSProperties = { display: 'block', fontSize: 11, fontWeight: 700, letterSpacing: '.04em', textTransform: 'uppercase', color: 'var(--ink-3)', marginTop: 14, marginBottom: 6 }
   return (
     <div className="overlay" onClick={busy ? undefined : onClose} style={{ zIndex: 60 }}>
       <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 480 }} data-testid="cambiar-recibe">
         <div className="mhead">
-          <div><h3>Cambiar quién recibe</h3><div className="ms">{order.external_ref ?? ''} · solo cambia el nombre y teléfono de quien recibe, no la dirección</div></div>
+          <div><h3>Cambiar quién recibe</h3><div className="ms">{order.external_ref ?? ''}</div></div>
           <button className="mclose" type="button" onClick={onClose} disabled={busy} aria-label="Cerrar"><Icon name="x" /></button>
         </div>
         <div className="mbody">
-          <label style={lbl} htmlFor="cr-recibe">Quién recibe</label>
-          <input id="cr-recibe" className="input" style={{ width: '100%' }} value={recibe} maxLength={200} onChange={(e) => setRecibe(e.target.value)} placeholder="Ej. Miriam Segura y/o Blanca Rodríguez" data-testid="cr-recibe" />
-          <div style={{ fontSize: 12, color: 'var(--ink-3)', marginTop: 4 }}>Si pueden recoger dos personas, escríbelas con «y/o».</div>
-          <label style={lbl} htmlFor="cr-tel">Teléfono de quien recibe</label>
-          <input id="cr-tel" className="input" style={{ width: '100%' }} value={tel} maxLength={40} onChange={(e) => setTel(e.target.value)} inputMode="tel" data-testid="cr-tel" />
-          <label style={lbl} htmlFor="cr-motivo">¿Por qué se cambia?</label>
-          <input id="cr-motivo" className="input" style={{ width: '100%' }} value={motivo} maxLength={200} onChange={(e) => setMotivo(e.target.value)} placeholder="Ej. lo pidió el cliente por WhatsApp" data-testid="cr-motivo" />
+          <div className="sysnote" style={{ display: 'block', fontSize: 13 }} data-testid="cr-hoy">
+            Hoy recibe: <b>{hoy || 'sin nombre'}</b>{!guardado && cliente ? ' (el cliente)' : ''}{d?.phone ? <> · {d.phone}</> : null}
+            <div style={{ color: 'var(--ink-3)', fontSize: 12, marginTop: 2 }}>La dirección no cambia. Almacén verá el cambio en el pedido.</div>
+          </div>
+          <label className="mod-lbl" htmlFor="cr-recibe">Quién recibe</label>
+          <input id="cr-recibe" className="mod-input" value={recibe} maxLength={200} onChange={(e) => setRecibe(e.target.value)} placeholder="Nombre de quien recibe" data-testid="cr-recibe" />
+          <div style={{ marginTop: 8 }}><button type="button" style={chip(false)} onClick={otraPersona} data-testid="cr-otra">+ Agregar otra persona (y/o)</button></div>
+          <label className="mod-lbl" htmlFor="cr-tel">Teléfono de quien recibe</label>
+          <input id="cr-tel" className="mod-input" value={tel} maxLength={40} onChange={(e) => setTel(e.target.value)} inputMode="tel" data-testid="cr-tel" />
+          <label className="mod-lbl" htmlFor="cr-motivo">¿Por qué se cambia?</label>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
+            {MOTIVOS_RAPIDOS.map((m) => <button key={m} type="button" style={chip(motivo === m)} onClick={() => setMotivo(m)}>{m}</button>)}
+          </div>
+          <input id="cr-motivo" className="mod-input" value={motivo} maxLength={200} onChange={(e) => setMotivo(e.target.value)} placeholder="O escríbelo aquí" data-testid="cr-motivo" />
           {err && <div className="ms" style={{ color: 'var(--danger)', marginTop: 10 }} data-testid="cr-error">{err}</div>}
           <div style={{ display: 'flex', gap: 10, marginTop: 18, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
             <button className="btn ghost" type="button" onClick={onClose} disabled={busy}>Cancelar</button>
-            <button className="btn" type="button" onClick={guardar} disabled={!listo || busy} data-testid="cr-guardar">{busy ? 'Guardando…' : 'Guardar'}</button>
+            <button className="btn" type="button" onClick={guardar} disabled={!listo || busy} data-testid="cr-guardar">{busy ? 'Guardando…' : 'Guardar cambio'}</button>
           </div>
         </div>
       </div>
