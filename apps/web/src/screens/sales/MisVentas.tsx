@@ -7,6 +7,7 @@
 // no todo lo que la base le deja ver. Lo que capturó para otro vendedor no desaparece: va aparte, rotulado
 // «Capturadas por ti para otro vendedor», y no suma a su total. Dirección (y sin sesión) ve todo como antes.
 import { PaquetesDelPedido } from '../../app/PaquetesDelPedido'
+import { extrasDe } from '../../data/ops/enviosExtra'
 import { BotonFacturar } from '../admin/FacturarDesdeVenta'   // FACTURAR DESDE LA VENTA (10 dic 2026)
 import React, { useMemo, useState } from 'react'
 import { useRoleOpcional } from '../../auth/RoleContext'
@@ -220,7 +221,7 @@ function TablaVentas({ lista, seg, nombreProducto, abierto, setAbierto, capturad
                             {s && (s.empacado_at || s.salio_at || s.entregado_at) && (
                               <div style={{ color: 'var(--ink-2)', marginBottom: 4 }} data-testid="mis-ventas-traza">
                                 {s.empacado_at && <div>✓ Empacado: {fechaHora(s.empacado_at)}</div>}
-                                {s.salio_at && <div>✓ Salió del almacén: {fechaHora(s.salio_at)}{s.chofer ? ` · chofer ${s.chofer}` : ''}{s.guia ? ` · guía ${s.guia}` : ''}</div>}
+                                {s.salio_at && <div>✓ Salió del almacén: {fechaHora(s.salio_at)}{s.chofer ? ` · chofer ${s.chofer}` : ''}{s.guia && !extrasDe(o).length ? ` · guía ${s.guia}` : extrasDe(o).length ? ' · cada paquete con su guía (arriba)' : ''}</div>}
                                 {s.entregado_at && <div>✓ Entregado: {fechaHora(s.entregado_at)}{s.recibio ? ` · recibió ${s.recibio}` : ''}{s.sin_ubicacion ? ` · sin ubicación: «${s.sin_ubicacion}»` : ''}</div>}
                               </div>
                             )}

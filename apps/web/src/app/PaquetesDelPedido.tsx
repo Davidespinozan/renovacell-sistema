@@ -10,10 +10,12 @@ import type { OrderWithItems } from '../data/hooks/useOrders'
 import { useProducts } from '../data/hooks/useProducts'
 import { clienteDePedido } from '../data/mock/profiles'
 import { entregaDelPedido, NOMBRE_PAQUETERIA } from '../data/ops/entrega'
-import { extrasDe, lugarDe, nombrePaqueteriaExtra, subirGuiaCliente, urlGuiaCliente, type EnvioExtra } from '../data/ops/enviosExtra'
+import { envioDePaquete, extrasDe, lugarDe, nombrePaqueteriaExtra, subirGuiaCliente, urlGuiaCliente, type EnvioExtra } from '../data/ops/enviosExtra'
 import { formatAddress, orderAddress } from '../data/ops/shippingAddress'
 import { capitalizarNombre } from '../lib/nombres'
 import { cantidadVista } from '../lib/cajas'
+import { useShipments } from '../data/hooks/useShipments'
+import type { Shipment } from '../data/types'
 
 interface Paquete { n: number; extra?: EnvioExtra; address: Record<string, string | undefined> | null; recibeGuardado: string; paqueteria: string; lugar: string; domicilio: string; refs: string | null; nombre: string; tel: string | null; lineas: Array<{ product_id: string; qty: number; nombre?: string | null }> }
 
@@ -39,6 +41,7 @@ export function paquetesDelPedido(o: OrderWithItems): Paquete[] {
 export function PaquetesDelPedido({ o, cambiar = cambiarPaquete, accion }: { o: OrderWithItems; cambiar?: CambiarPaqueteFn; /** Almacén: la guía de cada paquete (n = 1, 2…) */ accion?: (n: number) => React.ReactNode }) {
   const { data: products } = useProducts()
   const [editar, setEditar] = useState<Paquete | null>(null)
+  const { data: shipments } = useShipments()
   const [hecho, setHecho] = useState<string | null>(null)
   const editable = !['cancelled', 'draft', 'delivered', 'fulfilled'].includes(String(o.status))
   const paquetes = paquetesDelPedido(o)
@@ -58,6 +61,7 @@ export function PaquetesDelPedido({ o, cambiar = cambiarPaquete, accion }: { o: 
               {p.lineas.map((l) => <li key={l.product_id}><b className="mono">{cantidadVista(producto(l.product_id), l.qty)}</b> {producto(l.product_id)?.name ?? l.nombre ?? 'Producto'}</li>)}
               {p.lineas.length === 0 && <li>Nada (revisar con Ventas)</li>}
             </ul>
+            {!accion && <GuiaDelPaquete envio={envioDePaquete(shipments, o.id, p.n - 1)} />}
             {p.extra?.guia_cliente && <GuiaDelCliente o={o} extra={p.extra} puedeSubir={editable} />}
             {accion && <div className="paq-card-guia" data-testid={`paquete-guia-${p.n}`}>{accion(p.n)}</div>}
             {editable && (p.n > 1 || o.status !== 'shipped') && (
@@ -188,6 +192,28 @@ function GuiaDelCliente({ o, extra, puedeSubir, subir = subirGuiaCliente }: { o:
         </label>
       )}
       {msg && <span style={{ width: '100%', color: msg.ok ? 'var(--green-deep)' : 'var(--danger)' }} role={msg.ok ? 'status' : 'alert'}>{msg.t}</span>}
+    </div>
+  )
+}
+
+// GUÍA DE CADA PAQUETE (14 dic 2026, Alberto: «cada guía se rastrea por aparte y debe mostrarse»). Ventas veía una sola
+// guía en el seguimiento del pedido; ahora cada tarjeta trae la suya, su estado y el enlace de rastreo.
+const ESTADO_ENVIO: Record<string, string> = { por_despachar: 'Lista, falta que salga', guia_generada: 'Guía hecha, falta que salga', despachado: 'Salió del almacén', in_transit: 'En camino', out_for_delivery: 'En reparto', delivered: 'Entregado', incidencia: 'Con incidencia' }
+export function rastreoDe(e: Pick<Shipment, 'carrier' | 'tracking_number'>): string | null {
+  const g = (e.tracking_number ?? '').trim(); const c = (e.carrier ?? '').toLowerCase()
+  if (!g) return null
+  if (c.includes('dhl')) return `https://www.dhl.com/mx-es/home/rastreo.html?tracking-id=${encodeURIComponent(g)}&submit=1`
+  if (c.includes('estafeta')) return `https://cs.estafeta.com/es/Tracking/searchByGet?wayBill=${encodeURIComponent(g)}&wayBillType=1&isShipmentDetail=False`
+  return null
+}
+function GuiaDelPaquete({ envio }: { envio?: Shipment }) {
+  if (!envio?.tracking_number) return <div className="paq-card-guia" style={{ color: 'var(--ink-3)' }}>Guía: todavía no se hace.</div>
+  const url = rastreoDe(envio)
+  return (
+    <div className="paq-card-guia" data-testid="paquete-guia-envio">
+      <span>Guía {envio.carrier ?? ''} <b className="mono">{envio.tracking_number}</b></span>
+      <span className={'pill ' + (envio.status === 'delivered' ? 'p-ok' : 'p-blue')}>{ESTADO_ENVIO[envio.status ?? ''] ?? envio.status}</span>
+      {url && <a className="btn ghost sm" href={url} target="_blank" rel="noreferrer">Rastrear</a>}
     </div>
   )
 }

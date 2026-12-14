@@ -5,6 +5,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react'
 const sub = vi.hoisted(() => ({ fn: vi.fn(async () => ({ ok: true as const })) }))
 vi.mock('../data/ops/enviosExtra', async (orig) => ({ ...(await orig<object>()), subirGuiaCliente: sub.fn }))
+vi.mock('../data/hooks/useShipments', () => ({ useShipments: () => ({ data: [{ id: 's0', order_id: 'o1', paquete: 0, status: 'in_transit', carrier: 'DHL (T1)', tracking_number: '6289307850', created_at: '2026-12-14T22:00:00Z' }, { id: 's1', order_id: 'o1', paquete: 1, status: 'in_transit', carrier: 'DHL (T1)', tracking_number: '4279414403', created_at: '2026-12-14T22:01:00Z' }] }) }))
 vi.mock('../data/store/ordersStore', () => ({ reloadOrders: () => {} }))
 vi.mock('../data/hooks/useProducts', () => ({ useProducts: () => ({ data: [{ id: 'b', name: 'Botox 100 UI', unit: null }, { id: 't', name: 'TOXINA BOTULINICA TIPO A', unit: null }] }) }))
 import { PaquetesDelPedido } from './PaquetesDelPedido'
@@ -67,5 +68,11 @@ describe('<PaquetesDelPedido>', () => {
     await waitFor(() => expect(sub.fn).toHaveBeenCalledWith('o1', 1, f))
     expect(await screen.findByText(/Almacén ya tiene la guía del cliente/)).toBeTruthy()
     expect(screen.getByTestId('paquete-guia-cliente-2')).toHaveTextContent('Guía del cliente subida')
+  })
+  it('cada paquete muestra su propia guía, su estado y el enlace para rastrearla (Alberto, 14 dic)', () => {
+    render(<PaquetesDelPedido o={pedido([{ paquete: 1, flete: 600, contacto: null, address: { line1: 'Norte 164', cp: '15510', city: 'CDMX' }, lineas: [{ product_id: 'b', qty: 10 }] }])} />)
+    expect(screen.getByTestId('paquete-1')).toHaveTextContent('6289307850'); expect(screen.getByTestId('paquete-1')).toHaveTextContent('En camino')
+    expect(screen.getByTestId('paquete-2')).toHaveTextContent('4279414403'); expect(screen.getByTestId('paquete-2')).not.toHaveTextContent('6289307850')
+    expect(screen.getAllByText('Rastrear')).toHaveLength(2)
   })
 })
