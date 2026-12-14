@@ -35,4 +35,15 @@ describe('Resumen de la venta', () => {
     expect(screen.getByTestId('resumen-entrega').textContent).toContain('Paquetería · DHL')
     expect(screen.getByTestId('resumen-direccion').textContent).toBe('Falta la dirección')
   })
+  it('un pedido repartido en 2 paquetes muestra cada domicilio y lo que lleva (Alejandra, 14 dic)', () => {
+    const ent = { opcion: 'foraneo_dhl', tipo: 'foraneo', paqueteria: 'dhl', texto: 'Envío por DHL', flete: 0, flete_regla: 0, local: false, salida: '2026-12-14', antes_de_corte: true, llega_desde: '2026-12-15', llega_hasta: '2026-12-15', extras_flete: 600,
+      extras: [{ paquete: 1, flete: 600, paqueteria: 'dhl', contacto: null, address: { line1: 'Norte 164 500', colonia: 'Pensador Mexicano', cp: '15510', city: 'Venustiano Carranza', state: 'Ciudad de México', phone: '5585374904' },
+        lineas: [{ product_id: 'b', qty: 10, nombre: 'Botox 100 UI' }, { product_id: 't', qty: 30, nombre: 'TOXINA BOTULINICA TIPO A' }] }] }
+    render(<ResumenVenta o={base({ items: [{ id: 'i1', product_id: 't', qty: 30, unit_price: 1350 }, { id: 'i2', product_id: 'b', qty: 20, unit_price: 3500 }] as never,
+      shipping_meta: { customer: { name: 'Beatriz' }, address: { line1: 'Calle Adolfo de la Huerta 245', cp: '32310', city: 'Juárez', state: 'Chihuahua' }, entrega: ent } as never })} />)
+    expect(screen.getByTestId('resumen-paquetes').textContent).toContain('Va en 2 paquetes')
+    const p1 = screen.getByTestId('resumen-paquete-1').textContent ?? '', p2 = screen.getByTestId('resumen-paquete-2').textContent ?? ''
+    expect(p1).toContain('Juárez'); expect(p1).toContain('10 × '); expect(p1).not.toContain('30 × ')
+    expect(p2).toContain('Norte 164 500'); expect(p2).toContain('Paquetería · DHL'); expect(p2).toContain('30 × TOXINA'); expect(p2).toContain('10 × Botox')
+  })
 })
