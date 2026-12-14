@@ -7,7 +7,7 @@ import { InvitarCliente } from './InvitarCliente'
 import { DescuentosClienteEditor } from './DescuentosClienteEditor'   // DESCUENTOS (8 dic 2026)
 import React, { useEffect, useMemo, useState } from 'react'
 import { ChevronLeft, Mail, Phone, MapPin, UserCheck, UserX, IdCard, Building2, ShoppingBag, Receipt, FileText, Clock, MessageCircle, ShieldCheck } from 'lucide-react'
-import { initials, avatarColor, money, fmtDate } from '../lib/format'
+import { initials, avatarColor, money, fmtDate, fmtDateHora } from '../lib/format'
 import { useCustomer360 } from '../data/hooks/useCustomer360'
 import { downloadCfdi } from '../data/ops/cfdiDownload'
 import {
@@ -284,7 +284,7 @@ function Historial({ d }: { d: Cliente360 }) {
         <li key={i} className={'c360-tl-item c360-tl--' + x.tono}>
           <span className="c360-tl-ic" aria-hidden>{x.icono}</span>
           <div className="c360-tl-tx"><div className="c360-tl-t">{x.titulo}</div>{x.detalle && <div className="c360-tl-d">{x.detalle}</div>}</div>
-          <time className="c360-tl-f">{fmtDate(x.at)}</time>
+          <time className="c360-tl-f">{fmtDateHora(x.at)}</time>
         </li>
       ))}
     </ol>

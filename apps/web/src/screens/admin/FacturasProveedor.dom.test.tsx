@@ -46,4 +46,14 @@ describe('Facturas de proveedores (historial)', () => {
     fireEvent.click(screen.getAllByTestId('factura-proveedor-doc')[1])
     await waitFor(() => expect(abrir).toHaveBeenCalledWith('u/ped.pdf'))
   })
+  it('14 dic · Claudia: compra sin factura → «Sin factura» y se sube después', async () => {
+    const cargar = vi.fn(async () => ({ data: [f({ uuid: null, folio: null, archivo: null, origen: 'manual' })], error: null }))
+    const adjuntar = vi.fn(async () => ({ ok: true as const, mensaje: 'Factura A1 guardada en la compra.' }))
+    render(<FacturasProveedor cargar={cargar} abrir={vi.fn(async () => null)} adjuntar={adjuntar} />)
+    expect(await screen.findByTestId('factura-proveedor-sin')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('factura-proveedor-fila'))
+    const input = screen.getByTestId('factura-proveedor-subir').querySelector('input') as HTMLInputElement
+    fireEvent.change(input, { target: { files: [new File(['<x/>'], 'fac.xml', { type: 'text/xml' })] } })
+    await waitFor(() => expect(adjuntar).toHaveBeenCalledWith('a', expect.any(File)))
+  })
 })

@@ -11,7 +11,7 @@ import { Vacio, Cargando, CargandoKpis } from '../../app/EmptyState'
 import React, { useEffect, useMemo, useState } from 'react'
 import { Search, X, FileText, Undo2, SlidersHorizontal } from 'lucide-react'
 import { useAnchoMinimo } from '../../app/useAnchoMinimo'
-import { money, fmtDate } from '../../lib/format'
+import { money, fmtDate, fmtDateHora } from '../../lib/format'
 import { cantidadVista, esMediaCaja, numeroVista, precioVista } from '../../lib/cajas'   // CAJAS-MEDIOS
 import { useAllOrders, isCancelable, type OrderWithItems } from '../../data/hooks/useOrders'
 import { useProducts } from '../../data/hooks/useProducts'
@@ -464,7 +464,7 @@ function SaleDetail({ order, productsById, clientName, channel, dinero = null, o
         <div className="mhead">
           <div style={{ minWidth: 0 }}>
             <h3>{order.external_ref} <span className="vd2-cliente">· {clientName}</span></h3>
-            <div className="ms">{CANAL_TEXTO[channel]}{placedBy && channel !== 'portal' && channel !== 'mostrador' ? ` · ${placedBy}` : ''} · {fmtDate(order.created_at)}</div>
+            <div className="ms">{CANAL_TEXTO[channel]}{placedBy && channel !== 'portal' && channel !== 'mostrador' ? ` · ${placedBy}` : ''} · {fmtDateHora(order.created_at)}</div>
             <div className="vd2-pills">
               <span className={'pill ' + p.pill}>{p.label}</span>
               <span className={'pill ' + sv.pill}>{sv.label}</span>

@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { FileText } from 'lucide-react'
 import { hasSupabase, supabase } from '../../lib/supabase'
-import { subirArchivoCompra } from '../../data/ops/compraFactura'
+import { subirArchivoCompra, leerXmlCfdi, leerPdfFactura } from '../../data/ops/compraFactura'
 import { pedirTexto, avisar } from '../../app/dialogos'
 import { fmtDate, money } from '../../lib/format'
 
@@ -35,6 +35,23 @@ const agregarPorDefecto: AgregarDoc = async (compraId, file, nombre) => {
   if (error) return { ok: false, error: /NO_AUTORIZADO/.test(error.message ?? '') ? 'Solo Dirección o Facturación agregan documentos.' : 'No se pudo guardar el documento.' }
   return { ok: true, documentos: (data ?? []) as unknown as Array<{ path: string; nombre: string }> }
 }
+/** SUBIR LA FACTURA DESPUÉS (14 dic 2026, Claudia): la compra se registró sin factura y ahora llegó el XML o PDF. */
+export type AdjuntarFactura = (compraId: string, file: File) => Promise<{ ok: true; mensaje: string } | { ok: false; error: string }>
+const adjuntarPorDefecto: AdjuntarFactura = async (compraId, file) => {
+  const esXml = /\.xml$/i.test(file.name) || /xml/.test(file.type)
+  const esPdf = /\.pdf$/i.test(file.name) || file.type === 'application/pdf'
+  if (!esXml && !esPdf) return { ok: false, error: 'Sube el XML o el PDF de la factura.' }
+  let leida: { folio: string | null; uuid: string | null; fecha: string | null; subtotal: number | null; total: number | null; rfc: string | null } | null = null
+  if (esXml) { leida = leerXmlCfdi(await file.text()); if (!leida) return { ok: false, error: 'Ese XML no parece una factura (CFDI).' } }
+  const up = await subirArchivoCompra(file)
+  if (!up.ok) return up
+  if (esPdf) { const r = await leerPdfFactura(up.path); leida = r.ok ? r.factura : { folio: null, uuid: null, fecha: null, subtotal: null, total: null, rfc: null } }
+  const { data, error } = await supabase.rpc('compra_adjuntar_factura' as never, { p_compra: compraId, p_path: up.path, p_origen: esXml ? 'xml' : 'pdf', p_factura: leida } as never)
+  if (error) { const m = error.message ?? ''; const i = m.indexOf(':'); return { ok: false, error: /^[A-Z_]+:/.test(m) && i > 0 ? m.slice(i + 1).trim() : 'No se pudo guardar la factura.' } }
+  const d = (data ?? {}) as { folio?: string | null; diferencia?: number | null; subtotal?: number | null; registrado?: number | null }
+  const dif = Number(d.diferencia ?? 0)
+  return { ok: true, mensaje: `Factura ${d.folio ?? ''} guardada en la compra.` + (d.subtotal != null && Math.abs(dif) > 1 ? ` Ojo: el subtotal de la factura (${money(Number(d.subtotal))}) no cuadra con lo que se registró (${money(Number(d.registrado ?? 0))}); revisa los costos.` : d.subtotal == null ? ' No se pudieron leer los importes del PDF; revísalo.' : ' Los importes cuadran con lo registrado.') }
+}
 const RECEPCION: Record<FacturaProveedor['recepcion'], { t: string; c: string }> = {
   recibida: { t: 'Llegó completa', c: 'p-ok' }, parcial: { t: 'Llegó una parte', c: 'p-warn' },
   por_recibir: { t: 'Por recibir', c: 'p-neu' }, sin_renglones: { t: 'Sin productos', c: 'p-neu' },
@@ -48,7 +65,7 @@ export function pagoDe(f: Pick<FacturaProveedor, 'total' | 'pagado'>): { t: stri
   return { t: 'Por pagar', c: 'p-dang' }
 }
 
-export function FacturasProveedor({ cargar = cargarPorDefecto, abrir = abrirPorDefecto, agregar = agregarPorDefecto }: { cargar?: Cargar; abrir?: (path: string) => Promise<string | null>; agregar?: AgregarDoc }) {
+export function FacturasProveedor({ cargar = cargarPorDefecto, abrir = abrirPorDefecto, agregar = agregarPorDefecto, adjuntar = adjuntarPorDefecto }: { cargar?: Cargar; abrir?: (path: string) => Promise<string | null>; agregar?: AgregarDoc; adjuntar?: AdjuntarFactura }) {
   const [lista, setLista] = useState<FacturaProveedor[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busca, setBusca] = useState('')
@@ -73,6 +90,14 @@ export function FacturasProveedor({ cargar = cargarPorDefecto, abrir = abrirPorD
     setSubiendo(null)
     if (!r.ok) { void avisar(r.error); return }
     setLista((l) => (l ?? []).map((x) => (x.id === f.id ? { ...x, documentos: r.documentos } : x)))
+  }
+  const subirFactura = async (f: FacturaProveedor, file: File | undefined) => {
+    if (!file) return
+    setSubiendo(f.id)
+    const r = await adjuntar(f.id, file)
+    setSubiendo(null)
+    void avisar(r.ok ? r.mensaje : r.error)
+    if (r.ok) { const n = await cargar(); setLista(n.data ?? []) }
   }
   const ver = async (path: string) => {
     const url = await abrir(path)
@@ -106,7 +131,7 @@ export function FacturasProveedor({ cargar = cargarPorDefecto, abrir = abrirPorD
                   <tr className="clickrow" tabIndex={0} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.currentTarget.click() } }} onClick={() => setAbierta(abierto ? null : f.id)} aria-expanded={abierto} data-testid="factura-proveedor-fila">
                     <td data-label="Fecha">{f.fecha ? fmtDate(f.fecha) : fmtDate(f.creada)}</td>
                     <td data-label="Proveedor" data-rol="titulo"><b>{f.proveedor ?? 'Proveedor'}</b>{f.rfc && <small style={{ display: 'block', color: 'var(--ink-3)' }}>{f.rfc}</small>}</td>
-                    <td data-label="Folio" className="mono" style={{ fontSize: 12, wordBreak: 'break-all' }}>{f.folio ?? '—'}</td>
+                    <td data-label="Folio" className="mono" style={{ fontSize: 12, wordBreak: 'break-all' }}>{f.folio ?? (f.uuid || f.archivo ? '—' : <span className="pill p-warn" style={{ fontSize: 10.5 }} data-testid="factura-proveedor-sin">Sin factura</span>)}</td>
                     <td data-label="Total" data-rol="valor" className="mono">{f.total != null ? money(Number(f.total)) : '—'}</td>
                     <td data-label="Llegada"><span className={`pill ${rec.c}`} style={{ fontSize: 10.5 }}>{rec.t}</span></td>
                     <td data-label="Pago"><span className={`pill ${pago.c}`} style={{ fontSize: 10.5 }}>{pago.t}</span></td>
@@ -129,6 +154,16 @@ export function FacturasProveedor({ cargar = cargarPorDefecto, abrir = abrirPorD
                             {f.subtotal != null && <>Subtotal {money(Number(f.subtotal))} · </>}Total {money(Number(f.total ?? 0))}{f.registro ? ` · registró ${f.registro}` : ''}{f.uuid ? ` · folio fiscal ${f.uuid}` : ''}
                           </div>
                           {f.notas && <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>{f.notas}</div>}
+                          {!f.uuid && !f.archivo && (
+                            <div className="sysnote" style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginTop: 6 }} data-testid="factura-proveedor-falta">
+                              <span style={{ flex: 1, minWidth: 200 }}>Esta compra se registró sin factura. Cuando te llegue, súbela aquí: se guardan el folio y los importes, y te avisa si no cuadran con lo registrado. Los productos no cambian.</span>
+                              <label className="btn sm" style={{ cursor: 'pointer' }} data-testid="factura-proveedor-subir">
+                                {subiendo === f.id ? 'Subiendo…' : 'Subir la factura (XML o PDF)'}
+                                <input type="file" accept=".pdf,.xml,application/pdf,text/xml" hidden disabled={subiendo === f.id}
+                                  onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ''; void subirFactura(f, file) }} />
+                              </label>
+                            </div>
+                          )}
                           {/* DOCUMENTOS (8 dic 2026, Claudia): factura + aduana, pedimento… los que hagan falta */}
                           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginTop: 6 }} data-testid="factura-proveedor-docs">
                             <span style={{ fontSize: 12, color: 'var(--ink-3)' }}>Documentos:</span>

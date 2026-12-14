@@ -42,6 +42,17 @@ export function fmtDate(iso: string): string {
   }
 }
 
+/** Fecha con hora del negocio («11 dic 2026 · 3:41 p.m.»). Si solo es fecha (sin hora), igual que fmtDate.
+ *  HISTORIAL CON HORA (14 dic 2026, Claudia: «a veces se necesita la hora en que se metió el pedido para una aclaración»). */
+export function fmtDateHora(iso: string): string {
+  const dia = fmtDate(iso)
+  if (!iso || !/T|\d:\d/.test(iso.slice(10)) || dia === '—') return dia
+  try {
+    const hora = new Date(iso).toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: ZONA_NEGOCIO })
+    return `${dia} · ${hora}`
+  } catch { return dia }
+}
+
 // "hace 2 h" estilo social; cae a fecha si es viejo.
 export function timeAgo(iso: string): string {
   const diff = Date.now() - new Date(iso).getTime()
