@@ -281,6 +281,9 @@ export function HoyAlmacen() {
           ? <div className="hoy-le-toca">Todavía no se registra el pago. Pasa a «Preparar» en cuanto Ventas lo confirme.</div>
           : conChoferVivo
             ? <div className="hoy-le-toca">Va con el chofer. Se cierra cuando él marque la entrega.</div>
+            : envio && envio.status === 'in_transit' && !envio.driver_id && (envio.paquete ?? 0) === 0 && envio.tracking_number && !envio.pickup_confirmation && !envio.dispatched_at
+            // CORREGIR GUÍA YA CON SALIDA (14 dic 2026, Alberto): mientras la paquetería no lo haya movido, se anula y se rehace.
+            ? <><CerrarEntrega o={o} envio={envio} /><AnularGuia orderId={o.id} guia={envio.tracking_number} folio={o.external_ref ?? ''} etiqueta="¿Cambió algo? Corregir o rehacer la guía" /></>
             : enAutobus
             ? <><div className="hoy-le-toca" data-testid="hoy-en-autobus">Ya se dejó en la central y viaja en el autobús. Cuando el cliente lo recoja, ciérralo aquí.</div>{envio && <CerrarEntrega o={o} envio={envio} />}</>
             : envio

@@ -188,6 +188,13 @@ export function Guias() {
                       <RastreoDeGuia orderId={s.order_id} />
                     </td></tr>
                   )}
+                  {/* GUÍA HECHA FUERA DEL SISTEMA (14 dic 2026, Alberto: «cambiaron unos nombres y no tengo opción»): también se
+                      corrige mientras la paquetería no reporte movimiento (el servidor lo comprueba). */}
+                  {s.tracking_number && !s.driver_id && (s.paquete ?? 0) === 0 && esManual(s) && estadoVisible(s) === 'guia_generada' && !s.pickup_confirmation && (
+                    <tr><td colSpan={5} style={{ paddingTop: 0 }}>
+                      <AnularGuia orderId={s.order_id} guia={s.tracking_number} folio={folioOf[s.order_id] ?? ''} etiqueta="Corregir o rehacer esta guía" />
+                    </td></tr>
+                  )}
                   </React.Fragment>
                 )
   }
