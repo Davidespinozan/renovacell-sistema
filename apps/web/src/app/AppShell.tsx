@@ -14,7 +14,7 @@ import { DialogosHost } from './dialogos'   // CALIDAD VISUAL · diálogos con e
 import { AlertaComercial } from './AlertaComercial'
 import { AvisoVerificacion } from '../screens/doctor/AvisoVerificacion'
 import { VersionNueva } from './VersionNueva'
-import { instalarRefresco, refrescarDatos } from '../data/store/refrescar'
+import { instalarRefresco, refrescarAlCambiarPantalla } from '../data/store/refrescar'
 import { regresoDeStripe, CLAVE_REGRESO_CARE } from '../data/ops/stryvCare'
 import { useAbrirDesdeAviso } from '../data/ops/abrirAviso'
 import { PuertaAvisos } from './PuertaAvisos'
@@ -46,7 +46,7 @@ export function AppShell() {
   useEffect(() => setDrawer(false), [role, screen])
   // Datos al día: al llegar un aviso, al volver a la pestaña y al abrir otra pantalla (antes: solo al iniciar sesión).
   useEffect(() => { instalarRefresco() }, [])
-  useEffect(() => { refrescarDatos() }, [screen])
+  useEffect(() => { refrescarAlCambiarPantalla() }, [screen])   // RENDIMIENTO 14 dic: no en cada cambio de pantalla
   // PUSH DEL EQUIPO · tocar un aviso abre ese chat del equipo o Avisos del equipo.
   // CALIDAD VISUAL · barras de pestañas/chips: la activa siempre a la vista y un desvanecido cuando hay más.
   useEffect(() => { const c = document.querySelector<HTMLElement>('main.canvas'); return c ? observarBarras(c) : undefined }, [])

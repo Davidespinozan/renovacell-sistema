@@ -139,8 +139,14 @@ if (hasSupabase && supabase.auth) {
   hydrate().catch((e) => console.warn('[notif] hydrate', e))
   ensureRealtime().catch((e) => console.warn('[notif] realtime', e))
   // Una pestaña que estuvo dormida (laptop cerrada, otra pestaña) puede perder el canal en vivo: al volver se rehidrata.
+  // RENDIMIENTO (14 dic 2026): releer los avisos a lo más cada 30 s (antes, en cada regreso a la pestaña: 300 avisos + lecturas).
+  let ultimaRelectura = 0
   if (typeof document !== 'undefined') document.addEventListener?.('visibilitychange', () => {
-    if (document.visibilityState === 'visible') { hydrate().catch(() => {}); ensureRealtime().catch(() => {}) }
+    if (document.visibilityState !== 'visible') return
+    ensureRealtime().catch(() => {})
+    if (Date.now() - ultimaRelectura < 30_000) return
+    ultimaRelectura = Date.now()
+    hydrate().catch(() => {})
   })
   alCambiarSesion((_e, uid) => {
     if (uid) { hydrate(); ensureRealtime() }

@@ -111,7 +111,7 @@ function flagExpiring(lots: Lot[]): void {
     if (notifiedExpiry.has(l.id)) return
     notifiedExpiry.add(l.id)
     const nombre = names[l.product_id] ?? l.lot_code
-    notify({
+    void avisarCaducidadUnaVezAlDia(l.id, l.lot_code, {
       text: days < 0
         ? `Lote CADUCADO: ${nombre} (${l.lot_code}) · ${l.quantity} u — dar de baja`
         : `Por caducar: ${nombre} (${l.lot_code}) en ${days} día${days === 1 ? '' : 's'} · ${l.quantity} u`,
@@ -119,6 +119,26 @@ function flagExpiring(lots: Lot[]): void {
     })
   })
 }
+// RENDIMIENTO (14 dic 2026): el «una vez por sesión» se reiniciaba en cada recarga de página y en cada persona: el mismo
+// aviso de LT1125 se creó 121 veces en un día (y cada uno recargaba los datos de todos). Ahora: una vez al día por lote,
+// recordado en este navegador y comprobado contra el servidor (si alguien del equipo ya lo creó hoy, no se repite).
+async function avisarCaducidadUnaVezAlDia(lotId: string, lotCode: string, aviso: Parameters<typeof notify>[0]): Promise<void> {
+  const hoy = hoyNegocio()
+  const clave = `caduc-aviso:${lotId}`
+  try { if (localStorage.getItem(clave) === hoy) return } catch { /* sin almacenamiento: se comprueba con el servidor */ }
+  const marcar = () => { try { localStorage.setItem(clave, hoy) } catch { /* nada */ } }
+  if (hasSupabase) {
+    try {
+      const desde = new Date(Date.now() - 20 * 3600_000).toISOString()
+      const { data, error } = await supabase.from('notifications').select('id').eq('screen', 'caduc').like('body', `%(${lotCode})%`).gte('created_at', desde).limit(1)
+      if (error) return   // ante la duda, no se repite el aviso
+      if (data && data.length) { marcar(); return }
+    } catch { return }
+  }
+  marcar()
+  notify(aviso)
+}
+
 // En modo demo (sin backend) el loader no corre; revisa el mock una vez al arrancar.
 if (!hasSupabase) setTimeout(() => flagExpiring(lotsLive.current()), 0)
 
