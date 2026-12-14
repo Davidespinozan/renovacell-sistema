@@ -36,7 +36,7 @@ export function paquetesDelPedido(o: OrderWithItems): Paquete[] {
   ]
 }
 
-export function PaquetesDelPedido({ o, cambiar = cambiarPaquete }: { o: OrderWithItems; cambiar?: CambiarPaqueteFn }) {
+export function PaquetesDelPedido({ o, cambiar = cambiarPaquete, accion }: { o: OrderWithItems; cambiar?: CambiarPaqueteFn; /** Almacén: la guía de cada paquete (n = 1, 2…) */ accion?: (n: number) => React.ReactNode }) {
   const { data: products } = useProducts()
   const [editar, setEditar] = useState<Paquete | null>(null)
   const [hecho, setHecho] = useState<string | null>(null)
@@ -58,6 +58,7 @@ export function PaquetesDelPedido({ o, cambiar = cambiarPaquete }: { o: OrderWit
               {p.lineas.map((l) => <li key={l.product_id}><b className="mono">{cantidadVista(producto(l.product_id), l.qty)}</b> {producto(l.product_id)?.name ?? l.nombre ?? 'Producto'}</li>)}
               {p.lineas.length === 0 && <li>Nada (revisar con Ventas)</li>}
             </ul>
+            {accion && <div className="paq-card-guia" data-testid={`paquete-guia-${p.n}`}>{accion(p.n)}</div>}
             {editable && (p.n > 1 || o.status !== 'shipped') && (
               <button type="button" className="btn ghost sm" style={{ marginTop: 8 }} onClick={() => setEditar(p)} data-testid={`paquete-cambiar-${p.n}`}>
                 <Icon name="usercheck" style={{ width: 13, height: 13 }} /> Cambiar quién recibe o domicilio

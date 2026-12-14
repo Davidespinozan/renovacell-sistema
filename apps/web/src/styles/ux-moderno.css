@@ -601,3 +601,4 @@ button.cifra-v{cursor:pointer}
 .paq-card-prods { margin: 2px 0 0; padding: 0; list-style: none; }
 .paq-card-prods li { padding: 2px 0; }
 .paq-card-prods b { display: inline-block; min-width: 2.2em; }
+.paq-card-guia { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12.5px; }

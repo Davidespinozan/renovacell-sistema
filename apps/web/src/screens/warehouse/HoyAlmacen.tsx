@@ -4,6 +4,7 @@
 // (Preparar → Asignar envío), sin cambiar de pestaña. Las pestañas de detalle (Preparar pedidos, Por enviar, Guías,
 // Despacho, Seguimiento) siguen para consultar; esta es la de trabajar.
 import { PaquetesDelPedido, paquetesDelPedido } from '../../app/PaquetesDelPedido'
+import { envioDePaquete, extrasDe, extrasSinGuia, pedidoDePaquete, type EnvioExtra } from '../../data/ops/enviosExtra'   // 14 dic · guía de cada paquete aquí mismo (Alberto)
 import { esEnvioACentral } from '../../data/ops/autobusCentral'   // AUTOBÚS · ya en la central
 import { ContactoCliente } from '../../app/ContactoCliente'
 import React, { useMemo, useState } from 'react'
@@ -49,8 +50,10 @@ import { MarcaNota, NotasDelPedido } from '../../app/NotasDelPedido'
 const hoyLocal = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mazatlan', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
 const diaLocal = (iso: string | null | undefined) => (iso ? new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mazatlan', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso)) : '')
 
-type Accion = { tipo: 'preparar' } | { tipo: 'enviar' } | { tipo: 'despacho' } | { tipo: 'salida_guia' } | { tipo: 'pago' }
-export function accionDe(o: OrderWithItems, liberado: boolean, envio: Shipment | undefined): Accion | null {
+type Accion = { tipo: 'preparar' } | { tipo: 'enviar' } | { tipo: 'despacho' } | { tipo: 'salida_guia' } | { tipo: 'pago' } | { tipo: 'extra' }
+export function accionDe(o: OrderWithItems, liberado: boolean, envio: Shipment | undefined, extrasPendientes = false): Accion | null {
+  // ENVÍOS EXTRA (14 dic 2026, Alberto): el paquete principal ya salió pero a otro paquete le falta su guía → sigue aquí.
+  if (o.status === 'shipped' && extrasPendientes) return { tipo: 'extra' }
   if (o.status === 'packed') return envio && envio.status === 'por_despachar' ? { tipo: 'despacho' } : conGuiaSinSalida(o, envio) ? { tipo: 'salida_guia' } : { tipo: 'enviar' }
   if (isSurtible(o, { liberado })) return { tipo: 'preparar' }
   if (!liberado && ['pending_payment', 'draft', 'paid'].includes(o.status ?? '')) return null   // espera pago: no es decisión de Almacén
@@ -75,6 +78,7 @@ export function HoyAlmacen() {
   const { data: shipments, dispatchShipment } = useShipments()
   const [preparar, setPreparar] = useState<OrderWithItems | null>(null)
   const [enviar, setEnviar] = useState<OrderWithItems | null>(null)
+  const [extraActivo, setExtraActivo] = useState<{ order: OrderWithItems; extra: EnvioExtra } | null>(null)
   // ENTREGAR VARIOS AL CHOFER: los locales ya preparados de una misma salida, de una vez.
   const [lote, setLote] = useState<{ pedidos: OrderWithItems[]; salida: string } | null>(null)
   const hoy = hoyLocal()
@@ -110,10 +114,10 @@ export function HoyAlmacen() {
   const proxima = entregasHoy.find((e) => e.estado_pedido !== 'delivered')
 
   const byId = useMemo(() => { const m: Record<string, ProductSafe | undefined> = {}; products.forEach((p) => (m[p.id] = p)); return m }, [products])
-  const envioDe = useMemo(() => { const m: Record<string, Shipment> = {}; shipments.forEach((s) => { if (!m[s.order_id] || s.created_at > m[s.order_id].created_at) m[s.order_id] = s }); return m }, [shipments])
+  const envioDe = useMemo(() => { const m: Record<string, Shipment> = {}; shipments.forEach((s) => { if ((s.paquete ?? 0) !== 0) return; if (!m[s.order_id] || s.created_at > m[s.order_id].created_at) m[s.order_id] = s }); return m }, [shipments])
 
   const { data: lots } = useLots()
-  const casosTodos = useMemo(() => ordenarPorSalida(orders.map((o) => ({ o, accion: accionDe(o, byOrder[o.id]?.liberado ?? o.payment_status === 'paid', envioDe[o.id]) })).filter((x) => x.accion).map((x) => Object.assign(x.o, { __accion: x.accion! })) as Array<OrderWithItems & { __accion: Accion }>), [orders, byOrder, envioDe])
+  const casosTodos = useMemo(() => ordenarPorSalida(orders.map((o) => ({ o, accion: accionDe(o, byOrder[o.id]?.liberado ?? o.payment_status === 'paid', envioDe[o.id], o.status === 'shipped' && extrasSinGuia(o, shipments).length > 0) })).filter((x) => x.accion).map((x) => Object.assign(x.o, { __accion: x.accion! })) as Array<OrderWithItems & { __accion: Accion }>), [orders, byOrder, envioDe, shipments])
   // ESPERAN PRODUCTO (10 dic 2026, Alberto: «me salen pendientes pero son productos que no hay; que estén aparte para que no
   // estorben, y cuando se surta que salgan de nuevo»). Un pedido por preparar del que NO hay nada en inventario (ninguno de
   // sus productos tiene existencia) se aparta; en cuanto entra producto vuelve solo a la fila. Si hay algo, se queda en la
@@ -186,7 +190,7 @@ export function HoyAlmacen() {
   }
   // AUXILIAR (Blanca): la guía de paquetería la genera Almacén. En vez de un botón que la lleva a un aviso, lo dice aquí.
   const leTocaAAlmacen = (o: Caso) => role === 'packing' && o.__accion.tipo === 'enviar' && metodoSugerido(entregaDe(o)) === 'paqueteria'
-  const pasoDe = (o: Caso) => (leTocaAAlmacen(o) ? { texto: 'Espera la guía', pill: 'p-neu' } : o.__accion.tipo === 'preparar' ? { texto: 'Por preparar', pill: 'p-warn' } : o.__accion.tipo === 'despacho' ? { texto: 'Falta darle salida', pill: 'p-blue' } : o.__accion.tipo === 'salida_guia' ? { texto: 'Con guía · falta salida', pill: 'p-blue' } : { texto: 'Preparado', pill: 'p-ok' })
+  const pasoDe = (o: Caso) => (leTocaAAlmacen(o) ? { texto: 'Espera la guía', pill: 'p-neu' } : o.__accion.tipo === 'preparar' ? { texto: 'Por preparar', pill: 'p-warn' } : o.__accion.tipo === 'despacho' ? { texto: 'Falta darle salida', pill: 'p-blue' } : o.__accion.tipo === 'salida_guia' ? { texto: 'Con guía · falta salida', pill: 'p-blue' } : o.__accion.tipo === 'extra' ? { texto: 'Falta la guía de otro paquete', pill: 'p-warn' } : { texto: 'Preparado', pill: 'p-ok' })
   // En el celular el detalle es una hoja: se cierra antes de abrir la ventana de la acción (no se enciman dos capas).
   const accion = (o: Caso, que: 'preparar' | 'enviar') => { if (!ancho) setSel(null); if (que === 'preparar') setPreparar(o); else setEnviar(o) }
   const boton = (o: Caso) => {
@@ -200,9 +204,11 @@ export function HoyAlmacen() {
           <button className="btn hoy-accion" type="button" disabled={despachando === o.id} onClick={() => void darSalidaGuia(o, envio)} data-testid={`hoy-salida-guia-${o.id}`}><Icon name="truck" /> {despachando === o.id ? 'Dando salida…' : `Ya se lo llevó ${envio.carrier ?? 'la paquetería'}: dar salida`}</button>
           {CORREGIR_GUIA_EMPACADO && (envio.paquete ?? 0) === 0 && <AnularGuia orderId={o.id} guia={envio.tracking_number ?? ''} folio={o.external_ref ?? ''} etiqueta="¿Te equivocaste de guía? Corregirla" />}
         </>
+      : o.__accion.tipo === 'extra'
+      ? <span className="hoy-le-toca" data-testid={`hoy-extra-${o.id}`}>El paquete 1 ya salió. Haz la guía del paquete que falta con su botón, en su tarjeta.</span>
       : o.__accion.tipo === 'despacho' && envio
       ? <button className="btn hoy-accion" type="button" disabled={despachando === o.id} onClick={() => void despachar(o, envio)} data-testid={`hoy-despachar-${o.id}`}><Icon name="truck" /> {despachando === o.id ? 'Despachando…' : 'Ya le entregué la carga: despachar'}</button>
-      : <button className="btn hoy-accion" type="button" onClick={() => accion(o, 'enviar')} data-testid={`hoy-enviar-${o.id}`}><Icon name="truck" /> {textoSiguientePaso(ent ? metodoSugerido(ent) : null)}</button>
+      : <button className="btn hoy-accion" type="button" onClick={() => accion(o, 'enviar')} data-testid={`hoy-enviar-${o.id}`}><Icon name="truck" /> {extrasDe(o).length ? 'Generar guía del paquete 1' : textoSiguientePaso(ent ? metodoSugerido(ent) : null)}</button>
   }
   const cuerpo = (o: Caso) => {
     const dir = orderAddress(o.shipping_meta, null)
@@ -233,7 +239,20 @@ export function HoyAlmacen() {
             </div>
           )
         })()}
-        <PaquetesDelPedido o={o} />
+        <PaquetesDelPedido o={o} accion={(n) => {
+          if (n === 1) {
+            const e0 = envioDe[o.id]
+            return e0?.tracking_number && e0.status !== 'cancelado'
+              ? <span className="pill p-green"><span className="d" /> Guía {e0.carrier ?? ''} <span className="mono">{e0.tracking_number}</span></span>
+              : <span style={{ color: 'var(--ink-3)' }}>{o.status === 'packed' ? 'Su guía: con el botón verde «Generar guía del paquete 1».' : 'Su guía se hace cuando esté preparado.'}</span>
+          }
+          const x = extrasDe(o)[n - 2]; if (!x) return null
+          const env = envioDePaquete(shipments, o.id, x.paquete)
+          if (env) return <span className="pill p-green"><span className="d" /> Guía {env.carrier ?? ''} <span className="mono">{env.tracking_number}</span></span>
+          if (o.status !== 'packed' && o.status !== 'shipped') return <span style={{ color: 'var(--ink-3)' }}>Su guía se hace cuando esté preparado.</span>
+          if (role === 'packing') return <span style={{ color: 'var(--ink-3)' }}>La guía la hace Almacén.</span>
+          return <button className="btn sm" type="button" onClick={() => setExtraActivo({ order: o, extra: x })} data-testid={`hoy-extra-guia-${o.id}-${n}`}><Icon name="truck" /> Generar guía del paquete {n}{x.guia_cliente ? ' (guía del cliente)' : ''}</button>
+        }} />
         {!paquetesDelPedido(o).length && <div>
           <h4>{recoge ? 'Entrega' : 'Dirección'}</h4>
           <div className="hoy-detalle-dir">{recoge ? ent?.texto : dir ? formatAddress(dir) : <span style={{ color: 'var(--warn)' }}>Sin dirección en el pedido</span>}{dir?.refs ? `\nRef.: ${dir.refs}` : ''}{dir?.contact ? `\nRecibe: ${dir.contact}` : ''}{dir?.phone ? `\nTel: ${dir.phone}` : ''}</div>
@@ -403,6 +422,7 @@ export function HoyAlmacen() {
       </Seccion>
       {preparar && <SurtirModal order={preparar} productsById={byId} onClose={() => setPreparar(null)} />}
       {enviar && <AsignarModal order={enviar} onClose={() => setEnviar(null)} />}
+      {extraActivo && <AsignarModal order={pedidoDePaquete(extraActivo.order, extraActivo.extra)} paquete={extraActivo.extra.paquete} guiaCliente={!!extraActivo.extra.guia_cliente} onClose={() => setExtraActivo(null)} />}
       {lote && <EntregarLote pedidos={lote.pedidos} salida={lote.salida} quien={user?.name ?? 'Almacén'} onCerrar={() => setLote(null)} />}
     </div>
   )
