@@ -226,10 +226,13 @@ export function HoyAlmacen({ encabezado }: { encabezado?: (kpis: React.ReactNode
           <div className="hoy-detalle-nombre">{nombreDe(o)}</div>
           <div className="hoy-detalle-sub"><span className="mono">{o.external_ref}</span><span className={'pill ' + paso.pill}>{o.__accion.tipo === 'despacho' ? `Con ${driverName(envio?.driver_id ?? null)} · falta darle salida` : paso.texto}</span></div>
         </div>
-        <NotasDelPedido orderId={o.id} />
         <EntregaPill e={ent} pedidoEl={o.created_at} />
         <div className="hoy-detalle-dos">
-        <EmpacarConLote o={o} lots={lots} byId={byId} conLotes={o.__accion.tipo === 'preparar'} testid={`hoy-lotes-${o.id}`} aviso={<AvisoParcial o={o} nombre={(id) => byId[id]?.name ?? 'Producto'} />} />
+        {/* 15 dic 2026 (David): las notas van abajo, junto a los productos (al lado de la dirección o los paquetes), para ver todo el pedido de una. */}
+        <div className="hoy-detalle-col">
+          <EmpacarConLote o={o} lots={lots} byId={byId} conLotes={o.__accion.tipo === 'preparar'} testid={`hoy-lotes-${o.id}`} aviso={<AvisoParcial o={o} nombre={(id) => byId[id]?.name ?? 'Producto'} />} />
+          <NotasDelPedido orderId={o.id} />
+        </div>
         <div className="hoy-detalle-col">
         <PaquetesDelPedido o={o} accion={(n) => {
           if (n === 1) {

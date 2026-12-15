@@ -204,10 +204,13 @@ export function Surtido() {
                       {reenvioDeCambio(o) && <VerHistoriaCambio orderId={o.id} />}
                     </div>
                   </div>
-                  <NotasDelPedido orderId={o.id} />
                   <EntregaPill e={entregaDelPedido(o.shipping_meta)} pedidoEl={o.created_at} />
                   <div className="hoy-detalle-dos">
-                  <EmpacarConLote o={o} lots={lots} byId={byId} conLotes testid={`surtido-lotes-${o.id}`} aviso={<AvisoParcial o={o} nombre={(id) => byId[id]?.name ?? 'Producto'} />} />
+                  {/* 15 dic 2026 (David): las notas van abajo, junto a los productos (al lado de la dirección o los paquetes), para ver todo el pedido de una. */}
+                  <div className="hoy-detalle-col">
+                    <EmpacarConLote o={o} lots={lots} byId={byId} conLotes testid={`surtido-lotes-${o.id}`} aviso={<AvisoParcial o={o} nombre={(id) => byId[id]?.name ?? 'Producto'} />} />
+                    <NotasDelPedido orderId={o.id} />
+                  </div>
                   <div className="hoy-detalle-col">
                   {(() => {
                     const ent = entregaDelPedido(o.shipping_meta); const dir = orderAddress(o.shipping_meta, null)
