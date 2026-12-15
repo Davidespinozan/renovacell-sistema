@@ -137,7 +137,10 @@ export function HomeVendedor() {
           <BotonCotizar />
         </div>
       </Bienvenida>
-      {/* 15 dic 2026 (David): la factura y el historial de comisiones se fueron a «Mis comisiones» del menú. */}
+      {/* 15 dic 2026 (David: «muy alargado; mejor en recuadros como los widgets del iPhone o la Mac»): cada sección en
+          su recuadro, 3 por fila en pantalla ancha; los pedidos en curso ocupan dos. Lo vacío no deja hueco (.w:empty). */}
+      <div className="rh-widgets">
+      <div className="w w-todo">
       {porConfirmar.length > 0 && (
         <Seccion titulo="Esperan pago para pasar a Almacén" nivel="atencion" conteo={porConfirmar.length} id="por-confirmar"
           >
@@ -154,34 +157,11 @@ export function HomeVendedor() {
           </ListaInicio>
         </Seccion>
       )}
+      </div>
+      <div className="w">
       <CotizacionesPorCerrar equipo={capabilities.includes('jefe_ventas')} />
-      {eligiendo && buscador.current && (
-        <SelectorClienteVentas paraPedido buscador={buscador.current} onClose={() => setEligiendo(false)} onPick={(c) => { setEligiendo(false); if (c) setPedidoPara({ id: c.id, name: c.name }) }} />
-      )}
-      {pedidoPara && <NuevoPedido customer={{ id: pedidoPara.id, name: pedidoPara.name, phone: null }} placedBy={`${user?.name ?? 'Ventas'} (Ventas)`} onClose={() => setPedidoPara(null)} />}
-      {cobrando && <CobrarPedido pedido={cobrando} onClose={() => setCobrando(null)} onHecho={(t) => { setCobrando(null); toast(t) }} />}
-      {cargandoPedidos && <Seccion titulo="Tus pedidos en curso" nivel="continuar" id="en-curso-cargando"><Cargando /></Seccion>}
-      {!cargandoPedidos && enCurso.length > 0 && (
-        <Seccion titulo="Tus pedidos en curso" nivel="continuar" conteo={enCursoTodos.length} id="en-curso" accion={{ label: 'Ver todos', onClick: () => abrirMisVentas(setScreen, 'todos') }}>
-          <ListaInicio>
-            {enCurso.map((o) => {
-              const sv = statusView(o.status, { recoge: esRecoge(o), liberado: seSurteSinPago(o) })
-              const et = etapaSeguimiento({ status: o.status, payment_method: o.payment_method, shipping_meta: o.shipping_meta, seguimiento: segCurso[o.id] })
-              return (
-                <button key={o.id} type="button" className="taskrow" onClick={() => abrirMisVentas(setScreen, 'todos')} data-testid="inicio-en-curso">
-                  <span className="rh-encurso">
-                    <span className="taskrow-t">{clienteDe(o)}</span>
-                    <span className="taskrow-d"><span className="mono">{o.external_ref}</span> · {et.texto}</span>
-                    <span className="rh-avance" aria-hidden>{[0, 1, 2, 3].map((i) => <i key={i} className={i <= sv.step ? 'on' : undefined} />)}</span>
-                  </span>
-                  <span className={'pill ' + sv.pill}>{sv.label}</span>
-                </button>
-              )
-            })}
-          </ListaInicio>
-        </Seccion>
-      )}
-      <BandaProspectar />
+      </div>
+      <div className="w">
       {fuente && (
         <Seccion titulo="Requiere tu atención" nivel="atencion" conteo={solicitudes.length} id="atencion">
           {est.error && <ErrorLectura texto={`No se pudieron actualizar tus solicitudes. ${est.error}`} onReintentar={() => void recargarAtencion()} />}
@@ -201,6 +181,44 @@ export function HomeVendedor() {
           )}
         </Seccion>
       )}
+      </div>
+      <div className="w">
+      <BandaProspectar />
+      </div>
+      <div className="w w-doble">
+      {cargandoPedidos && <Seccion titulo="Tus pedidos en curso" nivel="continuar" id="en-curso-cargando"><Cargando /></Seccion>}
+      {!cargandoPedidos && enCurso.length > 0 && (
+        <Seccion titulo="Tus pedidos en curso" nivel="continuar" conteo={enCursoTodos.length} id="en-curso" accion={{ label: 'Ver todos', onClick: () => abrirMisVentas(setScreen, 'todos') }}>
+          <ListaInicio>
+            {enCurso.map((o) => {
+              const sv = statusView(o.status, { recoge: esRecoge(o), liberado: seSurteSinPago(o) })
+              const et = etapaSeguimiento({ status: o.status, payment_method: o.payment_method, shipping_meta: o.shipping_meta, seguimiento: segCurso[o.id] })
+              return (
+                <button key={o.id} type="button" className="taskrow" onClick={() => abrirMisVentas(setScreen, 'todos')} data-testid="inicio-en-curso">
+                  <span className="rh-encurso">
+                    <span className="taskrow-t">{clienteDe(o)}</span>
+                    <span className="taskrow-d"><span className="mono">{o.external_ref}</span> · {et.texto}</span>
+                  </span>
+                  {/* 15 dic 2026: la barrita de avance a un lado del estado, no en un tercer renglón */}
+                  <span className="rh-avance rh-avance--lado" aria-hidden>{[0, 1, 2, 3].map((i) => <i key={i} className={i <= sv.step ? 'on' : undefined} />)}</span>
+                  <span className={'pill ' + sv.pill}>{sv.label}</span>
+                </button>
+              )
+            })}
+          </ListaInicio>
+        </Seccion>
+      )}
+      </div>
+      <div className="w">
+      {(() => { const resto = tareas.filter((t) => !['comercial', 'asesorias_activas'].includes(t.id)); return (
+        // UX MODERNO · sin pendientes, la sección no ocupa lugar (antes "Sin otros pendientes." en un bloque).
+        resto.length === 0 ? null : (
+        <Seccion titulo="Pendientes" nivel="continuar" conteo={resto.reduce((s, t) => s + t.count, 0)} id="bandeja">
+          <div className="grid" style={{ gap: 10 }}><ListaTareas tareas={resto} onGo={setScreen} /></div>
+        </Seccion>
+      )) })()}
+      </div>
+      <div className="w">
       {fuente && activas.length > 0 && (
         <Seccion titulo="Continúa donde te quedaste" nivel="continuar" conteo={activas.length} id="activas">
           <Tarjetas>
@@ -212,20 +230,27 @@ export function HomeVendedor() {
           </Tarjetas>
         </Seccion>
       )}
+      </div>
+      <div className="w">
       <PorVencer onVer={() => setScreen('cartera_plazos')} />
+      </div>
+      <div className="w">
       <OfrecerPromo onVer={() => setScreen('productos_clientes')} />
+      </div>
+      <div className="w w-todo">
+      {!cargandoPedidos && <EnviosPlegados />}
+      </div>
+      </div>
+      {/* 15 dic 2026 (David): la factura y el historial de comisiones se fueron a «Mis comisiones» del menú. */}
       {/* MENÚ (dueño, 17 oct 2026): Inicio = Mi bandeja + Seguimiento. La bandeja completa va aquí (sin "ver toda"),
           y los envíos de su cartera en una sección propia; esas dos entradas ya no están en el menú de Ventas. */}
-      {(() => { const resto = tareas.filter((t) => !['comercial', 'asesorias_activas'].includes(t.id)); return (
-        // UX MODERNO · sin pendientes, la sección no ocupa lugar (antes "Sin otros pendientes." en un bloque).
-        resto.length === 0 ? null : (
-        <Seccion titulo="Pendientes" nivel="continuar" conteo={resto.reduce((s, t) => s + t.count, 0)} id="bandeja">
-          <div className="grid" style={{ gap: 10 }}><ListaTareas tareas={resto} onGo={setScreen} /></div>
-        </Seccion>
-      )) })()}
       {/* Embebido: sin el título propio de Seguimiento ni "Exportar"; sin filas muestra su vacío. */}
       {/* UX MODERNO · los envíos de su cartera, plegados (antes un bloque rojo con tarjetas completas encima de todo) */}
-      {!cargandoPedidos && <EnviosPlegados />}
+      {eligiendo && buscador.current && (
+        <SelectorClienteVentas paraPedido buscador={buscador.current} onClose={() => setEligiendo(false)} onPick={(c) => { setEligiendo(false); if (c) setPedidoPara({ id: c.id, name: c.name }) }} />
+      )}
+      {pedidoPara && <NuevoPedido customer={{ id: pedidoPara.id, name: pedidoPara.name, phone: null }} placedBy={`${user?.name ?? 'Ventas'} (Ventas)`} onClose={() => setPedidoPara(null)} />}
+      {cobrando && <CobrarPedido pedido={cobrando} onClose={() => setCobrando(null)} onHecho={(t) => { setCobrando(null); toast(t) }} />}
       <AtajosMovil items={atajos} />
     </div>
   )

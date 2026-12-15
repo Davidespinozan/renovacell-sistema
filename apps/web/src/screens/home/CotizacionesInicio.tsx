@@ -97,6 +97,10 @@ export function CotizacionesPorCerrar({ equipo = false, cliente = clientePorDefe
                 </span>
               </span>
               <span className="rh-decision-btns">
+                {/* 15 dic 2026 (David, «como widgets»): a la vista solo «Hacer pedido»; lo demás en «···». */}
+                <details className="mas-menu">
+                <summary className="btn ghost sm" aria-label="Más acciones" title="Más acciones" data-testid="cot-inicio-mas">···</summary>
+                <span className="mas-menu-pop" onClick={(e) => { const d = e.currentTarget.closest("details"); if (d) d.open = false }}>
                 <button type="button" className="btn ghost sm" disabled={ocupado === c.id} onClick={() => void noSeCerro(c)} data-testid="cot-inicio-no">No se cerró</button>
                 {v.vencida || v.tono !== 'ok'
                   ? <button type="button" className="btn ghost sm" disabled={ocupado === c.id} onClick={() => void accion(c, () => cliente.extender(c.id, 7), `${c.folio}: 7 días más`)} data-testid="cot-inicio-extender">+7 días</button>
@@ -104,6 +108,8 @@ export function CotizacionesPorCerrar({ equipo = false, cliente = clientePorDefe
                 {!v.vencida && <button type="button" className="btn ghost sm" onClick={() => porWhatsApp(c)} data-testid="cot-inicio-wa">WhatsApp</button>}
                 <BotonCotizacionPDF cot={c} cliente={c.cliente} />
                 <button type="button" className="btn ghost sm" disabled={ocupado === c.id} onClick={() => setEditar(c)} data-testid="cot-inicio-editar">Editar</button>
+                </span>
+                </details>
                 <button type="button" className="btn sm" disabled={ocupado === c.id || v.vencida} title={v.vencida ? 'Dale más días antes de volverla pedido' : undefined} onClick={() => setPedidoDe(c)} data-testid="cot-inicio-pedido">Hacer pedido</button>
               </span>
             </div>

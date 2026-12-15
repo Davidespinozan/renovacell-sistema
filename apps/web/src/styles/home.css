@@ -419,3 +419,26 @@ div.pd-kpi{cursor:default}div.pd-kpi:hover{transform:none;border-color:var(--lin
 .rh .rh-hello.rh-hello--lado .rh-hello-extra{margin-top:8px}
 .rh .rh-hello.rh-hello--lado .rh-hello-extra .btn{padding:7px 14px;font-size:13.5px;min-height:0}
 .rh .rh-hello.rh-hello--lado:has(.rh-hello-extra) .rh-hello-t{max-width:300px}
+
+/* WIDGETS (15 dic 2026, David: «muy alargado; mejor en recuadros como los widgets del iPhone o la Mac»). */
+.rh-widgets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;align-items:stretch;min-width:0}
+.rh-widgets > .w{background:var(--card);border-radius:20px;box-shadow:var(--ds-shadow);padding:14px 16px;min-width:0;display:flex;flex-direction:column}
+.rh-widgets > .w:empty{display:none}
+.rh-widgets > .w-doble{grid-column:span 2}
+.rh-widgets > .w-todo{grid-column:1/-1}
+.rh-widgets > .w .rh-sec{gap:8px}
+.rh-widgets > .w .tasklist{border:0;box-shadow:none;background:none;border-radius:0;margin:0 -16px}
+.rh-widgets > .w .tasklist > .taskrow{padding-left:16px;padding-right:16px}
+.rh-widgets > .w > .card,.rh-widgets > .w > section > .card{box-shadow:none;border:0;padding:0 !important;background:none}
+.rh-widgets > .w-todo:has(> .rh-sec > .tienda-pedido){padding:0;background:none;box-shadow:none}
+.rh-widgets [data-testid="home-prospectar"]{flex-direction:column;align-items:flex-start !important;height:100%}
+.rh-widgets [data-testid="home-prospectar"] > div{flex:1 1 auto !important}
+.rh-avance.rh-avance--lado{margin:0;width:96px;flex:none}
+@media (max-width:1200px){.rh-widgets{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:760px){.rh-widgets{grid-template-columns:1fr}.rh-widgets > .w-doble{grid-column:auto}.rh-avance.rh-avance--lado{display:none}}
+/* Menú «···» (cotizaciones del Inicio) */
+.mas-menu{position:relative;display:inline-block}
+.mas-menu > summary{list-style:none;cursor:pointer;letter-spacing:.1em}
+.mas-menu > summary::-webkit-details-marker{display:none}
+.mas-menu-pop{position:absolute;right:0;top:calc(100% + 6px);z-index:20;display:grid;gap:4px;min-width:170px;padding:8px;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:var(--ux-shadow-pop, var(--ds-shadow))}
+.mas-menu-pop .btn{justify-content:flex-start;width:100%}
