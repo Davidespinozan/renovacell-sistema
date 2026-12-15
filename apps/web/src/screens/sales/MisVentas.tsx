@@ -6,7 +6,7 @@
 // principal son los pedidos ACREDITADOS a él (vendedorDe, la misma regla que el Panel de Inicio y Metas y comisiones),
 // no todo lo que la base le deja ver. Lo que capturó para otro vendedor no desaparece: va aparte, rotulado
 // «Capturadas por ti para otro vendedor», y no suma a su total. Dirección (y sin sesión) ve todo como antes.
-import { PaquetesDelPedido } from '../../app/PaquetesDelPedido'
+import { VentanaVenta } from '../admin/VentasDetalle'
 import { extrasDe } from '../../data/ops/enviosExtra'
 import { BotonFacturar } from '../admin/FacturarDesdeVenta'   // FACTURAR DESDE LA VENTA (10 dic 2026)
 import React, { useMemo, useState } from 'react'
@@ -36,7 +36,7 @@ import { Cargando, Vacio } from '../../app/EmptyState'
 import { tomarFiltro } from '../../data/store/filtroInicial'
 import { fmtDate, money } from '../../lib/format'
 
-export type FiltroVentas = 'mes' | 'cobrar' | 'todos'
+export type FiltroVentas = 'mes' | 'cobrar' | 'todos' | 'cancelados'
 
 // Filtro con el que se abre la pantalla (lo fijan las cifras de Inicio antes de navegar).
 let filtroInicial: FiltroVentas = 'mes'
@@ -52,6 +52,7 @@ export function filtrarVentas(pedidos: OrderWithItems[], filtro: FiltroVentas, m
   const vivos = pedidos.filter(vivo)
   if (filtro === 'mes') return vivos.filter((o) => diaNegocio(o.created_at).startsWith(mes))
   if (filtro === 'cobrar') return vivos.filter(porCobrar)
+  if (filtro === 'cancelados') return pedidos.filter((o) => o.status === 'cancelled')   // 15 dic 2026: también se revisan
   return vivos
 }
 
@@ -98,6 +99,7 @@ const FILTROS: Array<{ k: FiltroVentas; label: string }> = [
   { k: 'mes', label: 'Este mes' },
   { k: 'cobrar', label: 'Por cobrar' },
   { k: 'todos', label: 'Todos' },
+  { k: 'cancelados', label: 'Cancelados' },
 ]
 
 export function MisVentas() {
@@ -126,10 +128,10 @@ export function MisVentas() {
     [pedidos, email, uid])
 
   const buscando = buscar.trim() !== ''
-  const lista = useMemo(() => buscarVentas(filtrarVentas(mias, buscando ? 'todos' : filtro, mes), buscar), [mias, filtro, mes, buscar, buscando])
-  const listaCapturadas = useMemo(() => buscarVentas(filtrarVentas(capturadas, buscando ? 'todos' : filtro, mes), buscar), [capturadas, filtro, mes, buscar, buscando])
+  const lista = useMemo(() => buscarVentas(buscando ? [...filtrarVentas(mias, 'todos', mes), ...filtrarVentas(mias, 'cancelados', mes)] : filtrarVentas(mias, filtro, mes), buscar), [mias, filtro, mes, buscar, buscando])
+  const listaCapturadas = useMemo(() => buscarVentas(buscando ? [...filtrarVentas(capturadas, 'todos', mes), ...filtrarVentas(capturadas, 'cancelados', mes)] : filtrarVentas(capturadas, filtro, mes), buscar), [capturadas, filtro, mes, buscar, buscando])
   const seg = useSeguimiento([...lista, ...listaCapturadas].map((o) => o.id))
-  const total = lista.reduce((s, o) => s + Number(o.total ?? 0), 0)
+  const total = lista.filter(vivo).reduce((s, o) => s + Number(o.total ?? 0), 0)   // lo cancelado no suma
   const tabla = { seg, nombreProducto, abierto, setAbierto }
 
   const cambiar = (k: FiltroVentas) => { filtroInicial = k; setFiltro(k); setAbierto(null) }
@@ -149,7 +151,7 @@ export function MisVentas() {
       </div>
 
       {loading ? <Cargando etiqueta="Cargando tus ventas…" /> : lista.length === 0 ? (
-        <Vacio icono="bag" titulo={buscando ? `Ningún pedido coincide con «${buscar.trim()}».` : filtro === 'cobrar' ? 'No tienes pedidos por cobrar.' : filtro === 'mes' ? 'Aún no tienes ventas este mes.' : 'Aún no tienes ventas.'} />
+        <Vacio icono="bag" titulo={buscando ? `Ningún pedido coincide con «${buscar.trim()}».` : filtro === 'cobrar' ? 'No tienes pedidos por cobrar.' : filtro === 'mes' ? 'Aún no tienes ventas este mes.' : filtro === 'cancelados' ? 'No tienes pedidos cancelados.' : 'Aún no tienes ventas.'} />
       ) : (
         <TablaVentas lista={lista} {...tabla} />
       )}
@@ -199,47 +201,13 @@ function TablaVentas({ lista, seg, nombreProducto, abierto, setAbierto, capturad
                       <td data-label="Pago"><span className={`pill ${pago.pill}`}>{pago.label}</span></td>
                       <td data-label="Dónde va" data-testid="mis-ventas-seguimiento"><span className={`pill ${et?.pill ?? st.pill}`}>{et?.texto ?? st.label}</span></td>
                     </tr>
-                    {abiertoEste && (
-                      <tr data-testid="mis-ventas-detalle">
-                        <td colSpan={6} data-label="">
-                          <div style={{ display: 'grid', gap: 4, padding: '4px 0 8px', fontSize: 13 }}>
-                            {/* NOTA DE VENTA: el comprobante para el cliente, con el QR para pedir su factura */}
-                            <div style={{ justifySelf: 'start', marginBottom: 4, display: 'flex', gap: 8, flexWrap: 'wrap' }}><BotonFacturar order={o} /><BotonModificarPedido order={o} /><BotonCambiarEntrega order={o} /><BotonCambiarRecibe order={o} /><BotonCambioProducto order={o} nombreProducto={nombreProducto} /><BotonNotaVenta order={o} /><CancelarDesdeMisVentas o={o} /></div>
-                            <ResumenVenta o={o} />
-                            <PaquetesDelPedido o={o} />
-                            <TrazaCambios orderId={o.id} />
-                            <NotasDelPedido orderId={o.id} />
-                            <AvisosDelPedido orderId={o.id} />
-                            <div className="resumen-venta-tit">Productos</div>
-                            {o.items.map((it) => (
-                              <div key={it.id} style={{ display: 'flex', gap: 8 }}>
-                                <span style={{ flex: 1 }}>{(it.product_id && nombreProducto[it.product_id]) || 'Producto'}</span>
-                                <span className="mono">{it.qty} × {money(Number(it.unit_price ?? 0))}</span>
-                                <span className="mono" style={{ minWidth: 90, textAlign: 'right' }}>{money(it.qty * Number(it.unit_price ?? 0))}</span>
-                              </div>
-                            ))}
-                            {s && (s.empacado_at || s.salio_at || s.entregado_at) && (
-                              <div style={{ color: 'var(--ink-2)', marginBottom: 4 }} data-testid="mis-ventas-traza">
-                                {s.empacado_at && <div>✓ Empacado: {fechaHora(s.empacado_at)}</div>}
-                                {s.salio_at && <div>✓ Salió del almacén: {fechaHora(s.salio_at)}{s.chofer ? ` · chofer ${s.chofer}` : ''}{s.guia && !extrasDe(o).length ? ` · guía ${s.guia}` : extrasDe(o).length ? ' · cada paquete con su guía (arriba)' : ''}</div>}
-                                {s.entregado_at && <div>✓ Entregado: {fechaHora(s.entregado_at)}{s.recibio ? ` · recibió ${s.recibio}` : ''}{s.sin_ubicacion ? ` · sin ubicación: «${s.sin_ubicacion}»` : ''}</div>}
-                              </div>
-                            )}
-                            {Number(o.shipping_cost ?? 0) > 0 && (
-                              <div style={{ display: 'flex', gap: 8, color: 'var(--ink-3)' }}>
-                                <span style={{ flex: 1 }}>Envío</span>
-                                <span className="mono" style={{ minWidth: 90, textAlign: 'right' }}>{money(Number(o.shipping_cost))}</span>
-                              </div>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    )}
                   </React.Fragment>
                 )
               })}
             </tbody>
           </table>
+          {/* 15 dic 2026 (David: «que Ventas vea toda la trazabilidad de sus clientes como Dirección»): la misma ventana. */}
+          {(() => { const o = lista.find((x) => x.id === abierto); return o ? <VentanaVenta order={o} onClose={() => setAbierto(null)} /> : null })()}
         </div>
   )
 }

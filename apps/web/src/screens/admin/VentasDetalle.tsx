@@ -17,6 +17,7 @@ import { money, fmtDate, fmtDateHora } from '../../lib/format'
 import { cantidadVista, esMediaCaja, numeroVista, precioVista } from '../../lib/cajas'   // CAJAS-MEDIOS
 import { useAllOrders, isCancelable, type OrderWithItems } from '../../data/hooks/useOrders'
 import { useProducts } from '../../data/hooks/useProducts'
+import { SolicitarCancelacion } from '../../app/Cancelacion'
 import { useDoctors } from '../../data/hooks/useDoctors'
 import { useTeam } from '../../data/hooks/useTeam'
 import { nombreVendedorDe, ventasPorVendedor } from '../../data/comisiones'   // VENTAS POR VENDEDOR
@@ -445,7 +446,10 @@ function SaleDetail({ order, productsById, clientName, channel, dinero = null, o
   const topeReembolso = Math.min(restante, dinero ? dinero.cobrado_neto : restante)
   // Un pedido CANCELADO que ya se cobró también se reembolsa (Revisión económica manda aquí); solo dinero: el
   // producto regresa por el reingreso de la cancelación.
-  const puedeDevolver = !soloLectura && order.status !== 'draft' && topeReembolso > 0.0001
+  // 15 dic 2026 (David): Ventas también abre esta ventana desde «Mis ventas» (toda la trazabilidad de sus clientes).
+  // Lo que decide Dirección no cambia: el vendedor no autoriza devoluciones y la cancelación la SOLICITA.
+  const esVendedor = role === 'pos'
+  const puedeDevolver = !soloLectura && !esVendedor && order.status !== 'draft' && topeReembolso > 0.0001
   const lib = dinero ? etiquetaLiberacion(dinero) : null
   const [showForm, setShowForm] = useState(false)
   useEffect(() => {
@@ -585,7 +589,9 @@ function SaleDetail({ order, productsById, clientName, channel, dinero = null, o
               <div className="vd2-acciones">
                 <BotonCambioProducto order={order} nombreProducto={Object.fromEntries(Object.entries(productsById).map(([k, v]) => [k, v?.name ?? 'Producto']))} />
                 {puedeDevolver && !showForm && <button className="btn ghost sm" type="button" onClick={() => setShowForm(true)}><Undo2 size={14} /> {cancelado ? 'Reembolsar al cliente' : 'Devolver / Corregir'}</button>}
-                {isCancelable(order.status) && <button className="btn ghost sm vd2-peligro" type="button" onClick={onCancel}>Cancelar pedido</button>}
+                {isCancelable(order.status) && (esVendedor
+                  ? <SolicitarCancelacion orderId={order.id} folio={order.external_ref ?? 'este pedido'} className="btn ghost sm vd2-peligro" />
+                  : <button className="btn ghost sm vd2-peligro" type="button" onClick={onCancel}>Cancelar pedido</button>)}
               </div>
             </section>
           )}
@@ -840,4 +846,16 @@ function AnularReembolso({ refundId, monto }: { refundId: string; monto: number 
       {err && <div style={{ fontSize: 12, color: 'var(--danger)', width: '100%' }}>{err}</div>}
     </div>
   )
+}
+
+/** VENTANA DE LA VENTA para otras pantallas (15 dic 2026, «Mis ventas» de Ventas): la misma que abre Dirección, con
+ *  productos, entrega, seguimiento, cobro y pagos, reembolsos, notas y avisos del pedido. */
+export function VentanaVenta({ order, onClose }: { order: OrderWithItems; onClose: () => void }) {
+  const { data: products } = useProducts()
+  const { data: doctors } = useDoctors()
+  const { byOrder } = useOrderMoney()
+  const productsById = useMemo(() => Object.fromEntries(products.map((p) => [p.id, p])) as Record<string, ProductSafe | undefined>, [products])
+  const nombre = orderClientName(order, (id) => doctors.find((d) => d.id === id)?.full_name, order.doctor_id ? 'Doctor' : 'Mostrador (POS)')
+  return <SaleDetail order={order} productsById={productsById} clientName={capitalizarNombre(nombre) || nombre} channel={channelOf(order)}
+    dinero={byOrder[order.id] ?? null} onClose={onClose} onCancel={() => undefined} />
 }
