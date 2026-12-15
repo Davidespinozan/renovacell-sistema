@@ -3,6 +3,7 @@
 // bloque avanzado de retención/recompra. Agrega de los stores vía data/metrics.
 import React, { useEffect, useMemo, useState } from 'react'
 import { Vistas } from '../../app/Vistas'
+import { Search } from 'lucide-react'
 import {
   ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, Cell,
 } from 'recharts'
@@ -288,7 +289,7 @@ function ListaClientes({ refSeccion, lista, grupo, onGrupo, onFicha, periodo, al
           return <button key={g} type="button" className={'fchip' + (grupo === g ? ' on' : '')} onClick={() => onGrupo(g)} data-testid={`vr-grupo-${g}`}>{t} · {(g === 'nuevos' || g === 'ya_eran') && !alta ? '…' : n}</button>
         })}
       </div>
-      <input className="input" type="search" placeholder="Buscar cliente" value={q} onChange={(e) => setQ(e.target.value)} style={{ maxWidth: 320, marginBottom: 10 }} />
+      <span className="searchbox op-search" style={{ maxWidth: 420, marginBottom: 10 }}><Search size={15} aria-hidden /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar cliente" aria-label="Buscar cliente" /></span>
       <span className="pd-kpi-p" style={{ display: 'block', marginBottom: 8 }}>{filas.length} cliente{filas.length === 1 ? '' : 's'} · {money(total)}</span>
       {filas.length === 0 ? <span className="pd-kpi-p">No hay clientes en este grupo.</span> : (
         <div className="vr-tabla" style={{ maxHeight: 560, overflowY: 'auto', overscrollBehavior: 'contain' }}>
