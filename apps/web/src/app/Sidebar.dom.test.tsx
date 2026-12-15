@@ -27,7 +27,7 @@ describe('<Sidebar> admin — navegación Clientes', () => {
     const nav = container.querySelector('nav.nav') as HTMLElement
     expect(nav).toBeTruthy()
     const headers = Array.from(nav.querySelectorAll('.grp')).map((el) => el.textContent)
-    expect(headers).toContain('Clientes y conversaciones'); expect(headers).toContain('Mi trabajo')
+    expect(headers).toContain('Clientes'); expect(headers).toContain('Mi trabajo')
     expect(within(nav).getByText('Clientes', { selector: 'a *' }).closest('a')).toBeTruthy()
     const link = within(nav).getByText('Ventas').closest('a')
     expect(link).toBeTruthy()
@@ -46,7 +46,7 @@ describe('<Sidebar> · secciones plegables (como en CuboPolar)', () => {
     fireEvent.click(fin)
     expect(screen.getByText('Cobros')).toBeTruthy(); expect(fin.getAttribute('aria-expanded')).toBe('true')
     expect(JSON.parse(localStorage.getItem('rc_sidebar_secciones_v2') ?? '{}').Finanzas).toBe(true)
-    expect(screen.getByTestId('seccion-Clientes y conversaciones').getAttribute('aria-expanded')).toBe('true')   // MENÚ ORDENADO · Clientes y Conversaciones juntos, abierta por defecto
+    expect(screen.getByTestId('seccion-Clientes').getAttribute('aria-expanded')).toBe('true')   // MENÚ ORDENADO · Clientes y Conversaciones juntos, abierta por defecto
     expect(screen.queryAllByText('Clientes').filter((el) => el.closest('a'))).toHaveLength(1)
     // el Hub también se pliega (y la pantalla activa, Inicio, lo vuelve a abrir al navegar a él)
     fireEvent.click(screen.getByTestId('seccion-Hub Renovacell'))

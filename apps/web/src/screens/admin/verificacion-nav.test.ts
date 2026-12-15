@@ -21,7 +21,7 @@ describe('Verificación de doctores — cockpit reconectado (av_verif)', () => {
   it('la navegación admin abre "Por verificar" como pestaña de Clientes (g_clientes)', () => {
     const nav = getNav(getRole('admin'))
     const entry = nav.find((s) => s.key === 'g_clientes')
-    expect(entry).toBeTruthy(); expect(entry?.label).toBe('Clientes'); expect(entry?.section).toBe('Clientes y conversaciones')
+    expect(entry).toBeTruthy(); expect(entry?.label).toBe('Clientes'); expect(entry?.section).toBe('Clientes')
     expect(SUBPANTALLAS.g_clientes).toEqual([{ key: 'av_doc', label: 'Clientes' }, { key: 'av_repetidos', label: 'Repetidos' }, { key: 'crm_embudo', label: 'Embudo de ventas' }, { key: 'cartera_plazos', label: 'Plazos de cartera' }, { key: 'av_verif', label: 'Por verificar' }, { key: 'av_clasificar', label: 'Clasificar' }])   // MENÚ SIN DUPLICADOS (26 nov 2026): se declara «Clasificar», que la pantalla ya mostraba · INVITA-1 (sin masivas desde 23 nov) · CRM (2 nov 2026) · CARTERA-PLAZO (3 nov 2026) · REPETIDOS (23 nov 2026)
     // un aviso "por verificar" (screen av_verif) abre el grupo con esa pestaña pedida
     expect(resolverDestino(nav, 'av_verif')).toEqual({ screen: 'g_clientes', pestana: 'av_verif' })
@@ -34,7 +34,7 @@ describe('Verificación de doctores — cockpit reconectado (av_verif)', () => {
   it('menú de Dirección: Clientes con Conversaciones; Ventas en Mi trabajo (no con Clientes); Comisiones dentro de Equipo', () => {
     const nav = getNav(getRole('admin'))
     // MENÚ ORDENADO (23 nov 2026): Clientes comparte sección con Conversaciones, NUNCA con Ventas (regla del dueño).
-    expect(nav.filter((s) => s.section === 'Clientes y conversaciones').map((s) => s.label)).toEqual(['Clientes', 'Conversaciones'])
+    expect(nav.filter((s) => s.section === 'Clientes').map((s) => s.label)).toEqual(['Clientes', 'Conversaciones', 'Difusiones y correos'])
     expect(nav.find((s) => s.key === 'av_ventas')?.section).toBe('Mi trabajo')
     expect(GRUPOS.g_equipo).toContain('av_comisiones')
     expect(nav.some((s) => s.key === 'av_import')).toBe(false)   // la migración vive en Configuración

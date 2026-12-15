@@ -35,8 +35,6 @@ import { ShieldCheck, Link as LinkIco, KeyRound as Llave } from 'lucide-react'
 import { useIne, elegirIne } from '../../data/store/ineSeleccion'
 import { PanelVerificacion } from './PanelVerificacion'
 import { EscribirACliente } from './EscribirACliente'
-import { ClientesWhatsApp } from './ClientesWhatsApp'
-import { Vistas } from '../../app/Vistas'
 import { MessageCirclePlus } from 'lucide-react'
 import { BotonAvisos } from '../../app/BotonAvisos'
 import { Vacio, Cargando } from '../../app/EmptyState'
@@ -56,7 +54,6 @@ export function Asesorias({ cliente = clientePorDefecto, intervaloMs = 20_000, e
   const [enfocar, setEnfocar] = useState(false)
   const [versionMis, setVersionMis] = useState(0)   // MIS CLIENTES · se relee al volver de una conversación
   const misClientes = useMisClientes(versionMis, cargarMis)
-  const [vistaLista, setVistaLista] = useState<'conversaciones' | 'clientes'>('conversaciones')   // CLIENTES CON WHATSAPP (15 dic 2026)
   // ETIQUETAS EN LA LISTA (15 dic 2026, referencia Fukuroll): «Retomar hoy» / «vencido hace N días» del seguimiento que dejó.
   const [segs, setSegs] = useState<Map<string, Seguimiento>>(new Map())
   useEffect(() => {
@@ -266,13 +263,7 @@ export function Asesorias({ cliente = clientePorDefecto, intervaloMs = 20_000, e
           <EnlaceContactoBotones />
         </div>
       </div>
-      <Vistas etiqueta="Vista de conversaciones" testid="conv-vista" valor={vistaLista} onCambio={setVistaLista} opciones={[['conversaciones', 'Conversaciones'], ['clientes', 'Clientes con WhatsApp']] as const} />
-      {vistaLista === 'clientes' && <ClientesWhatsApp esDireccion={esDireccion} onConversacion={(conv, ventana) => {
-        setVersionMis((n) => n + 1); setVistaLista('conversaciones')
-        setAviso(ventana ? 'Te escribió en las últimas 24 horas: escríbele normal aquí.' : 'Mensaje enviado por WhatsApp. Cuando conteste, sigue la plática aquí.')
-        setLlegada(conv); setEnfocar(true); setAbierta(conv)
-      }} />}
-      {vistaLista === 'conversaciones' && <>
+      <>
       {/* HERRAMIENTAS DEL VENDEDOR · buscar una palabra en todas sus conversaciones (no se acuerda de con quién habló) */}
       <BuscadorConversaciones onAbrir={abrir} />
       <EscribirACliente abierto={eligiendo} onCerrar={() => setEligiendo(false)} onConversacion={(conv, ventana) => {
@@ -305,7 +296,7 @@ export function Asesorias({ cliente = clientePorDefecto, intervaloMs = 20_000, e
           {filasUnicas.map((f) => <FilaConversacion key={f.id} f={f} llegada={llegada === f.id} />)}
         </ul>
       )}
-      </>}
+      </>
     </div>
   )
 }

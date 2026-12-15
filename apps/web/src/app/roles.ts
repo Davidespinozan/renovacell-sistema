@@ -64,18 +64,19 @@ export const ROLES: RoleDef[] = [
       { key: 'caja', label: 'Punto de venta', icon: 'store', section: 'Mi trabajo' },   // DIRECCIÓN-POS (23 nov 2026, Toño): Dirección también vende en mostrador
       // MENÚ ORDENADO (dueño, 23 nov 2026: «un orden lógico», sin secciones de una sola opción): del día a día al
       // back-office. Ninguna sección queda con una sola entrada (lo vigila Sidebar.dom.test).
-      { key: 'g_clientes', label: 'Clientes', icon: 'usercheck', section: 'Clientes y conversaciones' },          // Clientes · Por verificar · Invitar
-      { key: 'g_conversaciones', label: 'Conversaciones', icon: 'chat', section: 'Clientes y conversaciones' },   // Bandeja · Asignadas · Correos
-      { key: 'g_catalogo', label: 'Catálogo', icon: 'bag', section: 'Catálogo y web' },           // Productos · Precios · Conocimiento
-      { key: 'av_sitio', label: 'Sitio web', icon: 'image', section: 'Catálogo y web' },
+      { key: 'g_clientes', label: 'Clientes', icon: 'usercheck', section: 'Clientes' },          // Clientes · Por verificar · Invitar
+      { key: 'g_conversaciones', label: 'Conversaciones', icon: 'chat', section: 'Clientes' },   // Bandeja · Asignadas · Pendientes
+      { key: 'g_difusiones', label: 'Difusiones y correos', icon: 'megaphone', section: 'Clientes' },   // 15 dic 2026 (David): sale de Conversaciones
+      { key: 'g_catalogo', label: 'Catálogo', icon: 'bag', section: 'Catálogo' },           // Productos · Precios · Conocimiento
+      { key: 'av_sitio', label: 'Sitio web', icon: 'image', section: 'Catálogo' },
       { key: 'av_inv', label: 'Compras a proveedores', icon: 'cart', section: 'Operación' },
       { key: 'g_inventario', label: 'Control de inventario', icon: 'box', section: 'Operación' },   // Trazabilidad · Mermas · Control · Custodias ("Inventario" a secas = existencias, decisión 13 oct)
       { key: 'g_envios', label: 'Envíos', icon: 'truck', section: 'Operación' },                 // Despacho · Seguimiento
       { key: 'g_finanzas', label: 'Finanzas', icon: 'dashboard', section: 'Finanzas' },          // Finanzas · Cierre de caja
       { key: 'g_cobros', label: 'Cobros', icon: 'receipt', section: 'Finanzas' },                // Pagos por validar · Revisión económica
       { key: 'g_facturacion', label: 'Facturación', icon: 'receipt', section: 'Finanzas' },      // Facturación · Revisión fiscal
-      { key: 'g_equipo', label: 'Equipo', icon: 'usercheck', section: 'Equipo y sistema' },                // Personas · Carteras · Metas
-      { key: 'g_sistema', label: 'Configuración', icon: 'store', section: 'Equipo y sistema' },           // Configuración · Bitácora
+      { key: 'g_equipo', label: 'Equipo', icon: 'usercheck', section: 'Configuración' },                // Personas · Carteras · Metas
+      { key: 'g_sistema', label: 'Configuración', icon: 'store', section: 'Configuración' },           // Configuración · Bitácora
     ],
   },
   {
@@ -207,7 +208,7 @@ export const CAPABILITIES: CapabilityDef[] = [
   },
 ]
 // Pantallas de una capacidad que, para cierto rol, viven juntas en UNA entrada con pestañas (registry g_*).
-const G_DISENO: ScreenDef = { key: 'g_diseno', label: 'Diseño', icon: 'image', section: 'Catálogo y web' }
+const G_DISENO: ScreenDef = { key: 'g_diseno', label: 'Diseño', icon: 'image', section: 'Catálogo' }
 /** Sección de lo ocasional: arranca cerrada (Sidebar) y nunca queda con una sola opción (getNav). */
 export const SECCION_MAS = 'Más'
 const G_DISENO_MAS: ScreenDef = { ...G_DISENO, section: SECCION_MAS }
@@ -278,7 +279,8 @@ export const canManageHub = (key: RoleKey): boolean => key === 'admin'
 // deja pedida la pestaña. Lo que ya no tiene entrada propia (bandeja, seguimiento del vendedor, hoy de Almacén) cae en Inicio.
 export const SUBPANTALLAS: Record<string, Array<{ key: string; label: string }>> = {
   g_clientes: [{ key: 'av_doc', label: 'Clientes' }, { key: 'av_repetidos', label: 'Repetidos' }, { key: 'crm_embudo', label: 'Embudo de ventas' }, { key: 'cartera_plazos', label: 'Plazos de cartera' }, { key: 'av_verif', label: 'Por verificar' }, { key: 'av_clasificar', label: 'Clasificar' }],   // DUEÑO 23 nov 2026: «nosotros no mandamos nada a los clientes; eso lo harán los vendedores» → sin invitaciones masivas de Dirección
-  g_conversaciones: [{ key: 'av_atencion', label: 'Bandeja' }, { key: 'asesorias', label: 'Asignadas' }, { key: 'clientes_wa', label: 'Clientes con WhatsApp' }, { key: 'av_mensajes', label: 'Correos al cliente' }, { key: 'difusiones', label: 'Difusiones' }, { key: 'seguimientos', label: 'Pendientes' }, { key: 'av_ia', label: 'Asesora IA' }, { key: 'conv_horario', label: 'Horario y reparto' }],   // DIFUSIONES (2 nov 2026) · Dirección manda a todos o a un grupo
+  g_conversaciones: [{ key: 'av_atencion', label: 'Bandeja' }, { key: 'asesorias', label: 'Asignadas' }, { key: 'seguimientos', label: 'Pendientes' }],
+  g_difusiones: [{ key: 'difusiones', label: 'Difusiones' }, { key: 'av_mensajes', label: 'Correos al cliente' }],   // 15 dic 2026 (David): entrada propia en el menú   // DIFUSIONES (2 nov 2026) · Dirección manda a todos o a un grupo
   g_catalogo: [{ key: 'av_catalogo', label: 'Productos' }, { key: 'av_precios', label: 'Precios' }, { key: 'av_promociones', label: 'Promociones' }, { key: 'av_conocimiento', label: 'Conocimiento de producto' }, { key: 'av_manual_ventas', label: 'Manual de ventas' }],
   g_inventario: [{ key: 'av_existencias', label: 'Existencias' }, { key: 'av_entradas', label: 'Entradas' }, { key: 'av_traza', label: 'Trazabilidad' }, { key: 'av_mermas', label: 'Mermas' }, { key: 'av_control_inv', label: 'Control de inventario' }, { key: 'av_custodias', label: 'Custodias' }, { key: 'eventos', label: 'Eventos' }, { key: 'vev', label: 'Ventas desde custodia' }],
   // 27 nov 2026 (dueño: «cuando no está Alberto, Claudia da salida de producto de almacén»): Dirección tiene también
@@ -290,7 +292,7 @@ export const SUBPANTALLAS: Record<string, Array<{ key: string; label: string }>>
   g_cobros: [{ key: 'av_pagos', label: 'Pagos por validar' }, { key: 'av_links', label: 'Cobrar pedidos' }, { key: 'av_revision', label: 'Revisión económica' }],
   g_facturacion: [{ key: 'av_fin', label: 'Facturación' }, { key: 'av_global', label: 'Factura global' }, { key: 'av_fiscal', label: 'Revisión fiscal' }],
   g_equipo: [{ key: 'av_equipo', label: 'Personas' }, { key: 'av_cartera', label: 'Carteras' }, { key: 'av_comisiones', label: 'Metas y comisiones' }],
-  g_sistema: [{ key: 'av_config', label: 'Configuración' }, { key: 'av_audit', label: 'Bitácora' }, { key: 'sistema_errores', label: 'Errores' }, { key: 'examen_robot', label: 'Examen del robot' }],
+  g_sistema: [{ key: 'cfg_inicio', label: 'Toda la configuración' }, { key: 'av_config', label: 'Empresa y pagos' }, { key: 'av_ia', label: 'Asesora IA' }, { key: 'conv_horario', label: 'Horario y reparto' }, { key: 'av_audit', label: 'Bitácora' }, { key: 'sistema_errores', label: 'Errores' }, { key: 'examen_robot', label: 'Examen del robot' }],
   // MENÚ CORTO de Almacén (26 nov 2026)
   g_inv_alm: [{ key: 'stock', label: 'Existencias' }, { key: 'caduc', label: 'Por caducar' }, { key: 'devoluciones', label: 'Devoluciones' }, { key: 'disponer_alm', label: 'Destino de devoluciones' }, { key: 'consigna_alm', label: 'Custodia' }],
   g_ent_alm: [{ key: 'entradas', label: 'Recibir mercancía' }, { key: 'compras', label: 'Compras a proveedores' }, { key: 'carga_inventario', label: 'Cargar inventario (CSV)' }, { key: 'proveedores', label: 'Proveedores' }],

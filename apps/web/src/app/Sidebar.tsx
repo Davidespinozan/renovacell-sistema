@@ -22,7 +22,7 @@ import { pedidosPorConfirmar } from '../data/ops/porConfirmar'   // POR CONFIRMA
 // abierto); lo que cada quien abra o cierre a partir de ahora se recuerda como siempre.
 const CLAVE_SECCIONES = 'rc_sidebar_secciones_v2'
 const HUB = 'Hub Renovacell'
-const ABIERTAS_POR_DEFECTO = new Set([HUB, 'Mi trabajo', 'Clientes y conversaciones'])
+const ABIERTAS_POR_DEFECTO = new Set([HUB, 'Mi trabajo', 'Clientes'])
 const leerSecciones = (): Record<string, boolean> | null => { try { const v = localStorage.getItem(CLAVE_SECCIONES); return v ? JSON.parse(v) as Record<string, boolean> : null } catch { return null } }
 const guardarSecciones = (m: Record<string, boolean>) => { try { localStorage.setItem(CLAVE_SECCIONES, JSON.stringify(m)) } catch { /* almacenamiento no disponible: no pasa nada */ } }
 

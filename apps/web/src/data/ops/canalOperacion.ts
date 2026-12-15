@@ -88,9 +88,9 @@ export const ETIQUETA_RESULTADO: Record<ResultadoDecision, string> = {
   fuera_de_ventana: 'Sin cambio: fuera de la ventana de 24 h', otro_canal: 'Sin cambio: es de otro canal', no_encontrado: 'Sin cambio: ya no existe',
 }
 export const MOTIVO_NO_ESCRIBIR: Record<string, string> = {
-  toma_requerida: 'Toma la conversación para responder. Mientras tanto la lees sin intervenir.',
-  atendida_por_otro: 'Otra persona atiende esta conversación: solo lectura.',
-  canal_en_espejo: 'Canal en modo espejo: aquí solo se lee.',
+  toma_requerida: 'Toma la conversación para responder',
+  atendida_por_otro: 'La atiende otra persona: solo lectura',
+  canal_en_espejo: 'Canal en espejo: solo lectura',
   conversacion_cerrada: 'La conversación está cerrada.',
 }
 export const MOTIVO_NO_TOMAR: Record<string, string> = {

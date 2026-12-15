@@ -12,9 +12,9 @@ describe('menú sin duplicados', () => {
     const n = nav('admin', ['diseno', 'eventos', 'anuncios', 'conversaciones', 'nuevos_clientes', 'contenido', 'dueno'])
     const etiquetas = n.map((x) => x.label)
     expect(new Set(etiquetas).size).toBe(etiquetas.length)
-    expect(n).toHaveLength(18)   // 1 dic 2026: «Tablero» se unió a Inicio
+    expect(n).toHaveLength(19)   // 15 dic 2026: entra «Difusiones y correos»; 1 dic 2026: «Tablero» se unió a Inicio
     expect(new Set(n.map((x) => x.section ?? 'hub')).size).toBe(7)
-    expect(n.filter((x) => x.section === 'Catálogo y web').map((x) => x.key)).toEqual(['g_catalogo', 'av_sitio', 'g_diseno'])
+    expect(n.filter((x) => x.section === 'Catálogo').map((x) => x.key)).toEqual(['g_catalogo', 'av_sitio', 'g_diseno'])
     for (const k of ['asesorias', 'av_catalogo', 'eventos', 'vev', 'dis_solicitudes', 'dis_calendario']) expect(n.some((x) => x.key === k)).toBe(false)
   })
   it('lo que salió del menú sigue alcanzable como pestaña (avisos y enlaces profundos)', () => {

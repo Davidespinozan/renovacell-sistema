@@ -367,3 +367,24 @@ input.sw-in{height:42px}
 .sol-mini img{width:48px;height:48px;object-fit:cover;border-radius:10px;border:1px solid var(--line);display:block}
 .sol-accion{flex:none}
 @media (max-width:640px){.sol-fila{flex-wrap:wrap}.sol-accion{width:100%}.sol-accion .btn{width:100%;justify-content:center}}
+
+/* Toda la configuración (15 dic, referencia Fukuroll): grupos numerados en dos columnas, renglones con ícono y flecha. */
+.cfg-inicio{max-width:1120px;margin:0 auto;padding:6px 0 24px}
+.cfg-cab{display:grid;justify-items:start;gap:4px;margin-bottom:18px}
+.cfg-cab h3{margin:0;font-size:24px;font-weight:700}
+.cfg-cab p{margin:0;color:var(--ink-3);font-size:14px}
+.cfg-buscar{margin-top:10px;width:min(520px,100%)}
+.cfg-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 22px;align-items:start}
+.cfg-grupo-tit{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3);margin:0 0 8px 4px}
+.cfg-n{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:color-mix(in srgb,var(--green) 14%,transparent);color:var(--green-deep);font-size:11px;letter-spacing:0}
+.cfg-tarjeta{background:var(--card,#fff);border-radius:16px;box-shadow:var(--ds-card-shadow,0 1px 3px rgba(0,0,0,.06));border:1px solid var(--ds-card-border,var(--line));overflow:hidden}
+.cfg-item{display:flex;align-items:center;gap:12px;width:100%;padding:12px 16px;background:none;border:0;border-bottom:1px solid var(--line);text-align:left;cursor:pointer;color:inherit;font:inherit}
+.cfg-item:last-child{border-bottom:0}
+.cfg-item:hover{background:color-mix(in srgb,var(--green) 5%,transparent)}
+.cfg-ico{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:color-mix(in srgb,var(--green) 10%,transparent);color:var(--green-deep)}
+.cfg-txt{flex:1;min-width:0;display:grid;gap:1px}
+.cfg-txt b{font-size:15px;font-weight:600}
+.cfg-txt span{font-size:12.5px;color:var(--ink-3)}
+.cfg-flecha{color:var(--ink-3);flex:none}
+.cfg-vacio{color:var(--ink-3);font-size:14px}
+@media (max-width:900px){.cfg-grid{grid-template-columns:1fr}}

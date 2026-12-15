@@ -49,7 +49,7 @@ describe('menú corto de Ventas', () => {
   it('Dirección y Almacén siguen abriendo esas pantallas en SUS grupos', () => {
     const d = nav('admin', [])
     expect(resolverDestino(d, 'crm_embudo')).toEqual({ screen: 'g_clientes', pestana: 'crm_embudo' })
-    expect(resolverDestino(d, 'difusiones')).toEqual({ screen: 'g_conversaciones', pestana: 'difusiones' })
+    expect(resolverDestino(d, 'difusiones')).toEqual({ screen: 'g_difusiones', pestana: 'difusiones' })
     expect(resolverDestino(d, 'av_comisiones')).toEqual({ screen: 'g_equipo', pestana: 'av_comisiones' })
     expect(d.some((x) => ['g_seg_ven', 'g_herr_ven', 'g_equipo_ven'].includes(x.key))).toBe(false)
     const a = nav('warehouse', [])

@@ -1,6 +1,7 @@
 // Registro de pantallas: mapea pantalla -> componente.
 // La vista común ('comun') pertenece al add-on Comunicación interna; solo se
 // renderiza si el flag está activo. El resto son módulos por rol (hoy Placeholder).
+import { ConfiguracionInicio } from './admin/ConfiguracionInicio'   // TODA LA CONFIGURACIÓN (15 dic 2026)
 import { ETAPAS_PEDIDOS } from '../app/roles'   // ETAPAS de Pedidos (1 dic 2026)
 import type { EtapaEnvio } from '../data/ops/seguimientoVista'
 import { Proveedores } from './admin/Proveedores'
@@ -9,7 +10,7 @@ import { HorarioAtencionPantalla } from './admin/HorarioAtencion'
 import { CostosEnvio } from './logistics/CostosEnvio'
 import { Embudo } from './sales/Embudo'   // CRM (2 nov 2026)
 import { LlamarHoy } from './sales/LlamarHoy'
-import { ClientesWhatsAppPantalla } from './chat/ClientesWhatsApp'   // CLIENTES CON WHATSAPP (15 dic 2026)   // PROSPECCIÓN (15 nov 2026)
+// PROSPECCIÓN (15 nov 2026)
 import { Cargando } from '../app/EmptyState'
 import { BotonAvisos } from '../app/BotonAvisos'
 import React, { useEffect } from 'react'
@@ -109,7 +110,7 @@ const ChatCanonico = lazyPantalla(() => import('./chat/ChatCanonico').then((m) =
 const AsesoriasPantalla = lazyPantalla(() => import('./chat/Asesorias').then((m) => m.AsesoriasPantalla))
 
 // Pantallas reales ya construidas (por key de pantalla).
-const SCREENS: Record<string, () => React.ReactNode> = {
+export const SCREENS: Record<string, () => React.ReactNode> = {
   inicio: () => <RoleHome />,   // CHV2-B · entrada de todos los roles
   bandeja: () => <Bandeja />,
   dis_solicitudes: () => <Solicitudes />,
@@ -146,6 +147,7 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   av_finanzas: () => <Finanzas />,
   av_cierre: () => <CierreCaja />,
   av_audit: () => <Bitacora />,
+  cfg_inicio: () => <ConfiguracionInicio />,   // TODA LA CONFIGURACIÓN (15 dic 2026)
   sistema_errores: () => <ErroresApp />,
   mapa_choferes: () => <MapaChoferes />,
   av_inv: () => <Pestanas grupo="g_compras_dir" pestanas={[{ key: 'av_inv_compras', label: 'Compras', render: () => <Reabastecimiento /> }, { key: 'proveedores', label: 'Proveedores', render: () => <Proveedores /> }]} />,   // PROVEEDORES (28 nov 2026)
@@ -186,13 +188,13 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   mis_ventas: () => <MisVentas />,
   av_links: () => <LinksPago />,
   crm_embudo: () => <Embudo />,
-  clientes_wa: () => <ClientesWhatsAppPantalla />,
   llamar_hoy: () => <LlamarHoy />,   // PROSPECCIÓN (15 nov 2026) · a quién llamar hoy   // CRM (2 nov 2026) · embudo de ventas
   seguimientos: () => <Seguimientos />,   // HERRAMIENTAS DEL VENDEDOR · pendientes por retomar
   difusiones: () => <Difusiones />,   // HERRAMIENTAS DEL VENDEDOR · listas y difusiones
   // ── MENÚ DE DIRECCIÓN AGRUPADO (dueño, 17 oct 2026) · una entrada, pestañas internas; las claves sueltas siguen arriba ──
   g_clientes: () => <Pestanas grupo="g_clientes" pestanas={[{ key: 'av_doc', label: 'Clientes', render: () => <DoctoresDirectorio /> }, { key: 'av_repetidos', label: 'Repetidos', render: () => <ClientesRepetidos /> }, { key: 'crm_embudo', mas: true, label: 'Embudo de ventas', render: () => <Embudo /> }, { key: 'cartera_plazos', label: 'Plazos de cartera', render: () => <CarteraPlazos /> }, { key: 'av_verif', label: 'Por verificar', render: () => <Doctores /> }, { key: 'av_clasificar', label: 'Clasificar', render: () => <ClasificarCartera abiertoInicial /> }]} />,   // MENÚ SIN DUPLICADOS (26 nov 2026): «Difusiones» vive solo en Conversaciones
-  g_conversaciones: () => <Pestanas grupo="g_conversaciones" pestanas={[{ key: 'av_atencion', label: 'Bandeja', render: () => <AtencionComercialPantalla /> }, { key: 'asesorias', label: 'Asignadas', render: () => <AsesoriasPantalla /> }, { key: 'clientes_wa', label: 'Clientes con WhatsApp', render: () => <ClientesWhatsAppPantalla /> }, { key: 'av_mensajes', label: 'Correos al cliente', render: () => <Comunicaciones /> }, { key: 'difusiones', label: 'Difusiones', render: () => <Difusiones /> }, { key: 'seguimientos', mas: true, label: 'Pendientes', render: () => <Seguimientos /> }, { key: 'av_ia', label: 'Asesora IA', render: () => <AsesoraIA /> }, { key: 'conv_horario', mas: true, label: 'Horario y reparto', render: () => <HorarioAtencionPantalla /> }]} />,
+  g_conversaciones: () => <Pestanas grupo="g_conversaciones" pestanas={[{ key: 'av_atencion', label: 'Bandeja', render: () => <AtencionComercialPantalla /> }, { key: 'asesorias', label: 'Asignadas', render: () => <AsesoriasPantalla /> }, { key: 'seguimientos', label: 'Pendientes', render: () => <Seguimientos /> }]} />,
+  g_difusiones: () => <Pestanas grupo="g_difusiones" pestanas={[{ key: 'difusiones', label: 'Difusiones', render: () => <Difusiones /> }, { key: 'av_mensajes', label: 'Correos al cliente', render: () => <Comunicaciones /> }]} />,   // 15 dic 2026 (David)
   g_catalogo: () => <Pestanas grupo="g_catalogo" pestanas={[{ key: 'av_catalogo', label: 'Productos', render: () => <CatalogoAdmin /> }, { key: 'av_precios', label: 'Precios', render: () => <Precios /> }, { key: 'av_promociones', label: 'Promociones', render: () => <Promociones /> }, { key: 'av_conocimiento', label: 'Conocimiento de producto', render: () => <Conocimiento /> }, { key: 'av_manual_ventas', label: 'Manual de ventas', render: () => <ManualVentas /> }]} />,
   av_existencias: () => <Existencias />,
   av_entradas: () => <Entradas />,
@@ -242,7 +244,7 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   g_cobros: () => <Pestanas grupo="g_cobros" pestanas={[{ key: 'av_pagos', label: 'Pagos por validar', render: () => <PagosPorValidar /> }, { key: 'av_links', label: 'Cobrar pedidos', render: () => <LinksPago /> }, { key: 'av_revision', label: 'Revisión económica', render: () => <RevisionEconomica /> }]} />,
   g_facturacion: () => <Pestanas grupo="g_facturacion" pestanas={[{ key: 'av_fin', label: 'Facturación', render: () => <Facturacion /> }, { key: 'av_global', label: 'Factura global', render: () => <FacturaGlobalPantalla /> }, { key: 'av_fiscal', label: 'Revisión fiscal', render: () => <RevisionFiscal /> }]} />,
   g_equipo: () => <Pestanas grupo="g_equipo" pestanas={[{ key: 'av_equipo', label: 'Personas', render: () => <Equipo /> }, { key: 'av_cartera', label: 'Carteras', render: () => <Carteras /> }, { key: 'av_comisiones', label: 'Metas y comisiones', render: () => <Comisiones /> }]} />,
-  g_sistema: () => <Pestanas grupo="g_sistema" pestanas={[{ key: 'av_config', label: 'Configuración', render: () => <Configuracion /> }, { key: 'av_audit', label: 'Bitácora', render: () => <Bitacora /> }, { key: 'sistema_errores', label: 'Errores', render: () => <ErroresApp /> }, { key: 'examen_robot', label: 'Examen del robot', render: () => <ExamenRobot /> }]} />,
+  g_sistema: () => <Pestanas grupo="g_sistema" pestanas={[{ key: 'cfg_inicio', label: 'Toda la configuración', render: () => <ConfiguracionInicio /> }, { key: 'av_config', label: 'Empresa y pagos', render: () => <Configuracion /> }, { key: 'av_ia', label: 'Asesora IA', render: () => <AsesoraIA /> }, { key: 'conv_horario', label: 'Horario y reparto', render: () => <HorarioAtencionPantalla /> }, { key: 'av_audit', label: 'Bitácora', render: () => <Bitacora /> }, { key: 'sistema_errores', label: 'Errores', render: () => <ErroresApp /> }, { key: 'examen_robot', label: 'Examen del robot', render: () => <ExamenRobot /> }]} />,
 }
 
 // UX-1 · Enlaces/recuerdos a la pantalla retirada 'asist' caen en la conversación canónica (sin segunda implementación).
