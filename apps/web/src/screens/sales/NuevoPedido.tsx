@@ -1,7 +1,7 @@
 // Levantar pedido A NOMBRE de un doctor (Ventas sobre su cartera, o Dirección).
 // Crea un pedido contra pedido idéntico a uno del Portal → cae solo en Almacén →
 // Preparar pedidos. Respeta el stock (mismo tope que el catálogo del doctor).
-import { AvisoCliente, canalesDe, type MedioAviso } from '../../app/AvisoCliente'   // AVISO AL CLIENTE (30 nov 2026)
+import { AvisoCliente, AVISO_SIEMPRE, canalesDe, type MedioAviso } from '../../app/AvisoCliente'   // AVISO AL CLIENTE (30 nov 2026)
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { CampoCantidad } from '../../app/CampoCantidad'
 import { capitalizarNombre } from '../../lib/nombres'
@@ -171,7 +171,7 @@ export function NuevoPedido({ doctor, customer, placedBy, onClose, initialCart, 
   // COBRO-U · la MISMA «Forma de pago» que la Caja y todos los puntos de venta; el pedido no se crea sin elegirla.
   const [cobro, setCobro] = useState<CobroElegido | null>(null)
   const [descuento, setDescuento] = useState<PeticionDescuento | null>(null)   // DESCUENTOS (8 dic 2026)
-  const [avisoMedio, setAvisoMedio] = useState<MedioAviso>('no')   // AVISO AL CLIENTE (30 nov 2026) · por omisión no se le manda (Toño)
+  const [avisoMedio, setAvisoMedio] = useState<MedioAviso>(AVISO_SIEMPRE)   // 15 dic 2026: siempre se manda (dueño); ya no se pregunta
   const [paso, setPaso] = useState<1 | 2 | 3>(1)   // PEDIDO POR PASOS · 1 productos · 2 entrega · 3 pago
   const [cobroHecho, setCobroHecho] = useState<CobroElegido | null>(null)
   const [descPendienteHecho, setDescPendienteHecho] = useState(false)   // DESCUENTOS · el especial de Ventas espera a Dirección
