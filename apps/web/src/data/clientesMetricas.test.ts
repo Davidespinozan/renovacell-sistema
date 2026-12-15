@@ -1,6 +1,6 @@
 // MÉTRICAS DE CLIENTES (5 dic 2026): nuevos vs. ya eran, volvieron, repitieron, concentración y quién dejó de comprar.
 import { describe, it, expect } from 'vitest'
-import { clientesPorVendedor, clientesSinComprar, metricasClientes } from './clientesMetricas'
+import { clientesPorVendedor, clientesSinComprar, metricasClientes, clientesDelPeriodo, enGrupo } from './clientesMetricas'
 
 const o = (id: string, cli: string, dia: string, total: number, status = 'paid', vend = 'v1') =>
   ({ id, customer_id: cli, doctor_id: null, created_at: `${dia}T18:00:00Z`, total, status, items: [], shipping_meta: {}, vend }) as never
@@ -36,5 +36,21 @@ describe('clientesSinComprar', () => {
   it('compraban y llevan 45 días o más sin pedir, los de más valor primero', () => {
     const lista = clientesSinComprar([o('x', 'ana', '2026-09-01', 100), o('y', 'luis', '2026-10-01', 900), o('z', 'eva', '2026-12-01', 50)], '2026-12-05', () => 'N')
     expect(lista.map((c) => [c.clave, c.diasSinComprar])).toEqual([['luis', 65], ['ana', 95]])
+  })
+})
+
+describe('clientesDelPeriodo (quiénes compraron, 15 dic 2026)', () => {
+  const l = clientesDelPeriodo(pedidos, { desde: '2026-12-01', hasta: '2026-12-05' }, () => 'X', m.clavesNuevas)
+  const por = Object.fromEntries(l.map((c) => [c.clave, c]))
+  it('cada cliente con sus veces, total, última compra y lo de antes', () => {
+    expect(l.map((c) => c.clave)).toEqual(['odoo1', 'viejo', 'nuevo'])
+    expect(por.viejo).toMatchObject({ pedidos: 1, total: 700, volvio: true, pedidosAntes: 1, totalAntes: 500, nuevo: false })
+    expect(por.nuevo).toMatchObject({ pedidos: 2, total: 500, ultimo: '2026-12-05', nuevo: true, volvio: false })
+  })
+  it('los grupos cuadran con las cifras de arriba', () => {
+    expect(l.filter((c) => enGrupo(c, 'volvieron')).length).toBe(m.volvieron)
+    expect(l.filter((c) => enGrupo(c, 'nuevos')).length).toBe(m.nuevos)
+    expect(l.filter((c) => enGrupo(c, 'ya_eran')).length).toBe(m.yaEran)
+    expect(l.filter((c) => enGrupo(c, 'repitieron')).length).toBe(m.repitieron)
   })
 })

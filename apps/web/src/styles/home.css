@@ -339,6 +339,9 @@
 .pd-kpi--ok:hover{transform:none}
 .pd-kpi--ok .pd-kpi-t,.pd-kpi--ok .pd-kpi-v{color:var(--green-deep)}
 div.pd-kpi{cursor:default}div.pd-kpi:hover{transform:none;border-color:var(--line)}
+.pd-kpi-sub{all:unset;box-sizing:border-box;cursor:pointer;display:block;text-align:left}.pd-kpi-sub:hover{color:var(--green-deep)}
+.pd-kpi-sub--link{display:inline;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}.pd-kpi-sub--link:hover{text-decoration-color:currentColor}
+.pd-kpi-sub.pd-kpi-cambio{margin-top:6px}
 /* MI RUTA EN NÚMEROS (chofer): barra de avance del día dentro de la franja verde. */
 .rh-ruta{display:flex;flex-direction:column;gap:6px;font-size:13.5px;color:#D5E5DB;min-width:220px;flex:1}
 .rh-ruta b{color:#fff}

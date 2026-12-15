@@ -12,12 +12,13 @@ import { useProducts } from '../../data/hooks/useProducts'
 import { useTeam } from '../../data/hooks/useTeam'
 import { ventasPorVendedor, sinCuentasOcultas, nombreVendedorDe } from '../../data/comisiones'   // VENTAS POR VENDEDOR
 import { ventasPorCanal, CANALES, CANAL_TEXTO, topProducts, lineMix, cfdiSolicitados, monthlySales } from '../../data/metrics'
-import { clientesPorVendedor, clientesSinComprar, metricasClientes } from '../../data/clientesMetricas'
+import { clientesPorVendedor, clientesSinComprar, metricasClientes, clientesDelPeriodo, enGrupo, type GrupoCliente, type ClientePeriodo } from '../../data/clientesMetricas'
+import { Customer360Page } from '../../app/Customer360'
 import { useAltaClientes } from '../../data/hooks/useAltaClientes'
 import { clienteDePedido } from '../../data/mock/profiles'
 import { capitalizarNombre } from '../../lib/nombres'
 import { orderAddress } from '../../data/ops/shippingAddress'
-import { tomarFiltro, verFiltro } from '../../data/store/filtroInicial'
+import { tomarFiltro, verFiltro, escucharFiltro } from '../../data/store/filtroInicial'
 import { useKpiVentas } from '../../data/hooks/useKpis'
 import { esteMes, mesPasado, ultimosDias, todoElHistorico, periodoAnterior, enPeriodo, hoyNegocio, type Periodo as PeriodoNegocio } from '../../data/periodo'
 import { cifra, AvisoKpi } from '../../app/Kpi'
@@ -64,6 +65,15 @@ function VentasResumen() {
   const { data: team } = useTeam()
   const alta = useAltaClientes()
   const [periodo, setPeriodo] = useState<Periodo>('mes')
+  // Desde Inicio («28 volvieron a comprar», «11 nuevos»…): abre la lista de clientes ya filtrada.
+  const [grupo, setGrupo] = useState<GrupoCliente>(() => (verFiltro('av_ventas_clientes') as GrupoCliente | null) ?? 'todos')
+  const [ficha, setFicha] = useState<string | null>(null)
+  const listaRef = React.useRef<HTMLElement>(null)
+  useEffect(() => {
+    const ir = () => window.setTimeout(() => listaRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60)
+    if (tomarFiltro('av_ventas_clientes')) ir()
+    return escucharFiltro('av_ventas_clientes', (g) => { setGrupo(g as GrupoCliente); ir() })
+  }, [])
 
   const hoy = hoyNegocio()
   const p = useMemo(() => periodoDe(periodo), [periodo, hoy]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -99,7 +109,10 @@ function VentasResumen() {
   const totalCiudades = ciudades.reduce((t, [, v]) => t + v, 0)
   const pctNuevos = cl.clientes ? (cl.nuevos / cl.clientes) * 100 : 0
   const unaVez = cl.clientes - cl.repitieron
+  const lista = useMemo(() => clientesDelPeriodo(orders, p, (o) => clienteDePedido(o).name, cl.clavesNuevas), [orders, p, cl.clavesNuevas])
+  const verGrupo = (g: GrupoCliente) => { setGrupo(g); window.setTimeout(() => listaRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 30) }
 
+  if (ficha) return <Customer360Page customerId={ficha} onBack={() => setFicha(null)} />
   return (
     <div className="grid vr" style={{ gap: 18 }}>
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
@@ -119,21 +132,23 @@ function VentasResumen() {
           <span className="pd-kpi-p">{cifra(cur, (k) => `${k.pedidos} pedido${k.pedidos === 1 ? '' : 's'}`)}</span>
           {revDelta != null && <span className={'pd-kpi-cambio ' + (revDelta >= 0 ? 'sube' : 'baja')}>{revDelta >= 0 ? '↑' : '↓'} {Math.abs(Math.round(revDelta * 100))} % vs. {pPrev?.etiqueta.toLowerCase()}</span>}
         </div>
-        <div className="pd-kpi pd-kpi--fija" data-testid="vr-clientes">
+        <button type="button" className="pd-kpi" data-testid="vr-clientes" onClick={() => verGrupo('todos')}>
           <span className="pd-kpi-t">Clientes que compraron</span>
           <b className="pd-kpi-v">{cl.clientes}</b>
           <span className="pd-kpi-p">{alta ? `${cl.yaEran} ya eran · ${cl.nuevos} nuevo${cl.nuevos === 1 ? '' : 's'}` : 'contando nuevos…'}</span>
-        </div>
+          <span className="pd-kpi-link">Ver quiénes →</span>
+        </button>
         <div className="pd-kpi pd-kpi--fija">
           <span className="pd-kpi-t">Ticket promedio</span>
           <b className="pd-kpi-v">{cifra(cur, (k) => money(k.ticket))}</b>
           <span className="pd-kpi-p">{money(Math.round(cl.ticketCliente))} por cliente</span>
         </div>
-        <div className="pd-kpi pd-kpi--fija" data-testid="vr-volvieron">
+        <button type="button" className="pd-kpi" data-testid="vr-volvieron" onClick={() => verGrupo('volvieron')}>
           <span className="pd-kpi-t">Volvieron a comprar</span>
           <b className="pd-kpi-v">{cl.volvieron}</b>
           <span className="pd-kpi-p">{p.desde ? 'ya habían comprado antes' : 'todo el historial'}</span>
-        </div>
+          <span className="pd-kpi-link">Ver quiénes →</span>
+        </button>
         <div className="pd-kpi pd-kpi--fija">
           <span className="pd-kpi-t">Concentración</span>
           <b className="pd-kpi-v">{cl.concentracionTop10} %</b>
@@ -146,10 +161,11 @@ function VentasResumen() {
           <div className="pd-card-h"><h3>Clientes del periodo</h3><span>{cl.clientes} compraron</span></div>
           <span className="pd-mezcla" aria-hidden><i style={{ width: `${100 - pctNuevos}%` }} /><i className="nuevo" style={{ width: `${pctNuevos}%` }} /></span>
           <div className="pd-lista">
-            <div><span><i className="pd-punto" /> Ya eran clientes (de Odoo o con compras antes)</span><b>{alta ? cl.yaEran : '…'}</b></div>
-            <div><span><i className="pd-punto nuevo" /> Nuevos (primera compra)</span><b>{alta ? cl.nuevos : '…'}</b></div>
+            <button type="button" onClick={() => verGrupo('ya_eran')}><span><i className="pd-punto" /> Ya eran clientes (de Odoo o con compras antes)</span><b>{alta ? cl.yaEran : '…'}</b></button>
+            <button type="button" onClick={() => verGrupo('nuevos')}><span><i className="pd-punto nuevo" /> Nuevos (primera compra)</span><b>{alta ? cl.nuevos : '…'}</b></button>
+            <button type="button" onClick={() => verGrupo('volvieron')}><span>Volvieron (ya habían comprado antes)</span><b>{cl.volvieron}</b></button>
             <div className="pd-lista-sep"><span>Compraron 1 vez</span><b>{unaVez}</b></div>
-            <div><span>Compraron 2 veces o más</span><b>{cl.repitieron}</b></div>
+            <button type="button" onClick={() => verGrupo('repitieron')}><span>Compraron 2 veces o más</span><b>{cl.repitieron}</b></button>
             <div><span>Pidieron factura (CFDI)</span><b>{pct(cfdi)}</b></div>
           </div>
         </div>
@@ -161,6 +177,8 @@ function VentasResumen() {
           </div>
         </div>
       </section>
+
+      <ListaClientes refSeccion={listaRef} lista={lista} grupo={grupo} onGrupo={setGrupo} onFicha={setFicha} periodo={p.etiqueta.toLowerCase()} alta={!!alta} />
 
       <section className="pd-card">
         <div className="pd-card-h"><h3>Por vendedor</h3><span>cuenta para el vendedor del cliente, como en Metas y comisiones</span></div>
@@ -247,6 +265,53 @@ function VentasResumen() {
           )}
       </section>
     </div>
+  )
+}
+
+const GRUPOS: Array<[GrupoCliente, string]> = [['todos', 'Todos'], ['volvieron', 'Volvieron a comprar'], ['nuevos', 'Nuevos'], ['ya_eran', 'Ya eran clientes'], ['repitieron', '2 veces o más']]
+const fecha = (d: string) => { const [, m, dd] = d.split('-'); return `${Number(dd)} ${['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'][Number(m) - 1]}` }
+
+/** Quiénes son: cada cliente del periodo con cuántas veces compró, cuánto, su última compra y si volvió o es nuevo. */
+function ListaClientes({ refSeccion, lista, grupo, onGrupo, onFicha, periodo, alta }: {
+  refSeccion: React.RefObject<HTMLElement>; lista: ClientePeriodo[]; grupo: GrupoCliente; onGrupo: (g: GrupoCliente) => void
+  onFicha: (id: string) => void; periodo: string; alta: boolean
+}) {
+  const [q, setQ] = useState('')
+  const filas = lista.filter((c) => enGrupo(c, grupo) && (!q.trim() || c.nombre.toLowerCase().includes(q.trim().toLowerCase())))
+  const total = filas.reduce((t, c) => t + c.total, 0)
+  return (
+    <section className="pd-card" ref={refSeccion} data-testid="vr-lista-clientes" style={{ scrollMarginTop: 80 }}>
+      <div className="pd-card-h"><h3>Quiénes compraron</h3><span>{periodo} · los que más compraron primero · toca un nombre para abrir su ficha</span></div>
+      <div className="fchips" style={{ margin: '10px 0' }}>
+        {GRUPOS.map(([g, t]) => {
+          const n = lista.filter((c) => enGrupo(c, g)).length
+          return <button key={g} type="button" className={'fchip' + (grupo === g ? ' on' : '')} onClick={() => onGrupo(g)} data-testid={`vr-grupo-${g}`}>{t} · {(g === 'nuevos' || g === 'ya_eran') && !alta ? '…' : n}</button>
+        })}
+      </div>
+      <input className="input" type="search" placeholder="Buscar cliente" value={q} onChange={(e) => setQ(e.target.value)} style={{ maxWidth: 320, marginBottom: 10 }} />
+      <span className="pd-kpi-p" style={{ display: 'block', marginBottom: 8 }}>{filas.length} cliente{filas.length === 1 ? '' : 's'} · {money(total)}</span>
+      {filas.length === 0 ? <span className="pd-kpi-p">No hay clientes en este grupo.</span> : (
+        <div className="vr-tabla" style={{ maxHeight: 560, overflowY: 'auto', overscrollBehavior: 'contain' }}>
+          <table className="tbl-cards">
+            <thead><tr><th>Cliente</th><th>Veces que compró</th><th>Compró</th><th>Última compra</th><th>Antes del periodo</th></tr></thead>
+            <tbody>
+              {filas.map((c) => (
+                <tr key={c.clave}>
+                  <td data-label="Cliente">
+                    {c.customerId ? <button type="button" className="rc-link" onClick={() => onFicha(c.customerId!)}><b>{capitalizarNombre(c.nombre || 'Cliente')}</b></button> : <b>{capitalizarNombre(c.nombre || 'Cliente')}</b>}
+                    {c.nuevo && <small className="vr-ok"> · nuevo</small>}
+                  </td>
+                  <td data-label="Veces que compró" className="mono">{c.pedidos}</td>
+                  <td data-label="Compró" data-rol="valor" className="mono">{money(c.total)}</td>
+                  <td data-label="Última compra">{fecha(c.ultimo)}</td>
+                  <td data-label="Antes del periodo">{c.volvio ? `${c.pedidosAntes} pedido${c.pedidosAntes === 1 ? '' : 's'} · ${money(c.totalAntes)}` : c.nuevo ? 'primera compra' : 'sin compras en el sistema (venía de Odoo)'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
   )
 }
 

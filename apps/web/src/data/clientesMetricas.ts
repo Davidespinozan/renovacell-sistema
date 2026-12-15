@@ -106,3 +106,38 @@ export function clientesPorVendedor(ordersPeriodo: OrderWithItems[], claveVended
   }
   return Object.fromEntries(Object.entries(acc).map(([v, a]) => [v, { clientes: a.set.size, nuevos: a.nuevos.size }]))
 }
+
+// LISTA DE CLIENTES DEL PERIODO (15 dic 2026, dueño: «le pico a 28 volvieron a comprar y me lleva a Ventas pero no me
+// dice quiénes fueron, cuántas veces compraron ni quiénes son los nuevos»). Mismas reglas que `metricasClientes`.
+export type GrupoCliente = 'todos' | 'nuevos' | 'ya_eran' | 'volvieron' | 'repitieron'
+export interface ClientePeriodo {
+  clave: string; customerId: string | null; nombre: string
+  pedidos: number; total: number; ultimo: Dia
+  /** pedidos y total de ANTES del periodo (los que «volvieron»). */
+  pedidosAntes: number; totalAntes: number
+  nuevo: boolean; volvio: boolean
+}
+export function clientesDelPeriodo(orders: OrderWithItems[], p: Rango, nombreDe: (o: OrderWithItems) => string, nuevas: Set<string>): ClientePeriodo[] {
+  const m = new Map<string, ClientePeriodo>()
+  for (const o of orders) {
+    if (!isSale(o)) continue
+    const k = claveCliente(o); const d = diaNegocio(o.created_at ?? '')
+    if (!k || !d || !dentro(d, p)) continue
+    const c = m.get(k) ?? { clave: k, customerId: o.customer_id ?? null, nombre: '', pedidos: 0, total: 0, ultimo: d, pedidosAntes: 0, totalAntes: 0, nuevo: false, volvio: false }
+    c.pedidos += 1; c.total += Number(o.total ?? 0)
+    if (d >= c.ultimo || !c.nombre) { c.ultimo = d > c.ultimo ? d : c.ultimo; c.nombre = nombreDe(o) || c.nombre }
+    if (!c.customerId && o.customer_id) c.customerId = o.customer_id
+    m.set(k, c)
+  }
+  if (p.desde) for (const o of orders) {
+    if (!isSale(o)) continue
+    const k = claveCliente(o); if (!k) continue
+    const c = m.get(k); if (!c) continue
+    const d = diaNegocio(o.created_at ?? ''); if (!d || d >= p.desde) continue
+    c.volvio = true; c.pedidosAntes += 1; c.totalAntes += Number(o.total ?? 0)
+  }
+  m.forEach((c, k) => { c.nuevo = nuevas.has(k) })
+  return [...m.values()].sort((a, b) => b.total - a.total)
+}
+export const enGrupo = (c: ClientePeriodo, g: GrupoCliente): boolean =>
+  g === 'todos' ? true : g === 'nuevos' ? c.nuevo : g === 'ya_eran' ? !c.nuevo : g === 'volvieron' ? c.volvio : c.pedidos >= 2

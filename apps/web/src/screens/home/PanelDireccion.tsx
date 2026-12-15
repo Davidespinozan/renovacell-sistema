@@ -18,6 +18,8 @@ import { useAltaClientes } from '../../data/hooks/useAltaClientes'
 import { clientesSinComprar, metricasClientes } from '../../data/clientesMetricas'
 import { topProducts } from '../../data/metrics'
 import { clienteDePedido } from '../../data/mock/profiles'
+import { pedirFiltro } from '../../data/store/filtroInicial'
+import type { GrupoCliente } from '../../data/clientesMetricas'
 
 const DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb']
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
@@ -81,6 +83,8 @@ export function PanelDireccion({ onVer }: { onVer: (a: DestinoPanel) => void }) 
   const conVenta = c.dias.filter((x) => x.total > 0)
   const promedio = conVenta.length ? conVenta.reduce((t, x) => t + x.total, 0) / conVenta.length : 0
   const pctNuevos = cl.clientes ? (cl.nuevos / cl.clientes) * 100 : 0
+  // Cada cifra de clientes abre Ventas → Resumen con la lista de QUIÉNES ya filtrada (15 dic 2026, dueño).
+  const verClientes = (g: GrupoCliente) => { pedirFiltro('av_ventas_clientes', g); onVer('clientes') }
   return (
     <>
       <section className="pd-kpis pd-kpis--5" aria-label={`Tu mes · ${c.mes}`} data-testid="pd-kpis">
@@ -92,12 +96,14 @@ export function PanelDireccion({ onVer }: { onVer: (a: DestinoPanel) => void }) 
             ? <span className={'pd-kpi-cambio ' + (cambio >= 0 ? 'sube' : 'baja')} data-testid="pd-cambio">{cambio >= 0 ? '↑' : '↓'} {Math.abs(cambio)} % vs. mismo corte del mes pasado</span>
             : <span className="pd-kpi-cambio" data-testid="pd-cambio">vs. mes pasado: desde enero</span>}
         </button>
-        <button type="button" className="pd-kpi" onClick={() => onVer('clientes')} data-testid="pd-clientes">
-          <span className="pd-kpi-t">Clientes que compraron</span>
-          <b className="pd-kpi-v">{cl.clientes}</b>
-          <span className="pd-kpi-p">{alta ? `${cl.yaEran} ya eran clientes · ${cl.nuevos} nuevo${cl.nuevos === 1 ? '' : 's'}` : 'contando nuevos…'}</span>
-          <span className="pd-kpi-cambio sube">{cl.volvieron} volvieron a comprar</span>
-        </button>
+        <div className="pd-kpi" data-testid="pd-clientes">
+          <button type="button" className="pd-kpi-sub" onClick={() => verClientes('todos')}><span className="pd-kpi-t">Clientes que compraron</span></button>
+          <button type="button" className="pd-kpi-sub" onClick={() => verClientes('todos')}><b className="pd-kpi-v">{cl.clientes}</b></button>
+          {alta
+            ? <span className="pd-kpi-p"><button type="button" className="pd-kpi-sub pd-kpi-sub--link" onClick={() => verClientes('ya_eran')}>{cl.yaEran} ya eran clientes</button> · <button type="button" className="pd-kpi-sub pd-kpi-sub--link" onClick={() => verClientes('nuevos')} data-testid="pd-ver-nuevos">{cl.nuevos} nuevo{cl.nuevos === 1 ? '' : 's'}</button></span>
+            : <span className="pd-kpi-p">contando nuevos…</span>}
+          <button type="button" className="pd-kpi-sub pd-kpi-cambio sube" onClick={() => verClientes('volvieron')} data-testid="pd-ver-volvieron">{cl.volvieron} volvieron a comprar →</button>
+        </div>
         <button type="button" className="pd-kpi" onClick={() => onVer('ventas')} data-testid="pd-ticket">
           <span className="pd-kpi-t">Ticket promedio</span>
           <b className="pd-kpi-v">{money(Math.round(cl.ticketPedido))}</b>
@@ -137,14 +143,14 @@ export function PanelDireccion({ onVer }: { onVer: (a: DestinoPanel) => void }) 
           <div className="pd-card-h"><h3>Tus clientes en {c.mes}</h3><span>{cl.clientes} compraron</span></div>
           <span className="pd-mezcla" aria-hidden><i style={{ width: `${100 - pctNuevos}%` }} /><i className="nuevo" style={{ width: `${pctNuevos}%` }} /></span>
           <div className="pd-lista">
-            <div><span><i className="pd-punto" /> Ya eran clientes</span><b data-testid="pd-ya-eran">{alta ? cl.yaEran : '…'}</b></div>
-            <div><span><i className="pd-punto nuevo" /> Nuevos</span><b data-testid="pd-nuevos">{alta ? cl.nuevos : '…'}</b></div>
-            <div className="pd-lista-sep"><span>Volvieron (ya habían comprado antes)</span><b data-testid="pd-volvieron">{cl.volvieron}</b></div>
-            <div><span>Compraron 2 veces o más este mes</span><b data-testid="pd-repitieron">{cl.repitieron}</b></div>
+            <button type="button" onClick={() => verClientes('ya_eran')}><span><i className="pd-punto" /> Ya eran clientes</span><b data-testid="pd-ya-eran">{alta ? cl.yaEran : '…'}</b></button>
+            <button type="button" onClick={() => verClientes('nuevos')}><span><i className="pd-punto nuevo" /> Nuevos</span><b data-testid="pd-nuevos">{alta ? cl.nuevos : '…'}</b></button>
+            <button type="button" className="pd-lista-sep" onClick={() => verClientes('volvieron')}><span>Volvieron (ya habían comprado antes)</span><b data-testid="pd-volvieron">{cl.volvieron}</b></button>
+            <button type="button" onClick={() => verClientes('repitieron')}><span>Compraron 2 veces o más este mes</span><b data-testid="pd-repitieron">{cl.repitieron}</b></button>
             <div><span>Los 10 que más compran</span><b>{cl.concentracionTop10} % de la venta</b></div>
             <div><span>Dejaron de comprar (45 días o más)</span><b data-testid="pd-perdidos">{perdidos}</b></div>
           </div>
-          <button type="button" className="rc-link" onClick={() => onVer('clientes')}>Ver el detalle en Ventas →</button>
+          <button type="button" className="rc-link" onClick={() => verClientes('todos')}>Ver quiénes son →</button>
         </div>
       </section>
     </>
