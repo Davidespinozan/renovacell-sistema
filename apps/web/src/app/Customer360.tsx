@@ -189,7 +189,7 @@ function DatosCliente({ d, cliente, atencion, recargar, capturarCedula }: { d: C
         </Section>
       </div>
       <div id="c360-facturacion">
-        <Section icon={<FileText size={15} />} title="Datos de facturación" aside={d.rol === 'vendedor' ? <span style={{ fontSize: 11.5, color: 'var(--ink-3)' }}>Vista resumida (Ventas)</span> : null}>
+        <Section icon={<FileText size={15} />} title="Datos de facturación">
           <PerfilesFiscalesEditor customerId={d.customer_id} perfiles={d.facturacion} editable={d.permisos.fiscal} cliente={cliente} onCambio={recargar} />
           <div style={{ fontSize: 11.5, color: 'var(--ink-3)', marginTop: 8 }}>Cambiar estos datos no cambia los pedidos ni las facturas que ya se hicieron.</div>
         </Section>

@@ -146,6 +146,8 @@ export class ClienteC360 {
   guardarFiscal(customerId: string | null, id: string | null, datos: Record<string, unknown>, predeterminado?: boolean) {
     return this.llamar<{ id: string }>('cliente_fiscal_guardar', { p_customer: customerId, p_perfil: id, p_datos: datos, p_predeterminado: predeterminado ?? null })
   }
+  /** 15 dic 2026: lo capturado al facturar se guarda en la ficha sin pisar otra razón social (mismo RFC → se actualiza). */
+  recordarFiscal(customerId: string, datos: Record<string, unknown>) { return this.llamar<{ guardado: boolean; id?: string; nuevo?: boolean; motivo?: string }>('cliente_fiscal_recordar', { p_customer: customerId, p_datos: datos }) }
   fiscalPredeterminado(id: string) { return this.llamar('cliente_fiscal_predeterminar', { p_perfil: id }) }
   archivarFiscal(id: string) { return this.llamar('cliente_fiscal_archivar', { p_perfil: id }) }
   /** ALTA COMPLETA (23 nov 2026) · cédula de un cliente SIN cuenta del portal (Dirección o su vendedora asignada). */

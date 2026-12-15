@@ -16,9 +16,10 @@ import { useAllOrders, type OrderWithItems } from '../../data/hooks/useOrders'
 import { useProducts } from '../../data/hooks/useProducts'
 import { useDoctors } from '../../data/hooks/useDoctors'
 import { markInvoiced, registrarCobroDePedido, reloadOrders, reviewTransfer, setOrderFiscalSnapshot } from '../../data/store/ordersStore'
-import { upsertCustomerFiscal } from '../../data/store/customersStore'
+import { ClienteC360, type PerfilFiscal } from '../../data/ops/customer360'
 import { FiscalFields, FiscalSummary } from '../../app/FiscalFields'
 import { emptyFiscalProfile, isFiscalProfileComplete, normalizeFiscalProfile, type FiscalProfile } from '../../data/ops/fiscal'
+import { toast } from '../../app/Toast'
 import { hasSupabase, supabase } from '../../lib/supabase'
 import { signedProofUrl } from '../../lib/uploads'
 import { isPosOrder } from '../../data/metrics'
@@ -471,7 +472,17 @@ export function BillDetail({ order, productsById, clientName, clientEmail = '', 
   // solo aparecía si el pedido se había levantado con «Solicitar factura», y no había dónde capturar los datos: ahora
   // aparece siempre y, si el pedido no trae datos, abre directo en la captura.
   const [editingFiscal, setEditingFiscal] = useState(!order.invoice_requested && !snapOk)
-  const [saveMaster, setSaveMaster] = useState(false)
+  // 15 dic 2026 (David): lo que se captura al facturar se guarda en la ficha del cliente por omisión (como una razón
+  // social más si el RFC es nuevo; si ya estaba, se actualiza). Se puede desmarcar.
+  const [saveMaster, setSaveMaster] = useState(true)
+  // Razones sociales guardadas en la ficha: se eligen con un toque en vez de teclearlas.
+  const [perfiles, setPerfiles] = useState<PerfilFiscal[]>([])
+  useEffect(() => {
+    if (!hasSupabase || !order.customer_id) return
+    let vivo = true
+    void new ClienteC360().perfilesFiscales(order.customer_id).then((r) => { if (vivo && r.ok) setPerfiles(Array.isArray(r.data?.perfiles) ? r.data.perfiles : []) })
+    return () => { vivo = false }
+  }, [order.customer_id])
   const [showFiscalErr, setShowFiscalErr] = useState(false)
   const [savingFiscal, setSavingFiscal] = useState(false)
   const [delExpediente, setDelExpediente] = useState(false)   // los datos que se ven vienen del expediente del cliente
@@ -504,7 +515,11 @@ export function BillDetail({ order, productsById, clientName, clientEmail = '', 
     try {
       const res = await setOrderFiscalSnapshot(order.id, fiscal) // por default: SOLO este pedido
       if (!res.ok) { void avisar(res.error ?? 'No se pudo guardar el snapshot.'); return }
-      if (saveMaster && !esPG && order.customer_id) await upsertCustomerFiscal(order.customer_id, fiscal) // acción explícita (nunca público en general)
+      if (saveMaster && !esPG && order.customer_id) {   // nunca público en general
+        const r = await new ClienteC360().recordarFiscal(order.customer_id, normalizeFiscalProfile(fiscal) as unknown as Record<string, unknown>)
+        if (!r.ok) toast(`Los datos quedaron en este pedido, pero no se guardaron en la ficha del cliente: ${r.error}`, 'error')
+        else if (r.data.guardado) toast(r.data.nuevo ? 'Se agregó esta razón social a la ficha del cliente.' : 'Se actualizó esta razón social en la ficha del cliente.')
+      }
       setEditingFiscal(false)
     } finally { setSavingFiscal(false) }
   }
@@ -644,10 +659,20 @@ export function BillDetail({ order, productsById, clientName, clientEmail = '', 
                   ) : (
                     <button className="btn ghost sm" type="button" style={{ marginBottom: 8 }} onClick={usarPublicoGeneral} data-testid="fact-pg">Facturar a público en general</button>
                   )}
+                  {perfiles.length > 0 && (
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 8 }} data-testid="fact-perfiles">
+                      <span className="ms" style={{ color: 'var(--ink-3)' }}>Guardadas en su ficha:</span>
+                      {perfiles.filter((p) => p.razon_social).map((p) => (
+                        <button key={p.id} type="button" className={'btn sm ' + (fiscal.rfc === p.rfc ? '' : 'ghost')} title={`${p.rfc} · ${p.razon_social}`}
+                          onClick={() => setFiscal(normalizeFiscalProfile({ rfc: p.rfc, razon_social: p.razon_social ?? '', regimen: p.regimen ?? '', cp: p.cp ?? '', uso_cfdi: p.uso_cfdi ?? '', email_facturacion: p.email_facturacion ?? '' }))}
+                          data-testid="fact-perfil">{p.alias || p.razon_social}</button>
+                      ))}
+                    </div>
+                  )}
                   <FiscalFields value={fiscal} onChange={setFiscal} showErrors={showFiscalErr} />
                   {!esPG && <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10, fontSize: 12.5, cursor: 'pointer' }}>
                     <input type="checkbox" checked={saveMaster} onChange={(e) => setSaveMaster(e.target.checked)} />
-                    Guardar también para futuras compras (actualiza la ficha del cliente)
+                    Guardar en la ficha del cliente (si el RFC es nuevo, se agrega como otra razón social)
                   </label>}
                   <div style={{ display: 'flex', gap: 8, marginTop: 10, justifyContent: 'flex-end' }}>
                     {(order.invoice_requested || snapOk) && <button className="btn ghost sm" type="button" disabled={savingFiscal} onClick={() => { setEditingFiscal(false); setFiscal(snapshot) }}>Cancelar</button>}
