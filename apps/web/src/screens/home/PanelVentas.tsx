@@ -25,8 +25,9 @@ export async function leerMiTasa(): Promise<MiTasa | null> {
 
 export function PanelVentas({ onVer, leer = leerMiTasa }: { onVer: (a: 'mes' | 'cobrar' | 'comisiones') => void; leer?: typeof leerMiTasa }) {
   const { user, capabilities } = useRole()
-  const { data: pedidos } = useAllOrders()
-  const { byOrder } = useOrderMoney()
+  const { data: pedidos, loading: cargaP } = useAllOrders()
+  const { byOrder, loading: cargaM } = useOrderMoney()
+  const cargando = cargaP || cargaM   // 15 dic 2026: al recargar salían $0 un momento
   const [mia, setMia] = useState<MiTasa | null>(null)
   useEffect(() => { let vivo = true; void leer().then((t) => { if (vivo) setMia(t) }); return () => { vivo = false } }, [leer])
   const periodo = esteMes()
@@ -63,12 +64,12 @@ export function PanelVentas({ onVer, leer = leerMiTasa }: { onVer: (a: 'mes' | '
     <section className="pd-kpis pd-kpis--4" aria-label="Tu mes" data-testid="pv-kpis">
       <button type="button" className="pd-kpi" onClick={() => onVer('mes')} data-testid="cifra-vendido">
         <span className="pd-kpi-t">Vendiste en {nombreMes}</span>
-        <b className="pd-kpi-v">{money(c.vendido)}</b>
-        <span className="pd-kpi-p">{c.pedidos} pedido{c.pedidos === 1 ? '' : 's'}</span>
+        <b className="pd-kpi-v">{cargando ? '…' : money(c.vendido)}</b>
+        <span className="pd-kpi-p">{cargando ? 'cargando…' : `${c.pedidos} pedido${c.pedidos === 1 ? '' : 's'}`}</span>
       </button>
       <div className="pd-kpi pd-kpi--ok" data-testid="pv-comision" title={`Ventas del ${fmtDate(periodo.desde!)} a hoy · estimada, sube conforme te pagan`}>
         <span className="pd-kpi-t">Tu comisión de {nombreMes}</span>
-        <b className="pd-kpi-v">{mia?.tasa == null ? '—' : money2(c.comision)}</b>
+        <b className="pd-kpi-v">{cargando ? '…' : mia?.tasa == null ? '—' : money2(c.comision)}</b>
         <span className="pd-kpi-p">
           {mia?.tasa == null ? 'Dirección aún no define tu %' : mia.tasa === 0 ? 'no generas comisión' : `${+(mia.tasa * 100).toFixed(2)} % de lo cobrado`}
           {c.deJefe > 0 ? ` + ${money2(c.deJefe)} como jefe de ventas` : ''}
@@ -78,8 +79,8 @@ export function PanelVentas({ onVer, leer = leerMiTasa }: { onVer: (a: 'mes' | '
       </div>
       <button type="button" className="pd-kpi" onClick={() => onVer('cobrar')} data-testid="cifra-por-cobrar">
         <span className="pd-kpi-t">Por cobrar</span>
-        <b className="pd-kpi-v">{money(c.porCobrar)}</b>
-        <span className="pd-kpi-p">{c.nCobrar} pedido{c.nCobrar === 1 ? '' : 's'}</span>
+        <b className="pd-kpi-v">{cargando ? '…' : money(c.porCobrar)}</b>
+        <span className="pd-kpi-p">{cargando ? 'cargando…' : `${c.nCobrar} pedido${c.nCobrar === 1 ? '' : 's'}`}</span>
         <span className="pd-kpi-link">Ver a quién cobrar →</span>
       </button>
       <div className="pd-kpi" data-testid="pv-meta">

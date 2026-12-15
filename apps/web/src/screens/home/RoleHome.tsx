@@ -108,7 +108,7 @@ export function HomeVendedor() {
   ])
   // VENDER Y COBRAR DESDE INICIO (27 nov 2026, «sistema sencillo por rol»): no había botón para levantar un pedido (el
   // camino era Clientes → cliente → ficha → «Levantar pedido») ni para confirmar un pago (Menú → Cobrar pedidos).
-  const { data: pedidos } = useAllOrders()
+  const { data: pedidos, loading: cargandoPedidos } = useAllOrders()   // 15 dic 2026: al recargar no se pinta a medias
   const { byOrder: dinero } = useOrderMoney()
   const porConfirmar = useMemo(() => pedidosPorConfirmar(pedidos.filter((o) => (o.total ?? 0) > 0 && o.payment_status !== 'paid' && o.payment_status !== 'refunded'), dinero), [pedidos, dinero])
   const buscador = useRef<BuscadorClientes | null>(null)
@@ -160,7 +160,8 @@ export function HomeVendedor() {
       )}
       {pedidoPara && <NuevoPedido customer={{ id: pedidoPara.id, name: pedidoPara.name, phone: null }} placedBy={`${user?.name ?? 'Ventas'} (Ventas)`} onClose={() => setPedidoPara(null)} />}
       {cobrando && <CobrarPedido pedido={cobrando} onClose={() => setCobrando(null)} onHecho={(t) => { setCobrando(null); toast(t) }} />}
-      {enCurso.length > 0 && (
+      {cargandoPedidos && <Seccion titulo="Tus pedidos en curso" nivel="continuar" id="en-curso-cargando"><Cargando /></Seccion>}
+      {!cargandoPedidos && enCurso.length > 0 && (
         <Seccion titulo="Tus pedidos en curso" nivel="continuar" conteo={enCursoTodos.length} id="en-curso" accion={{ label: 'Ver todos', onClick: () => abrirMisVentas(setScreen, 'todos') }}>
           <ListaInicio>
             {enCurso.map((o) => {
@@ -224,7 +225,7 @@ export function HomeVendedor() {
       )) })()}
       {/* Embebido: sin el título propio de Seguimiento ni "Exportar"; sin filas muestra su vacío. */}
       {/* UX MODERNO · los envíos de su cartera, plegados (antes un bloque rojo con tarjetas completas encima de todo) */}
-      <EnviosPlegados />
+      {!cargandoPedidos && <EnviosPlegados />}
       <AtajosMovil items={atajos} />
     </div>
   )
