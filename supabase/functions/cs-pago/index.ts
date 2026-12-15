@@ -16,7 +16,7 @@
 import { createClient } from 'jsr:@supabase/supabase-js@2'
 import { resolverQuien, tieneRol } from '../_shared/quien.ts'
 import { RESPUESTA_APAGADO, tarjetaEnLineaActiva } from '../_shared/pagosEnLinea.ts'   // PAGOS EN LÍNEA · interruptor de Dirección
-import { datosTarjetahabiente } from '../_shared/csBillTo.ts'
+import { conTitular, datosTarjetahabiente } from '../_shared/csBillTo.ts'
 import { conCors } from '../_shared/cors.ts'
 import { observador } from '../_shared/observa.ts'
 import { csConfig, RUTAS_CS } from '../_shared/cybersource.ts'
@@ -43,7 +43,7 @@ Deno.serve(conCors(async (req) => {
   if (!q.ok) return json(q.status, q.body)
   if (!(tieneRol(q.quien, ['admin']) || (q.quien.role === 'doctor' && q.quien.verified))) return json(403, { error: 'no_verificado', message: 'Tu cuenta aún no está verificada por Renovacell.' })
 
-  let p: { accion?: string; attempt_id?: string; token?: string }
+  let p: { accion?: string; attempt_id?: string; token?: string; titular?: unknown }
   try { p = await req.json() } catch { return json(400, { error: 'JSON inválido.' }) }
   const accion = String(p.accion ?? 'pagar')
   const attemptId = String(p.attempt_id ?? '')
@@ -127,7 +127,7 @@ Deno.serve(conCors(async (req) => {
   }
 
   // Bill-to del ERP (mismo armado que en 3DS); el navegador no manda nada de esto.
-  const bt = buildBillTo(await datosTarjetahabiente(admin, { orderId: intento.order_id, doctorId: intento.doctor_id, correoSesion: q.quien.email }))
+  const bt = buildBillTo(conTitular(await datosTarjetahabiente(admin, { orderId: intento.order_id, doctorId: intento.doctor_id, correoSesion: q.quien.email }), p.titular))
   if (!bt.ok) return json(409, { error: 'datos_incompletos', faltan: bt.faltan, message: 'Faltan datos de facturación del pedido.' })
   let cuerpo
   try { cuerpo = buildPaymentRequest({ attemptId, amount, jti: lt.token.jti, auth, marca, commerceIndicator: ind.valor, billTo: bt.billTo, modo, rutaModo: rutaTransactionMode(Deno.env.get('CS_TRANSACTION_MODE_RUTA')) }) }

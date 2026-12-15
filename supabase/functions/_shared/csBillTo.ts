@@ -44,3 +44,14 @@ export async function datosTarjetahabiente(admin: Admin, p: { orderId: string; d
     address,
   }
 }
+
+/** Titular capturado en el formulario de tarjeta (nombre y domicilio de ESA tarjeta, como Stripe). Si viene completo, manda sobre
+ *  lo que el ERP sabe del pedido; si viene incompleto o no viene, se usa lo del ERP. El correo sigue siendo el de la cuenta. */
+export function conTitular(th: { nombre: string; email: string; phone: string; address: Record<string, unknown> | null }, raw: unknown) {
+  if (!raw || typeof raw !== 'object') return th
+  const t = raw as Record<string, unknown>
+  const s = (k: string, max: number) => (typeof t[k] === 'string' ? (t[k] as string).trim().slice(0, max) : '')
+  const nombre = s('nombre', 120), calle = s('calle', 60), cp = s('cp', 9).replace(/\D/g, ''), ciudad = s('ciudad', 50), estado = s('estado', 50), tel = s('telefono', 15).replace(/\D/g, '')
+  if (nombre.split(/\s+/).filter(Boolean).length < 2 || calle.length < 4 || cp.length !== 5 || ciudad.length < 2 || estado.length < 2 || tel.length < 10) return th
+  return { nombre, email: th.email, phone: tel, address: { line1: calle, cp, city: ciudad, state: estado, phone: tel } }
+}

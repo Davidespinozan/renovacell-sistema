@@ -8,7 +8,18 @@ import { money } from '../../lib/format'
 import { solicitarCaptureContext, cargarLibreriaFlex, type CaptureContextDoctor, type FlexMicroform } from '../../data/payments/cybersource'
 import { cs3ds as cs3dsReal } from '../../data/payments/cybersource3ds'
 
-export interface TokenTarjeta { token: string; attemptId: string; amount: number; ambiente: 'test' | 'production' }
+/** Titular de la tarjeta (como Stripe): nombre y domicilio de facturación de ESA tarjeta, que el banco usa en 3DS y en la venta. */
+export interface Titular { nombre: string; calle: string; cp: string; ciudad: string; estado: string; telefono: string }
+export interface TokenTarjeta { token: string; attemptId: string; amount: number; ambiente: 'test' | 'production'; titular?: Titular }
+const TITULAR_VACIO: Titular = { nombre: '', calle: '', cp: '', ciudad: '', estado: '', telefono: '' }
+export function faltaTitular(t: Titular): string | null {
+  if (t.nombre.trim().split(/\s+/).filter(Boolean).length < 2) return 'Escribe el nombre como aparece en la tarjeta (nombre y apellido).'
+  if (t.calle.trim().length < 4) return 'Escribe la calle y número del domicilio de la tarjeta.'
+  if (t.cp.replace(/\D/g, '').length !== 5) return 'El código postal debe tener 5 dígitos.'
+  if (t.ciudad.trim().length < 2 || t.estado.trim().length < 2) return 'Escribe la ciudad y el estado del domicilio de la tarjeta.'
+  if (t.telefono.replace(/\D/g, '').length < 10) return 'Escribe un teléfono de 10 dígitos.'
+  return null
+}
 type Estado = 'cargando' | 'listo' | 'tokenizando' | 'tokenizado' | 'expirado' | 'no_disponible' | 'error'
 
 const label: React.CSSProperties = { display: 'block', fontSize: 11, fontWeight: 700, letterSpacing: '.04em', textTransform: 'uppercase', color: 'var(--ink-3)', marginTop: 14, marginBottom: 6 }
@@ -38,6 +49,8 @@ export function MicroformTarjeta({ orderId, onToken, onRecuperar, deps }: {
   const [mensaje, setMensaje] = useState<string>('')
   const [ctx, setCtx] = useState<CaptureContextDoctor | null>(null)
   const [mes, setMes] = useState(''); const [anio, setAnio] = useState('')
+  const [titular, setTitular] = useState<Titular>(TITULAR_VACIO)
+  const campo = (k: keyof Titular) => (e: React.ChangeEvent<HTMLInputElement>) => setTitular((t) => ({ ...t, [k]: e.target.value }))
   const [generacion, setGeneracion] = useState(0)   // reintento tras expirar: nuevo capture context
   const microform = useRef<FlexMicroform | null>(null)
   const numeroRef = useRef<HTMLDivElement>(null); const cvvRef = useRef<HTMLDivElement>(null)
@@ -100,13 +113,15 @@ export function MicroformTarjeta({ orderId, onToken, onRecuperar, deps }: {
   const continuar = () => {
     if (estado !== 'listo' || !microform.current || !ctx || tokenizando.current) return
     if (!mes || !anio) { setMensaje('Indica el mes y el año de vencimiento.'); return }
+    const falta = faltaTitular(titular)
+    if (falta) { setMensaje(falta); return }
     tokenizando.current = true; setEstado('tokenizando'); setMensaje('')
     microform.current.createToken({ expirationMonth: mes, expirationYear: anio }, (err, token) => {
       tokenizando.current = false
       if (err || !token) { setEstado('listo'); setMensaje('Revisa los datos de la tarjeta e intenta de nuevo.'); return }
       tokenRef.current = token
       setEstado('tokenizado')
-      onToken({ token, attemptId: ctx.attempt_id, amount: ctx.amount, ambiente: ctx.ambiente })
+      onToken({ token, attemptId: ctx.attempt_id, amount: ctx.amount, ambiente: ctx.ambiente, titular: { ...titular, cp: titular.cp.replace(/\D/g, ''), telefono: titular.telefono.replace(/\D/g, '') } })
     })
   }
 
@@ -141,6 +156,17 @@ export function MicroformTarjeta({ orderId, onToken, onRecuperar, deps }: {
           <div ref={cvvRef} className="mf-campo" style={caja} data-testid="mf-cvv" />
         </div>
       </div>
+      <label style={label}>Nombre como aparece en la tarjeta</label>
+      <input style={select} value={titular.nombre} onChange={campo('nombre')} autoComplete="cc-name" placeholder="Nombre y apellido" data-testid="mf-nombre" disabled={estado !== 'listo'} />
+      <label style={label}>Domicilio de la tarjeta</label>
+      <input style={select} value={titular.calle} onChange={campo('calle')} autoComplete="address-line1" placeholder="Calle y número" data-testid="mf-calle" disabled={estado !== 'listo'} />
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1.4fr) minmax(0,1.4fr)', gap: 8, marginTop: 8 }}>
+        <input style={select} value={titular.cp} onChange={campo('cp')} autoComplete="postal-code" inputMode="numeric" maxLength={5} placeholder="C.P." aria-label="Código postal" data-testid="mf-cp" disabled={estado !== 'listo'} />
+        <input style={select} value={titular.ciudad} onChange={campo('ciudad')} autoComplete="address-level2" placeholder="Ciudad" aria-label="Ciudad" data-testid="mf-ciudad" disabled={estado !== 'listo'} />
+        <input style={select} value={titular.estado} onChange={campo('estado')} autoComplete="address-level1" placeholder="Estado" aria-label="Estado" data-testid="mf-estado" disabled={estado !== 'listo'} />
+      </div>
+      <label style={label}>Teléfono</label>
+      <input style={select} value={titular.telefono} onChange={campo('telefono')} autoComplete="tel" inputMode="tel" placeholder="10 dígitos" data-testid="mf-telefono" disabled={estado !== 'listo'} />
       {mensaje && <div className="sysnote" style={{ marginTop: 12, background: 'var(--danger-bg)', borderColor: 'var(--danger-line)', color: 'var(--danger)' }}><Icon name="x" /><span>{mensaje}</span></div>}
       {estado === 'tokenizado' ? (
         <div className="sysnote" style={{ marginTop: 12 }} data-testid="mf-tokenizado"><Icon name="shield" /><span>Tarjeta capturada de forma segura. La autenticación bancaria (3D Secure) se habilitará en el siguiente paso; <b>aún no se ha realizado ningún cargo</b>.</span></div>

@@ -18,7 +18,7 @@
 // NO llama a /pts/v2/payments. NO contabiliza. NO libera reservas. Sin secretos ni cabeceras firmadas en respuestas/logs.
 import { createClient } from 'jsr:@supabase/supabase-js@2'
 import { resolverQuien, tieneRol } from '../_shared/quien.ts'
-import { datosTarjetahabiente } from '../_shared/csBillTo.ts'
+import { conTitular, datosTarjetahabiente } from '../_shared/csBillTo.ts'
 import { conCors, origenPermitido } from '../_shared/cors.ts'
 import { observador } from '../_shared/observa.ts'
 import { csConfig, RUTAS_CS } from '../_shared/cybersource.ts'
@@ -159,7 +159,7 @@ Deno.serve(conCors(async (req) => {
     const dispositivo = normalizarDispositivo(p.dispositivo, { accept: req.headers.get('accept'), userAgent: req.headers.get('user-agent'), ip: req.headers.get('cf-connecting-ip') ?? req.headers.get('x-forwarded-for') })
     if (!dispositivo) return json(400, { error: 'dispositivo_incompleto', message: 'No se pudo leer la información del navegador.' })
     // Bill-to con lo que el ERP ya sabe: domicilio del pedido (snapshot), cliente del pedido y perfil del doctor. Nunca lo manda el navegador.
-    const th = await datosTarjetahabiente(admin, { orderId: intento.order_id, doctorId: intento.doctor_id, correoSesion: q.quien.email })
+    const th = conTitular(await datosTarjetahabiente(admin, { orderId: intento.order_id, doctorId: intento.doctor_id, correoSesion: q.quien.email }), (p as { titular?: unknown }).titular)
     const bt = buildBillTo(th)
     if (!bt.ok) return json(409, { error: 'datos_incompletos', faltan: bt.faltan, message: 'Faltan datos de facturación del pedido (domicilio, correo o teléfono). Completa tu perfil o elige un domicilio.' })
     let cuerpo

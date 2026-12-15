@@ -28,8 +28,10 @@ export const SIN_CARGO: readonly string[] = ['token_invalido', 'tarjeta_expirada
 const enviados = new Set<string>()
 export function _reiniciarEnviadosPago(): void { enviados.clear() }
 
-export function ConfirmacionPago({ attemptId, token, amount, onFin, deps }: {
+export function ConfirmacionPago({ attemptId, token, titular, amount, onFin, deps }: {
   attemptId: string
+  /** Nombre y domicilio de la tarjeta (los mismos que en 3DS). */
+  titular?: Record<string, string>
   /** Token transitorio en memoria; null si se está recuperando un intento ya enviado (solo consulta). */
   token: string | null
   amount: number
@@ -49,7 +51,7 @@ export function ConfirmacionPago({ attemptId, token, amount, onFin, deps }: {
     ;(async () => {
       const yaEnviado = enviados.has(attemptId)
       let r
-      if (token && !yaEnviado) { enviados.add(attemptId); setFase('procesando'); r = await cs.pagar(attemptId, token) }
+      if (token && !yaEnviado) { enviados.add(attemptId); setFase('procesando'); r = await cs.pagar(attemptId, token, titular) }
       else { setFase('consultando'); r = await cs.estado(attemptId) }
       if (!vivo) return
       if (!r.ok) {

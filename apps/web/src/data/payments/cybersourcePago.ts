@@ -21,7 +21,7 @@ async function llamar(body: Record<string, unknown>): Promise<ResultadoPago> {
 }
 export const csPago = {
   /** UNA solicitud de cobro para un intento autenticado. El servidor impide segundos cargos. */
-  pagar: (attemptId: string, token: string) => llamar({ accion: 'pagar', attempt_id: attemptId, token }),
+  pagar: (attemptId: string, token: string, titular?: Record<string, string>) => llamar({ accion: 'pagar', attempt_id: attemptId, token, ...(titular ? { titular } : {}) }),
   /** Estado real del intento (recuperación tras recarga o cierre). Nunca dispara un cargo. */
   estado: (attemptId: string) => llamar({ accion: 'estado', attempt_id: attemptId }),
 }

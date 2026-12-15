@@ -185,12 +185,12 @@ export function PaymentModal({
                 <>
                   {!tokenTarjeta && !recuperar && <MicroformTarjeta orderId={orderId!} onToken={(t) => setTokenTarjeta(t)} onRecuperar={(id) => setRecuperar(id)} />}
                   {(tokenTarjeta || recuperar) && fase3ds !== 'completada' && (
-                    <Autenticacion3DS attemptId={tokenTarjeta?.attemptId ?? recuperar!} token={tokenTarjeta?.token ?? null} modo={tokenTarjeta ? 'completo' : 'validar'}
+                    <Autenticacion3DS attemptId={tokenTarjeta?.attemptId ?? recuperar!} token={tokenTarjeta?.token ?? null} titular={tokenTarjeta?.titular as Record<string, string> | undefined} modo={tokenTarjeta ? 'completo' : 'validar'}
                       onFin={(f) => { setFase3ds(f); if (f === 'recapturar') { setTokenTarjeta(null); setRecuperar(null) } }} />
                   )}
                   {(tokenTarjeta || recuperar) && fase3ds === 'completada' && (
                     // CS-1A.5: una sola solicitud de cobro; el estado lo decide el servidor. Recuperar (sin token) solo consulta.
-                    <ConfirmacionPago attemptId={tokenTarjeta?.attemptId ?? recuperar!} token={tokenTarjeta?.token ?? null} amount={tokenTarjeta?.amount ?? amount}
+                    <ConfirmacionPago attemptId={tokenTarjeta?.attemptId ?? recuperar!} token={tokenTarjeta?.token ?? null} titular={tokenTarjeta?.titular as Record<string, string> | undefined} amount={tokenTarjeta?.amount ?? amount}
                       onFin={(f) => { setFasePago(f); if (f === 'recuperable') { setTokenTarjeta(null); setRecuperar(null); setFase3ds(null) } }} />
                   )}
                 </>

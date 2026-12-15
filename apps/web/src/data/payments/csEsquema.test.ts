@@ -55,6 +55,7 @@ describe('CS · esquema: las Edges solo leen columnas que existen', () => {
   it('recoger en sucursal: sin domicilio en el pedido usa el guardado y, si no hay, el de la sucursal (el banco lo exige)', () => {
     expect(billTo).toMatch(/from\('doctor_locations'\)/)
     expect(billTo).toMatch(/from\('company_settings'\)/)
+    for (const src of [tdsIndex, pagoIndex]) expect(src).toMatch(/conTitular\(await datosTarjetahabiente/)
   })
   it('las tablas y RPC CyberSource del contrato de tipos coinciden con las migraciones 184–187', () => {
     for (const t of ['card_payment_attempts', 'card_payment_attempt_events', 'v_order_disponible', 'card_payment_3ds_auth', 'cs_bitacora_pruebas']) expect(columnasRow(t).length).toBeGreaterThan(5)
