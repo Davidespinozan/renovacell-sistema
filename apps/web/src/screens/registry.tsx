@@ -1,6 +1,7 @@
 // Registro de pantallas: mapea pantalla -> componente.
 // La vista común ('comun') pertenece al add-on Comunicación interna; solo se
 // renderiza si el flag está activo. El resto son módulos por rol (hoy Placeholder).
+import type { SeccionConfig } from './admin/Configuracion'
 import { ConfiguracionInicio } from './admin/ConfiguracionInicio'   // TODA LA CONFIGURACIÓN (15 dic 2026)
 import { ETAPAS_PEDIDOS } from '../app/roles'   // ETAPAS de Pedidos (1 dic 2026)
 import type { EtapaEnvio } from '../data/ops/seguimientoVista'
@@ -257,7 +258,10 @@ function RedirigirChat() {
 }
 
 // «Toda la configuración» abre cada pantalla ahí mismo (sin cambiar de sección).
-function pantallaConfig(key: string): React.ReactNode { const f = SCREENS[key]; return f ? conCarga(f()) : null }
+function pantallaConfig(key: string, seccion?: SeccionConfig): React.ReactNode {
+  if (key === 'av_config' && seccion) return conCarga(<Configuracion seccion={seccion} />)
+  const f = SCREENS[key]; return f ? conCarga(f()) : null
+}
 const conCarga = (el: React.ReactNode) => <React.Suspense fallback={<Cargando />}>{el}</React.Suspense>
 
 export function renderScreen(role: RoleKey, screen: string, capabilities: string[] = []): React.ReactNode {

@@ -30,9 +30,12 @@ export function lineaOrigen(f: { shipping_street: string; shipping_ext_number: s
   return { linea, error: null }
 }
 
-export function Configuracion() {
+// 15 dic 2026 (David): «Toda la configuración» abre UNA sección; sin `seccion` se ve todo (como antes).
+export type SeccionConfig = 'empresa' | 'origen' | 'pagos_linea' | 'cuentas' | 'aviso' | 'entrega' | 'empaques' | 'importar'
+export function Configuracion({ seccion }: { seccion?: SeccionConfig } = {}) {
+  const ver = (x: SeccionConfig) => !seccion || seccion === x
   const { company, saveCompany } = useCompany()
-  const [mostrarImportar, setMostrarImportar] = useState(false)
+  const [mostrarImportar, setMostrarImportar] = useState(seccion === 'importar')
   const [form, setForm] = useState(company)
   const [saved, setSaved] = useState(false)
 
@@ -58,13 +61,13 @@ export function Configuracion() {
   }
 
   return (
-    <div className="grid" style={{ gap: 16, maxWidth: 760 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+    <div className="grid" style={{ gap: 16, maxWidth: seccion === 'importar' ? undefined : 760 }}>
+      {!seccion && <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
         <Building2 size={18} />
         <div className="eyebrow crumb" style={{ margin: 0 }}>Dirección · Configuración de la empresa</div>
-      </div>
+      </div>}
       {/* Herramienta de migración: ya se usó para traer Odoo; se queda aquí (fuera del menú) por si llega otro Excel. */}
-      {!mostrarImportar && (
+      {ver('importar') && !mostrarImportar && (
         <div className="card" style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }} data-testid="migracion-card">
           <div style={{ flex: 1, minWidth: 240 }}>
             <h4 style={{ margin: '0 0 2px', fontSize: 14, fontWeight: 700 }}>Importar / Migración</h4>
@@ -75,17 +78,18 @@ export function Configuracion() {
       )}
       {mostrarImportar ? (
         <div className="grid" style={{ gap: 10 }}>
-          <div><button type="button" className="btn ghost sm" onClick={() => setMostrarImportar(false)} data-testid="importar-cerrar">← Volver a Configuración</button></div>
+          {!seccion && <div><button type="button" className="btn ghost sm" onClick={() => setMostrarImportar(false)} data-testid="importar-cerrar">← Volver a Configuración</button></div>}
           <Importar />
         </div>
       ) : null}
 
-      <div className="card">
+      {(ver('empresa') || ver('origen')) && <div className="card">
+        {ver('empresa') && <>
         <h4 style={{ margin: '0 0 2px', fontSize: 14, fontWeight: 700 }}>Datos fiscales / empresa</h4>
         <div style={{ fontSize: 12.5, color: 'var(--ink-3)', marginBottom: 8 }}>
           Identidad de la empresa para recibos y manifiestos. La <b>configuración fiscal efectiva para el timbrado del CFDI</b>
           (certificados y emisor) la administra <b>Facturama</b>; estos datos <b>no</b> determinan automáticamente el origen de
-          paquetería (ese se configura abajo en <b>Origen de envíos</b>).
+          paquetería (ese está en <b>Origen de envíos</b>).
         </div>
 
         <div className="grid" style={{ gridTemplateColumns: '1fr 1fr', gap: 14 }}>
@@ -131,8 +135,10 @@ export function Configuracion() {
         <label style={label}>Logo (URL)</label>
         <input style={input} value={form.logo_url} onChange={set('logo_url')} placeholder="https://…/logo.png (opcional)" />
 
+        </>}
         {/* ORIGEN DE ENVÍOS: remitente de paquetería (neutral DHL/T1), independiente del fiscal. */}
-        <h4 style={{ margin: '26px 0 0', fontSize: 14, fontWeight: 700 }}>Origen de envíos (remitente de paquetería)</h4>
+        {ver('origen') && <>
+        <h4 style={{ margin: seccion ? '0' : '26px 0 0', fontSize: 14, fontWeight: 700 }}>Origen de envíos (remitente de paquetería)</h4>
         <p style={{ fontSize: 12.5, color: 'var(--ink-3)', marginTop: 4 }}>
           Dirección desde donde Renovacell entrega los paquetes a la paquetería. <b>DHL y otros proveedores de envío usarán estos
           datos como remitente.</b> Es independiente del domicilio fiscal (puede diferir, p. ej. por remodelación). Si queda
@@ -197,6 +203,7 @@ export function Configuracion() {
         <label style={label}>Correo</label>
         <input style={input} value={form.shipping_email} onChange={set('shipping_email')} placeholder="envios@renovacell.mx" type="email" />
 
+        </>}
         {/* CALIDAD VISUAL · con cambios sin guardar, la barra se queda fija abajo (antes quedaba al fondo de un formulario largo) */}
         <div className={'barra-guardar' + (dirty ? ' activa' : '')} style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 22 }}>
           {dirty && <span className="barra-guardar-tx">Tienes cambios sin guardar</span>}
@@ -206,16 +213,16 @@ export function Configuracion() {
           {saved && !dirty && <span style={{ fontSize: 13, color: 'var(--green-deep, #1e7a4b)' }}>Guardado ✓</span>}
           {errorGuardar && <span role="alert" style={{ fontSize: 13, color: 'var(--danger)' }}>No se guardó. {errorGuardar}</span>}
         </div>
-      </div>
+      </div>}
 
-      {hasSupabase && <PagosEnLineaEditor />}   {/* PAGOS EN LÍNEA · tarjeta en el portal: apagada hasta tener BanBajío */}
-      <BankAccountsEditor />
-      <TarjetasEditor />
-      {hasSupabase && <DiagnosticoT1Temporal />}   {/* TEMPORAL · diagnóstico T1 sandbox; se retira después */}
-      {hasSupabase && <AvisoIAEditor />}   {/* AVISO-IA · p. ej. «sucursal en remodelación»: manda sobre dirección y horario */}
-      {hasSupabase && <EntregaConfigEditor />}   {/* ENT-CFG · corte, fletes, C.P. locales, días, tránsito y sucursal (autoridad del servidor) */}
-      <EmpaquesEditor />
-      {hasSupabase && <HorarioYAlertas />}   {/* CC-7 · horario de atención comercial + CHV2-A umbrales (autoridad del servidor) */}
+      {ver('pagos_linea') && hasSupabase && <PagosEnLineaEditor />}   {/* PAGOS EN LÍNEA · tarjeta en el portal: apagada hasta tener BanBajío */}
+      {ver('cuentas') && <BankAccountsEditor />}
+      {ver('cuentas') && <TarjetasEditor />}
+      {ver('origen') && hasSupabase && <DiagnosticoT1Temporal />}   {/* TEMPORAL · diagnóstico T1 sandbox; se retira después */}
+      {ver('aviso') && hasSupabase && <AvisoIAEditor />}   {/* AVISO-IA · p. ej. «sucursal en remodelación»: manda sobre dirección y horario */}
+      {ver('entrega') && hasSupabase && <EntregaConfigEditor />}   {/* ENT-CFG · corte, fletes, C.P. locales, días, tránsito y sucursal (autoridad del servidor) */}
+      {ver('empaques') && <EmpaquesEditor />}
+      {!seccion && hasSupabase && <HorarioYAlertas />}   {/* CC-7 · horario de atención comercial + CHV2-A umbrales (autoridad del servidor) */}
     </div>
   )
 }
