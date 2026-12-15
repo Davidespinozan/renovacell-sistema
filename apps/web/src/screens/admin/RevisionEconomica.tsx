@@ -13,6 +13,7 @@ import { autorizarReembolso, pagarReembolso, type PaymentMethod } from '../../da
 import { confirmar, pedirTexto } from '../../app/dialogos'
 import { revisarDeclaracion as revisarPorDefecto } from '../../data/store/ordersStore'
 import { pedirAbrirPedido } from '../../data/store/ventasIntentStore'
+import { pedirFiltro } from '../../data/store/filtroInicial'
 import { Vacio, Cargando } from '../../app/EmptyState'
 import { ConciliacionTarjeta } from './ConciliacionTarjeta'   // CS-1A.6 · cobros con tarjeta (CyberSource) pendientes de conciliación
 
@@ -21,10 +22,12 @@ const ESTADO_PEDIDO: Record<string, string> = { cancelled: 'Cancelado', pending_
 
 export function RevisionEconomica({ cliente, revisar = revisarPorDefecto }: { cliente?: ClienteRevisionEconomica; revisar?: Revisar }) {
   const { role, setScreen } = useRole()
-  const autorizado = role === 'admin'   // Dirección y Facturación (billing → admin en la app); el servidor vuelve a validar
+  // 15 dic 2026 (dueño): Ventas también, solo con los casos de SUS pedidos (el servidor filtra y vuelve a validar).
+  const autorizado = role === 'admin' || role === 'pos'
+  const vendedor = role === 'pos'
   const rev = useRevisionEconomica(autorizado, cliente)
 
-  if (!autorizado) return <Aviso testid="revision-no-autorizado">Solo Dirección y Facturación pueden consultar la revisión económica.</Aviso>
+  if (!autorizado) return <Aviso testid="revision-no-autorizado">Solo Dirección, Facturación y Ventas pueden consultar la revisión económica.</Aviso>
   return (
     <div className="grid" style={{ gap: 16 }} data-testid="revision-economica">
       <div className="card">
@@ -37,7 +40,7 @@ export function RevisionEconomica({ cliente, revisar = revisarPorDefecto }: { cl
         </div>
       </div>
 
-      <ConciliacionTarjeta />
+      {!vendedor && <ConciliacionTarjeta />}
 
       {rev.estado === 'cargando' || rev.estado === 'inactivo' ? <div data-testid="revision-cargando"><Cargando filas={2} etiqueta="Cargando revisión económica…" /></div>
         : rev.estado === 'no_autorizado' ? <Aviso testid="revision-no-autorizado">{rev.mensaje}</Aviso>
@@ -48,7 +51,7 @@ export function RevisionEconomica({ cliente, revisar = revisarPorDefecto }: { cl
           </div>
         ) : rev.data.casos.length === 0 ? <Vacio icono="check" titulo="Sin casos abiertos" pista="No hay dinero ni declaraciones pendientes de decisión." data-testid="revision-vacia" />
         : <>
-            {rev.data.casos.map((c) => <Caso key={c.order_id} caso={c} revisar={revisar} recargar={rev.recargar} abrirEnVentas={() => { pedirAbrirPedido(c.order_id, c.folio); setScreen('av_ventas') }} />)}
+            {rev.data.casos.map((c) => <Caso key={c.order_id} caso={c} revisar={revisar} recargar={rev.recargar} abrirEnVentas={() => { if (vendedor) { pedirFiltro('mis_ventas', 'buscar:' + (c.folio ?? '')); setScreen('mis_ventas') } else { pedirAbrirPedido(c.order_id, c.folio); setScreen('av_ventas') } }} />)}
             <div className="ms" style={{ color: 'var(--ink-3)' }} data-testid="revision-nota-stripe">Anomalías de pago en línea (Stripe): todavía no disponibles en esta vista.</div>
           </>}
     </div>
@@ -60,6 +63,7 @@ function Aviso({ children, testid }: { children: React.ReactNode; testid: string
 }
 
 function Caso({ caso: c, revisar, recargar, abrirEnVentas }: { caso: CasoRevision; revisar: Revisar; recargar: () => Promise<void>; abrirEnVentas: () => void }) {
+  const { role } = useRole()
   const [abierto, setAbierto] = useState(false)
   const [modo, setModo] = useState<null | 'verificar' | 'rechazar'>(null)
   const [motivo, setMotivo] = useState('')
@@ -111,7 +115,7 @@ function Caso({ caso: c, revisar, recargar, abrirEnVentas }: { caso: CasoRevisio
       </div>
 
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
-        {conDeclaracion && <>
+        {conDeclaracion && role === 'admin' && <>
           <button type="button" className="btn sm" disabled={busy} onClick={() => void prepararVerificacion()} data-testid="revision-verificar"><Check size={14} /> Verificar comprobante…</button>
           <button type="button" className="btn ghost sm" disabled={busy} onClick={() => { setMsg(null); setModo('rechazar') }} data-testid="revision-rechazar"><X size={14} /> Rechazar…</button>
         </>}
@@ -172,6 +176,7 @@ function Lista({ titulo, items, vacio }: { titulo: string; items: string[]; vaci
 // ── ¿QUÉ PASÓ CON ESTE DINERO? (15 dic 2026, David) ─────────────────────────────────────────────────────────────────
 // Lo que antes había que averiguar en la base: pedidos del mismo cliente de esos días, su monto y cómo se pagaron.
 function QuePasoConElDinero({ caso: c, recargar }: { caso: CasoRevision; recargar: () => Promise<void> }) {
+  const { role } = useRole()
   const [d, setD] = useState<Destinos | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -238,7 +243,9 @@ function QuePasoConElDinero({ caso: c, recargar }: { caso: CasoRevision; recarga
         </>
       ) : <div className="rev-sub">No hay otros pedidos de este cliente en esas fechas.</div>)}
       <div className="rev-otra">
-        <button type="button" className="btn ghost sm" disabled={busy} onClick={() => void devolver()} data-testid="rev-devolver"><Undo2 size={14} /> No se recapturó: hay que devolvérselo</button>
+        {role === 'admin'
+          ? <button type="button" className="btn ghost sm" disabled={busy} onClick={() => void devolver()} data-testid="rev-devolver"><Undo2 size={14} /> No se recapturó: hay que devolvérselo</button>
+          : <span className="ms" style={{ color: 'var(--ink-3)' }} data-testid="rev-devolver-direccion">Si no se recapturó y hay que devolverle el dinero, la devolución la autoriza Dirección.</span>}
       </div>
       {err && <div role="alert" className="rev-err">{err}</div>}
       {hecho && <div role="status" className="rev-ok">{hecho}</div>}
@@ -282,10 +289,10 @@ function DevolucionesPendientes({ caso: c, recargar }: { caso: CasoRevision; rec
             {r.motivo && <div className="rev-cobros">Motivo: {r.motivo}</div>}
           </div>
           <div className="rev-destino-btns">
-            <select value={metodo[r.refund_id] ?? 'transferencia'} onChange={(e) => setMetodo({ ...metodo, [r.refund_id]: e.target.value as PaymentMethod })} aria-label="Cómo se le devolvió" className="rev-select">
+            {role === 'admin' && <select value={metodo[r.refund_id] ?? 'transferencia'} onChange={(e) => setMetodo({ ...metodo, [r.refund_id]: e.target.value as PaymentMethod })} aria-label="Cómo se le devolvió" className="rev-select">
               <option value="transferencia">Por transferencia</option><option value="efectivo">En efectivo</option><option value="tarjeta">A su tarjeta</option>
-            </select>
-            <button type="button" className="btn btn-primary sm" disabled={busy} onClick={() => void entregar(r.refund_id, r.monto)} data-testid="rev-entregada"><Check size={14} /> Ya se le devolvió</button>
+            </select>}
+            {role === 'admin' && <button type="button" className="btn btn-primary sm" disabled={busy} onClick={() => void entregar(r.refund_id, r.monto)} data-testid="rev-entregada"><Check size={14} /> Ya se le devolvió</button>}
             {role === 'admin' && <button type="button" className="btn ghost sm" disabled={busy} onClick={() => void anular(r.refund_id, r.monto)} data-testid="rev-anular"><Ban size={14} /> No había que devolver</button>}
           </div>
         </div>

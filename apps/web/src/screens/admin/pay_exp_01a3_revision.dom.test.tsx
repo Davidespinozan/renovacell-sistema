@@ -65,7 +65,8 @@ describe('PAY-EXP-01A-3 · estados', () => {
     render(<RevisionEconomica cliente={falso([{ data: null, error: { message: 'NO_AUTORIZADO: solo Dirección' } }]).c} />); await esperar()
     expect(screen.getByTestId('revision-no-autorizado')).toHaveTextContent('Solo Dirección y Facturación')
   })
-  it.each(['pos', 'doctor', 'warehouse'])('rol %s: ni siquiera consulta (y el servidor también lo negaría)', async (rol) => {
+  it.each(['doctor', 'warehouse'])   // 15 dic 2026: Ventas (pos) sí consulta, solo sus pedidos
+  ('rol %s: ni siquiera consulta (y el servidor también lo negaría)', async (rol) => {
     srv.role = rol
     const f = falso([{ data: rev([caso()]), error: null }])
     render(<RevisionEconomica cliente={f.c} />); await esperar()

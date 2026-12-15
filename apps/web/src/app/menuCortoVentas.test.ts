@@ -13,8 +13,8 @@ const ANTES = ['caja', 'links_pago', 'mis_ventas', 'clientes', 'seguimientos', '
 describe('menú corto de Ventas', () => {
   it('vendedor: Vender (3) y Mi cartera (Clientes, Seguimiento, Herramientas, Conversaciones)', () => {
     const n = nav('pos', VENDEDOR)
-    expect(n.map((x) => x.key)).toEqual(['inicio', 'comun', 'chat', 'caja', 'links_pago', 'mis_ventas', 'mis_comisiones', 'av_fin', 'clientes', 'g_seg_ven', 'g_herr_ven', 'asesorias'])
-    expect(n.filter((x) => x.section === 'Vender').map((x) => x.label)).toEqual(['Punto de venta', 'Cobrar pedidos', 'Mis ventas', 'Mis comisiones', 'Facturar'])
+    expect(n.map((x) => x.key)).toEqual(['inicio', 'comun', 'chat', 'caja', 'links_pago', 'mis_ventas', 'mis_comisiones', 'av_revision', 'av_fin', 'clientes', 'g_seg_ven', 'g_herr_ven', 'asesorias'])
+    expect(n.filter((x) => x.section === 'Vender').map((x) => x.label)).toEqual(['Punto de venta', 'Cobrar pedidos', 'Mis ventas', 'Mis comisiones', 'Revisión económica', 'Facturar'])
     expect(n.filter((x) => x.section === 'Mi cartera').map((x) => x.label)).toEqual(['Clientes', 'Seguimiento', 'Herramientas', 'Conversaciones'])
   })
   it('todo lo que tenía en el menú sigue alcanzable y abre su pestaña', () => {

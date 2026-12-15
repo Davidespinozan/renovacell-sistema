@@ -22,7 +22,7 @@ describe('motivo en el seguimiento de la venta', () => {
     const { readFileSync } = await import('node:fs')
     const mis = readFileSync(new URL('../../screens/sales/MisVentas.tsx', import.meta.url), 'utf8')
     const det = readFileSync(new URL('../../screens/admin/VentasDetalle.tsx', import.meta.url), 'utf8')
-    expect(mis).toContain('sin ubicación: «${s.sin_ubicacion}»')
+    expect(mis).toContain('<VentanaVenta')   // 15 dic 2026: Mis ventas abre la ventana de la venta (la de abajo)
     expect(det).toContain('sin ubicación: «${s.sin_ubicacion}»')
   })
 })

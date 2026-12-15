@@ -81,7 +81,7 @@ describe('dónde se ve y quién lo puede ver', () => {
   const leer = (ruta: string) => readFileSync(resolve(__dirname, '..', ruta), 'utf8')
   it('está en la venta de Dirección y en Mis ventas del vendedor', () => {
     expect(leer('screens/admin/VentasDetalle.tsx')).toContain('<AvisosDelPedido orderId={order.id} />')
-    expect(leer('screens/sales/MisVentas.tsx')).toContain('<AvisosDelPedido orderId={o.id} />')
+    expect(leer('screens/sales/MisVentas.tsx')).toContain('<VentanaVenta')   // 15 dic 2026: Mis ventas abre la misma ventana
   })
   it('la función de la base es de solo lectura y no amplía lo que ve Ventas', () => {
     const sql = readFileSync(resolve(__dirname, '../../../../supabase/migrations/20270408070000_avisos_del_pedido.sql'), 'utf8')
