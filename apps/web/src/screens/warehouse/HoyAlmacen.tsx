@@ -350,42 +350,42 @@ export function HoyAlmacen({ encabezado }: { encabezado?: (kpis: React.ReactNode
         <Vacio icono="check" titulo={filtro === 'todos' ? 'Nada pendiente por ahora.' : 'Nada en esta parte de la fila.'} pista={filtro === 'todos' ? 'Los pedidos pagados aparecen aquí para prepararlos y enviarlos.' : 'Toca «Todos» para ver la fila completa.'} />
       ) : (
         <div className={'hoy-md' + (ancho ? '' : ' hoy-md--solo')}>
-          <div className="tasklist hoy-lista" data-testid="hoy-lista">
+          <div className="md-bloques" data-testid="hoy-lista">{/* 15 dic 2026 (David): cada grupo en su recuadro, con respiro entre ellos */}
             {grupos.map((g) => (
-              <React.Fragment key={g.titulo + g.items[0].id}>
+              <div key={g.titulo + g.items[0].id} className="tasklist hoy-lista md-bloque">
                 <div className="hoy-grupo" data-testid="hoy-grupo"><Icon name="clock" /> {g.titulo} <span>({g.items.length})</span>{(() => {
                   // Los que ya están preparados y se vendieron con chofer, todavía sin asignar. Con dos o más, un solo botón.
                   const listos = g.items.filter((o) => o.__accion.tipo === 'enviar' && metodoSugerido(entregaDe(o)) === 'chofer' && !notas[o.id]?.esperar)
                   return listos.length >= 2 ? <button type="button" className="btn sm hoy-lote" onClick={() => setLote({ pedidos: listos, salida: g.titulo })} data-testid="hoy-lote">Entregar los {listos.length} al chofer</button> : null
                 })()}</div>
                 {g.items.map((o) => renglon(o.id, o, pasoDe(o)))}
-              </React.Fragment>
+              </div>
             ))}
             {verRecoger && (
-              <>
+              <div className="tasklist hoy-lista md-bloque">
                 <div className="hoy-grupo" data-testid="hoy-grupo-recoger"><Icon name="box" /> Esperan a que el cliente los recoja <span>({recoger.length})</span></div>
                 {recoger.map((o) => renglon('r:' + o.id, o, { texto: 'Listo para recoger', pill: 'p-ok' }))}
-              </>
+              </div>
             )}
             {verEspera && (
-              <>
+              <div className="tasklist hoy-lista md-bloque">
                 <div className="hoy-grupo" data-testid="hoy-grupo-espera"><Icon name="clock" /> Esperan el cobro para prepararse <span>({esperanCobro.length})</span></div>
                 {esperanCobro.map((o) => renglon('e:' + o.id, o, { texto: 'Espera cobro', pill: 'p-neu' }))}
-              </>
+              </div>
             )}
             {esperaProducto.length > 0 && (filtro === 'todos' || filtro === 'preparar') && (
-              <>
+              <div className="tasklist hoy-lista md-bloque">
                 <button type="button" className="hoy-grupo" style={{ width: '100%', cursor: 'pointer', textAlign: 'left', background: 'none', border: 0 }} onClick={() => setVerSinProducto((v) => !v)} aria-expanded={verSinProducto} data-testid="hoy-grupo-sin-producto">
                   <Icon name="box" /> Esperan producto: no hay en inventario <span>({esperaProducto.length})</span> <span style={{ marginLeft: 'auto', fontWeight: 600 }}>{verSinProducto ? 'Ocultar' : 'Ver'}</span>
                 </button>
                 {verSinProducto && esperaProducto.map((o) => renglon('p:' + o.id, o, { texto: 'Espera producto', pill: 'p-neu' }))}
-              </>
+              </div>
             )}
             {verCamino && (
-              <>
+              <div className="tasklist hoy-lista md-bloque">
                 <div className="hoy-grupo" data-testid="hoy-grupo-camino"><Icon name="truck" /> En camino, sin confirmar entrega <span>({enCamino.length})</span></div>
                 {enCamino.map((o) => renglon('c:' + o.id, o, { texto: envioDe[o.id]?.driver_id ? `Con ${driverName(envioDe[o.id]?.driver_id ?? null)}` : 'En camino', pill: 'p-blue' }))}
-              </>
+              </div>
             )}
           </div>
           {ancho && (

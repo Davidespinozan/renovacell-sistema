@@ -17,6 +17,13 @@ export interface Renglon {
   antes?: React.ReactNode
 }
 
+/** Tramos consecutivos con el mismo grupo (la lista viene ordenada por grupo). */
+function bloques<T>(items: T[], grupo: (x: T) => string): Array<{ g: string | null; xs: T[] }> {
+  const out: Array<{ g: string | null; xs: T[] }> = []
+  for (const x of items) { const g = grupo(x); const u = out[out.length - 1]; if (u && u.g === g) u.xs.push(x); else out.push({ g, xs: [x] }) }
+  return out
+}
+
 export function ListaDetalle<T>({ items, clave, renglon, detalle, testid = 'md', etiqueta = 'Pedido elegido', grupo }: {
   /** Encabezado de grupo (la lista debe venir ordenada por grupo): se pinta cuando cambia. */
   grupo?: (x: T) => string
@@ -37,13 +44,12 @@ export function ListaDetalle<T>({ items, clave, renglon, detalle, testid = 'md',
 
   return (
     <div className={'hoy-md' + (ancho ? '' : ' hoy-md--solo')} data-testid={testid}>
-      <div className="tasklist hoy-lista" data-testid={`${testid}-lista`}>
-        {items.map((x, i) => {
+      {/* 15 dic 2026 (David: «separación ligera entre secciones en vez de un cuadro grandote»): con grupos, cada grupo es
+          su propio recuadro, con su título claro arriba y un respiro entre uno y otro. */}
+      <div className={grupo ? 'md-bloques' : 'tasklist hoy-lista'} data-testid={`${testid}-lista`}>
+        {(grupo ? bloques(items, grupo) : [{ g: null as string | null, xs: items }]).map(({ g, xs }) => {
+          const filas = xs.map((x) => {
           const k = clave(x); const r = renglon(x); const abierta = elegida === k
-          const g = grupo ? grupo(x) : null
-          const cabecera = g != null && (i === 0 || grupo!(items[i - 1]) !== g)
-            ? <div className="md-grupo" data-testid={`${testid}-grupo`}>{g} <span className="md-grupo-n">· {items.filter((y) => grupo!(y) === g).length}</span></div>
-            : null
           const cuerpo = (
             <>
               <span className="taskrow-tx">
@@ -58,13 +64,16 @@ export function ListaDetalle<T>({ items, clave, renglon, detalle, testid = 'md',
           const clases = 'taskrow hoy-renglon md-renglon' + (abierta ? ' hoy-renglon--sel' : '')
           return (
             <React.Fragment key={k}>
-              {cabecera}
               {r.antes
                 ? <div className={clases + ' md-renglon--con'} data-testid={`${testid}-fila-${k}`}>{r.antes}<button type="button" className="md-abrir" aria-pressed={abierta} onClick={() => tocar(k)} data-testid={`${testid}-abrir-${k}`}>{cuerpo}</button></div>
                 : <button type="button" className={clases} aria-pressed={abierta} onClick={() => tocar(k)} data-testid={`${testid}-abrir-${k}`}>{cuerpo}</button>}
               {!ancho && abierta && <div className="md-abierto" data-testid={`${testid}-detalle`}>{detalle(x)}</div>}
             </React.Fragment>
           )
+          })
+          return grupo
+            ? <div key={g ?? ''} className="tasklist hoy-lista md-bloque"><div className="md-grupo" data-testid={`${testid}-grupo`}>{g} <span className="md-grupo-n">· {xs.length}</span></div>{filas}</div>
+            : <React.Fragment key="todo">{filas}</React.Fragment>
         })}
       </div>
       {ancho && (

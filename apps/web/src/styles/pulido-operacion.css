@@ -414,10 +414,12 @@
 @media (max-width:700px){.pv-sum{grid-template-columns:minmax(0,1fr) auto !important}.pv-sum .pv-num:nth-of-type(3),.pv-sum .pv-num:nth-of-type(4){display:none}.pv-det,.pv-2,.pv-2--ancho,.pv-3{grid-template-columns:1fr}}
 .hoy-le-toca--esperar{background:var(--ds-danger-bg);color:var(--ds-danger)}
 /* 15 dic 2026 (David): encabezados de grupo en verde oscuro para que no se confundan con el fondo de los renglones. */
-.md-grupo{padding:8px 14px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--card);background:var(--green-deep)}
-.md-grupo .md-grupo-n{font-weight:600;opacity:.8}
-.hoy-grupo:not(button){background:var(--green-deep);color:var(--card);border-top-color:var(--green-deep)}
-.hoy-grupo:not(button) svg,.hoy-grupo:not(button) span{color:var(--card);opacity:.85}
+.md-bloques{display:grid;gap:12px;align-content:start;min-width:0}
+.md-bloque{margin:0}
+.md-grupo{padding:10px 14px 8px;font-size:13px;font-weight:700;color:var(--green-deep);background:var(--card);border-bottom:1px solid var(--line)}
+.md-grupo .md-grupo-n{font-weight:500;color:var(--ink-3)}
+.md-bloque > .hoy-grupo:first-child{background:var(--card);color:var(--green-deep);font-size:13px;font-weight:700;border-top:0;border-bottom:1px solid var(--line)}
+.md-bloque > .hoy-grupo:first-child svg{color:var(--green-deep)}
 /* Existencias (15 dic 2026): el aviso del producto como texto de color en el segundo renglón, sin etiqueta. */
 .inv-row-aviso{font-weight:600;background:none !important;padding:0 !important}
 .inv-row-aviso.p-warn{color:var(--warn)}
