@@ -23,6 +23,13 @@ function saneaNombre(name: string | undefined, format: CfdiFormat): string {
 }
 
 // Devuelve true si la descarga se disparó; false si hubo error (ya notificado).
+// Ver la factura sin descargarla (15 dic 2026, David): el PDF como Blob para mostrarlo en el sistema.
+export async function obtenerCfdiPdf(orderId: string, docId?: string): Promise<Blob | null> {
+  const { data, error } = await supabase.functions.invoke('cfdi-download', { body: { order_id: orderId, format: 'pdf', ...(docId ? { doc_id: docId } : {}) } })
+  if (error || !data?.base64) return null
+  return new Blob([base64ToArrayBuffer(data.base64 as string)], { type: 'application/pdf' })
+}
+
 export async function downloadCfdi(orderId: string, format: CfdiFormat, docId?: string): Promise<boolean> {
   const { data, error } = await supabase.functions.invoke('cfdi-download', { body: { order_id: orderId, format, ...(docId ? { doc_id: docId } : {}) } })
   if (error || !data?.base64) {

@@ -9,7 +9,7 @@ import { avisar, pedirTexto } from '../../app/dialogos'   // CALIDAD VISUAL · d
 import { Vacio } from '../../app/EmptyState'
 import React, { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { subscribe as subscribeCompany, getSnapshot as getCompany, currentCompany } from '../../data/store/companyStore'   // público en general: CP y correo del emisor
-import { Receipt, FileText, FileCheck2, BadgeDollarSign, Clock, X, Download, Mail, Ban, RefreshCw, MessageCircle, AlertTriangle } from 'lucide-react'
+import { Receipt, FileText, FileCheck2, Eye, BadgeDollarSign, Clock, X, Download, Mail, Ban, RefreshCw, MessageCircle, AlertTriangle } from 'lucide-react'
 import { money, fmtDate } from '../../lib/format'
 import { cantidadVista } from '../../lib/cajas'   // CAJAS-MEDIOS
 import { useAllOrders, type OrderWithItems } from '../../data/hooks/useOrders'
@@ -33,7 +33,7 @@ import { FacturarEnPartes } from './FacturarEnPartes'   // FACTURAR EN PARTES (2
 import { CorregirFactura } from './CorregirFactura'   // CORREGIR Y VOLVER A TIMBRAR (4 dic 2026)
 import { explicarFallo, sePuedeCorregir } from '../../data/ops/facturaCorregir'
 import { hayPartesVivas, partesFiscales, type ParteFiscal } from '../../data/ops/facturaPartes'
-import { downloadCfdi } from '../../data/ops/cfdiDownload'
+import { downloadCfdi, obtenerCfdiPdf } from '../../data/ops/cfdiDownload'
 import { sendCfdi, emailValido } from '../../data/ops/cfdiSend'
 import { enlacesFactura, textoFacturaWhatsApp, type EnlaceFactura } from '../../data/ops/autofactura'
 import { whatsappCon } from '../../data/ops/busqueda'
@@ -378,6 +378,16 @@ export function BillDetail({ order, productsById, clientName, clientEmail = '', 
     try { const s = await refreshCancelStatus(order.id); if (s) setCancelState(s) } finally { setRefreshing(false) }
   }
   const [downloading, setDownloading] = useState<'xml' | 'pdf' | null>(null)
+  const [viendo, setViendo] = useState(false)
+  const [pdfUrl, setPdfUrl] = useState<string | null>(null)
+  useEffect(() => () => { if (pdfUrl) URL.revokeObjectURL(pdfUrl) }, [pdfUrl])
+  const verPdf = async () => {
+    setViendo(true)
+    try {
+      const b = await obtenerCfdiPdf(order.id)
+      if (b) setPdfUrl(URL.createObjectURL(b)); else void avisar('No se pudo abrir la factura. Intenta de nuevo o descárgala.')
+    } finally { setViendo(false) }
+  }
   const bajarCfdi = async (fmt: 'xml' | 'pdf') => {
     if (downloading) return // impide doble clic durante cada descarga
     setDownloading(fmt)
@@ -550,6 +560,9 @@ export function BillDetail({ order, productsById, clientName, clientEmail = '', 
                 </div>
                 {descargable && (
                   <div className="fd2-hero-btns">
+                    <button className="btn btn-primary sm" type="button" disabled={viendo} onClick={() => void verPdf()} data-testid="fact-ver">
+                      <Eye size={15} /> {viendo ? 'Abriendo…' : 'Ver factura'}
+                    </button>
                     <button className="btn ghost sm" type="button" disabled={downloading !== null} onClick={() => bajarCfdi('pdf')}>
                       <Download size={15} /> {downloading === 'pdf' ? 'Descargando…' : 'Descargar PDF'}
                     </button>
@@ -800,6 +813,21 @@ export function BillDetail({ order, productsById, clientName, clientEmail = '', 
 
         </div>
       </div>
+      {pdfUrl && (
+        <div className="overlay fact-visor-fondo" onClick={(e) => { e.stopPropagation(); setPdfUrl(null) }} data-testid="fact-visor">
+          <div className="modal fact-visor" onClick={(e) => e.stopPropagation()}>
+            <div className="mhead">
+              <div><h3>Factura {order.external_ref}</h3><div className="ms">{clientName}</div></div>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                <a className="btn ghost sm" href={pdfUrl} target="_blank" rel="noreferrer">Abrir en otra pestaña</a>
+                <button className="btn ghost sm" type="button" disabled={downloading !== null} onClick={() => bajarCfdi('pdf')}><Download size={15} /> Descargar</button>
+                <button className="mclose" type="button" onClick={() => setPdfUrl(null)} aria-label="Cerrar"><X size={16} /></button>
+              </div>
+            </div>
+            <iframe className="fact-visor-pdf" src={pdfUrl} title={`Factura ${order.external_ref}`} />
+          </div>
+        </div>
+      )}
     </div>
   )
 }
