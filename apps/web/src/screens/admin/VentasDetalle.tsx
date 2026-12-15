@@ -57,7 +57,7 @@ import { enPeriodo, hoyNegocio, rangoPeriodo, type PeriodoRapido } from '../../d
 import { entregaDeVenta, TIPO_ENTREGA_TEXTO, type TipoEntregaVenta } from '../../data/ops/entrega'   // ENTREGA EN VENTAS
 import { extrasDe, nombrePaqueteriaExtra } from '../../data/ops/enviosExtra'
 import { orderAddress, formatAddress } from '../../data/ops/shippingAddress'
-import { etapaSeguimiento, seguimientoDe, fechaHora, useSeguimiento, type EtapaSeguimiento } from '../../data/ops/seguimientoVenta'   // SEGUIMIENTO (Roberto, 26 nov)
+import { etapaSeguimiento, seguimientoDe, fechaHora, textoIncidente, useSeguimiento, type EtapaSeguimiento } from '../../data/ops/seguimientoVenta'   // SEGUIMIENTO (Roberto, 26 nov)
 
 type ChannelFilter = 'todos' | CanalVenta
 type EntregaFilter = 'todos' | TipoEntregaVenta
@@ -417,7 +417,7 @@ function SeguimientoDeLaVenta({ order }: { order: OrderWithItems }) {
         <div key={k}>✓ {k}: {fechaHora(at)}{extra ? <span style={{ color: 'var(--ink-2)' }}> · {extra}</span> : null}</div>
       ))}
       {!s.empacado_at && !s.salio_at && !s.entregado_at && <div style={{ color: 'var(--ink-2)' }}>Aún en almacén: no se ha empacado.</div>}
-      {s.incidente && <div style={{ color: 'var(--dang, #b42318)' }}>Incidente: {s.incidente}</div>}
+      {textoIncidente(s.incidente) && <div style={{ color: typeof s.incidente === 'object' && s.incidente?.resolved ? 'var(--ink-2)' : 'var(--dang, #b42318)' }} data-testid="venta-incidente">Incidente: {textoIncidente(s.incidente)}</div>}
     </div>
   )
 }

@@ -9,3 +9,13 @@ describe('En camino para Ventas (15 dic 2026)', () => {
     expect(textoEnCamino(undefined)).toBeNull()
   })
 })
+
+import { textoIncidente } from './seguimientoVenta'
+describe('Incidente del chofer como texto (15 dic 2026, S432284 tumbaba la ventana)', () => {
+  it('objeto → texto; texto → igual; nada → null', () => {
+    expect(textoIncidente({ at: '2026-12-08T00:39:07Z', note: null, type: 'Cliente ausente', resolved: true, resolved_on_delivery: true })).toBe('Cliente ausente (resuelto al entregar)')
+    expect(textoIncidente({ type: 'Dirección incorrecta', note: 'no hay número', resolved: false })).toBe('Dirección incorrecta · no hay número')
+    expect(textoIncidente('Paquete dañado')).toBe('Paquete dañado')
+    expect(textoIncidente(null)).toBeNull()
+  })
+})
