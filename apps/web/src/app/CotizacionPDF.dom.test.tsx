@@ -34,14 +34,18 @@ describe('<CotizacionView>', () => {
 })
 
 describe('<BotonCotizacionPDF>', () => {
-  it('abre imprimir con el folio como nombre del archivo y limpia al terminar', async () => {
-    const print = vi.fn(); window.print = print
+  it('descarga el PDF membretado como archivo con el folio en el nombre', async () => {
+    const urls: string[] = []
+    URL.createObjectURL = vi.fn(() => { urls.push('blob:x'); return 'blob:x' }) as typeof URL.createObjectURL
+    URL.revokeObjectURL = vi.fn()
+    const clics: string[] = []
+    const orig = HTMLAnchorElement.prototype.click
+    HTMLAnchorElement.prototype.click = function (this: HTMLAnchorElement) { clics.push(this.download) }
+    globalThis.fetch = vi.fn(async () => ({ ok: false })) as unknown as typeof fetch
     render(<BotonCotizacionPDF cot={cot} cliente="Fernanda" />)
     fireEvent.click(screen.getByTestId('cotizacion-pdf-boton'))
-    await waitFor(() => expect(print).toHaveBeenCalled())
-    expect(document.title).toBe('Cotización COT-0042')
-    expect(document.body.classList.contains('printing-remision')).toBe(true)
-    window.dispatchEvent(new Event('afterprint'))
-    await waitFor(() => expect(document.body.classList.contains('printing-remision')).toBe(false))
+    await waitFor(() => expect(clics).toHaveLength(1), { timeout: 5000 })
+    expect(clics[0]).toBe('Cotizacion COT-0042 Fernanda.pdf')
+    HTMLAnchorElement.prototype.click = orig
   })
 })

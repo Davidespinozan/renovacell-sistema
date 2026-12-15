@@ -1,10 +1,12 @@
 // COTIZACIÓN EN PDF (14 dic 2026, Alejandra: «¿no se puede descargar en PDF una cotización?»). Antes solo salía como
 // texto por WhatsApp o correo. Ahora la misma hoja con marca que la nota de venta: cliente, productos con precio,
 // total, vigencia y la nota; se imprime o se guarda en PDF desde el navegador (el nombre del archivo es el folio).
-import React, { useEffect, useState } from 'react'
-import { createPortal } from 'react-dom'
+import React, { useCallback, useState } from 'react'
 import { Icon } from './icons'
-import { BrandLogo } from './BrandLogo'
+import { BrandLogo, useBrandLogo } from './BrandLogo'
+import { pdfCotizacion, descargarArchivo } from './cotizacionArchivo'
+import { useRoleOpcional } from '../auth/RoleContext'
+import { toast } from './Toast'
 import { LEMA_MARCA } from './NotaVenta'
 import { money, fmtDate } from '../lib/format'
 import { montoEnLetras } from '../lib/enLetras'
@@ -66,27 +68,25 @@ export function CotizacionView({ cot, cliente }: { cot: CotizacionParaPDF; clien
   )
 }
 
-/** Botón «PDF»: abre directo el cuadro de imprimir del navegador, donde se elige «Guardar como PDF». */
-export function BotonCotizacionPDF({ cot, cliente, className = 'btn ghost sm', etiqueta = 'PDF' }: { cot: CotizacionParaPDF; cliente?: string | null; className?: string; etiqueta?: string }) {
-  const [imprimiendo, setImprimiendo] = useState(false)
-  useEffect(() => {
-    if (!imprimiendo) return
-    const tituloPrevio = document.title
-    const fin = () => { document.title = tituloPrevio; document.body.classList.remove('printing-remision'); window.removeEventListener('afterprint', fin); setImprimiendo(false) }
-    const cuadro = requestAnimationFrame(() => requestAnimationFrame(() => {
-      document.title = `Cotización ${cot.folio}`
-      document.body.classList.add('printing-remision')
-      window.addEventListener('afterprint', fin)
-      window.print()
-    }))
-    return () => { cancelAnimationFrame(cuadro); document.title = tituloPrevio; document.body.classList.remove('printing-remision'); window.removeEventListener('afterprint', fin) }
-  }, [imprimiendo, cot.folio])
+/** Arma el PDF membretado de una cotización (el mismo para descargar y para mandar por el chat). */
+export function useArmarPdfCotizacion(): (cot: CotizacionParaPDF, cliente?: string | null, atiende?: string | null) => Promise<File> {
+  const { data: products } = useProducts()
+  const logoUrl = useBrandLogo()
+  const quien = useRoleOpcional()?.user?.name ?? null
+  return useCallback((cot, cliente, atiende) => pdfCotizacion({ cot, cliente, products, empresa: currentCompany(), logoUrl, atiende: atiende ?? quien }), [products, logoUrl, quien])
+}
+
+/** Botón «PDF» (15 dic 2026): descarga el PDF membretado como archivo (antes abría el cuadro de imprimir). */
+export function BotonCotizacionPDF({ cot, cliente, atiende, className = 'btn ghost sm', etiqueta = 'PDF' }: { cot: CotizacionParaPDF; cliente?: string | null; atiende?: string | null; className?: string; etiqueta?: string }) {
+  const armar = useArmarPdfCotizacion()
+  const [armando, setArmando] = useState(false)
+  const bajar = async () => {
+    setArmando(true)
+    try { descargarArchivo(await armar(cot, cliente, atiende)) } catch (e) { console.warn('[cotización] pdf', e); toast('No se pudo armar el PDF. Intenta de nuevo.') } finally { setArmando(false) }
+  }
   return (
-    <>
-      <button type="button" className={className} disabled={imprimiendo} onClick={() => setImprimiendo(true)} title="Imprimir o guardar en PDF" data-testid="cotizacion-pdf-boton">
-        <Icon name="download" style={{ width: 13, height: 13 }} /> {etiqueta}
-      </button>
-      {imprimiendo && createPortal(<div className="remision-print-root"><CotizacionView cot={cot} cliente={cliente} /></div>, document.body)}
-    </>
+    <button type="button" className={className} disabled={armando} onClick={() => void bajar()} title="Descargar la cotización en PDF" data-testid="cotizacion-pdf-boton">
+      <Icon name="download" style={{ width: 13, height: 13 }} /> {armando ? 'Armando…' : etiqueta}
+    </button>
   )
 }

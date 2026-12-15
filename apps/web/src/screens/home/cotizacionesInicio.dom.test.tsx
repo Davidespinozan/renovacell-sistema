@@ -7,7 +7,7 @@ import { resolve } from 'node:path'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, cleanup, waitFor, within } from '@testing-library/react'
 
-vi.mock('../../auth/RoleContext', () => ({ useRole: () => ({ user: { name: 'Alejandra' } }) }))
+vi.mock('../../auth/RoleContext', () => ({ useRole: () => ({ user: { name: 'Alejandra' } }), useRoleOpcional: () => ({ user: { name: 'Alejandra' } }) }))
 vi.mock('../../app/Toast', () => ({ toast: vi.fn() }))
 vi.mock('../../app/dialogos', () => ({ confirmar: vi.fn(async () => true) }))
 const nuevoPedido = vi.hoisted(() => ({ props: null as null | Record<string, unknown> }))

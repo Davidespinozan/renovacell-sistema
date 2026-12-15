@@ -16,7 +16,7 @@ import { cotizaciones as clientePorDefecto, textoCotizacion, type ClienteCotizac
 import type { ClienteChat } from '../../data/ops/chat'
 import { whatsappCon } from '../../data/ops/busqueda'
 import { capitalizarNombre, primerNombre } from '../../lib/nombres'
-import { BotonCotizacionPDF } from '../../app/CotizacionPDF'
+import { BotonCotizacionPDF, useArmarPdfCotizacion } from '../../app/CotizacionPDF'
 
 export function NuevaCotizacion({ customer, conversationId, chat, onClose, onCreada, cliente = clientePorDefecto, acoplado = false, oculto = false, initialCart, reemplaza }: {
   /** EDITAR COTIZACIÓN (5 dic 2026, Roberto): se arma con lo de esa cotización; al guardar sale una nueva (precios del día,
@@ -75,13 +75,20 @@ export function NuevaCotizacion({ customer, conversationId, chat, onClose, onCre
     }
     setHecha(r.data); borrarBorrador(claveBorrador); onCreada?.(r.data)
   }
+  const armarPdf = useArmarPdfCotizacion()
   const porChat = async () => {
     if (!hecha || !chat || !conversationId) return
     setOcupado(true); setMsg(null)
     const e = await chat.enviar(conversationId, textoCotizacion(hecha, primerNombre(capitalizarNombre(customer.name)) || undefined))
-    if (e.ok) await cliente.enviar(hecha.id, 'chat')
+    if (!e.ok) { setOcupado(false); setMsg({ ok: false, texto: `No se pudo mandar por el chat: ${e.error.mensaje}` }); return }
+    await cliente.enviar(hecha.id, 'chat')
+    // 15 dic 2026 (David): además del texto, el PDF membretado como archivo en la misma conversación.
+    let pdf: { ok: boolean; error?: { mensaje: string } }
+    try { pdf = await chat.archivo(conversationId, await armarPdf(hecha, customer.name), 'application/pdf') }
+    catch { pdf = { ok: false, error: { mensaje: 'no se pudo armar el PDF' } } }
     setOcupado(false)
-    setMsg(e.ok ? { ok: true, texto: 'Se la mandaste por este chat.' } : { ok: false, texto: `No se pudo mandar por el chat: ${e.error.mensaje}` })
+    setMsg(pdf.ok ? { ok: true, texto: 'Se la mandaste por este chat, con su PDF.' }
+      : { ok: false, texto: `Se mandó el texto, pero el PDF no: ${pdf.error?.mensaje ?? 'intenta de nuevo'}. Puedes descargarlo y arrastrarlo al chat.` })
   }
   // COTIZAR DESDE INICIO (28 nov 2026) · fuera del chat, se manda por WhatsApp con el texto listo.
   const porWhatsApp = () => {
@@ -148,10 +155,10 @@ export function NuevaCotizacion({ customer, conversationId, chat, onClose, onCre
                 <li className="tot"><span>Total</span><b className="mono">{money(hecha.total)}</b></li>
               </ul>
               <div className="cot-envio">
-                {chat && conversationId ? <button type="button" className="btn" disabled={ocupado} onClick={() => void porChat()} data-testid="cot-chat"><Send size={15} /> Mandar por este chat</button>
+                {chat && conversationId ? <button type="button" className="btn" disabled={ocupado} onClick={() => void porChat()} data-testid="cot-chat"><Send size={15} /> Mandar por este chat (con PDF)</button>
                   : <button type="button" className="btn" disabled={ocupado} onClick={porWhatsApp} data-testid="cot-whatsapp"><Send size={15} /> Mandar por WhatsApp</button>}
                 <button type="button" className="btn ghost" disabled={ocupado} onClick={() => void porCorreo()} data-testid="cot-correo"><Mail size={15} /> Mandar por correo</button>
-                <BotonCotizacionPDF cot={hecha} cliente={customer.name} className="btn ghost" etiqueta="Imprimir o guardar PDF" />
+                <BotonCotizacionPDF cot={hecha} cliente={customer.name} className="btn ghost" etiqueta="Descargar PDF" />
               </div>
             </>
           )}
