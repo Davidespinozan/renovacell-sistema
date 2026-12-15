@@ -107,7 +107,7 @@ export function CostosEnvio() {
   const visibles = soloSinCosto ? guias.filter((g) => g.costo == null) : guias
   return (
     <div className="grid" style={{ gap: 16 }} data-testid="costos-envio">
-      <PageHead title="Costos de envío">Lo que se le cobra al cliente por envío contra lo que de verdad cuesta: guías de paquetería y gastos de ruta (gasolina, casetas…). Con qué se pagó queda anotado para cuadrarlo con el banco.</PageHead>
+      <PageHead title="Costos de envío">Lo que se le cobra al cliente por envío contra lo que de verdad cuesta: guías de paquetería y gastos de ruta (gasolina, casetas…). Con qué se pagó queda anotado para cuadrarlo con el banco. Cada gasto de ruta también sale en <b>Finanzas</b> como gasto de Logística.</PageHead>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
         <div className="seg">{(['este', 'pasado'] as const).map((k) => <button key={k} type="button" className={cual === k ? 'active' : ''} onClick={() => setCual(k)}>{k === 'este' ? 'Este mes' : 'Mes pasado'}</button>)}</div>
         <button type="button" className="btn" style={{ marginLeft: 'auto' }} onClick={() => setRegistrando(true)} data-testid="ce-registrar-gasto"><Icon name="plus" /> Registrar gasto de ruta</button>
