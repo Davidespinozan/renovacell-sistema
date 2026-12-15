@@ -7,14 +7,14 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react'
 import type { EntregaPedido } from '../../data/ops/entrega'
 
-const h = vi.hoisted(() => ({ markShipped: vi.fn(async () => ({ ok: true })), orders: [] as unknown[] }))
+const h = vi.hoisted(() => ({ markShipped: vi.fn(async () => ({ ok: true })), orders: [] as unknown[], sinPedidos: [] as unknown[] }))
 vi.mock('../../lib/supabase', () => ({ hasSupabase: true, supabase: { rpc: vi.fn(), from: vi.fn() }, currentUserId: () => 'U' }))
 vi.mock('../../data/hooks/useOrders', () => ({ useAllOrders: () => ({ data: h.orders }) }))
 vi.mock('../../data/hooks/useProducts', () => ({ useProducts: () => ({ data: [] }) }))
 vi.mock('../../data/hooks/useShipments', () => ({ useShipments: () => ({ createShipment: vi.fn() }) }))
 vi.mock('../../data/ops/cancelacionSolicitud', () => ({ solicitudDe: () => null, useSolicitudesCancelacion: () => [] }))
 vi.mock('../../auth/RoleContext', () => { const r = { role: 'warehouse', user: { name: 'Alberto' } }; return { useRole: () => r, useRoleOpcional: () => r } })
-vi.mock('../../data/store/ordersStore', () => ({ markShipped: h.markShipped }))
+vi.mock('../../data/store/ordersStore', () => ({ markShipped: h.markShipped, subscribe: () => () => {}, getSnapshotAll: () => h.sinPedidos, reloadOrders: async () => {} }))
 vi.mock('../../data/store/companyStore', () => ({ currentCompany: () => ({}) }))
 vi.mock('../../data/shipping/shipper', () => ({ shipperFromCompany: () => ({ config: { city: 'Culiacán', cp: '80000' } }) }))
 vi.mock('./Remision', () => ({ BotonRemision: () => null }))

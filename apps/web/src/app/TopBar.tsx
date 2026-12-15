@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { pedirFiltro } from '../data/store/filtroInicial'
 import { Icon } from './icons'
 import { BrandLogo } from './BrandLogo'
+import { AyudaBarra } from './AyudaPantalla'
 import { getRole, getScreenDef, getNav, pantallasAlcanzables, COMMON_SCREEN, CHAT_SCREEN, STRYV_CARE_SCREEN } from './roles'
 import { useRole } from '../auth/RoleContext'
 import { useGlobalSearch } from '../data/hooks/useGlobalSearch'
@@ -82,7 +83,10 @@ export function TopBar({ onMenu }: { onMenu: () => void }) {
         <Icon name="menu" />
       </button>
       <div className="top-title">
-        <h1 className="screen-title serif"><span className="titulo-largo">{s.label}</span><span className="titulo-corto" aria-hidden="true">{tituloCorto(s.label)}</span></h1>
+        <div className="top-titulo-fila">
+          <h1 className="screen-title serif"><span className="titulo-largo">{s.label}</span><span className="titulo-corto" aria-hidden="true">{tituloCorto(s.label)}</span></h1>
+          <AyudaBarra />
+        </div>
         <div className="screen-sub">{sub}</div>
       </div>
       {/* Marca siempre a la vista en teléfono: centrada en la cabecera de todos los roles (en escritorio

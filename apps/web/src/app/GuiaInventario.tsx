@@ -5,6 +5,7 @@ import { Info } from 'lucide-react'
 import React, { useState } from 'react'
 import { useRole } from '../auth/RoleContext'
 import { getNav, getRole, pantallasAlcanzables } from './roles'
+import { useAyudaPantalla } from './AyudaPantalla'
 
 const CLAVE = 'rc_guia_inventario_oculta'
 // `destino` es solo el rótulo del botón («Ir a …»); la pantalla real la decide `keys` según el menú del rol.
@@ -20,13 +21,7 @@ export function GuiaInventario({ paso }: { paso?: 1 | 2 | 3 }) {
   const [oculta, setOculta] = useState(() => { try { return localStorage.getItem(CLAVE) !== '0' } catch { return true } })
   const nav = pantallasAlcanzables(getNav(getRole(role), undefined, capabilities))   // entradas del menú y pestañas de sus grupos
   const alternar = () => { setOculta((v) => { try { localStorage.setItem(CLAVE, v ? '0' : '1') } catch { /* sin almacenamiento */ } return !v }) }
-  return (
-    // UX MODERNO · un enlace discreto (antes una tarjeta con título y botón "Ver" encima de la pantalla).
-    <div data-testid="guia-inventario" style={{ display: 'grid', gap: 8 }}>
-      <button type="button" className="page-h-ayuda" onClick={alternar} aria-expanded={!oculta} data-testid="guia-inventario-toggle">
-        <Info aria-hidden /> {oculta ? '¿Cómo entra el inventario?' : 'Ocultar'}
-      </button>
-      {!oculta && (
+  const pasos = (
         <ol style={{ margin: 0, padding: 0, listStyle: 'none', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 8 }}>
           {PASOS.map((p) => {
             const key = p.keys.find((k) => nav.has(k))
@@ -46,7 +41,16 @@ export function GuiaInventario({ paso }: { paso?: 1 | 2 | 3 }) {
             )
           })}
         </ol>
-      )}
+  )
+  // 15 dic 2026 (David): va en el «?» de la cabecera, no como renglón arriba de la pantalla.
+  if (useAyudaPantalla('¿Cómo entra el inventario?', pasos)) return null
+  return (
+    // UX MODERNO · un enlace discreto (antes una tarjeta con título y botón "Ver" encima de la pantalla).
+    <div data-testid="guia-inventario" style={{ display: 'grid', gap: 8 }}>
+      <button type="button" className="page-h-ayuda" onClick={alternar} aria-expanded={!oculta} data-testid="guia-inventario-toggle">
+        <Info aria-hidden /> {oculta ? '¿Cómo entra el inventario?' : 'Ocultar'}
+      </button>
+      {!oculta && pasos}
     </div>
   )
 }

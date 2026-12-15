@@ -61,7 +61,7 @@ export function Configuracion({ seccion }: { seccion?: SeccionConfig } = {}) {
   }
 
   return (
-    <div className="grid" style={{ gap: 16, maxWidth: seccion === 'importar' ? undefined : 760 }}>
+    <div className="grid" style={{ gap: 16 }}>
       {!seccion && <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
         <Building2 size={18} />
         <div className="eyebrow crumb" style={{ margin: 0 }}>Dirección · Configuración de la empresa</div>
@@ -216,8 +216,7 @@ export function Configuracion({ seccion }: { seccion?: SeccionConfig } = {}) {
       </div>}
 
       {ver('pagos_linea') && hasSupabase && <PagosEnLineaEditor />}   {/* PAGOS EN LÍNEA · tarjeta en el portal: apagada hasta tener BanBajío */}
-      {ver('cuentas') && <BankAccountsEditor />}
-      {ver('cuentas') && <TarjetasEditor />}
+      {ver('cuentas') && <div className="cfg-par"><BankAccountsEditor /><TarjetasEditor /></div>}   {/* lado a lado en pantalla ancha */}
       {ver('origen') && hasSupabase && <DiagnosticoT1Temporal />}   {/* TEMPORAL · diagnóstico T1 sandbox; se retira después */}
       {ver('aviso') && hasSupabase && <AvisoIAEditor />}   {/* AVISO-IA · p. ej. «sucursal en remodelación»: manda sobre dirección y horario */}
       {ver('entrega') && hasSupabase && <EntregaConfigEditor />}   {/* ENT-CFG · corte, fletes, C.P. locales, días, tránsito y sucursal (autoridad del servidor) */}

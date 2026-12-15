@@ -5,7 +5,6 @@ import React, { useEffect, useState } from 'react'
 import { Save } from 'lucide-react'
 import { guardarConfigEntrega, verConfigEntrega, type EntregaConfig } from '../../data/ops/entrega'
 
-const input: React.CSSProperties = { padding: '8px 10px', border: '1px solid var(--line)', borderRadius: 10, fontFamily: 'inherit', fontSize: 13, outline: 'none', background: 'var(--card, #fff)', color: 'inherit', width: '100%' }
 const DIAS: Array<[number, string]> = [[1, 'L'], [2, 'M'], [3, 'X'], [4, 'J'], [5, 'V'], [6, 'S'], [7, 'D']]
 const NOMBRE_DIA: Record<number, string> = { 1: 'lunes', 2: 'martes', 3: 'miércoles', 4: 'jueves', 5: 'viernes', 6: 'sábado', 7: 'domingo' }
 
@@ -90,16 +89,16 @@ const diasTexto = (d: number[]) => d.length === 7 ? 'todos los días' : d.length
 
 function Dias({ valor, onChange, etiqueta, testid }: { valor: number[]; onChange: (d: number[]) => void; etiqueta: string; testid: string }) {
   return (
-    <div style={{ display: 'grid', gap: 4, fontSize: 12 }} data-testid={testid}>
-      <span>{etiqueta}</span>
-      <div role="group" aria-label={etiqueta} style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+    <div className="ecfg-diasem" data-testid={testid}>
+      <span className="ecfg-et">{etiqueta}</span>
+      <div role="group" aria-label={etiqueta} style={{ display: 'flex', gap: 4, flexWrap: 'nowrap' }}>
         {DIAS.map(([n, l]) => {
           const on = valor.includes(n)
           return <button key={n} type="button" aria-pressed={on} aria-label={NOMBRE_DIA[n]} onClick={() => onChange(on ? valor.filter((x) => x !== n) : [...valor, n])}
-            style={{ minWidth: 36, minHeight: 36, borderRadius: 10, border: '1px solid var(--line)', background: on ? 'var(--green)' : 'var(--card, #fff)', color: on ? '#fff' : 'inherit', fontFamily: 'inherit', fontWeight: 600, cursor: 'pointer' }}>{l}</button>
+            style={{ minWidth: 34, minHeight: 34, borderRadius: 9, border: '1px solid var(--line)', background: on ? 'var(--green)' : 'var(--card, #fff)', color: on ? '#fff' : 'inherit', fontFamily: 'inherit', fontWeight: 600, cursor: 'pointer' }}>{l}</button>
         })}
       </div>
-      <span style={{ color: 'var(--ink-3)' }}>{diasTexto(valor)}</span>
+      <span className="ecfg-nota">{diasTexto(valor)}</span>
     </div>
   )
 }
@@ -125,68 +124,82 @@ export function EntregaConfigEditor({ ver = verConfigEntrega, guardar = guardarC
     if (!r.ok) { setError(r.error); return }
     const nf = aForm(r.data); setForm(nf); setBase(JSON.stringify(nf)); setAviso('Regla de entrega guardada. Aplica a los pedidos nuevos desde ahora.')
   }
+  const n = (k: keyof Form, etiqueta: string, ancho = 64, extra: Partial<React.InputHTMLAttributes<HTMLInputElement>> = {}) =>
+    <input className="ecfg-in" style={{ width: ancho }} inputMode="numeric" value={f[k] as string} onChange={texto(k)} aria-label={etiqueta} {...extra} />
+  const dias = (min: keyof Form, max: keyof Form, nombre: string, apagado = false) => (
+    <span className="ecfg-dias">llega en {n(min, `${nombre} tránsito mínimo`, 48, { disabled: apagado })} a {n(max, `${nombre} tránsito máximo`, 48, { disabled: apagado })} días</span>
+  )
+  const marca = (k: 'estafeta_activo' | 'etn_activo' | 'tus_activo' | 'tns_activo' | 't1_activo', nombre: string, etiqueta: string) => (
+    <label className="ecfg-check"><input type="checkbox" checked={f[k]} onChange={(e) => set(k)(e.target.checked)} aria-label={etiqueta} /> {nombre}</label>
+  )
   return (
-    <div className="card" data-testid="entrega-config">
-      <h4 style={{ margin: '0 0 2px', fontSize: 14, fontWeight: 700 }}>Regla de entrega</h4>
-      <div style={{ fontSize: 12.5, color: 'var(--ink-3)', marginBottom: 12 }}>Lo que ven el doctor en el portal, el vendedor en la caja y Almacén al empacar: cuánto cuesta el envío, cuándo sale y cuándo llega. Los montos incluyen IVA.</div>
-      <div style={{ display: 'grid', gap: 14 }}>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 10 }}>
-          <label style={{ fontSize: 12 }}>Corte de salida (hora local)<input style={input} type="time" value={f.corte} onChange={texto('corte')} aria-label="Corte de salida" /></label>
-          <label style={{ fontSize: 12 }}>Foráneo: envío gratis desde $<input style={input} inputMode="decimal" value={f.foraneo_gratis_desde} onChange={texto('foraneo_gratis_desde')} aria-label="Foráneo gratis desde" /></label>
-          <label style={{ fontSize: 12 }}>Foráneo: costo si no llega $<input style={input} inputMode="decimal" value={f.foraneo_costo} onChange={texto('foraneo_costo')} aria-label="Costo foráneo" /></label>
-          <label style={{ fontSize: 12 }}>Local: envío gratis desde $<input style={input} inputMode="decimal" value={f.local_gratis_desde} onChange={texto('local_gratis_desde')} aria-label="Local gratis desde" /></label>
-          <label style={{ fontSize: 12 }}>Local: costo si no llega $ (abajo del mínimo el doctor recoge; esto lo usa el vendedor)<input style={input} inputMode="decimal" value={f.local_costo} onChange={texto('local_costo')} aria-label="Costo local" /></label>
-        </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 10 }}>
-          <label style={{ fontSize: 12 }}>C.P. local desde (Culiacán)<input style={input} inputMode="numeric" maxLength={5} value={f.cp_local_desde} onChange={texto('cp_local_desde')} aria-label="C.P. local desde" /></label>
-          <label style={{ fontSize: 12 }}>C.P. local hasta<input style={input} inputMode="numeric" maxLength={5} value={f.cp_local_hasta} onChange={texto('cp_local_hasta')} aria-label="C.P. local hasta" /></label>
-          <label style={{ fontSize: 12 }}>Otros C.P. locales (fuera del rango, separados por coma)<input style={input} inputMode="numeric" value={f.cp_local_extra} onChange={texto('cp_local_extra')} placeholder="80301, 80308, 80316" aria-label="Otros C.P. locales" /></label>
-          <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, alignSelf: 'end', minHeight: 40 }}><input type="checkbox" checked={f.local_mismo_dia} onChange={(e) => set('local_mismo_dia')(e.target.checked)} aria-label="El chofer entrega el mismo día" /> El chofer entrega el mismo día que sale</label>
-        </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
-          <Dias etiqueta="Días que sale paquetería (recolección)" valor={f.dias_paqueteria} onChange={set('dias_paqueteria')} testid="dias-paqueteria" />
-          <Dias etiqueta="Días que entrega la paquetería" valor={f.dias_entrega_foranea} onChange={set('dias_entrega_foranea')} testid="dias-entrega" />
-          <Dias etiqueta="Días que sale el chofer (local y recoger)" valor={f.dias_chofer} onChange={set('dias_chofer')} testid="dias-chofer" />
-        </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10, alignItems: 'end' }}>
-          <label style={{ fontSize: 12 }}>DHL llega en (días) mín.<input style={input} type="number" min={0} max={30} value={f.dhl_transito_min} onChange={texto('dhl_transito_min')} aria-label="DHL tránsito mínimo" /></label>
-          <label style={{ fontSize: 12 }}>DHL máx.<input style={input} type="number" min={0} max={30} value={f.dhl_transito_max} onChange={texto('dhl_transito_max')} aria-label="DHL tránsito máximo" /></label>
-          {/* PAQ-SIMPLE · Estafeta: sin API todavía, la fecha que se promete sale de estos días */}
-          <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, minHeight: 40 }}><input type="checkbox" checked={f.estafeta_activo} onChange={(e) => set('estafeta_activo')(e.target.checked)} aria-label="Estafeta activo" /> Ofrecer Estafeta</label>
-          <label style={{ fontSize: 12 }}>Estafeta llega en (días) mín.<input style={input} type="number" min={0} max={30} value={f.estafeta_transito_min} onChange={texto('estafeta_transito_min')} aria-label="Estafeta tránsito mínimo" disabled={!f.estafeta_activo} /></label>
-          <label style={{ fontSize: 12 }}>Estafeta máx.<input style={input} type="number" min={0} max={30} value={f.estafeta_transito_max} onChange={texto('estafeta_transito_max')} aria-label="Estafeta tránsito máximo" disabled={!f.estafeta_activo} /></label>
-          {/* PAQ-AUTOBÚS · paqueterías de autobús (sin API: Almacén captura la guía); la fecha sale de estos días */}
-          <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, minHeight: 40 }}><input type="checkbox" checked={f.etn_activo} onChange={(e) => set('etn_activo')(e.target.checked)} aria-label="ETN activo" /> Ofrecer ETN</label>
-          <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, minHeight: 40 }}><input type="checkbox" checked={f.tus_activo} onChange={(e) => set('tus_activo')(e.target.checked)} aria-label="Unidos de Sinaloa activo" /> Ofrecer Unidos de Sinaloa</label>
-          <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, minHeight: 40 }}><input type="checkbox" checked={f.tns_activo} onChange={(e) => set('tns_activo')(e.target.checked)} aria-label="Norte de Sinaloa activo" /> Ofrecer Norte de Sinaloa</label>
-          <label style={{ fontSize: 12 }}>Autobús llega en (días) mín.<input style={input} type="number" min={0} max={30} value={f.autobus_transito_min} onChange={texto('autobus_transito_min')} aria-label="Autobús tránsito mínimo" /></label>
-          <label style={{ fontSize: 12 }}>Autobús máx.<input style={input} type="number" min={0} max={30} value={f.autobus_transito_max} onChange={texto('autobus_transito_max')} aria-label="Autobús tránsito máximo" /></label>
-          <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, minHeight: 40 }}><input type="checkbox" checked={f.t1_activo} onChange={(e) => set('t1_activo')(e.target.checked)} aria-label="T1 activo" /> Ofrecer T1</label>
-          <label style={{ fontSize: 12 }}>T1 llega en (días) mín.<input style={input} type="number" min={0} max={30} value={f.t1_transito_min} onChange={texto('t1_transito_min')} aria-label="T1 tránsito mínimo" disabled={!f.t1_activo} /></label>
-          <label style={{ fontSize: 12 }}>T1 máx.<input style={input} type="number" min={0} max={30} value={f.t1_transito_max} onChange={texto('t1_transito_max')} aria-label="T1 tránsito máximo" disabled={!f.t1_activo} /></label>
-        </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 10 }}>
-          <label style={{ fontSize: 12 }}>Dónde se recoge<input style={input} maxLength={200} value={f.recoge_lugar} onChange={texto('recoge_lugar')} aria-label="Lugar para recoger" placeholder="Mía Plaza Perisur, Nuevo Mundo 1045-17, 80197 Culiacán" />
-            <small style={{ display: 'block', color: 'var(--ink-3)', marginTop: 3 }}>Es la dirección de la sucursal que dan la IA y el botón «Mandar ubicación». Si cambian de sucursal, cámbiala aquí.</small></label>
-          <label style={{ fontSize: 12 }}>Horario para recoger<input style={input} maxLength={200} value={f.recoge_horario} onChange={texto('recoge_horario')} aria-label="Horario para recoger" placeholder="Lunes a sábado de 10:00 a 18:00" /></label>
-        </div>
-        <div style={{ borderTop: '1px solid var(--line)', paddingTop: 12 }} data-testid="entrega-horarios-cfg">
-          <div style={{ fontSize: 13, fontWeight: 700 }}>Horarios de entrega local (chofer)</div>
-          <div style={{ fontSize: 12, color: 'var(--ink-3)', margin: '2px 0 8px' }}>Al vender una entrega local se elige uno de estos horarios; al elegirlo se bloquea para los demás. Almacén, Chofer y Dirección los ven en "Horarios de entrega".</div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10, alignItems: 'end' }}>
-            <label style={{ fontSize: 12, gridColumn: 'span 2' }}>Bloques del día (HH:MM-HH:MM, separados por coma)<input style={input} value={f.horario_franjas} onChange={texto('horario_franjas')} aria-label="Bloques de entrega" placeholder="10:30-13:30, 15:30-17:30" /></label>
-            <label style={{ fontSize: 12 }}>Cada (minutos)<input style={input} type="number" min={10} max={120} step={5} value={f.horario_intervalo_min} onChange={texto('horario_intervalo_min')} aria-label="Intervalo de horarios" /></label>
-            <label style={{ fontSize: 12 }}>Entregas por horario<input style={input} type="number" min={1} max={20} value={f.horario_cupo} onChange={texto('horario_cupo')} aria-label="Entregas por horario" /></label>
-            <label style={{ fontSize: 12 }}>Mismo día: mínimo (min) antes del horario<input style={input} type="number" min={0} max={480} step={15} value={f.horario_margen_min} onChange={texto('horario_margen_min')} aria-label="Margen del mismo día" /></label>
-            <label style={{ fontSize: 12 }}>Días que se agendan hacia adelante<input style={input} type="number" min={1} max={30} value={f.horario_dias_adelante} onChange={texto('horario_dias_adelante')} aria-label="Días hacia adelante" /></label>
+    <div className="ecfg" data-testid="entrega-config">
+      <p className="ecfg-intro">Lo que ven el doctor en el portal, el vendedor en la caja y Almacén al empacar. Los montos incluyen IVA.</p>
+
+      <section className="card ecfg-sec">
+        <h4>Cuánto cuesta el envío</h4>
+        <div className="ecfg-dos">
+          <div className="ecfg-caja">
+            <b>Foráneo (paquetería)</b>
+            <div className="ecfg-frase">Gratis desde $ {n('foraneo_gratis_desde', 'Foráneo gratis desde', 90, { inputMode: 'decimal' })}</div>
+            <div className="ecfg-frase">Si no llega, cuesta $ {n('foraneo_costo', 'Costo foráneo', 90, { inputMode: 'decimal' })}</div>
+          </div>
+          <div className="ecfg-caja">
+            <b>Local (chofer en Culiacán)</b>
+            <div className="ecfg-frase">Gratis desde $ {n('local_gratis_desde', 'Local gratis desde', 90, { inputMode: 'decimal' })}</div>
+            <div className="ecfg-frase">Si no llega, cuesta $ {n('local_costo', 'Costo local', 90, { inputMode: 'decimal' })}</div>
+            <small>Abajo del mínimo el doctor recoge; este costo solo lo usa el vendedor.</small>
           </div>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-          <button className="btn" type="button" onClick={enviar} disabled={!!problema || ocupado || !dirty} data-testid="entrega-guardar"><Save size={15} /> {ocupado ? 'Guardando…' : 'Guardar regla de entrega'}</button>
-          {problema && dirty && <span role="alert" style={{ fontSize: 12.5, color: 'var(--warn)' }} data-testid="entrega-problema">{problema}</span>}
-          {error && <span role="alert" style={{ fontSize: 12.5, color: 'var(--danger)' }}>{error}</span>}
-          {aviso && !dirty && <span role="status" style={{ fontSize: 12.5, color: 'var(--green-deep)' }} data-testid="entrega-aviso">{aviso}</span>}
+      </section>
+      <section className="card ecfg-sec">
+        <h4>Qué cuenta como local</h4>
+        <div className="ecfg-frase">C.P. del {n('cp_local_desde', 'C.P. local desde', 80, { maxLength: 5 })} al {n('cp_local_hasta', 'C.P. local hasta', 80, { maxLength: 5 })}</div>
+        <div className="ecfg-frase ecfg-ancho">y además <input className="ecfg-in" style={{ flex: 1, minWidth: 180 }} inputMode="numeric" value={f.cp_local_extra} onChange={texto('cp_local_extra')} placeholder="80301, 80308, 80316" aria-label="Otros C.P. locales" /></div>
+        <small>Los de «y además» van separados por coma.</small>
+      </section>
+      <section className="card ecfg-sec ecfg-ancha">
+        <h4>Cuándo sale</h4>
+        <div className="ecfg-frase">Lo que se paga antes de las <input className="ecfg-in" style={{ width: 120 }} type="time" value={f.corte} onChange={texto('corte')} aria-label="Corte de salida" /> sale ese día; después, al siguiente.</div>
+        <div className="ecfg-tres">
+          <Dias etiqueta="Sale la paquetería (recolección)" valor={f.dias_paqueteria} onChange={set('dias_paqueteria')} testid="dias-paqueteria" />
+          <Dias etiqueta="Entrega la paquetería" valor={f.dias_entrega_foranea} onChange={set('dias_entrega_foranea')} testid="dias-entrega" />
+          <Dias etiqueta="Sale el chofer (local y recoger)" valor={f.dias_chofer} onChange={set('dias_chofer')} testid="dias-chofer" />
         </div>
+        <label className="ecfg-check"><input type="checkbox" checked={f.local_mismo_dia} onChange={(e) => set('local_mismo_dia')(e.target.checked)} aria-label="El chofer entrega el mismo día" /> El chofer entrega el mismo día que sale</label>
+      </section>
+      <section className="card ecfg-sec">
+        <h4>Paqueterías que se ofrecen</h4>
+        <div className="ecfg-tabla">
+          <div className="ecfg-fila"><span className="ecfg-check"><input type="checkbox" checked disabled aria-label="DHL siempre" /> DHL</span>{dias('dhl_transito_min', 'dhl_transito_max', 'DHL')}</div>
+          <div className="ecfg-fila">{marca('estafeta_activo', 'Estafeta', 'Estafeta activo')}{dias('estafeta_transito_min', 'estafeta_transito_max', 'Estafeta', !f.estafeta_activo)}</div>
+          <div className="ecfg-fila"><span className="ecfg-bus">{marca('etn_activo', 'ETN', 'ETN activo')}{marca('tus_activo', 'Unidos de Sinaloa', 'Unidos de Sinaloa activo')}{marca('tns_activo', 'Norte de Sinaloa', 'Norte de Sinaloa activo')}</span>{dias('autobus_transito_min', 'autobus_transito_max', 'Autobús')}</div>
+          <div className="ecfg-fila">{marca('t1_activo', 'T1', 'T1 activo')}{dias('t1_transito_min', 't1_transito_max', 'T1', !f.t1_activo)}</div>
+        </div>
+        <small>Con esos días se le promete al doctor la fecha de llegada.</small>
+      </section>
+      <section className="card ecfg-sec" data-testid="entrega-horarios-cfg">
+        <h4>Horarios del chofer</h4>
+        <small className="ecfg-sub">Al vender una entrega local se elige uno de estos horarios y queda apartado.</small>
+        <div className="ecfg-frase ecfg-ancho">Bloques <input className="ecfg-in" style={{ flex: 1, minWidth: 180 }} value={f.horario_franjas} onChange={texto('horario_franjas')} aria-label="Bloques de entrega" placeholder="10:30-13:30, 15:30-17:30" /></div>
+        <div className="ecfg-frase">Un horario cada {n('horario_intervalo_min', 'Intervalo de horarios', 56, { type: 'number', min: 10, max: 120, step: 5 })} min, con {n('horario_cupo', 'Entregas por horario', 56, { type: 'number', min: 1, max: 20 })} entregas cada uno.</div>
+        <div className="ecfg-frase">Para el mismo día, al menos {n('horario_margen_min', 'Margen del mismo día', 64, { type: 'number', min: 0, max: 480, step: 15 })} min antes; se agenda hasta {n('horario_dias_adelante', 'Días hacia adelante', 56, { type: 'number', min: 1, max: 30 })} días adelante.</div>
+      </section>
+      <section className="card ecfg-sec ecfg-ancha">
+        <h4>Recoger en sucursal</h4>
+        <div className="ecfg-dos">
+          <label className="ecfg-campo">Dónde<input className="ecfg-in" maxLength={200} value={f.recoge_lugar} onChange={texto('recoge_lugar')} aria-label="Lugar para recoger" placeholder="Mía Plaza Perisur, Nuevo Mundo 1045-17, 80197 Culiacán" /></label>
+          <label className="ecfg-campo">Horario<input className="ecfg-in" maxLength={200} value={f.recoge_horario} onChange={texto('recoge_horario')} aria-label="Horario para recoger" placeholder="Lunes a sábado de 10:00 a 18:00" /></label>
+        </div>
+        <small>Es la dirección que dan la IA y el botón «Mandar ubicación».</small>
+      </section>
+
+      <div className="ecfg-guardar">
+        <button className="btn btn-primary" type="button" onClick={enviar} disabled={!!problema || ocupado || !dirty} data-testid="entrega-guardar"><Save size={15} /> {ocupado ? 'Guardando…' : 'Guardar cambios'}</button>
+        {!dirty && !aviso && <span className="ecfg-nota">Sin cambios.</span>}
+        {problema && dirty && <span role="alert" style={{ fontSize: 12.5, color: 'var(--warn)' }} data-testid="entrega-problema">{problema}</span>}
+        {error && <span role="alert" style={{ fontSize: 12.5, color: 'var(--danger)' }}>{error}</span>}
+        {aviso && !dirty && <span role="status" style={{ fontSize: 12.5, color: 'var(--green-deep)' }} data-testid="entrega-aviso">{aviso}</span>}
       </div>
     </div>
   )

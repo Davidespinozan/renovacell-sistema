@@ -602,3 +602,22 @@ button.cifra-v{cursor:pointer}
 .paq-card-prods li { padding: 2px 0; }
 .paq-card-prods b { display: inline-block; min-width: 2.2em; }
 .paq-card-guia { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12.5px; }
+
+/* Ayuda en un «?» junto al título (15 dic, David: las explicaciones estorbaban). */
+.ayuda-barra{position:relative;display:inline-flex;vertical-align:middle;margin-left:8px;font-family:var(--font-sans,inherit)}
+.ayuda-btn{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;border:0;background:color-mix(in srgb,var(--green) 9%,transparent);color:var(--green-deep);cursor:pointer;padding:0}
+.ayuda-btn:hover,.ayuda-btn[aria-expanded="true"]{background:color-mix(in srgb,var(--green) 18%,transparent)}
+.ayuda-pop{position:absolute;top:calc(100% + 8px);left:0;z-index:60;width:min(460px,88vw);max-height:70vh;overflow:auto;display:grid;gap:14px;padding:16px 18px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:var(--ux-shadow-pop);font-size:13.5px;font-weight:400;line-height:1.5;letter-spacing:0;text-transform:none;white-space:normal;text-align:left}
+.ayuda-cerrar{position:absolute;top:8px;right:8px;border:0;background:none;color:var(--ink-3);cursor:pointer;padding:4px;border-radius:6px}
+.ayuda-sec{display:grid;gap:6px}
+.ayuda-sec>b{font-size:14px;padding-right:22px}
+.ayuda-txt{color:var(--ink-2)}
+.ayuda-txt p{margin:0}
+.ayuda-txt .quees-cuerpo{margin-top:6px}
+.ayuda-txt .quees-bloques{display:grid;gap:10px;grid-template-columns:1fr}
+.ayuda-txt h3{font-size:13px;margin:0 0 4px}
+.ayuda-txt ol{grid-template-columns:1fr !important}
+@media (max-width:700px){.ayuda-pop{position:fixed;top:64px;left:6vw;width:88vw}}
+.top-titulo-fila{display:flex;align-items:center;gap:0;min-width:0}
+.top-titulo-fila>.screen-title{min-width:0}
+.ayuda-barra{flex:none}

@@ -6,6 +6,7 @@ import React, { useState } from 'react'
 import { Info } from 'lucide-react'
 import { useRoleOpcional } from '../auth/RoleContext'
 import { getRole, getScreenDef } from './roles'
+import { useAyudaPantalla } from './AyudaPantalla'
 
 export function PageHead({ title, children }: { title: string; children?: React.ReactNode }) {
   const ctx = useRoleOpcional()
@@ -17,7 +18,10 @@ export function PageHead({ title, children }: { title: string; children?: React.
   // UX MODERNO (15 nov 2026, auditoría: "la app se explica a sí misma"): la explicación ya no es un párrafo encima de la
   // pantalla; queda detrás de un enlace discreto «Cómo funciona» que se abre al tocarlo.
   const [abierto, setAbierto] = useState(false)
-  if (repiteTitulo && !children) return null
+  // 15 dic 2026 (David): la explicación vive en el «?» de la cabecera; aquí ya no ocupa renglón.
+  const enBarra = useAyudaPantalla(repiteTitulo ? 'Cómo funciona' : title, children, !!children)
+  if (repiteTitulo && (!children || enBarra)) return null
+  if (enBarra) return <div className="page-h"><h1>{title}</h1></div>
   return (
     <div className={'page-h' + (repiteTitulo ? ' page-h--lead' : '')}>
       {!repiteTitulo && <h1>{title}</h1>}

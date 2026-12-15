@@ -8,6 +8,7 @@ import React, { useState } from 'react'
 import { Info } from 'lucide-react'
 import { EXPLICACIONES, parteDe, type Explicacion, type IdExplicacion } from './explicaciones'
 import { useAnchoMinimo } from './useAnchoMinimo'
+import { useAyudaPantalla } from './AyudaPantalla'
 
 const CLAVE = (id: string) => `rc_quees_${id}`
 /** Lo que la persona eligió para esa pantalla: abierto, oculto, o null si nunca tocó el botón. */
@@ -23,16 +24,7 @@ export function QueEs({ id, sinPartes = false }: { id: IdExplicacion; sinPartes?
   const alternar = () => { const v = !abierto; setPref(v); recordar(id, v) }
   const partes = sinPartes ? [] : (e.partes ?? [])
   const conDetalle = !!(e.pasos?.length || partes.length || e.palabras?.length || e.nota)
-  return (
-    <section className="quees" data-testid={`quees-${id}`} aria-label={`Qué es ${e.titulo}`}>
-      <div className="quees-cab">
-        <Info aria-hidden className="quees-ico" />
-        <p className="quees-que" data-testid="quees-que"><b>{e.titulo}.</b> {e.que}</p>
-        {conDetalle && (
-          <button type="button" className="quees-alternar" aria-expanded={abierto} onClick={alternar} data-testid="quees-alternar">{abierto ? 'Ocultar' : 'Cómo se usa'}</button>
-        )}
-      </div>
-      {conDetalle && abierto && (
+  const cuerpo = (
         <div className="quees-cuerpo" data-testid="quees-cuerpo">
           <div className="quees-bloques">
           {e.pasos && e.pasos.length > 0 && (
@@ -56,7 +48,20 @@ export function QueEs({ id, sinPartes = false }: { id: IdExplicacion; sinPartes?
           </div>
           {e.nota && <p className="quees-nota" data-testid="quees-nota"><b>Para tener en cuenta:</b> {e.nota}</p>}
         </div>
-      )}
+  )
+  // 15 dic 2026 (David: «estorban mucho»): qué es y cómo se usa van en el «?» junto al título de la cabecera.
+  const enBarra = useAyudaPantalla(e.titulo, <><p className="quees-que">{e.que}</p>{conDetalle && cuerpo}</>)
+  if (enBarra) return null
+  return (
+    <section className="quees" data-testid={`quees-${id}`} aria-label={`Qué es ${e.titulo}`}>
+      <div className="quees-cab">
+        <Info aria-hidden className="quees-ico" />
+        <p className="quees-que" data-testid="quees-que"><b>{e.titulo}.</b> {e.que}</p>
+        {conDetalle && (
+          <button type="button" className="quees-alternar" aria-expanded={abierto} onClick={alternar} data-testid="quees-alternar">{abierto ? 'Ocultar' : 'Cómo se usa'}</button>
+        )}
+      </div>
+      {conDetalle && abierto && cuerpo}
     </section>
   )
 }

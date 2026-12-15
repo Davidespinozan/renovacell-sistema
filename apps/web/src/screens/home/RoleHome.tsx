@@ -376,7 +376,7 @@ function PorCobrarEquipo({ pedidos }: { pedidos: ReturnType<typeof useAllOrders>
   )
 }
 
-export const DECIDE_HOY = new Set(['cancelaciones', 'transfer', 'reembolso', 'disponer', 'sobrepago'])
+export const DECIDE_HOY = new Set(['cancelaciones', 'transfer', 'reembolso', 'disponer', 'sobrepago', 'autorizar_inv'])
 
 export function HomeDireccion() {
   const { user, setScreen } = useRole()

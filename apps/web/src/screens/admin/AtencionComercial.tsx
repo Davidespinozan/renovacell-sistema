@@ -83,7 +83,7 @@ export function AtencionComercial({ cliente = clientePorDefecto, chat = chatPorD
 
   const r = pend?.resumen
   return (
-    <div className="grid" style={{ gap: 14, maxWidth: 1040, minWidth: 0 }} data-testid="atencion-comercial">
+    <div className="grid" style={{ gap: 14, minWidth: 0 }} data-testid="atencion-comercial">
       <div className="eyebrow crumb" style={{ margin: 0 }}>{titulo}</div>
       {pestanas.includes('pendientes') && <EnlaceContacto />}
       <div className="card" style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'center' }}>

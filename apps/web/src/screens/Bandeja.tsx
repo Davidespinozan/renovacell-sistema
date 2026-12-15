@@ -29,6 +29,7 @@ import type { ColaItem } from '../data/ops/chat'
 import { clasificarDeclaraciones } from '../data/ops/pagosPendientes'
 import { useRevisionEconomica } from '../data/hooks/useRevisionEconomica'
 import { useSolicitudesCancelacion } from '../data/ops/cancelacionSolicitud'
+import { useAutorizacionesInv, ETIQUETA_TIPO_AUT } from '../data/ops/autorizacionesInv'
 import { hasSupabase, currentUserId } from '../lib/supabase'
 import { isSurtible, diagnoseShipment } from '../data/ops/seguimiento'
 import { metodoPrometido, diagnosticoEnAlmacen } from '../data/ops/seguimientoVista'
@@ -91,6 +92,7 @@ function useTareasBase(): Task[] {
   const { data: custodias } = useCustodies()
   const cancelaciones = useSolicitudesCancelacion()   // CANCELACIÓN (162) · pendientes de Dirección
   const { data: productos } = useProducts()
+  const { data: autorizaciones } = useAutorizacionesInv()   // 15 dic 2026 (David): mermas/correcciones de Almacén por autorizar
 
   // W4-03 · Toda cola de esta bandeja se DERIVA del estado del servidor. Ninguna
   // depende de un aviso ni de memoria del navegador: al recargar o abrir la app en
@@ -192,6 +194,11 @@ function useTareasBase(): Task[] {
         queHacer: 'Almacén ya revisó este producto devuelto. Decide en «Control de inventario» si regresa a venta (vuelve a existencias) o se da de baja (merma).',
         items: porDisponer.map((d) => { const o = ordenPorId.get(d.order_id); const pz = d.lines.filter((l) => l.inspection != null && l.disposition == null).length
           return { id: d.id, titulo: `${o?.external_ref ?? 'Pedido'} · ${cliente(o)}`, detalle: fmtDate(d.created_at), motivo: `${pz} ${pz === 1 ? 'producto' : 'productos'} por decidir · ${d.origin === 'cancelacion' ? 'de una cancelación' : 'devolución'}`, abrir: { screen: 'av_control_inv' } } }), verTodo: 'Ir a Control de inventario' })
+      // 15 dic 2026 (David: «si no vas hasta Control de inventario no la encuentras»): lo que pidió Almacén sale aquí.
+      const porAutorizar = autorizaciones.filter((a) => a.estado === 'pendiente')
+      if (porAutorizar.length) t.push({ id: 'autorizar_inv', icon: 'shield', title: 'Inventario por autorizar', detail: 'Almacén pidió mermas o correcciones: autorízalas o recházalas.', count: porAutorizar.length, tone: 'warn', screen: 'av_control_inv',
+        queHacer: 'Almacén pidió dar de baja o corregir existencias. No se mueve nada hasta que decidas: abre «Control de inventario» › «Por autorizar» y usa «Autorizar» o «Rechazar» (Almacén ve el motivo).',
+        items: porAutorizar.map((a) => ({ id: a.id, titulo: ETIQUETA_TIPO_AUT[a.tipo] ?? 'Solicitud', detalle: `pedida el ${fmtDate(a.created_at)}`, motivo: a.resumen, abrir: { screen: 'av_control_inv' } })), verTodo: 'Ir a Control de inventario' })
       const porPagar = compras.filter((c) => c.kind === 'compra' && !c.paid)
       if (porPagar.length) t.push({ id: 'pagar', icon: 'receipt', title: 'Compras por pagar', detail: 'Pagos a proveedor pendientes de registrar.', count: porPagar.length, tone: 'neu', screen: 'av_inv',
         queHacer: 'Estas compras a proveedor no tienen su pago registrado. Si ya se pagaron, regístralo en «Compras a proveedores» con «Registrar pago a proveedor» (con qué cuenta o tarjeta se pagó).',
@@ -219,7 +226,7 @@ function useTareasBase(): Task[] {
     // `byOrder` y `claims` FALTABAN aquí: si el dinero o los pagos declarados llegaban
     // después de los pedidos, la bandeja no se recalculaba y "Pagos por validar" o
     // "Por surtir" quedaban invisibles hasta que cambiara otra cosa.
-  }, [role, user, orders, byOrder, claims, shipments, lots, doctors, devoluciones, compras, custodias, cancelaciones, productos])
+  }, [role, user, orders, byOrder, claims, shipments, lots, doctors, devoluciones, compras, custodias, cancelaciones, productos, autorizaciones])
 }
 
 // CHV2-B · Atención comercial desde el store compartido (la misma lectura que Inicio y la alerta).
