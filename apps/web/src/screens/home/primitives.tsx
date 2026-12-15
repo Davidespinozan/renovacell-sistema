@@ -154,13 +154,13 @@ export function ListaInicio({ children, inicial = 5, testid }: { children: React
   const sobran = filas.length - inicial
   const ver = todas || sobran <= 1 ? filas : filas.slice(0, inicial)
   return (
-    <>
-      <div className="tasklist" data-testid={testid}>{ver}</div>
+    <div className="tasklist" data-testid={testid}>
+      {ver}
       {sobran > 1 && (
         <button type="button" className="rh-mas" onClick={() => setTodas((v) => !v)} aria-expanded={todas} data-testid={testid ? `${testid}-mas` : undefined}>
           {todas ? 'Ver menos' : `Ver los ${sobran} restantes`}
         </button>
       )}
-    </>
+    </div>
   )
 }
