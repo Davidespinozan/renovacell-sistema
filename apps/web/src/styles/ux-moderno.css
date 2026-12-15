@@ -621,3 +621,6 @@ button.cifra-v{cursor:pointer}
 .top-titulo-fila{display:flex;align-items:center;gap:0;min-width:0}
 .top-titulo-fila>.screen-title{min-width:0}
 .ayuda-barra{flex:none}
+.notas-pedido.notas-pedido--vacia{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:4px;padding:2px 0;border:0;background:none;color:var(--ink-3);font-size:12.5px}
+table.tbl-cards td.ref-mov{white-space:normal;overflow-wrap:anywhere;word-break:break-word;font-size:12.5px;line-height:1.45;color:var(--ink-2)}
+table.tbl-cards td .lc{white-space:nowrap}

@@ -13,10 +13,10 @@ export type Tono = 'dang' | 'warn' | 'neu' | 'ok'
 const PILL: Record<Tono, string> = { dang: 'p-dang', warn: 'p-warn', neu: 'p-neu', ok: 'p-ok' }
 
 /** Recepción compartida por todos los roles: el saludo según la hora del negocio abre SIEMPRE el Inicio. */
-export function Bienvenida({ nombre, avatarUrl, titulo, detalle, etiqueta, children, panel = false }: { nombre: string; avatarUrl?: string; titulo: string; detalle: string; etiqueta?: string; children?: React.ReactNode; panel?: boolean }) {
+export function Bienvenida({ nombre, avatarUrl, titulo, detalle, etiqueta, children, panel = false, lado }: { nombre: string; avatarUrl?: string; titulo: string; detalle: string; etiqueta?: string; children?: React.ReactNode; panel?: boolean; lado?: React.ReactNode }) {
   const persona = nombrePersona(nombre)
   return (
-    <header className={'rh-hello' + (panel ? ' rh-hello--panel' : '')} data-testid="rh-bienvenida">
+    <header className={'rh-hello' + (panel ? ' rh-hello--panel' : '') + (lado ? ' rh-hello--lado' : '')} data-testid="rh-bienvenida">
       {avatarUrl ? <img className="rh-av" src={avatarUrl} alt="" /> : <span className="rh-av" aria-hidden>{persona ? initials(persona) : 'R'}</span>}
       <div className="rh-hello-t">
         {etiqueta && <span className="rh-role">{etiqueta}</span>}
@@ -24,6 +24,7 @@ export function Bienvenida({ nombre, avatarUrl, titulo, detalle, etiqueta, child
         <p className="rh-hello-p">{detalle}</p>
         {children && <div className="rh-hello-extra">{children}</div>}
       </div>
+      {lado && <div className="rh-hello-ladocol">{lado}</div>}
     </header>
   )
 }

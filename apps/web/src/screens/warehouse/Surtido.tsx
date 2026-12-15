@@ -174,7 +174,8 @@ export function Surtido() {
               return {
                 titulo: capitalizarNombre(clienteDePedido(o).name) || clienteDePedido(o).name,
                 sub: <>{notas[o.id] && !notas[o.id].esperar && <><MarcaNota r={notas[o.id]} />{' '}</>}<span className="mono">{o.external_ref}</span> · {o.items.length} producto{o.items.length === 1 ? '' : 's'}{lugar ? ` · ${lugar}` : ''}</>,
-                nota: sal ? `${sal.etiqueta}${e?.paqueteria && e.tipo === 'foraneo' ? ` · ${e.texto}` : e?.tipo === 'local' ? ' · chofer' : ''}` : undefined,
+                // 15 dic 2026 (David): el grupo ya dice paquetería y cuándo sale; el renglón no lo repite (2 renglones, no 3).
+                nota: undefined,
                 aviso: sal?.cuando === 'atrasado',
                 pill: notas[o.id]?.esperar ? { texto: 'No darle salida', clase: 'p-dang' } : !canDo ? (esSobrePedido(o) ? { texto: 'Espera mercancía', clase: 'p-warn' } : { texto: 'Sin stock', clase: 'p-dang' }) : { texto: 'Por preparar', clase: 'p-warn' },
                 antes: canDo && !notas[o.id]?.esperar ? <input type="checkbox" checked={selected.has(o.id)} onChange={() => toggle(o.id)} aria-label={`Seleccionar ${o.external_ref}`} className="md-casilla" /> : <span className="md-casilla md-casilla--no" aria-hidden />,

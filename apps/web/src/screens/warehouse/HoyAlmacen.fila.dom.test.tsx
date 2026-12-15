@@ -139,7 +139,6 @@ describe('<HoyAlmacen> · lista y detalle (computadora)', () => {
     expect(screen.getByTestId('hoy-lotes-o1')).toHaveTextContent('con el lote que se toma')
     fireEvent.click(screen.getByTestId('hoy-kpi-preparar'))      // tocar otra vez la misma tarjeta regresa a toda la fila
     expect(screen.getByTestId('hoy-caso-o2')).toBeTruthy()
-    expect(screen.getByTestId('rh-sec-entregas-hoy')).toHaveTextContent('Entregas locales de hoy')
   })
 })
 

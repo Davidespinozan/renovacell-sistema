@@ -393,3 +393,23 @@ div.pd-kpi{cursor:default}div.pd-kpi:hover{transform:none;border-color:var(--lin
 /* QUÉ HACER (10 dic 2026): explicación arriba de los casos de un pendiente de Inicio */
 .tarea-quehacer{display:grid;gap:4px;padding:12px 14px;border-radius:12px;background:var(--bg-2);font-size:13.5px;line-height:1.5;color:var(--ink-2)}
 .tarea-quehacer b{color:var(--ink);font-size:13px}
+
+/* Inicio de Almacén (15 dic, David): franja verde con las tarjetas en la misma línea que el saludo, delgadas. */
+.rh .rh-hello.rh-hello--lado{display:flex !important;align-items:center;gap:22px;padding:14px 20px !important}
+.rh .rh-hello.rh-hello--lado .rh-hello-t{flex:none;max-width:230px}
+.rh .rh-hello.rh-hello--lado .rh-hello-h{font-size:24px !important}
+.rh .rh-hello.rh-hello--lado .rh-hello-p{font-size:12.5px}
+.rh-hello-ladocol{flex:1 1 auto;min-width:0}
+.rh-hello-ladocol .pd-kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:0}
+.rh-hello-ladocol .pd-kpi{padding:8px 12px;gap:0;border-radius:12px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);box-shadow:none;color:#fff}
+.rh-hello-ladocol .pd-kpi:hover{background:rgba(255,255,255,.14)}
+.rh-hello-ladocol .pd-kpi[aria-pressed="true"],.rh-hello-ladocol .pd-kpi.pd-kpi--on{background:rgba(255,255,255,.22);border-color:rgba(255,255,255,.5)}
+.rh-hello-ladocol .pd-kpi-t{color:#A9C7B6 !important;font-size:10.5px}
+.rh-hello-ladocol .pd-kpi-v{color:#fff !important;font-size:22px;line-height:1.15}
+.rh-hello-ladocol .pd-kpi-p{color:#D5E5DB;font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rh-hello-ladocol .pd-kpi-link{display:none}
+.rh-hello-ladocol .pd-kpi--warn{border-color:rgba(255,196,87,.6)}
+.rh-hello-ladocol .pd-kpi--warn .pd-kpi-v,.rh-hello-ladocol .pd-kpi--warn .pd-kpi-t{color:#FFD27A !important}
+.rh-hello-ladocol .pd-kpi--dang{border-color:rgba(255,140,140,.6)}
+.rh-hello-ladocol .pd-kpi--dang .pd-kpi-t{color:#FFB4B4 !important}
+@media (max-width:900px){.rh .rh-hello.rh-hello--lado{flex-wrap:wrap}.rh .rh-hello.rh-hello--lado .rh-hello-t{max-width:none}.rh-hello-ladocol{flex-basis:100%}.rh-hello-ladocol .pd-kpis{grid-template-columns:repeat(auto-fit,minmax(110px,1fr))}}

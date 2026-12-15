@@ -195,7 +195,7 @@ export function Entradas() {
                       {prod && <div style={{ fontSize: 11, color: 'var(--ink-3)', marginTop: 2 }}>{prod.name}</div>}
                     </td>
                     <td data-label="Qué pasó"><span className={'pill ' + (m.reason === 'entrada' ? 'p-ok' : 'p-neu')}>{reasonLabel(m.reason)}</span></td>
-                    <td data-label="Referencia" className="mono" style={{ fontSize: 11.5 }}>{m.reference || '—'}</td>
+                    <td data-label="Referencia" className="ref-mov">{m.reference || '—'}</td>   {/* 15 dic (David): el texto largo se parte en renglones, no se sale */}
                     <td data-label="Cambio" className="mono" style={{ color: pos ? 'var(--green-deep)' : 'var(--danger)' }}>{esMediaCaja(prod) ? `${pos ? '+' : '-'}${cantidadVista(prod, Math.abs(m.change))}` : `${pos ? '+' : ''}${m.change} ${Math.abs(m.change) === 1 ? 'pza' : 'pzas'}`}</td>
                   </tr>
                 )
@@ -258,7 +258,7 @@ function EntradasExcepcionales({ products, onAviso }: { products: ProductSafe[];
     <div className="card" data-testid="entradas-excepcionales">
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
         <Icon name="shield" />
-        <div>
+        <div style={{ flex: '1 1 320px', minWidth: 0 }}>
           <div className="eyebrow" style={{ margin: 0 }}>Entradas sin compra</div>
           <p style={{ fontSize: 12.5, color: 'var(--ink-3)', margin: '4px 0 0' }}>Producto que entra <b>sin una compra registrada</b>: mercancía que llegó, inventario encontrado, muestra o corrección. Siempre con motivo (queda registrado quién y por qué). Para cargar mucho de una vez: «Cargar inventario (CSV)».</p>
         </div>

@@ -538,9 +538,11 @@ export function HomeAlmacen({ etiqueta = 'Almacén y empaque' }: { etiqueta?: st
   return (
     <div className="rh rh--almacen" data-testid="home-almacen">
       {fuentes}
-      <Bienvenida nombre={user?.name ?? ''} avatarUrl={user?.avatarUrl} titulo={saludo(user?.name)} etiqueta={etiqueta}
-        detalle="Lo de hoy, en una sola pantalla: prepara, envía y lo demás pendiente." />
-      <HoyAlmacen />
+      {/* 15 dic 2026 (David): franja verde con las tarjetas de números en la misma línea que el saludo. */}
+      <HoyAlmacen encabezado={(kpis) => (
+        <Bienvenida nombre={user?.name ?? ''} avatarUrl={user?.avatarUrl} titulo={saludo(user?.name)} etiqueta={etiqueta} panel lado={kpis}
+          detalle="Lo de hoy, en una sola pantalla." />
+      )} />
       {resto.length > 0 && (
         <Seccion titulo="Otros pendientes" nivel="continuar" conteo={resto.reduce((s, t) => s + t.count, 0)} id="otros">
           <div className="grid" style={{ gap: 10 }}><ListaTareas tareas={resto} onGo={setScreen} /></div>

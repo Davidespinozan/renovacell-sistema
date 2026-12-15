@@ -12,7 +12,7 @@ describe('menú sin duplicados', () => {
     const n = nav('admin', ['diseno', 'eventos', 'anuncios', 'conversaciones', 'nuevos_clientes', 'contenido', 'dueno'])
     const etiquetas = n.map((x) => x.label)
     expect(new Set(etiquetas).size).toBe(etiquetas.length)
-    expect(n).toHaveLength(19)   // 15 dic 2026: entra «Difusiones y correos»; 1 dic 2026: «Tablero» se unió a Inicio
+    expect(n).toHaveLength(20)   // 15 dic 2026: entra «Eventos» (David); entra «Difusiones y correos»; 1 dic 2026: «Tablero» se unió a Inicio
     expect(new Set(n.map((x) => x.section ?? 'hub')).size).toBe(7)
     expect(n.filter((x) => x.section === 'Catálogo').map((x) => x.key)).toEqual(['g_catalogo', 'av_sitio', 'g_diseno'])
     for (const k of ['asesorias', 'av_catalogo', 'eventos', 'vev', 'dis_solicitudes', 'dis_calendario']) expect(n.some((x) => x.key === k)).toBe(false)
@@ -20,7 +20,7 @@ describe('menú sin duplicados', () => {
   it('lo que salió del menú sigue alcanzable como pestaña (avisos y enlaces profundos)', () => {
     const n = nav('admin', ['diseno', 'eventos', 'conversaciones', 'contenido'])
     expect(resolverDestino(n, 'asesorias')).toEqual({ screen: 'g_conversaciones', pestana: 'asesorias' })
-    expect(resolverDestino(n, 'vev')).toEqual({ screen: 'g_inventario', pestana: 'vev' })
+    expect(resolverDestino(n, 'vev')).toEqual({ screen: 'g_eventos_dir', pestana: 'vev' })
     expect(resolverDestino(n, 'dis_calendario')).toEqual({ screen: 'g_diseno', pestana: 'dis_calendario' })
     expect(resolverDestino(n, 'av_clasificar')).toEqual({ screen: 'g_clientes', pestana: 'av_clasificar' })
     expect(resolverDestino(n, 'seguimientos')).toEqual({ screen: 'g_conversaciones', pestana: 'seguimientos' })

@@ -468,3 +468,18 @@ input.sw-in{height:42px}
 .surtido-barra{display:flex;align-items:center;justify-content:space-between;gap:10px 16px;flex-wrap:wrap}
 .surtido-barra>.btn{width:auto}
 .hoy-fila-cab{flex-wrap:wrap;gap:8px 16px}
+
+/* Control de inventario › Por autorizar (15 dic, David: corrección con mucho aire, decididas apretadas). */
+.inv-aut{padding:14px 18px}
+.inv-aut-fila{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.inv-aut-tx{flex:1 1 360px;min-width:0;display:grid;gap:3px}
+.inv-aut-t{font-size:14.5px}
+.inv-aut-d{font-size:13px;color:var(--ink-2)}
+.inv-aut-f{font-size:12px;color:var(--ink-3)}
+.inv-aut-botones{display:flex;gap:8px;flex:none}
+.inv-decididas .tasklist{border:0;box-shadow:none}
+.inv-dec-fila{align-items:flex-start;padding:12px 4px !important;gap:16px}
+.inv-dec-fila .taskrow-t{font-weight:600}
+.inv-dec-fila .taskrow-d{line-height:1.5;margin-top:2px}
+.inv-dec-lado{display:grid;justify-items:end;gap:4px;flex:none}
+.inv-dec-fecha{font-size:12px;color:var(--ink-3);white-space:nowrap}

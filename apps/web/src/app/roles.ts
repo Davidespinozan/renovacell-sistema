@@ -72,6 +72,7 @@ export const ROLES: RoleDef[] = [
       { key: 'av_inv', label: 'Compras a proveedores', icon: 'cart', section: 'Operación' },
       { key: 'g_inventario', label: 'Control de inventario', icon: 'box', section: 'Operación' },   // Trazabilidad · Mermas · Control · Custodias ("Inventario" a secas = existencias, decisión 13 oct)
       { key: 'g_envios', label: 'Envíos', icon: 'truck', section: 'Operación' },                 // Despacho · Seguimiento
+      { key: 'g_eventos_dir', label: 'Eventos', icon: 'store', section: 'Operación' },           // 15 dic 2026 (David): sale de «Más» de Control de inventario
       { key: 'g_finanzas', label: 'Finanzas', icon: 'dashboard', section: 'Finanzas' },          // Finanzas · Cierre de caja
       { key: 'g_cobros', label: 'Cobros', icon: 'receipt', section: 'Finanzas' },                // Pagos por validar · Revisión económica
       { key: 'g_facturacion', label: 'Facturación', icon: 'receipt', section: 'Finanzas' },      // Facturación · Revisión fiscal
@@ -282,7 +283,8 @@ export const SUBPANTALLAS: Record<string, Array<{ key: string; label: string }>>
   g_conversaciones: [{ key: 'av_atencion', label: 'Bandeja' }, { key: 'asesorias', label: 'Asignadas' }, { key: 'seguimientos', label: 'Pendientes' }],
   g_difusiones: [{ key: 'difusiones', label: 'Difusiones' }, { key: 'av_mensajes', label: 'Correos al cliente' }],   // 15 dic 2026 (David): entrada propia en el menú   // DIFUSIONES (2 nov 2026) · Dirección manda a todos o a un grupo
   g_catalogo: [{ key: 'av_catalogo', label: 'Productos' }, { key: 'av_precios', label: 'Precios' }, { key: 'av_promociones', label: 'Promociones' }, { key: 'av_conocimiento', label: 'Conocimiento de producto' }, { key: 'av_manual_ventas', label: 'Manual de ventas' }],
-  g_inventario: [{ key: 'av_existencias', label: 'Existencias' }, { key: 'av_entradas', label: 'Entradas' }, { key: 'av_traza', label: 'Trazabilidad' }, { key: 'av_mermas', label: 'Mermas' }, { key: 'av_control_inv', label: 'Control de inventario' }, { key: 'av_custodias', label: 'Custodias' }, { key: 'eventos', label: 'Eventos' }, { key: 'vev', label: 'Ventas desde custodia' }],
+  g_inventario: [{ key: 'av_existencias', label: 'Existencias' }, { key: 'av_entradas', label: 'Entradas' }, { key: 'av_traza', label: 'Trazabilidad' }, { key: 'av_mermas', label: 'Mermas' }, { key: 'av_control_inv', label: 'Control de inventario' }],
+  g_eventos_dir: [{ key: 'eventos', label: 'Eventos' }, { key: 'av_custodias', label: 'Custodias' }, { key: 'vev', label: 'Ventas desde custodia' }],
   // 27 nov 2026 (dueño: «cuando no está Alberto, Claudia da salida de producto de almacén»): Dirección tiene también
   // Preparar, Por enviar, Guías y Para recoger, con los mismos nombres que Almacén. El servidor ya se lo permitía.
   g_envios: [{ key: 'seguimiento', label: 'Seguimiento' }, { key: 'surtido', label: 'Preparar' }, { key: 'cola', label: 'Por enviar' }, { key: 'guia', label: 'Guías' }, { key: 'despacho', label: 'Despacho' }, { key: 'para_recoger', label: 'Para recoger' }, { key: 'mapa_choferes', label: 'Choferes en ruta' }, { key: 'agenda_entregas', label: 'Horarios de entrega' }, { key: 'horarios_libres', label: 'Horarios libres' }, { key: 'costos_envio', label: 'Costos de envío' }],

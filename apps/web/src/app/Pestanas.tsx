@@ -23,6 +23,8 @@ const pedidas: Record<string, string> = {}
 export function pedirPestana(grupo: string, pestana: string) { pedidas[grupo] = pestana }
 export const tomarPedida = (grupo: string): string | null => { const p = pedidas[grupo] ?? null; delete pedidas[grupo]; return p }
 
+/** 15 dic 2026 (David): dentro de una pestaña el nombre ya está en la pestaña; PageHead no lo repite. */
+export const EnPestanaCtx = React.createContext(false)
 type Props = { grupo: string; pestanas: PestanaDef[]; inicial?: string; sub?: boolean }
 // Los grupos con trabajo contable (Pedidos de Almacén) muestran cuántos hay en cada pestaña. El conteo es un hook, así
 // que vive en su propio componente: el resto de los grupos no cargan nada extra.
@@ -72,11 +74,11 @@ function Barra({ grupo, pestanas, inicial, conteos, sub }: Props & { conteos?: C
         )}
       </div>
       {/* PERF · las pestañas cargan bajo demanda: mientras llega una, la barra de pestañas se queda. */}
-      <div role="tabpanel" key={actual.key}>
+      <div role="tabpanel" key={actual.key}><EnPestanaCtx.Provider value={true}>
         {actual.hijos
           ? <Pestanas grupo={`${grupo}.${actual.key}`} pestanas={actual.hijos} sub />
           : <React.Suspense fallback={<Cargando />}>{actual.render?.()}</React.Suspense>}
-      </div>
+      </EnPestanaCtx.Provider></div>
     </div>
   )
 }

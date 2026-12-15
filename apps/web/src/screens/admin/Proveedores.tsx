@@ -103,7 +103,7 @@ export function Proveedores() {
             </details>
           )
         })}
-        {lista && visibles.length === 0 && <div className="ct-fila" style={{ color: 'var(--ink-3)' }}>Todavía no hay proveedores. Se agregan solos al registrar una compra.</div>}
+        {lista && visibles.length === 0 && <div className="ct-fila" style={{ color: 'var(--ink-3)', display: 'block' }}>Todavía no hay proveedores. Se agregan solos al registrar una compra.</div>}
         {!lista && !error && <div className="ct-fila" style={{ color: 'var(--ink-3)' }}>Cargando proveedores…</div>}
       </div>
       {(lista ?? []).some((p) => !p.activo) && <label style={{ fontSize: 12.5, color: 'var(--ink-3)', display: 'flex', gap: 6 }}><input type="checkbox" checked={verInactivos} onChange={(e) => setVerInactivos(e.target.checked)} /> Ver también los inactivos</label>}

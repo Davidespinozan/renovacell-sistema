@@ -72,7 +72,8 @@ function Tarjeta({ titulo, valor, pie, icono, alerta, testid }: { titulo: string
   )
 }
 
-export function HoyAlmacen() {
+/** `encabezado`: el Inicio pone las tarjetas de números dentro de su franja verde, en la misma línea que el saludo (15 dic, David). */
+export function HoyAlmacen({ encabezado }: { encabezado?: (kpis: React.ReactNode) => React.ReactNode } = {}) {
   const { data: orders } = useAllOrders()
   const { byOrder } = useOrderMoney()
   const { data: products } = useProducts()
@@ -153,6 +154,8 @@ export function HoyAlmacen() {
   // TARJETAS ARRIBA (2 dic 2026, Alberto; mismas tarjetas que el Inicio de Dirección): también filtran la fila.
   const esperanCobro = useMemo(() => orders.filter((o) => o.status !== 'cancelled' && !(byOrder[o.id]?.liberado ?? o.payment_status === 'paid') && isSurtible(o, { liberado: true })), [orders, byOrder])
   const recogerIds = useMemo(() => new Set(recoger.map((o) => o.id)), [recoger])
+  const enFila = new Set(casos.map((c) => c.id))
+  const fueraDeFila = entregasHoy.filter((e) => !enFila.has(e.order_id))
   const enCamino = useMemo(() => orders.filter((o) => o.status === 'shipped' && !recogerIds.has(o.id)), [orders, recogerIds])
   // AUTOBÚS (11 dic 2026): lo que ya se dejó en la central viaja en autobús, no «con el chofer».
   const vaConChofer = (o: OrderWithItems) => { const e = envioDe[o.id]; return !!e?.driver_id && !(e.status === 'in_transit' && esEnvioACentral(e)) }
@@ -306,19 +309,22 @@ export function HoyAlmacen() {
       </div>
     )
   }
+  const kpisHoy = (
+    <section className="pd-kpis pd-kpis--5" aria-label="Lo de hoy" data-testid="hoy-kpis">
+      {kpi('preparar', 'Preparar', nPreparar, esperanCobro.length ? `${esperanCobro.length} más esperan cobro` : 'listos para empacar', nAtrasados ? ' pd-kpi--warn' : '')}
+      {kpi('salir', 'Por enviar', nSalir, rec ? `Recolección ${rec.ready}–${rec.close}` : sinGuia ? `${sinGuia} sin guía` : 'listos para salir')}
+      {kpi('camino', 'En camino', enCamino.length, conChofer ? (choferesCamino.length === 1 ? `${conChofer} con ${driverName(choferesCamino[0])}` : `${conChofer} con chofer`) : 'sin confirmar entrega')}
+      {kpi('recoger', 'Para recoger', recoger.length + porMarcarRecoger.length, porMarcarRecoger.length ? `${porMarcarRecoger.length} por marcar «Listo para recoger»` : 'se recogen en sucursal')}
+      <button type="button" className={'pd-kpi' + (porCaducar.length ? ' pd-kpi--dang' : '')} onClick={() => setScreen('caduc')} data-testid="hoy-kpi-caducar">
+        <span className="pd-kpi-t">Por caducar</span><b className="pd-kpi-v">{porCaducar.length}</b>
+        <span className="pd-kpi-p">{porCaducar.length ? (porCaducar[0] < 0 ? 'ya hay caducados' : porCaducar[0] === 0 ? 'el primero caduca hoy' : `el primero en ${porCaducar[0]} días`) : 'nada en 60 días'}</span>
+        <span className="pd-kpi-link">Ver lotes →</span>
+      </button>
+    </section>
+  )
   return (
     <div className="grid" style={{ gap: 16 }}>
-      <section className="pd-kpis pd-kpis--5" aria-label="Lo de hoy" data-testid="hoy-kpis">
-        {kpi('preparar', 'Preparar', nPreparar, esperanCobro.length ? `${esperanCobro.length} más esperan cobro` : 'listos para empacar', nAtrasados ? ' pd-kpi--warn' : '')}
-        {kpi('salir', 'Por enviar', nSalir, rec ? `Recolección ${rec.ready}–${rec.close}` : sinGuia ? `${sinGuia} sin guía` : 'listos para salir')}
-        {kpi('camino', 'En camino', enCamino.length, conChofer ? (choferesCamino.length === 1 ? `${conChofer} con ${driverName(choferesCamino[0])}` : `${conChofer} con chofer`) : 'sin confirmar entrega')}
-        {kpi('recoger', 'Para recoger', recoger.length + porMarcarRecoger.length, porMarcarRecoger.length ? `${porMarcarRecoger.length} por marcar «Listo para recoger»` : 'se recogen en sucursal')}
-        <button type="button" className={'pd-kpi' + (porCaducar.length ? ' pd-kpi--dang' : '')} onClick={() => setScreen('caduc')} data-testid="hoy-kpi-caducar">
-          <span className="pd-kpi-t">Por caducar</span><b className="pd-kpi-v">{porCaducar.length}</b>
-          <span className="pd-kpi-p">{porCaducar.length ? (porCaducar[0] < 0 ? 'ya hay caducados' : porCaducar[0] === 0 ? 'el primero caduca hoy' : `el primero en ${porCaducar[0]} días`) : 'nada en 60 días'}</span>
-          <span className="pd-kpi-link">Ver lotes →</span>
-        </button>
-      </section>
+      {encabezado ? encabezado(kpisHoy) : kpisHoy}
       <div className="hoy-fila-cab">
         <div className="eyebrow" style={{ margin: 0 }}>La fila de hoy <span style={{ fontWeight: 400, color: 'var(--ink-3)' }}>({total} {total === 1 ? 'pedido' : 'pedidos'}, por hora de salida)</span></div>
         {visibles.length > 0 && <FiltroPaqueteria items={visibles} medioDe={medioHoy} valor={paqFiltro} onCambio={setPaqFiltro} testid="hoy-paq" />}
@@ -390,12 +396,13 @@ export function HoyAlmacen() {
         </Hoja>
       )}
 
-      <Seccion titulo="Entregas locales de hoy" nivel="info" conteo={entregasHoy.length} id="entregas-hoy" accion={{ label: 'Ver horarios de la semana', onClick: () => setScreen('agenda_entregas') }}>
+      {/* 15 dic 2026 (David): las que ya están en la fila de arriba no se repiten aquí; quedan las que ya salieron o se entregaron. */}
+      {fueraDeFila.length > 0 && (
+      <Seccion titulo="Entregas locales de hoy" nivel="info" conteo={fueraDeFila.length} id="entregas-hoy" accion={{ label: 'Ver horarios de la semana', onClick: () => setScreen('agenda_entregas') }}>
         <div className="tasklist" data-testid="hoy-entregas-locales">
           {agenda.error ? <div className="taskrow"><span className="taskrow-d">No se pudo leer la agenda.</span></div>
             : !agenda.data ? <div className="taskrow"><span className="taskrow-d">Cargando…</span></div>
-            : entregasHoy.length === 0 ? <div className="taskrow"><span className="taskrow-d">No hay entregas locales agendadas para hoy.</span></div>
-            : entregasHoy.map((e) => {
+            : fueraDeFila.map((e) => {
               const hecha = e.envio_estado === 'delivered' || ['delivered', 'fulfilled'].includes(e.estado_pedido ?? '')
               const est = hecha ? { t: 'Entregado', p: 'p-ok' } : e.estado_pedido === 'shipped' ? { t: 'En ruta', p: 'p-blue' } : e.estado_pedido === 'packed' ? { t: 'Empacado', p: 'p-blue' } : (byOrder[e.order_id]?.liberado ?? e.pagado) ? { t: 'Por preparar', p: 'p-warn' } : { t: 'Espera cobro', p: 'p-neu' }   // 4 dic: con crédito / cobro al recibir ya se prepara
               return (
@@ -413,6 +420,7 @@ export function HoyAlmacen() {
             })}
         </div>
       </Seccion>
+      )}
       {preparar && <SurtirModal order={preparar} productsById={byId} onClose={() => setPreparar(null)} />}
       {enviar && <AsignarModal order={enviar} onClose={() => setEnviar(null)} />}
       {extraActivo && <AsignarModal order={pedidoDePaquete(extraActivo.order, extraActivo.extra)} paquete={extraActivo.extra.paquete} guiaCliente={!!extraActivo.extra.guia_cliente} guiaClientePdf={extraActivo.extra.guia_cliente_pdf ?? null} onClose={() => setExtraActivo(null)} />}

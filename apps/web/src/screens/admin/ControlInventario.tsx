@@ -11,6 +11,7 @@ import { Vistas } from '../../app/Vistas'
 import { Icon } from '../../app/icons'
 import { QueEs, QueEsParte } from '../../app/QueEs'
 import { Vacio, Cargando } from '../../app/EmptyState'
+import { ListaInicio } from '../home/primitives'
 import { fmtDate } from '../../lib/format'
 import { hasSupabase, supabase } from '../../lib/supabase'
 import { useStockReturns } from '../../data/hooks/useStockReturns'
@@ -62,6 +63,13 @@ export function ControlInventario() {
 
 /** Solicitudes de Almacén / Auxiliar (mermas y correcciones) que esperan a Dirección. */
 function PorAutorizar({ lista, cargando }: { lista: AutorizacionInv[]; cargando: boolean }) {
+  // 15 dic 2026 (David: «necesita ser más específico de qué producto habla»): el producto sale del lote.
+  const { data: lots } = useLots()
+  const { data: products } = useProducts()
+  const producto = (a: AutorizacionInv): string | null => {
+    const lot = a.lot_id ? lots.find((l) => l.id === a.lot_id) : undefined
+    return lot ? products.find((p) => p.id === lot.product_id)?.name ?? null : null
+  }
   const pend = lista.filter((a) => a.estado === 'pendiente')
   const hechas = lista.filter((a) => a.estado !== 'pendiente').slice(0, 15)
   if (cargando) return <Cargando filas={2} />
@@ -69,24 +77,31 @@ function PorAutorizar({ lista, cargando }: { lista: AutorizacionInv[]; cargando:
     <>
       <div className="ms">Mermas y correcciones de inventario que pidió Almacén. Al <b>autorizar</b> se aplican en el inventario; al <b>rechazar</b> no se mueve nada y se le avisa por qué.</div>
       {pend.length === 0 && <div className="pa-vacio-c"><Vacio icono="check" titulo="Nada por autorizar" pista="Cuando Almacén pida una merma o una corrección, aparece aquí y te llega un aviso." /></div>}
-      {pend.map((a) => <AutorizacionCard key={a.id} a={a} />)}
+      {pend.map((a) => <AutorizacionCard key={a.id} a={a} producto={producto(a)} />)}
       {hechas.length > 0 && (
-        <div className="card">
+        <div className="card inv-decididas">
           <div className="eyebrow" style={{ marginTop: 0 }}>Decididas (últimos 30 días)</div>
-          {hechas.map((a) => (
-            <div key={a.id} style={{ display: 'flex', gap: 10, padding: '6px 0', borderBottom: '1px solid var(--line)', flexWrap: 'wrap', fontSize: 13 }}>
-              <span className={'pill ' + (a.estado === 'aprobada' ? 'p-ok' : 'p-dang')}>{a.estado === 'aprobada' ? 'Autorizada' : 'Rechazada'}</span>
-              <span style={{ flex: 1, minWidth: 200 }}>{a.resumen}{a.nota_decision && <span style={{ color: 'var(--ink-3)' }}> · {a.nota_decision}</span>}</span>
-              <span style={{ color: 'var(--ink-3)' }}>{a.decidido_at ? fmtDate(a.decidido_at) : ''}</span>
-            </div>
-          ))}
+          <ListaInicio testid="inv-decididas">
+            {hechas.map((a) => { const r = partesResumen(a.resumen, producto(a)); return (
+              <div key={a.id} className="taskrow inv-dec-fila">
+                <span className="taskrow-tx">
+                  <span className="taskrow-t">{r.titulo}</span>
+                  {r.detalle && <span className="taskrow-d">{r.detalle}{a.nota_decision && <> · <i>{a.nota_decision}</i></>}</span>}
+                </span>
+                <span className="inv-dec-lado">
+                  <span className={'pill ' + (a.estado === 'aprobada' ? 'p-ok' : 'p-dang')}>{a.estado === 'aprobada' ? 'Autorizada' : 'Rechazada'}</span>
+                  <span className="inv-dec-fecha">{a.decidido_at ? fmtDate(a.decidido_at) : ''}</span>
+                </span>
+              </div>
+            ) })}
+          </ListaInicio>
         </div>
       )}
     </>
   )
 }
 
-function AutorizacionCard({ a }: { a: AutorizacionInv }) {
+function AutorizacionCard({ a, producto }: { a: AutorizacionInv; producto?: string | null }) {
   const [rechazando, setRechazando] = useState(false)
   const [nota, setNota] = useState('')
   const [busy, setBusy] = useState(false)
@@ -99,24 +114,38 @@ function AutorizacionCard({ a }: { a: AutorizacionInv }) {
     if (!r.ok) { setErr(r.error); return }
     toast(aprobar ? 'Autorizada: ya se aplicó en el inventario.' : 'Rechazada: se le avisó a Almacén.')
   }
+  const r = partesResumen(a.resumen, producto)
   return (
-    <div className="card" data-testid={`inv-aut-${a.id}`}>
-      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-        <span className="pill p-warn">{ETIQUETA_TIPO_AUT[a.tipo]}</span>
-        <span style={{ fontSize: 12, color: 'var(--ink-3)' }}>Pedida el {fmtDate(a.created_at)}</span>
+    <div className="card inv-aut" data-testid={`inv-aut-${a.id}`}>
+      <div className="inv-aut-fila">
+        <div className="inv-aut-tx">
+          <div className="inv-aut-t"><span className="pill p-warn">{ETIQUETA_TIPO_AUT[a.tipo]}</span> <b>{r.titulo}</b></div>
+          {r.detalle && <div className="inv-aut-d">{r.detalle}</div>}
+          <div className="inv-aut-f">Pedida el {fmtDate(a.created_at)}</div>
+        </div>
+        <div className="inv-aut-botones">
+          {rechazando
+            ? <><button className="btn ghost sm" type="button" onClick={() => setRechazando(false)} disabled={busy}>Volver</button>
+                <button className="btn sm" type="button" style={{ background: 'var(--danger)' }} disabled={busy || nota.trim().length < 3} onClick={() => void decidir(false)} data-testid="inv-aut-rechazar-ok">{busy ? 'Guardando…' : 'Rechazar'}</button></>
+            : <><button className="btn ghost sm" type="button" onClick={() => setRechazando(true)} disabled={busy} data-testid="inv-aut-rechazar">Rechazar</button>
+                <button className="btn sm" type="button" disabled={busy} onClick={() => void decidir(true)} data-testid="inv-aut-aprobar"><Icon name="check" /> {busy ? 'Aplicando…' : 'Autorizar'}</button></>}
+        </div>
       </div>
-      <div style={{ marginTop: 8, fontSize: 14 }}>{a.resumen}</div>
       {rechazando && <input className="mod-input" style={{ marginTop: 10, width: '100%' }} value={nota} maxLength={300} onChange={(e) => setNota(e.target.value)} placeholder="¿Por qué la rechazas? (Almacén lo ve)" data-testid="inv-aut-nota" />}
       {err && <div className="sysnote" role="alert" style={{ background: 'var(--danger-bg)', borderColor: 'var(--danger-line)', color: 'var(--danger)', marginTop: 10 }}><span>{err}</span></div>}
-      <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 10 }}>
-        {rechazando
-          ? <><button className="btn ghost sm" type="button" onClick={() => setRechazando(false)} disabled={busy}>Volver</button>
-              <button className="btn sm" type="button" style={{ background: 'var(--danger)' }} disabled={busy || nota.trim().length < 3} onClick={() => void decidir(false)} data-testid="inv-aut-rechazar-ok">{busy ? 'Guardando…' : 'Rechazar'}</button></>
-          : <><button className="btn ghost sm" type="button" onClick={() => setRechazando(true)} disabled={busy} data-testid="inv-aut-rechazar">Rechazar</button>
-              <button className="btn sm" type="button" disabled={busy} onClick={() => void decidir(true)} data-testid="inv-aut-aprobar"><Icon name="check" /> {busy ? 'Aplicando…' : 'Autorizar'}</button></>}
-      </div>
     </div>
   )
+}
+
+/** «Corrección · lote X · −53 · Ajuste · X · nota…» → título corto y el detalle sin repetir el lote (15 dic, David). */
+export function partesResumen(resumen: string, producto?: string | null): { titulo: string; detalle: string } {
+  const p = resumen.split(' · ').map((x) => x.trim()).filter(Boolean)
+  if (p.length < 3 || !/^lote /i.test(p[1] ?? '')) return { titulo: resumen, detalle: '' }
+  const lote = p[1].replace(/^lote /i, '')
+  const delta = p[2]
+  const titulo = `${producto ? `${producto} · ` : ''}lote ${lote} · ${/^[+−-]?\d/.test(delta) ? `${delta} ${Math.abs(Number(delta.replace('−', '-'))) === 1 ? 'pza' : 'pzas'}` : delta}`
+  const detalle = p.slice(3).filter((x) => x !== lote).join(' · ')
+  return { titulo, detalle }
 }
 
 /** Devoluciones por disponer. `almacen`: la ve Alberto (10 dic 2026) — «Merma» se manda a autorizar a Dirección. */

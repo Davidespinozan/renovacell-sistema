@@ -39,7 +39,7 @@ describe('Verificación de doctores — cockpit reconectado (av_verif)', () => {
     expect(GRUPOS.g_equipo).toContain('av_comisiones')
     expect(nav.some((s) => s.key === 'av_import')).toBe(false)   // la migración vive en Configuración
     expect(nav.find((s) => s.key === 'caja')?.section).toBe('Mi trabajo')   // DIRECCIÓN-POS (23 nov 2026, Toño): Dirección también vende
-    expect(nav.length).toBeLessThanOrEqual(18)   // 31 → 15 módulos (+ Inicio, Avisos, Chat); +1 Punto de venta (Toño, 23 nov)
+    expect(nav.length).toBeLessThanOrEqual(19)   // 15 dic: +Eventos (David). 31 → 15 módulos (+ Inicio, Avisos, Chat); +1 Punto de venta (Toño, 23 nov)
   })
 })
 
