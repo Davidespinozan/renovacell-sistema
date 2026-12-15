@@ -9,6 +9,8 @@ import { useAllOrders } from '../data/hooks/useOrders'
 import { useProducts } from '../data/hooks/useProducts'
 import { clienteDePedido } from '../data/mock/profiles'
 import { capitalizarNombre } from '../lib/nombres'
+import { PreguntaRecaptura, MARCA_RECAPTURA } from './PagoPorAplicar'   // 15 dic 2026
+import { useOrderMoney } from '../data/hooks/useMoney'
 
 const campo: React.CSSProperties = { width: '100%', padding: '10px 12px', border: '1px solid var(--line)', borderRadius: 14, fontFamily: 'inherit', fontSize: 14, outline: 'none', backgroundColor: 'var(--cp-surface)', marginTop: 6 }
 const MOTIVOS = ['El cliente ya no lo quiere', 'Pedido duplicado', 'Producto dañado o faltante', 'Error de captura']
@@ -18,10 +20,13 @@ export function SolicitarCancelacion({ orderId, folio, className = 'btn ghost sm
   const [motivo, setMotivo] = useState('')
   const [ocupado, setOcupado] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [recaptura, setRecaptura] = useState<boolean | null>(null)
+  const cobrado = Number(useOrderMoney().byOrder[orderId]?.cobrado_neto ?? 0)
+  const falta = cobrado > 0.009 && recaptura === null
   const enviar = async () => {
-    if (ocupado || motivo.trim().length < 5) return
+    if (ocupado || motivo.trim().length < 5 || falta) return
     setOcupado(true); setError(null)
-    const r = await solicitarCancelacion(orderId, motivo)
+    const r = await solicitarCancelacion(orderId, motivo.trim() + (recaptura ? MARCA_RECAPTURA : ''))
     setOcupado(false)
     if (!r.ok) { setError(r.mensaje); return }
     setAbierto(false); setMotivo('')
@@ -40,10 +45,11 @@ export function SolicitarCancelacion({ orderId, folio, className = 'btn ghost sm
                 {MOTIVOS.map((m) => <button key={m} type="button" className={'fchip' + (motivo === m ? ' on' : '')} onClick={() => setMotivo(m)}>{m}</button>)}
               </div>
               <textarea value={motivo} onChange={(e) => setMotivo(e.target.value)} rows={3} maxLength={500} placeholder="Motivo de la cancelación" aria-label="Motivo de la cancelación" style={{ ...campo, resize: 'vertical' }} data-testid="motivo-cancelacion" />
+              <PreguntaRecaptura cobrado={cobrado} folio={folio} valor={recaptura} onCambio={setRecaptura} />
               {error && <div role="alert" style={{ color: 'var(--danger)', fontSize: 12.5, marginTop: 8 }}>{error}</div>}
               <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 14 }}>
                 <button type="button" className="btn ghost" onClick={() => setAbierto(false)}>Cancelar</button>
-                <button type="button" className="btn" disabled={ocupado || motivo.trim().length < 5} onClick={() => void enviar()} data-testid="enviar-solicitud-cancelacion">{ocupado ? 'Enviando…' : 'Enviar a Dirección'}</button>
+                <button type="button" className="btn" disabled={ocupado || motivo.trim().length < 5 || falta} onClick={() => void enviar()} data-testid="enviar-solicitud-cancelacion">{ocupado ? 'Enviando…' : 'Enviar a Dirección'}</button>
               </div>
             </div>
           </div>

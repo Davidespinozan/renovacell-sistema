@@ -2,6 +2,7 @@
 // Portal + ventas POS (mismo store), filtrable. NO es el Tablero ni Trazabilidad.
 // Agrega de useAllOrders + useProducts + useDoctors vía data/metrics. Migrable a
 // un select sobre Supabase sin tocar la pantalla.
+import { PagoPorAplicar } from '../../app/PagoPorAplicar'   // USAR EL PAGO DE UN CANCELADO (15 dic 2026)
 import { PaquetesDelPedido } from '../../app/PaquetesDelPedido'
 import { PagosDelPedido } from '../../app/PagosDelPedido'   // ABONOS · cada pago y a dónde cayó
 import { orderClientName } from '../../data/ops/orderClient'
@@ -22,7 +23,8 @@ import { nombreVendedorDe, ventasPorVendedor } from '../../data/comisiones'   //
 import { useRefunds } from '../../data/hooks/useFinanzas'
 import { useOrderMoney, usePaymentEntries } from '../../data/hooks/useMoney'
 import { useOpId } from '../../data/hooks/useOpId'
-import { autorizarCreditoDePedido, revocarCreditoDePedido } from '../../data/store/ordersStore'
+import { autorizarCreditoDePedido, revocarCreditoDePedido, reloadOrders } from '../../data/store/ordersStore'
+import { reloadMoney } from '../../data/store/moneyStore'
 import { useIntentoVentas, consumirIntentoVentas } from '../../data/store/ventasIntentStore'   // PAY-EXP-01A-3
 import { METODOS, reembolsoPagado, referenciasRepetidas, type OrderMoney, type PaymentEntry, type PaymentMethod } from '../../data/ops/money'
 import { BotonCambioProducto, TrazaCambios } from '../../app/CambiosPedido'
@@ -545,6 +547,7 @@ function SaleDetail({ order, productsById, clientName, channel, dinero = null, o
                 </span>
               </div>
             )}
+            {dinero && !cancelado && !soloLectura && dinero.saldo > 0.0001 && <PagoPorAplicar orderId={order.id} folio={order.external_ref ?? 'este pedido'} saldo={dinero.saldo} onCambio={() => { void reloadMoney(); void reloadOrders() }} />}   {/* 15 dic 2026: recaptura sin registrar el pago otra vez */}
             {dinero && role === 'admin' && !cancelado && dinero.saldo > 0.0001 && <CreditoAcciones order={order} dinero={dinero} />}
             <PagosDelPedido orderId={order.id} recargar={Number(dinero?.cobrado_neto ?? 0)} puedeCorregir={role === 'admin' || role === 'pos'} />
             {misDevs.length > 0 && (

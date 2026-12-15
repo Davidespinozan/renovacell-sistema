@@ -399,3 +399,18 @@ input.sw-in{height:42px}
 .fact-visor .mhead{padding:14px 18px;border-bottom:1px solid var(--line);margin:0}
 .fact-visor-pdf{flex:1;width:100%;border:0;background:#f3f4f3}
 @media (max-width:640px){.fact-visor{width:100vw;height:100dvh;border-radius:0}.fact-visor .mhead{flex-wrap:wrap;gap:8px}}
+
+/* Revisión económica (15 dic): cada caso se resuelve en su tarjeta. */
+.rev-panel{margin-top:12px;border:1px solid var(--line);border-radius:14px;padding:12px 14px;background:var(--bg-2,#fafbfa);display:grid;gap:8px}
+.rev-panel-tit{font-weight:700;font-size:14px}
+.rev-sub{font-size:13px;color:var(--ink-2,inherit)}
+.rev-cobros{font-size:12.5px;color:var(--ink-3)}
+.rev-destinos{display:grid;gap:6px}
+.rev-destino{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:var(--card,#fff);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.rev-destino--igual{border-color:color-mix(in srgb,var(--green) 45%,var(--line))}
+.rev-destino-txt{flex:1;min-width:220px;display:grid;gap:2px;font-size:13.5px}
+.rev-destino-btns{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.rev-select{min-height:34px;border:1px solid var(--line);border-radius:10px;padding:0 8px;font:inherit;font-size:13px;background:var(--card,#fff)}
+.rev-otra{padding-top:2px}
+.rev-err{color:var(--danger);font-size:13px}
+.rev-ok{color:var(--green-deep);font-size:13px;font-weight:600}

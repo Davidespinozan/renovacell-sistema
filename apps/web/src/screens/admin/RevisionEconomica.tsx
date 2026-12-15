@@ -3,12 +3,14 @@
 // estado del caso tal cual los entrega el servidor (sin recalcular). Las acciones son las CANÓNICAS existentes:
 // verificar/rechazar la declaración (revisar_pago) y, para reembolsos, el detalle del pedido en Ventas. No hay
 // reparaciones, reembolsos automáticos ni mutaciones directas. La autorización la decide el servidor.
-import React, { useState } from 'react'
-import { AlertTriangle, ChevronDown, ChevronUp, Scale, Check, X, ExternalLink } from 'lucide-react'
+import React, { useEffect, useState } from 'react'
+import { AlertTriangle, ArrowRight, Copy, Undo2, Ban, ChevronDown, ChevronUp, Scale, Check, X, ExternalLink } from 'lucide-react'
 import { money, fmtDate } from '../../lib/format'
 import { useRole } from '../../auth/RoleContext'
 import { useRevisionEconomica } from '../../data/hooks/useRevisionEconomica'
-import { ETIQUETA_INCIDENCIA, ORIENTACION_INCIDENCIA, type CasoRevision, type ClienteRevisionEconomica } from '../../data/ops/revisionEconomica'
+import { ETIQUETA_INCIDENCIA, ORIENTACION_INCIDENCIA, accionesDestino, anularReembolso, leerDestinos, pasarPago, textoCobro, type CasoRevision, type ClienteRevisionEconomica, type Destinos, type ModoPago, type PedidoDestino } from '../../data/ops/revisionEconomica'
+import { autorizarReembolso, pagarReembolso, type PaymentMethod } from '../../data/ops/money'
+import { confirmar, pedirTexto } from '../../app/dialogos'
 import { revisarDeclaracion as revisarPorDefecto } from '../../data/store/ordersStore'
 import { pedirAbrirPedido } from '../../data/store/ventasIntentStore'
 import { Vacio, Cargando } from '../../app/EmptyState'
@@ -25,14 +27,14 @@ export function RevisionEconomica({ cliente, revisar = revisarPorDefecto }: { cl
   if (!autorizado) return <Aviso testid="revision-no-autorizado">Solo Dirección y Facturación pueden consultar la revisión económica.</Aviso>
   return (
     <div className="grid" style={{ gap: 16 }} data-testid="revision-economica">
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-        <Scale size={18} />
-        <div className="eyebrow crumb" style={{ margin: 0 }}>Finanzas · Revisión económica</div>
-        {rev.estado === 'listo' && <span className={'pill ' + (rev.data.resumen.abiertos ? 'p-warn' : 'p-ok')} style={{ marginLeft: 'auto' }} data-testid="revision-contador">{rev.data.resumen.abiertos} {rev.data.resumen.abiertos === 1 ? 'caso abierto' : 'casos abiertos'}</span>}
-      </div>
-      <div className="sysnote">
-        <AlertTriangle size={16} />
-        <span>Pedidos cuyo <b>dinero</b> requiere una decisión: declaraciones en pedidos cancelados, dinero recibido sin reembolso autorizado y reembolsos por pagar. Cada pedido es <b>un</b> caso. Aquí no se mueve dinero automáticamente: cada acción usa el flujo autorizado.</span>
+      <div className="card">
+        <div className="promo-cab">
+          <div>
+            <h4 className="promo-titulo" style={{ display: 'flex', alignItems: 'center', gap: 8 }}><Scale size={18} /> Revisión económica</h4>
+            <div className="promo-sub">Pedidos donde el dinero no cuadra: cancelados que ya estaban pagados y devoluciones autorizadas que no se han entregado. En cada uno di qué pasó y se cierra ahí mismo.</div>
+          </div>
+          {rev.estado === 'listo' && <span className={'pill ' + (rev.data.resumen.abiertos ? 'p-warn' : 'p-ok')} data-testid="revision-contador">{rev.data.resumen.abiertos} {rev.data.resumen.abiertos === 1 ? 'caso abierto' : 'casos abiertos'}</span>}
+        </div>
       </div>
 
       <ConciliacionTarjeta />
@@ -113,11 +115,14 @@ function Caso({ caso: c, revisar, recargar, abrirEnVentas }: { caso: CasoRevisio
           <button type="button" className="btn sm" disabled={busy} onClick={() => void prepararVerificacion()} data-testid="revision-verificar"><Check size={14} /> Verificar comprobante…</button>
           <button type="button" className="btn ghost sm" disabled={busy} onClick={() => { setMsg(null); setModo('rechazar') }} data-testid="revision-rechazar"><X size={14} /> Rechazar…</button>
         </>}
-        {conReembolso && <button type="button" className="btn ghost sm" onClick={abrirEnVentas} data-testid="revision-ir-ventas"><ExternalLink size={14} /> Abrir pedido en Ventas</button>}
+        {conReembolso && <button type="button" className="btn ghost sm" onClick={abrirEnVentas} data-testid="revision-ir-ventas"><ExternalLink size={14} /> Ver pedido</button>}
         <button type="button" className="btn ghost sm" style={{ marginLeft: 'auto' }} onClick={() => setAbierto((a) => !a)} aria-expanded={abierto} data-testid="revision-detalle-toggle">
           {abierto ? <ChevronUp size={14} /> : <ChevronDown size={14} />} Evidencia
         </button>
       </div>
+
+      {c.incidencias.includes('dinero_sin_reembolso_autorizado') && <QuePasoConElDinero caso={c} recargar={recargar} />}
+      {c.incidencias.includes('reembolso_autorizado_pendiente') && <DevolucionesPendientes caso={c} recargar={recargar} />}
 
       {modo === 'verificar' && declAbierta && (
         <div className="sysnote" style={{ marginTop: 10, background: 'var(--warn-bg)', borderColor: 'var(--warn)', display: 'grid', gap: 8 }} role="alertdialog" aria-label="Confirmar verificación" data-testid="revision-advertencia">
@@ -160,6 +165,133 @@ function Lista({ titulo, items, vacio }: { titulo: string; items: string[]; vaci
     <div>
       <b>{titulo}</b>
       {items.length ? <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>{items.map((t, i) => <li key={i}>{t}</li>)}</ul> : <div style={{ color: 'var(--ink-3)' }}>{vacio}</div>}
+    </div>
+  )
+}
+
+// ── ¿QUÉ PASÓ CON ESTE DINERO? (15 dic 2026, David) ─────────────────────────────────────────────────────────────────
+// Lo que antes había que averiguar en la base: pedidos del mismo cliente de esos días, su monto y cómo se pagaron.
+function QuePasoConElDinero({ caso: c, recargar }: { caso: CasoRevision; recargar: () => Promise<void> }) {
+  const [d, setD] = useState<Destinos | null>(null)
+  const [err, setErr] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [hecho, setHecho] = useState<string | null>(null)
+  const dinero = c.montos.sin_reembolso_autorizado
+  useEffect(() => {
+    let vivo = true
+    void leerDestinos(c.order_id).then((r) => { if (vivo) { if (r.ok) setD(r.data); else setErr(r.error) } })
+    return () => { vivo = false }
+  }, [c.order_id])
+
+  const aplicar = async (p: PedidoDestino, modo: ModoPago) => {
+    const folio = p.folio ?? 'el pedido'
+    const texto = modo === 'pasar'
+      ? `Pasar ${money(dinero)} de ${c.folio} a ${folio}. ${folio} queda pagado con ese dinero y ${c.folio} se cierra. No se registra dinero nuevo.`
+      : `${folio} ya tiene registrado ese mismo pago. Se quita de ${c.folio} para que el dinero no cuente dos veces. ${folio} no cambia.`
+    if (!(await confirmar(texto, { aceptar: modo === 'pasar' ? 'Pasar el pago' : 'Quitar el duplicado' }))) return
+    const motivo = await pedirTexto('¿Qué pasó? (por ejemplo «se recapturó con folio nuevo»)', modo === 'pasar' ? `Se recapturó como ${folio}` : `Se recapturó como ${folio} y el pago se registró en los dos`)
+    if (!motivo || motivo.trim().length < 10) { if (motivo != null) setErr('Escribe qué pasó (al menos 10 letras).'); return }
+    setBusy(true); setErr(null)
+    const r = await pasarPago({ desde: c.order_id, hacia: p.order_id, modo, motivo: motivo.trim() })
+    setBusy(false)
+    if (!r.ok) { setErr(r.error); return }
+    setHecho(modo === 'pasar' ? `Listo: ${money(r.monto)} pasaron a ${r.hacia}.` : `Listo: se quitó el duplicado; el pago queda solo en ${r.hacia}.`)
+    await recargar()
+  }
+  const devolver = async () => {
+    if (!(await confirmar(`Autorizar devolverle ${money(dinero)} al cliente. Después se registra cuando se le entregue el dinero.`, { aceptar: 'Autorizar devolución' }))) return
+    const motivo = await pedirTexto('Motivo de la devolución', c.cancelacion?.motivo?.replace(/^Solicitado \([a-z]+\):\s*/, '') ?? 'Pedido cancelado')
+    if (!motivo?.trim()) return
+    setBusy(true); setErr(null)
+    const r = await autorizarReembolso(globalThis.crypto?.randomUUID?.() ?? String(Date.now()), { orderId: c.order_id, tipo: 'devolucion', monto: dinero, motivo: motivo.trim() })
+    setBusy(false)
+    if (!r.ok) { setErr(r.error); return }
+    setHecho('Devolución autorizada. Cuando se le entregue el dinero, regístralo aquí mismo.')
+    await recargar()
+  }
+
+  return (
+    <div className="rev-panel" data-testid="rev-que-paso">
+      <div className="rev-panel-tit">¿Qué pasó con estos {money(dinero)}?</div>
+      {d && d.cobros.length > 0 && <div className="rev-cobros">Se cobraron: {d.cobros.map((x) => textoCobro(x, money, fmtDate)).join(' · ')}</div>}
+      {!d && !err && <div className="rev-cobros">Buscando pedidos del mismo cliente…</div>}
+      {d && (d.pedidos.length > 0 ? (
+        <>
+          <div className="rev-sub">Pedidos del mismo cliente en esos días:</div>
+          <div className="rev-destinos">
+            {d.pedidos.map((p) => {
+              const acc = accionesDestino(p, dinero)
+              return (
+                <div key={p.order_id} className={'rev-destino' + (p.coincide ? ' rev-destino--igual' : '')} data-testid="rev-destino">
+                  <div className="rev-destino-txt">
+                    <div><b className="mono">{p.folio}</b> · {fmtDate(p.fecha)} · total {money(p.total)}{p.coincide && <span className="pill p-ok" style={{ marginLeft: 6 }}>Mismo monto</span>}</div>
+                    <div className="rev-cobros">{p.cobros.length ? `Cobros: ${p.cobros.map((x) => textoCobro(x, money, fmtDate)).join(' · ')}` : 'Sin cobros registrados'}{p.debe > 0.009 ? ` · debe ${money(p.debe)}` : ' · pagado'}</div>
+                  </div>
+                  <div className="rev-destino-btns">
+                    {acc.includes('duplicado') && <button type="button" className="btn btn-primary sm" disabled={busy} onClick={() => void aplicar(p, 'duplicado')} data-testid="rev-duplicado"><Copy size={14} /> Es el mismo pago</button>}
+                    {acc.includes('pasar') && <button type="button" className={'btn sm ' + (acc.includes('duplicado') ? 'ghost' : 'btn-primary')} disabled={busy} onClick={() => void aplicar(p, 'pasar')} data-testid="rev-pasar"><ArrowRight size={14} /> Pasar el pago aquí</button>}
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </>
+      ) : <div className="rev-sub">No hay otros pedidos de este cliente en esas fechas.</div>)}
+      <div className="rev-otra">
+        <button type="button" className="btn ghost sm" disabled={busy} onClick={() => void devolver()} data-testid="rev-devolver"><Undo2 size={14} /> No se recapturó: hay que devolvérselo</button>
+      </div>
+      {err && <div role="alert" className="rev-err">{err}</div>}
+      {hecho && <div role="status" className="rev-ok">{hecho}</div>}
+    </div>
+  )
+}
+
+// Devoluciones autorizadas sin entregar: registrar que ya se entregó, o anularla si no había que devolver nada.
+function DevolucionesPendientes({ caso: c, recargar }: { caso: CasoRevision; recargar: () => Promise<void> }) {
+  const { role } = useRole()
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  const [hecho, setHecho] = useState<string | null>(null)
+  const [metodo, setMetodo] = useState<Record<string, PaymentMethod>>({})
+  const pendientes = c.reembolsos.filter((r) => !r.pagado)
+  const entregar = async (id: string, monto: number) => {
+    const m = metodo[id] ?? 'transferencia'
+    if (!(await confirmar(`Registrar que ya se le entregaron ${money(monto)} por ${m}.`, { aceptar: 'Sí, ya se le devolvió' }))) return
+    setBusy(true); setErr(null)
+    const r = await pagarReembolso(globalThis.crypto?.randomUUID?.() ?? String(Date.now()), { refundId: id, method: m, motivoVia: 'Registrado desde Revisión económica' })
+    setBusy(false)
+    if (!r.ok) { setErr(r.error); return }
+    setHecho('Listo: la devolución quedó registrada.'); await recargar()
+  }
+  const anular = async (id: string, monto: number) => {
+    const motivo = await pedirTexto(`Anular la devolución de ${money(monto)}. ¿Por qué no hay que devolver nada? (por ejemplo «fue error de captura, el cliente no pagó de más»)`)
+    if (!motivo?.trim()) return
+    setBusy(true); setErr(null)
+    const r = await anularReembolso(id, motivo.trim())
+    setBusy(false)
+    if (!r.ok) { setErr(r.error); return }
+    setHecho('Listo: la devolución se anuló.'); await recargar()
+  }
+  return (
+    <div className="rev-panel" data-testid="rev-devoluciones">
+      <div className="rev-panel-tit">Devoluciones autorizadas que no se han entregado</div>
+      {pendientes.map((r) => (
+        <div key={r.refund_id} className="rev-destino" data-testid="rev-devolucion">
+          <div className="rev-destino-txt">
+            <div><b className="mono">{money(r.monto)}</b> · {r.tipo === 'correccion' ? 'Corrección' : r.tipo === 'cortesia' ? 'Cortesía' : 'Devolución'} · autorizada el {fmtDate(r.autorizado_at)}</div>
+            {r.motivo && <div className="rev-cobros">Motivo: {r.motivo}</div>}
+          </div>
+          <div className="rev-destino-btns">
+            <select value={metodo[r.refund_id] ?? 'transferencia'} onChange={(e) => setMetodo({ ...metodo, [r.refund_id]: e.target.value as PaymentMethod })} aria-label="Cómo se le devolvió" className="rev-select">
+              <option value="transferencia">Por transferencia</option><option value="efectivo">En efectivo</option><option value="tarjeta">A su tarjeta</option>
+            </select>
+            <button type="button" className="btn btn-primary sm" disabled={busy} onClick={() => void entregar(r.refund_id, r.monto)} data-testid="rev-entregada"><Check size={14} /> Ya se le devolvió</button>
+            {role === 'admin' && <button type="button" className="btn ghost sm" disabled={busy} onClick={() => void anular(r.refund_id, r.monto)} data-testid="rev-anular"><Ban size={14} /> No había que devolver</button>}
+          </div>
+        </div>
+      ))}
+      {err && <div role="alert" className="rev-err">{err}</div>}
+      {hecho && <div role="status" className="rev-ok">{hecho}</div>}
     </div>
   )
 }

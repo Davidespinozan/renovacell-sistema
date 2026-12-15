@@ -21,7 +21,7 @@ const guardar = (grupo: string, k: string) => { try { localStorage.setItem(CLAVE
 // Pestaña pedida por un aviso/enlace profundo (resolverDestino): se consume una vez al montar el grupo.
 const pedidas: Record<string, string> = {}
 export function pedirPestana(grupo: string, pestana: string) { pedidas[grupo] = pestana }
-const tomarPedida = (grupo: string): string | null => { const p = pedidas[grupo] ?? null; delete pedidas[grupo]; return p }
+export const tomarPedida = (grupo: string): string | null => { const p = pedidas[grupo] ?? null; delete pedidas[grupo]; return p }
 
 type Props = { grupo: string; pestanas: PestanaDef[]; inicial?: string; sub?: boolean }
 // Los grupos con trabajo contable (Pedidos de Almacén) muestran cuántos hay en cada pestaña. El conteo es un hook, así

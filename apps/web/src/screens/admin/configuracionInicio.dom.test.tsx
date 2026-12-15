@@ -31,6 +31,10 @@ describe('Toda la configuración', () => {
   it('cada renglón tiene pantalla en el registro', () => {
     for (const g of GRUPOS_CONFIG) for (const i of g.items) expect(SCREENS[i.key], i.key).toBeTruthy()
   })
+  it('Configuración no tiene pestañas y cada clave de su grupo tiene renglón en la portada', () => {
+    const claves = new Set(GRUPOS_CONFIG.flatMap((g) => g.items.map((i) => i.key)))
+    for (const x of SUBPANTALLAS.g_sistema) if (x.key !== 'cfg_inicio') expect(claves.has(x.key), x.key).toBe(true)
+  })
   it('Difusiones y correos tiene entrada propia', () => {
     expect(SUBPANTALLAS.g_difusiones.map((x) => x.key)).toEqual(['difusiones', 'av_mensajes'])
   })

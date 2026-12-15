@@ -35,6 +35,7 @@ describe('menú sin duplicados', () => {
   })
   it('SUBPANTALLAS = pestañas reales de cada grupo en el registro', () => {
     for (const [grupo, declaradas] of Object.entries(SUBPANTALLAS)) {
+      if (grupo === 'g_sistema') continue   // 15 dic 2026: Configuración es una portada sin pestañas; SUBPANTALLAS solo enruta enlaces y búsqueda (lo cubre configuracionInicio.dom.test)
       const m = new RegExp(`\\n  ${grupo}: \\(\\) => <Pestanas grupo="${grupo}" pestanas=\\{\\[(.*?)\\]\\} />`, 's').exec(registro)
       expect(m, `grupo ${grupo} en el registro`).toBeTruthy()
       const reales = [...m![1].matchAll(/\{ key: '([a-z_0-9]+)', (?:mas: true, )?label: '([^']+)'/g)].map((x) => ({ key: x[1], label: x[2] })).filter((x) => !x.key.startsWith('etapa_'))   // ETAPAS (1 dic): las etapas agrupan; las pantallas son las hojas

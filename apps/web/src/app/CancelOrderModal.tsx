@@ -6,6 +6,8 @@ import React, { useState } from 'react'
 import { Icon } from './icons'
 import { useOpId } from '../data/hooks/useOpId'
 import { cancelarPedido, type CancelResult } from '../data/store/ordersStore'
+import { PreguntaRecaptura, MARCA_RECAPTURA } from './PagoPorAplicar'   // 15 dic 2026
+import { useOrderMoney } from '../data/hooks/useMoney'
 
 const PRESETS = ['Cliente desistió', 'Pedido duplicado', 'Sin existencia', 'Error de captura']
 
@@ -22,12 +24,14 @@ export function CancelOrderModal({ orderId, folio, requireReason, actor, onClose
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const [done, setDone] = useState<CancelResult | null>(null)
-  const valid = !requireReason || reason.trim().length >= 3
+  const [recaptura, setRecaptura] = useState<boolean | null>(null)
+  const cobrado = Number(useOrderMoney().byOrder[orderId]?.cobrado_neto ?? 0)
+  const valid = (!requireReason || reason.trim().length >= 3) && !(requireReason && cobrado > 0.009 && recaptura === null)
 
   const submit = async () => {
     if (!valid || busy) return
     setBusy(true); setErr(null)
-    const r = await cancelarPedido(orderId, { opId, reason: requireReason ? reason : null, actor })
+    const r = await cancelarPedido(orderId, { opId, reason: requireReason ? reason.trim() + (recaptura ? MARCA_RECAPTURA : '') : null, actor })
     setBusy(false)
     if (!r.ok) { setErr(r.error ?? 'No se pudo cancelar el pedido.'); return }
     setDone(r)
@@ -57,7 +61,7 @@ export function CancelOrderModal({ orderId, folio, requireReason, actor, onClose
           ) : (
             <>
               <div style={{ fontSize: 14, color: 'var(--ink-2)', lineHeight: 1.55 }}>
-                ¿Cancelar <b>{folio}</b>? Si ya hay pago, quedará marcado para revisión de reembolso; si ya estaba empacado, Almacén confirmará el reingreso físico.
+                ¿Cancelar <b>{folio}</b>? Si ya estaba empacado, Almacén confirmará que regresó al inventario.
               </div>
               {requireReason && (
                 <>
@@ -66,6 +70,7 @@ export function CancelOrderModal({ orderId, folio, requireReason, actor, onClose
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
                     {PRESETS.map((p) => <button key={p} type="button" className={'fchip' + (reason === p ? ' on' : '')} onClick={() => setReason(p)}>{p}</button>)}
                   </div>
+                  <PreguntaRecaptura cobrado={cobrado} folio={folio} valor={recaptura} onCambio={setRecaptura} />
                 </>
               )}
               {err && <div className="sysnote" role="alert" style={{ background: 'var(--danger-bg)', borderColor: 'var(--danger-line)', color: 'var(--danger)', marginTop: 12 }}><Icon name="x" /><span>{err}</span></div>}

@@ -6,38 +6,38 @@ import { Building2, Landmark, Megaphone, Package, PackageCheck, Tags, Percent, B
 export interface ItemConfig { key: string; titulo: string; detalle: string; icono: LucideIcon; ancla?: string }   // ancla: título de la tarjeta a la que se baja
 export interface GrupoConfig { titulo: string; items: ItemConfig[] }
 
+import { tomarPedida } from '../../app/Pestanas'
+import { SUBPANTALLAS } from '../../app/roles'
+
+// Grupos por pares del mismo alto (dos columnas sin huecos).
 export const GRUPOS_CONFIG: GrupoConfig[] = [
   { titulo: 'Tu empresa', items: [
     { key: 'av_config', titulo: 'Datos de la empresa', detalle: 'Datos fiscales y dirección de donde salen los envíos', icono: Building2, ancla: 'Datos fiscales' },
     { key: 'av_config', titulo: 'Cuentas y tarjetas', detalle: 'Cuentas para transferencia y tarjetas de la empresa', icono: Landmark, ancla: 'Datos bancarios' },
     { key: 'av_config', titulo: 'Aviso para el asistente', detalle: 'Un aviso del momento que la IA dice a los clientes', icono: Megaphone, ancla: 'Aviso para el asistente' },
+    { key: 'av_sitio', titulo: 'Sitio web', detalle: 'Textos e imágenes de renovacell.mx', icono: Globe },
   ] },
   { titulo: 'Lo que vendes', items: [
     { key: 'av_catalogo', titulo: 'Productos', detalle: 'Catálogo, presentaciones y fotos', icono: Package },
     { key: 'av_precios', titulo: 'Precios', detalle: 'Listas de precios y escalones de mayoreo', icono: Tags },
     { key: 'av_promociones', titulo: 'Promociones', detalle: 'Precios especiales por periodo y flyers del portal', icono: Percent },
-  ] },
-  { titulo: 'Lo que sabe la IA', items: [
     { key: 'av_conocimiento', titulo: 'Conocimiento de producto', detalle: 'Fichas aprobadas que la IA puede decir', icono: BookOpen },
+  ] },
+  { titulo: 'La IA y la atención', items: [
     { key: 'av_manual_ventas', titulo: 'Manual de ventas', detalle: 'Cómo vende Renovacell: reglas y respuestas', icono: GraduationCap },
     { key: 'av_ia', titulo: 'Asesora IA', detalle: 'Cómo atiende la IA, su examen y su modelo', icono: Bot },
-  ] },
-  { titulo: 'Cómo atiendes', items: [
     { key: 'conv_horario', titulo: 'Horario y reparto', detalle: 'Horario de atención, alertas por espera y reparto de conversaciones', icono: Clock },
-  ] },
-  { titulo: 'Cómo entregas', items: [
-    { key: 'av_config', titulo: 'Reglas de entrega', detalle: 'Hora de corte, envío gratis, C.P. locales y paquetería', icono: PackageCheck, ancla: 'Regla de entrega' },
-    { key: 'agenda_entregas', titulo: 'Horarios de entrega', detalle: 'Días y horarios para entregas locales', icono: CalendarClock },
-    { key: 'horarios_libres', titulo: 'Horarios libres', detalle: 'Espacios disponibles para agendar', icono: CalendarRange },
-    { key: 'costos_envio', titulo: 'Costos de envío', detalle: 'Gastos de ruta y costo de cada envío', icono: Truck },
   ] },
   { titulo: 'Tu equipo', items: [
     { key: 'av_equipo', titulo: 'Personas', detalle: 'Quién entra al sistema y qué puede hacer', icono: Users },
     { key: 'av_cartera', titulo: 'Carteras', detalle: 'Qué clientes atiende cada vendedor', icono: Wallet },
     { key: 'av_comisiones', titulo: 'Metas y comisiones', detalle: 'Metas del mes y cómo se pagan comisiones', icono: Target },
   ] },
-  { titulo: 'Tu página', items: [
-    { key: 'av_sitio', titulo: 'Sitio web', detalle: 'Textos e imágenes de renovacell.mx', icono: Globe },
+  { titulo: 'Cómo entregas', items: [
+    { key: 'av_config', titulo: 'Reglas de entrega', detalle: 'Hora de corte, envío gratis, C.P. locales y paquetería', icono: PackageCheck, ancla: 'Regla de entrega' },
+    { key: 'agenda_entregas', titulo: 'Horarios de entrega', detalle: 'Días y horarios para entregas locales', icono: CalendarClock },
+    { key: 'horarios_libres', titulo: 'Horarios libres', detalle: 'Espacios disponibles para agendar', icono: CalendarRange },
+    { key: 'costos_envio', titulo: 'Costos de envío', detalle: 'Gastos de ruta y costo de cada envío', icono: Truck },
   ] },
   { titulo: 'Control', items: [
     { key: 'av_audit', titulo: 'Bitácora', detalle: 'Quién hizo qué y cuándo', icono: ScrollText },
@@ -67,7 +67,15 @@ function bajarA(ancla: string) {
 
 export function ConfiguracionInicio({ pantalla }: { pantalla?: (key: string) => React.ReactNode }) {
   const [q, setQ] = useState('')
-  const [abierto, setAbierto] = useState<ItemConfig | null>(null)
+  // Un aviso, la búsqueda o un enlace que pide «Bitácora», «Asesora IA»…: se abre aquí mismo.
+  const [abierto, setAbierto] = useState<ItemConfig | null>(() => {
+    const k = tomarPedida('g_sistema')
+    if (!k || k === 'cfg_inicio') return null
+    const item = GRUPOS_CONFIG.flatMap((g) => g.items).find((i) => i.key === k && !i.ancla) ?? GRUPOS_CONFIG.flatMap((g) => g.items).find((i) => i.key === k)
+    if (item) return { ...item, ancla: k === 'av_config' ? undefined : item.ancla }
+    const sub = SUBPANTALLAS.g_sistema?.find((x) => x.key === k)
+    return sub ? { key: k, titulo: sub.label, detalle: '', icono: ChevronRight } : null
+  })
   const grupos = useMemo(() => filtrarConfig(GRUPOS_CONFIG, q), [q])
   const montado = useRef(false)
   useEffect(() => {

@@ -27,15 +27,15 @@ export type ResultadoRevision = { ok: true; data: RevisionEconomica } | { ok: fa
 
 export const ETIQUETA_INCIDENCIA: Record<Incidencia, string> = {
   declaracion_abierta_en_cancelado: 'Declaración abierta en pedido cancelado',
-  dinero_sin_reembolso_autorizado: 'Dinero recibido sin reembolso autorizado',
-  reembolso_autorizado_pendiente: 'Reembolso autorizado pendiente de pago',
+  dinero_sin_reembolso_autorizado: 'Pedido cancelado con dinero del cliente',
+  reembolso_autorizado_pendiente: 'Devolución autorizada sin entregar',
   cancelacion_sin_evidencia: 'Cancelación sin evidencia económica verificable',
 }
 /** Qué se hace con cada incidencia — SIEMPRE con el flujo canónico existente; aquí no hay reparaciones. */
 export const ORIENTACION_INCIDENCIA: Record<Incidencia, string> = {
   declaracion_abierta_en_cancelado: 'Verifica el comprobante (si el dinero llegó, se registra y quedará por reembolsar) o recházalo con motivo.',
-  dinero_sin_reembolso_autorizado: 'Autoriza el reembolso desde el detalle del pedido en Ventas.',
-  reembolso_autorizado_pendiente: 'Registra el pago del reembolso desde el detalle del pedido en Ventas.',
+  dinero_sin_reembolso_autorizado: 'Di qué pasó con ese dinero: se pasó a otro pedido, se registró dos veces o hay que devolvérselo.',
+  reembolso_autorizado_pendiente: 'Registra que ya se le devolvió, o anula la devolución si no había que devolver nada.',
   cancelacion_sin_evidencia: 'No hay acción automática: revísalo manualmente con el proveedor de pago antes de cerrar.',
 }
 
@@ -58,3 +58,56 @@ export class ClienteRevisionEconomica {
   }
 }
 export const revisionEconomica = new ClienteRevisionEconomica()
+
+// ── PAGO A OTRO PEDIDO (15 dic 2026, David) ─────────────────────────────────────────────────────────────────────────
+// La pantalla enseña lo que antes solo se veía consultando la base: los pedidos del mismo cliente de esos días, con
+// su monto y cómo se pagaron, y deja decidir ahí mismo. El servidor valida todo (pasar_pago_a_pedido).
+export interface CobroBreve { metodo: string; monto: number; fecha: string }
+export interface PedidoDestino { order_id: string; folio: string | null; fecha: string; estado: string; total: number; cobrado: number; debe: number; coincide: boolean; cobros: CobroBreve[] }
+export interface Destinos { dinero: number; cobros: CobroBreve[]; pedidos: PedidoDestino[] }
+export interface PagoPorAplicar { order_id: string; folio: string | null; fecha: string; dinero: number }
+export type ModoPago = 'pasar' | 'duplicado'
+
+const FORMA_CORTA: Record<string, string> = { efectivo: 'Efectivo', transferencia: 'Transferencia', tarjeta: 'Tarjeta', stripe: 'Tarjeta en línea', otro: 'Otro' }
+export const textoCobro = (c: CobroBreve, fmt: (n: number) => string, fecha: (s: string) => string) => `${FORMA_CORTA[c.metodo] ?? c.metodo} ${fmt(Number(c.monto))} · ${fecha(c.fecha)}`
+
+/** Qué se puede hacer con el dinero del cancelado sobre ese pedido. */
+export function accionesDestino(p: PedidoDestino, dinero: number): ModoPago[] {
+  const a: ModoPago[] = []
+  if (p.debe > 0.009) a.push('pasar')
+  if (p.cobrado > 0.009) a.push('duplicado')
+  return dinero > 0 ? a : []
+}
+
+const limpiaError = (m?: string) => (m ?? '').replace(/^[A-Z_]+:\s*/, '') || 'No se pudo completar. Intenta de nuevo.'
+const rpcDe = (fn: string, args: Record<string, unknown>) => (supabase.rpc as unknown as Rpc)(fn, args)
+
+export async function leerDestinos(orderId: string): Promise<{ ok: true; data: Destinos } | { ok: false; error: string }> {
+  if (!hasSupabase) return { ok: false, error: 'Sin conexión con el servidor.' }
+  const { data, error } = await rpcDe('revision_destinos', { p_order: orderId })
+  if (error) return { ok: false, error: limpiaError(error.message) }
+  const d = data as Destinos
+  return { ok: true, data: { ...d, dinero: Number(d.dinero), pedidos: d.pedidos.map((p) => ({ ...p, total: Number(p.total), cobrado: Number(p.cobrado), debe: Number(p.debe) })) } }
+}
+
+export async function pasarPago(a: { desde: string; hacia: string; modo: ModoPago; motivo: string }): Promise<{ ok: true; monto: number; queda: number; hacia: string } | { ok: false; error: string }> {
+  if (!hasSupabase) return { ok: false, error: 'Sin conexión con el servidor.' }
+  const opId = (globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`)
+  const { data, error } = await rpcDe('pasar_pago_a_pedido', { p_op_id: opId, p_desde: a.desde, p_hacia: a.hacia, p_modo: a.modo, p_motivo: a.motivo })
+  if (error) return { ok: false, error: limpiaError(error.message) }
+  const r = data as { monto: number; queda: number; hacia: string }
+  return { ok: true, monto: Number(r.monto), queda: Number(r.queda), hacia: r.hacia }
+}
+
+export async function leerPagosPorAplicar(orderId: string): Promise<PagoPorAplicar[]> {
+  if (!hasSupabase) return []
+  const { data, error } = await rpcDe('pagos_por_aplicar', { p_order: orderId })
+  if (error || !Array.isArray(data)) return []
+  return (data as PagoPorAplicar[]).map((p) => ({ ...p, dinero: Number(p.dinero) }))
+}
+
+export async function anularReembolso(refundId: string, motivo: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!hasSupabase) return { ok: false, error: 'Sin conexión con el servidor.' }
+  const { error } = await rpcDe('reembolso_anular', { p_refund: refundId, p_motivo: motivo })
+  return error ? { ok: false, error: limpiaError(error.message) } : { ok: true }
+}
