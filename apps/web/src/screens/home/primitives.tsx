@@ -144,3 +144,23 @@ export function Nota({ children, tono = 'neu' }: { children: React.ReactNode; to
 
 /** "Dra. Ana Ruiz · Ventas" → "Ana"; cuenta técnica ("almacen") → "". */
 export function nombreCorto(nombre: string | undefined | null): string { return primerNombre(nombre) ?? '' }
+
+/** Lista del Inicio SIN scroll interno (15 dic 2026, David: «tiene scroll interno y a veces quieres scrollear esa parte y se
+ *  scrollea todo lo de afuera»). Muestra las primeras `inicial` y un botón abre TODAS en la misma página (solo se mueve
+ *  la página, nunca una caja adentro de otra). */
+export function ListaInicio({ children, inicial = 5, testid }: { children: React.ReactNode; inicial?: number; testid?: string }) {
+  const [todas, setTodas] = React.useState(false)
+  const filas = React.Children.toArray(children)
+  const sobran = filas.length - inicial
+  const ver = todas || sobran <= 1 ? filas : filas.slice(0, inicial)
+  return (
+    <>
+      <div className="tasklist" data-testid={testid}>{ver}</div>
+      {sobran > 1 && (
+        <button type="button" className="rh-mas" onClick={() => setTodas((v) => !v)} aria-expanded={todas} data-testid={testid ? `${testid}-mas` : undefined}>
+          {todas ? 'Ver menos' : `Ver los ${sobran} restantes`}
+        </button>
+      )}
+    </>
+  )
+}

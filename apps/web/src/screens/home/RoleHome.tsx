@@ -43,7 +43,7 @@ import { confirmar } from '../../app/dialogos'
 import { useOrderMoney } from '../../data/hooks/useMoney'
 import { telParaMarcar } from '../../lib/telefono'
 import { deliveryOf } from '../../data/mock/profiles'
-import { AtajosMovil, Bienvenida, Cargando, ErrorLectura, Nota, Seccion, TarjetaAtencion, Tarjetas, Vacio, type Acceso } from './primitives'
+import { AtajosMovil, Bienvenida, Cargando, ErrorLectura, ListaInicio, Nota, Seccion, TarjetaAtencion, Tarjetas, Vacio, type Acceso } from './primitives'
 import { capitalizarNombre, saludo } from '../../lib/nombres'
 import { HomeDoctor } from './HomeDoctor'
 import { RecordatorioAvisos } from '../../app/RecordatorioAvisos'
@@ -143,7 +143,7 @@ export function HomeVendedor() {
       {porConfirmar.length > 0 && (
         <Seccion titulo="Esperan pago para pasar a Almacén" nivel="atencion" conteo={porConfirmar.length} id="por-confirmar"
           >
-          <div className="tasklist" style={porConfirmar.length > 6 ? SCROLL_LISTA : undefined}>
+          <ListaInicio>
             {porConfirmar.map((o) => (
               <div key={o.id} className="taskrow" data-testid="inicio-por-confirmar">
                 <span className="taskrow-tx">
@@ -153,7 +153,7 @@ export function HomeVendedor() {
                 <span style={{ display: 'inline-flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}><BotonSinPago o={o} /><button type="button" className="btn sm" onClick={() => setCobrando(o)} data-testid="inicio-confirmar-pago">Confirmar pago</button></span>
               </div>
             ))}
-          </div>
+          </ListaInicio>
         </Seccion>
       )}
       <CotizacionesPorCerrar equipo={capabilities.includes('jefe_ventas')} />
@@ -164,7 +164,7 @@ export function HomeVendedor() {
       {cobrando && <CobrarPedido pedido={cobrando} onClose={() => setCobrando(null)} onHecho={(t) => { setCobrando(null); toast(t) }} />}
       {enCurso.length > 0 && (
         <Seccion titulo="Tus pedidos en curso" nivel="continuar" conteo={enCursoTodos.length} id="en-curso" accion={{ label: 'Ver todos', onClick: () => abrirMisVentas(setScreen, 'todos') }}>
-          <div className="tasklist" style={enCurso.length > 6 ? SCROLL_LISTA : undefined}>
+          <ListaInicio>
             {enCurso.map((o) => {
               const sv = statusView(o.status, { recoge: esRecoge(o), liberado: seSurteSinPago(o) })
               const et = etapaSeguimiento({ status: o.status, payment_method: o.payment_method, shipping_meta: o.shipping_meta, seguimiento: segCurso[o.id] })
@@ -179,7 +179,7 @@ export function HomeVendedor() {
                 </button>
               )
             })}
-          </div>
+          </ListaInicio>
         </Seccion>
       )}
       <BandaProspectar />
@@ -280,7 +280,6 @@ export function CifrasVendedor({ esperan, onEsperan }: { esperan: number; onEspe
   )
 }
 
-const SCROLL_LISTA: React.CSSProperties = { maxHeight: 520, overflowY: 'auto', overscrollBehavior: 'contain' }   // 8 dic · David: las listas del Inicio salen COMPLETAS, con scroll
 
 // CARTERA-PLAZO (3 nov 2026): clientes que dejan de ser suyos en los próximos 30 días si no le compran.
 function PorVencer({ onVer, cargar = carteraPlazos }: { onVer: () => void; cargar?: typeof carteraPlazos }) {
@@ -359,17 +358,17 @@ function PorCobrarEquipo({ pedidos }: { pedidos: ReturnType<typeof useAllOrders>
       {esperan.length > 0 && (
         <Seccion titulo={`Esperan pago para pasar a Almacén · ${money(suma(esperan))}`} nivel="atencion" conteo={esperan.length} id="dir-esperan-pago"
           >
-          <div className="tasklist" style={esperan.length > 6 ? SCROLL_LISTA : undefined}>{esperan.map((o) => fila(o, null, 'dir-espera-pago'))}</div>
+          <ListaInicio>{esperan.map((o) => fila(o, null, 'dir-espera-pago'))}</ListaInicio>
         </Seccion>
       )}
       {despues.length > 0 && (
         <Seccion titulo={`Por cobrar ya surtidos · ${money(suma(despues))}`} nivel="continuar" conteo={despues.length} id="dir-por-cobrar">
-          {/* 7 dic · Toño: «quiero picarle a ver los 7 más y no se puede; habilítalo y un scroll». Se abren todos con scroll. */}
-          <div className="tasklist" style={despues.length > 6 ? SCROLL_LISTA : undefined} data-testid="dir-por-cobrar-lista">{despues.map((o) => {
+          {/* 7 dic · Toño: «quiero picarle a ver los 7 más y no se puede; habilítalo y un scroll». 15 dic: sin scroll interno, «Ver los N restantes» las abre todas. */}
+          <ListaInicio testid="dir-por-cobrar-lista">{despues.map((o) => {
             const d = dinero[o.id]
             const extra = loCobraChofer(o) ? 'paga al recibir' : d?.credito_autorizado ? (d.due_date ? `crédito ${d.vencido ? 'VENCIDO el' : 'vence el'} ${fmtDate(d.due_date)}` : 'crédito') : 'paga al recibir'
             return fila(o, extra, 'dir-por-cobrar')
-          })}</div>
+          })}</ListaInicio>
         </Seccion>
       )}
       {cobrando && <CobrarPedido pedido={cobrando} onClose={() => setCobrando(null)} onHecho={(t) => { setCobrando(null); toast(t) }} />}

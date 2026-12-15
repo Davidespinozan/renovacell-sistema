@@ -17,7 +17,7 @@ import { BuscadorClientes } from '../../data/ops/buscarClientes'
 import { SelectorClienteVentas } from '../pos/SelectorCliente'
 import { NuevaCotizacion } from '../sales/NuevaCotizacion'
 import { NuevoPedido } from '../sales/NuevoPedido'
-import { Seccion } from './primitives'
+import { ListaInicio, Seccion } from './primitives'
 import { BotonCotizacionPDF } from '../../app/CotizacionPDF'
 
 // Una sola lista para todo Inicio: al crear una cotización, la sección se entera y recarga.
@@ -81,8 +81,8 @@ export function CotizacionesPorCerrar({ equipo = false, cliente = clientePorDefe
   const vivas = lista.filter((c) => !vigenciaCotizacion(c.vigente_hasta).vencida).length
   return (
     <Seccion titulo={`Cotizaciones por cerrar${vivas < lista.length ? ` · ${vivas} vigentes` : ''}`} nivel="continuar" conteo={lista.length} id="cotizaciones">
-      <div className="tasklist" data-testid="cot-inicio" style={lista.length > 8 ? { maxHeight: 520, overflowY: 'auto', overscrollBehavior: 'contain' } : undefined}>
-        {/* 8 dic · David: salen TODAS (con scroll), no «y N más» */}
+      <ListaInicio testid="cot-inicio">
+        {/* 15 dic · David: sin scroll interno; salen 5 y «Ver los N restantes» abre todas */}
         {lista.map((c) => {
           const v = vigenciaCotizacion(c.vigente_hasta)
           const yaSeMando = !!(c.enviada_chat_at || c.enviada_correo_at)
@@ -109,7 +109,7 @@ export function CotizacionesPorCerrar({ equipo = false, cliente = clientePorDefe
             </div>
           )
         })}
-      </div>
+      </ListaInicio>
       {pedidoDe && (
         <NuevoPedido customer={{ id: pedidoDe.customer_id, name: capitalizarNombre(pedidoDe.cliente ?? ''), phone: pedidoDe.telefono }} placedBy={`${user?.name ?? 'Ventas'} (Ventas)`}
           initialCart={carritoDeCotizacion(pedidoDe)} borradorDe={pedidoDe.id} onClose={() => setPedidoDe(null)}
