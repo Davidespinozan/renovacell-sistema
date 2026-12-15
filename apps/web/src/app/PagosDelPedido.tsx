@@ -51,15 +51,21 @@ export function PagosDelPedido({ orderId, recargar = 0, puedeCorregir = true, on
     <div className="pdp" data-testid="pagos-del-pedido">
       <div className="pdp-t">Pagos de este pedido</div>
       {pagos.map((p) => (
+        // 15 dic 2026 (David: «ahí está estorbando»): cinco columnas no cabían y la cuenta, el nombre y el botón se
+        // encimaban. Ahora dos renglones: monto y forma arriba; fecha, a dónde llegó y quién lo registró abajo; botón a la derecha.
         <div key={p.id} className="pdp-fila" data-testid="pago-fila">
-          <span className="pdp-f">{fmtDate(p.value_date)}</span>
-          <b className="pdp-m" style={p.direction === 'out' ? { color: 'var(--danger)' } : undefined}>{p.direction === 'out' ? '−' : ''}{money2(p.amount)}</b>
-          <span style={reversados.has(p.id) ? { textDecoration: 'line-through', color: 'var(--ink-3)' } : undefined}>{esCorreccion(p) ? 'Corrección' : p.direction === 'out' ? 'Devolución' : nombreForma(p)}</span>
-          <span className={'pdp-d' + (destino(p) === 'Sin cuenta registrada' && !esCorreccion(p) ? ' is-sin' : '')} title={p.notes ?? undefined}>{esCorreccion(p) ? (p.notes ?? '').replace(/^Corrección de forma de pago /, '') : destino(p)}</span>
-          <span className="pdp-q">
-            {p.recorded_by ? nombres[p.recorded_by] ?? '' : ''}
-            {corregible(p) && <button type="button" className="btn ghost sm" style={{ marginLeft: 6 }} onClick={() => { setAviso(''); setCorrigiendo(p) }} data-testid="pago-corregir-forma">Corregir forma</button>}
-          </span>
+          <div className="pdp-tx">
+            <div className="pdp-l1">
+              <b className="pdp-m" style={p.direction === 'out' ? { color: 'var(--danger)' } : undefined}>{p.direction === 'out' ? '−' : ''}{money2(p.amount)}</b>
+              <span style={reversados.has(p.id) ? { textDecoration: 'line-through', color: 'var(--ink-3)' } : undefined}>{esCorreccion(p) ? 'Corrección' : p.direction === 'out' ? 'Devolución' : nombreForma(p)}</span>
+            </div>
+            <div className="pdp-l2">
+              <span className="pdp-f">{fmtDate(p.value_date)}</span>
+              {' · '}<span className={'pdp-d' + (destino(p) === 'Sin cuenta registrada' && !esCorreccion(p) ? ' is-sin' : '')} title={p.notes ?? undefined}>{esCorreccion(p) ? (p.notes ?? '').replace(/^Corrección de forma de pago /, '') : destino(p)}</span>
+              {p.recorded_by && nombres[p.recorded_by] ? <span className="pdp-q"> · registró {nombres[p.recorded_by]}</span> : null}
+            </div>
+          </div>
+          {corregible(p) && <button type="button" className="btn ghost sm" onClick={() => { setAviso(''); setCorrigiendo(p) }} data-testid="pago-corregir-forma">Corregir forma</button>}
         </div>
       ))}
       {aviso && <div className="ms" style={{ marginTop: 6, color: 'var(--green-deep)' }} data-testid="pago-corregido">{aviso}</div>}
