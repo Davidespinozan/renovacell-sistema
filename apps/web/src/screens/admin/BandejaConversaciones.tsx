@@ -19,6 +19,7 @@ import { inicialesDe } from '../chat/Asesorias'
 import { avatarColor } from '../../lib/format'
 import { EscribirACliente } from '../chat/EscribirACliente'
 import { usePanelCliente, accionesIneVisitante } from '../chat/PanelCliente'
+import { useAnchoMinimo } from '../../app/useAnchoMinimo'
 import { ResultadosMensajes } from '../chat/BuscarMensajes'
 import { OrigenChip } from '../chat/OrigenConversacion'
 import { useIne, elegirIne } from '../../data/store/ineSeleccion'
@@ -206,7 +207,8 @@ function Panel({ id, c, cliente, chat, canalOp, onCambio, onCerrar, abrirReasign
     setMsg({ ok: true, texto: `Asignada a ${vendedores.find((v) => v.id === sel)?.nombre ?? 'el vendedor'}.` }); setSel(''); onCambio()
   }
   const ine = useIne(id)   // ALTA-DESDE-CONVERSACIÓN · fotos marcadas como INE para el alta
-  const pc = usePanelCliente({ conversationId: id, chat, onCambio, activo: !!c })   // CONV-WHATSAPP · Dirección hace lo mismo que ventas, también con doctores con cuenta
+  const pc = usePanelCliente({ conversationId: id, chat, onCambio, activo: !!c })
+  const conLado = useAnchoMinimo(1560)   // FICHA AL LADO (15 dic 2026): aquí ya hay lista + chat, la ficha cabe solo en pantalla muy ancha   // CONV-WHATSAPP · Dirección hace lo mismo que ventas, también con doctores con cuenta
   const bloqueo = canal ? (control ? (control.canal && !control.puede_escribir ? (MOTIVO_NO_ESCRIBIR[control.motivo_no_escribir ?? ''] ?? 'Solo lectura.') : null) : 'Comprobando quién atiende…') : null
   const e = c ? estadoLinea(c) : null
   const espera = c ? [e?.texto, c.atencion ? textoEspera(c.atencion) : null].filter(Boolean).join(' · ') : ''
@@ -227,7 +229,7 @@ function Panel({ id, c, cliente, chat, canalOp, onCambio, onCerrar, abrirReasign
         </div>
       )}
       {msg && <div role={msg.ok ? 'status' : 'alert'} style={{ fontSize: 13, color: msg.ok ? 'var(--green-deep)' : 'var(--danger)' }} data-testid="bq-msg">{msg.texto}</div>}
-      <div className="bq-chat">
+      <div className={'bq-chat chat-lado' + (conLado && pc.lado ? ' chat-lado--con' : '')}>
         {/* EXPEDIENTE EN EL CHAT · ¿quién es?, vincular, alta verificada, acceso, cotizar, pago y recibo: dentro de la conversación. */}
         <ChatCanonico embebido asesor puedeEmpresa conversationId={id} cliente={chat} nombreCliente={nombre} telefono={c?.contacto?.detalle ?? null} bloqueoEscritura={bloqueo}
           barra={canal ? <BarraTomaCanal conversationId={id} cliente={canalOp} onControl={setControl} compacta /> : undefined}
@@ -235,6 +237,7 @@ function Panel({ id, c, cliente, chat, canalOp, onCambio, onCerrar, abrirReasign
           acciones={[...accionesDireccion, ...pc.acciones]} hoja={pc.hoja}
           accionesAdjunto={c && !c.profile_id ? accionesIneVisitante(id, ine, (lado, a, url) => elegirIne(id, lado, a, url)) : undefined}
           etiquetaSalir="Cerrar" onSalir={onCerrar} onFin={() => { onCambio(); onCerrar() }} />
+        {conLado && pc.lado}
       </div>
       {modal === 'solicitud' && c && <ModalReasignarSolicitud p={c} vendedores={vendedores} carteraNombre={null} cliente={cliente} onCerrar={() => setModal(null)}
         onHecho={(texto) => { setModal(null); setMsg({ ok: true, texto }); onCambio() }} nombreVendedor={(v) => vendedores.find((x) => x.id === v)?.nombre ?? null} />}

@@ -405,6 +405,69 @@ export function usePanelCliente({ conversationId, chat, onCambio, cliente = expe
       <button type="button" className="btn sm" disabled={ocupado} onClick={() => void vincular(id, n)} data-testid="pc-vincular">Es este cliente</button>
     </li>
   )
+  const subFicha = [ficha.ciudad, ficha.vendedor_nombre ? `Vendedor: ${ficha.vendedor_nombre}` : 'Sin vendedor', ficha.por === 'personal' ? 'vinculada por el equipo' : null].filter(Boolean).join(' · ')
+  // FICHA AL LADO DEL CHAT (15 dic 2026, David: «como en Fukuroll»): el mismo contenido de «Ver su ficha», fijo a la derecha en pantalla ancha.
+  const contenidoFicha = (conAviso: boolean) => (<>
+      {ficha.es_tuyo && ficha.customer_id && <PerfilComercialEditor customerId={ficha.customer_id} compacto />}
+      {ficha.es_tuyo && ficha.customer_id && <EtiquetasCliente customerId={ficha.customer_id} />}
+      {ficha.es_tuyo && (
+        <div className="pc-datos">
+          {ficha.telefono && <a href={`tel:${ficha.telefono}`}>{ficha.telefono}</a>}
+          {ficha.email && <a href={`mailto:${ficha.email}`}>{ficha.email}</a>}
+          <span>{ficha.tiene_cuenta ? 'Con cuenta en el portal' : 'Sin cuenta en el portal'}</span>
+        </div>
+      )}
+      {ficha.es_tuyo && pedidos.length > 0 && (
+        <div className="pc-cots pc-pedidos" data-testid="pc-pedidos">
+          <small className="pc-sec">Pedidos</small>
+          {pedidos.slice(0, 5).map((p) => {
+            const e = estadoPedidoPago(p)
+            return (
+              <div key={p.id} className="pc-cot">
+                <b>{p.folio ?? '—'}</b><span>{money(p.total)}</span>
+                <span className={'pill p-' + e.tono}>{e.texto}</span>
+                {p.entrega && resumenPaqueteria(p.entrega) && <span style={{ fontSize: 11.5, color: 'var(--ink-3)' }} data-testid="pc-pedido-paqueteria">{resumenPaqueteria(p.entrega)}</span>}{/* PAQ-SIMPLE */}
+                <span className="pc-cot-acc">
+                  {p.saldo > 0 && !p.en_revision && <button type="button" className="btn ghost sm" disabled={ocupado} onClick={() => abrirPago(p)} data-testid="pc-reportar-pago">Registrar pago</button>}
+                  {p.ultimo_pago && chat && <button type="button" className="btn ghost sm" disabled={ocupado} onClick={() => void mandarRecibo(p)}>Mandar recibo</button>}
+                  {['draft', 'pending_payment', 'paid', 'picking'].includes(p.estado) && <ProgramarSalida orderId={p.id} folio={p.folio} entrega={p.entrega ?? null} onListo={() => void cargarPedidos()} />}
+                </span>
+              </div>
+            )
+          })}
+        </div>
+      )}
+      {ficha.es_tuyo && cots.length > 0 && (
+        <div className="pc-cots" data-testid="pc-cotizaciones">
+          <small className="pc-sec">Cotizaciones</small>
+          {cots.slice(0, 4).map((c) => {
+            const e = estadoVisible(c)
+            return (
+              <div key={c.id} className="pc-cot">
+                <b>{c.folio}</b><span>{money(c.total)}</span>
+                <span className={'pill ' + (e === 'vigente' ? 'p-ok' : e === 'convertida' ? 'p-neu' : 'p-warn')}>{e === 'vigente' ? `Vigente al ${fmtDate(c.vigente_hasta)}` : e === 'convertida' ? 'Ya es pedido' : e === 'vencida' ? 'Vencida' : 'Cancelada'}</span>
+                {e === 'vigente' && (
+                  <span className="pc-cot-acc">
+                    {chat && <button type="button" className="btn ghost sm" disabled={ocupado} onClick={() => void reenviarCot(c)}>Reenviar</button>}
+                    <button type="button" className="btn ghost sm" disabled={ocupado} onClick={() => setModal({ editar: c })} data-testid="pc-editar-cot">Editar</button>
+                    <BotonCotizacionPDF cot={c} cliente={ficha?.nombre} />
+                    <button type="button" className="btn sm" disabled={ocupado} onClick={() => setModal({ convertir: c })} data-testid="pc-convertir">Convertir en pedido</button>
+                    <button type="button" className="btn ghost sm" onClick={() => void cancelarCot(c)} aria-label={`Cancelar ${c.folio}`}>Cancelar</button>
+                  </span>
+                )}
+              </div>
+            )
+          })}
+        </div>
+      )}
+      {conAviso && aviso}
+      {ficha.por === 'personal' && (
+        <div className="pc-acciones">
+          <button type="button" className="btn ghost sm" disabled={ocupado} onClick={() => abrir('pc:quien')}>Cambiar de cliente</button>
+          <button type="button" className="btn ghost sm" disabled={ocupado} onClick={() => void desvincular()} data-testid="pc-desvincular">Quitar vínculo</button>
+        </div>
+      )}
+  </>)
   let cuerpo: React.ReactNode = null
   if (hoja === 'pc:quien') cuerpo = (
     <HojaMarco titulo={ficha.vinculado ? 'Cambiar de cliente' : '¿Quién es?'} sub="Vincúlala a su ficha y todo queda en su expediente." onCerrar={cerrar} testid="pc-hoja-quien">
@@ -587,69 +650,40 @@ export function usePanelCliente({ conversationId, chat, onCambio, cliente = expe
     </HojaMarco>
   )
   else if (hoja === 'pc:ficha' && ficha.vinculado) cuerpo = (
-    <HojaMarco titulo={nombre} sub={[ficha.ciudad, ficha.vendedor_nombre ? `Vendedor: ${ficha.vendedor_nombre}` : 'Sin vendedor', ficha.por === 'personal' ? 'vinculada por el equipo' : null].filter(Boolean).join(' · ')} onCerrar={cerrar} testid="pc-hoja-ficha">
-      {ficha.es_tuyo && ficha.customer_id && <PerfilComercialEditor customerId={ficha.customer_id} compacto />}
-      {ficha.es_tuyo && ficha.customer_id && <EtiquetasCliente customerId={ficha.customer_id} />}
-      {ficha.es_tuyo && (
-        <div className="pc-datos">
-          {ficha.telefono && <a href={`tel:${ficha.telefono}`}>{ficha.telefono}</a>}
-          {ficha.email && <a href={`mailto:${ficha.email}`}>{ficha.email}</a>}
-          <span>{ficha.tiene_cuenta ? 'Con cuenta en el portal' : 'Sin cuenta en el portal'}</span>
-        </div>
-      )}
-      {ficha.es_tuyo && pedidos.length > 0 && (
-        <div className="pc-cots pc-pedidos" data-testid="pc-pedidos">
-          <small className="pc-sec">Pedidos</small>
-          {pedidos.slice(0, 5).map((p) => {
-            const e = estadoPedidoPago(p)
-            return (
-              <div key={p.id} className="pc-cot">
-                <b>{p.folio ?? '—'}</b><span>{money(p.total)}</span>
-                <span className={'pill p-' + e.tono}>{e.texto}</span>
-                {p.entrega && resumenPaqueteria(p.entrega) && <span style={{ fontSize: 11.5, color: 'var(--ink-3)' }} data-testid="pc-pedido-paqueteria">{resumenPaqueteria(p.entrega)}</span>}{/* PAQ-SIMPLE */}
-                <span className="pc-cot-acc">
-                  {p.saldo > 0 && !p.en_revision && <button type="button" className="btn ghost sm" disabled={ocupado} onClick={() => abrirPago(p)} data-testid="pc-reportar-pago">Registrar pago</button>}
-                  {p.ultimo_pago && chat && <button type="button" className="btn ghost sm" disabled={ocupado} onClick={() => void mandarRecibo(p)}>Mandar recibo</button>}
-                  {['draft', 'pending_payment', 'paid', 'picking'].includes(p.estado) && <ProgramarSalida orderId={p.id} folio={p.folio} entrega={p.entrega ?? null} onListo={() => void cargarPedidos()} />}
-                </span>
-              </div>
-            )
-          })}
-        </div>
-      )}
-      {ficha.es_tuyo && cots.length > 0 && (
-        <div className="pc-cots" data-testid="pc-cotizaciones">
-          <small className="pc-sec">Cotizaciones</small>
-          {cots.slice(0, 4).map((c) => {
-            const e = estadoVisible(c)
-            return (
-              <div key={c.id} className="pc-cot">
-                <b>{c.folio}</b><span>{money(c.total)}</span>
-                <span className={'pill ' + (e === 'vigente' ? 'p-ok' : e === 'convertida' ? 'p-neu' : 'p-warn')}>{e === 'vigente' ? `Vigente al ${fmtDate(c.vigente_hasta)}` : e === 'convertida' ? 'Ya es pedido' : e === 'vencida' ? 'Vencida' : 'Cancelada'}</span>
-                {e === 'vigente' && (
-                  <span className="pc-cot-acc">
-                    {chat && <button type="button" className="btn ghost sm" disabled={ocupado} onClick={() => void reenviarCot(c)}>Reenviar</button>}
-                    <button type="button" className="btn ghost sm" disabled={ocupado} onClick={() => setModal({ editar: c })} data-testid="pc-editar-cot">Editar</button>
-                    <BotonCotizacionPDF cot={c} cliente={ficha?.nombre} />
-                    <button type="button" className="btn sm" disabled={ocupado} onClick={() => setModal({ convertir: c })} data-testid="pc-convertir">Convertir en pedido</button>
-                    <button type="button" className="btn ghost sm" onClick={() => void cancelarCot(c)} aria-label={`Cancelar ${c.folio}`}>Cancelar</button>
-                  </span>
-                )}
-              </div>
-            )
-          })}
-        </div>
-      )}
-      {aviso}
-      {ficha.por === 'personal' && (
-        <div className="pc-acciones">
-          <button type="button" className="btn ghost sm" disabled={ocupado} onClick={() => abrir('pc:quien')}>Cambiar de cliente</button>
-          <button type="button" className="btn ghost sm" disabled={ocupado} onClick={() => void desvincular()} data-testid="pc-desvincular">Quitar vínculo</button>
-        </div>
-      )}
+    <HojaMarco titulo={nombre} sub={subFicha} onCerrar={cerrar} testid="pc-hoja-ficha">
+      {contenidoFicha(true)}
     </HojaMarco>
   )
-  return { tira, hoja: cuerpo, acciones }
+  const lado = (
+    <aside className="pc-lado" aria-label="Ficha del cliente" data-testid="pc-lado">
+      {ficha.vinculado ? <>
+        <div className="pc-lado-h">
+          <span className="pc-av pc-av--ok" aria-hidden>{iniciales(nombre)}</span>
+          <div><b>{nombre}</b><small>{subFicha}</small></div>
+        </div>
+        {ficha.es_tuyo && (
+          <div className="pc-lado-acc">
+            <button type="button" className="btn sm" onClick={() => setModal('pedido')} data-testid="pc-lado-pedido"><ShoppingBag size={15} aria-hidden /> Levantar pedido</button>
+            <button type="button" className="btn ghost sm" onClick={() => setModal('cotizar')} data-testid="pc-lado-cotizar"><FileText size={15} aria-hidden /> Cotizar</button>
+          </div>
+        )}
+        {!ficha.es_tuyo && <p className="pc-lado-nota">{ficha.vendedor_nombre ? `Es cliente de ${ficha.vendedor_nombre}: sus pedidos y cotizaciones los ve su vendedora.` : 'Sin vendedor asignado.'}</p>}
+        {contenidoFicha(false)}
+        {ficha.es_tuyo && pedidos.length === 0 && cots.length === 0 && <p className="pc-lado-nota">Todavía no tiene pedidos ni cotizaciones.</p>}
+      </> : <>
+        <div className="pc-lado-h">
+          <span className="pc-av" aria-hidden><Link2 size={16} /></span>
+          <div><b>¿Quién es?</b><small>Esta conversación aún no está ligada a un cliente.</small></div>
+        </div>
+        {sug[0] && <p className="pc-lado-nota">Puede ser <b>{capitalizarNombre(sug[0].nombre)}</b> ({ETIQUETA_MOTIVO[sug[0].motivo].toLowerCase()}).</p>}
+        <div className="pc-lado-acc">
+          <button type="button" className="btn sm" onClick={() => abrir('pc:quien')} data-testid="pc-lado-vincular"><Link2 size={15} aria-hidden /> Vincular a un cliente</button>
+          <button type="button" className="btn ghost sm" onClick={() => abrir('pc:alta')}><UserPlus size={15} aria-hidden /> Dar de alta</button>
+        </div>
+      </>}
+    </aside>
+  )
+  return { tira, hoja: cuerpo, acciones, lado }
 }
 
 /** Vista suelta (sin chat): franja, acciones como botones y la hoja abierta. La usan las pruebas. */

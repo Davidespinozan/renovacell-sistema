@@ -18,4 +18,4 @@ export function HojaMarco({ titulo, sub, onCerrar, children, testid }: { titulo:
 }
 
 /** Piezas que una herramienta aporta a la conversación: franja (quién es), acciones del menú «+» y su hoja abierta. */
-export interface PiezasChat { tira: React.ReactNode; hoja: React.ReactNode; acciones: AccionChat[] }
+export interface PiezasChat { tira: React.ReactNode; hoja: React.ReactNode; acciones: AccionChat[]; /** FICHA AL LADO (15 dic 2026): la ficha fija a la derecha en pantalla ancha. */ lado?: React.ReactNode }

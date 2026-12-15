@@ -36,19 +36,20 @@ export function RegistrarGasto({ abierto, onCerrar, onListo, esChofer = false }:
   }
   return (
     <Hoja abierta onCerrar={onCerrar} titulo="Registrar gasto de ruta" testid="gasto-envio"
-      pie={<button type="button" className="btn" disabled={ocupado || !(m > 0)} onClick={() => void guardar()} data-testid="gasto-envio-guardar">{ocupado ? 'Guardando…' : 'Guardar gasto'}</button>}>
+      pie={<button type="button" className="btn btn-primary" style={{ width: '100%' }} disabled={ocupado || !(m > 0)} onClick={() => void guardar()} data-testid="gasto-envio-guardar">{ocupado ? 'Guardando…' : m > 0 ? `Guardar ${nombreTipo(tipo).toLowerCase()} · ${money2(m)}` : 'Escribe el monto'}</button>}>
       <div className="ce-form">
-        <div className="seg" role="group" aria-label="Tipo de gasto">{TIPOS_GASTO.map((x) => <button key={x.k} type="button" className={tipo === x.k ? 'active' : ''} onClick={() => setTipo(x.k)}>{x.t}</button>)}</div>
-        <label>Monto pagado<input inputMode="decimal" value={monto} onChange={(e) => setMonto(e.target.value.replace(/[^\d.]/g, ''))} placeholder="$0.00" data-testid="gasto-envio-monto" /></label>
-        {tipo === 'gasolina' && <div className="ce-2"><label>Litros (opcional)<input inputMode="decimal" value={litros} onChange={(e) => setLitros(e.target.value.replace(/[^\d.]/g, ''))} /></label>
-          <label>Kilometraje (opcional)<input inputMode="numeric" value={km} onChange={(e) => setKm(e.target.value.replace(/\D/g, ''))} placeholder="lo que marca el tablero" /></label></div>}
+        <div className="fchips ce-tipos" role="group" aria-label="Tipo de gasto">{TIPOS_GASTO.map((x) => <button key={x.k} type="button" className={'fchip' + (tipo === x.k ? ' on' : '')} aria-pressed={tipo === x.k} onClick={() => setTipo(x.k)}>{x.t}</button>)}</div>
+        <label className="ce-monto">Monto pagado<span className="ce-monto-in"><span aria-hidden>$</span><input inputMode="decimal" value={monto} onChange={(e) => setMonto(e.target.value.replace(/[^\d.]/g, ''))} placeholder="0.00" autoFocus data-testid="gasto-envio-monto" /></span></label>
+        {tipo === 'gasolina' && <div className="ce-2"><label>Litros <small>opcional</small><input inputMode="decimal" value={litros} onChange={(e) => setLitros(e.target.value.replace(/[^\d.]/g, ''))} placeholder="p. ej. 40" /></label>
+          <label>Kilometraje <small>opcional</small><input inputMode="numeric" value={km} onChange={(e) => setKm(e.target.value.replace(/\D/g, ''))} placeholder="lo que marca el tablero" /></label></div>}
+        {tipo === 'gasolina' && m > 0 && Number(litros) > 0 && <small className="ce-ayuda" data-testid="gasto-precio-litro">{money2(m / Number(litros))} por litro</small>}
         <div className="ce-2">
           <label>Fecha<input type="date" value={fecha} max={hoyNegocio()} onChange={(e) => setFecha(e.target.value)} /></label>
           <label>¿Con qué se pagó?<select value={pago} onChange={(e) => setPago(e.target.value)}>{PAGOS.map((p) => <option key={p.k} value={p.k}>{p.t}</option>)}<option value="reembolso">Lo pagó el chofer (reembolso)</option></select></label>
         </div>
         {!esChofer && <label>Chofer<select value={chofer} onChange={(e) => setChofer(e.target.value)} data-testid="gasto-envio-chofer"><option value="">— Sin chofer —</option>{choferes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>}
-        <label>Nota (opcional)<input value={nota} maxLength={300} onChange={(e) => setNota(e.target.value)} placeholder="p. ej. ruta norte, ticket 4521" /></label>
-        <small style={{ color: 'var(--ink-3)' }}>Queda registrado quién lo capturó y cuándo. Si algo quedó mal, se cancela con motivo.</small>
+        <label>Nota <small>opcional</small><input value={nota} maxLength={300} onChange={(e) => setNota(e.target.value)} placeholder="p. ej. ruta norte, ticket 4521" /></label>
+        <small className="ce-ayuda">Queda registrado quién lo capturó y cuándo. Si algo quedó mal, se cancela con motivo.</small>
         {error && <div className="pc-msg" role="alert">{error}</div>}
       </div>
     </Hoja>

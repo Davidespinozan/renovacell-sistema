@@ -315,7 +315,18 @@
 .ce-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
 @media (max-width:900px){.ce-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .ce-form{display:grid;gap:10px}
-.ce-form label{display:grid;gap:4px;font-size:13px}
+.ce-form{display:grid;gap:14px}
+.ce-form label{display:grid;gap:6px;font-size:13px;font-weight:600;color:var(--ink-2);min-width:0}
+.ce-form label small{font-weight:400;color:var(--ink-3)}
+.ce-form input,.ce-form select{font:inherit;font-size:15px;font-weight:400;color:var(--ink);width:100%;box-sizing:border-box;min-height:46px;padding:10px 12px;border:1px solid var(--ds-border, var(--line));border-radius:12px;background:var(--cp-surface);outline:none;transition:border-color .15s,box-shadow .15s}
+.ce-form input:focus,.ce-form select:focus{border-color:var(--green-deep);box-shadow:0 0 0 3px rgba(0,115,17,.12)}
+.ce-form .ce-tipos{margin:0;flex-wrap:wrap}
+.ce-monto-in{display:flex;align-items:center;gap:6px;min-height:58px;padding:0 14px;border:1px solid var(--ds-border, var(--line));border-radius:14px;background:var(--cp-surface);transition:border-color .15s,box-shadow .15s}
+.ce-monto-in:focus-within{border-color:var(--green-deep);box-shadow:0 0 0 3px rgba(0,115,17,.12)}
+.ce-monto-in span{font-size:22px;font-weight:600;color:var(--ink-3)}
+.ce-form .ce-monto-in input{border:0;box-shadow:none;padding:0;min-height:0;font-size:24px;font-weight:700;font-variant-numeric:tabular-nums;background:transparent}
+.ce-ayuda{font-size:12.5px;color:var(--ink-3);font-weight:400}
+@media (max-width:900px){.ce-form input,.ce-form select{font-size:16px}}
 .ce-2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 @media (max-width:520px){.ce-2{grid-template-columns:1fr}}
 .ce-costo-edit{display:flex;flex-wrap:wrap;gap:6px;align-items:center}

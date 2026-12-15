@@ -20,6 +20,7 @@ import { contactoDe as contactoPorDefecto, urlVerificacionMedica, type ContactoE
 import { EnlaceContactoBotones } from '../../app/EnlaceContacto'
 import { crearInvitacion } from '../../data/ops/invitacion'
 import { usePanelCliente, accionesIneVisitante } from './PanelCliente'
+import { useAnchoMinimo } from '../../app/useAnchoMinimo'
 import { HojaMarco } from './HojaChat'
 import { OrigenChip } from './OrigenConversacion'
 import { BuscadorConversaciones } from './BuscarMensajes'
@@ -141,6 +142,7 @@ export function Asesorias({ cliente = clientePorDefecto, intervaloMs = 20_000, e
   // EXPEDIENTE EN EL CHAT · todo se trabaja dentro de la conversación: franja (quién es), menú «+» y hoja de la acción.
   const pc = usePanelCliente({ conversationId: abierta ?? '', chat: cliente, activo: !!abierta, onCambio: () => { void cargar(); void recargarAtencion() } })
   const hojaAbierta = useHoja(abierta ?? '')
+  const conLado = useAnchoMinimo(1280)   // FICHA AL LADO (15 dic 2026, como en Fukuroll)
   const tira = abierta ? <>
     <OrigenChip conversationId={abierta} />
     {pendiente && (
@@ -182,10 +184,13 @@ export function Asesorias({ cliente = clientePorDefecto, intervaloMs = 20_000, e
   if (abierta) return (
     <div className="grid ases-chat" style={{ gap: 8 }}>
       {aviso && <div className="rc-aviso-nav" role="status">{aviso}</div>}
+      <div className={'chat-lado' + (conLado && pc.lado ? ' chat-lado--con' : '')}>
       <ChatCanonico embebido asesor puedeEmpresa={esDireccion} accionesAdjunto={accionesAdjunto} conversationId={abierta} cliente={cliente} autoFoco={enfocar} nombreCliente={contacto?.nombre ?? cola.find((x) => x.conversation_id === abierta)?.dueno ?? misClientes.lista.find((x) => x.conversation_id === abierta)?.dueno ?? null}
         telefono={contacto?.telefono ?? cola.find((x) => x.conversation_id === abierta)?.telefono ?? misClientes.lista.find((x) => x.conversation_id === abierta)?.telefono ?? null} onSalir={() => { setAbierta(null); setEnfocar(false); setVersionMis((n) => n + 1); void cargar(); void recargarAtencion() }}
         tira={tira} acciones={acciones} hoja={hoja}
         onFin={() => { setAviso(TEXTO_ASESORIA_FINALIZADA); setAbierta(null); setEnfocar(false); void cargar(); void recargarAtencion() }} />
+      {conLado && pc.lado}
+      </div>
     </div>
   )
 
