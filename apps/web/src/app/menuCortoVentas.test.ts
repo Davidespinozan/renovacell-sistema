@@ -8,7 +8,7 @@ import { BARRA_POR_ROL } from './BottomNav'
 const nav = (rol: string, caps: string[]) => getNav(getRole(rol as never), undefined, caps)
 const VENDEDOR = ['conversaciones', 'nuevos_clientes']
 const JEFE = ['conversaciones', 'nuevos_clientes', 'jefe_ventas']
-const ANTES = ['caja', 'links_pago', 'mis_ventas', 'clientes', 'llamar_hoy', 'seguimientos', 'cartera_plazos', 'crm_embudo', 'productos_clientes', 'consigna', 'difusiones', 'av_promociones', 'asesorias']
+const ANTES = ['caja', 'links_pago', 'mis_ventas', 'clientes', 'seguimientos', 'cartera_plazos', 'crm_embudo', 'productos_clientes', 'consigna', 'difusiones', 'av_promociones', 'asesorias']
 
 describe('menú corto de Ventas', () => {
   it('vendedor: Vender (3) y Mi cartera (Clientes, Seguimiento, Herramientas, Conversaciones)', () => {
@@ -21,7 +21,7 @@ describe('menú corto de Ventas', () => {
     const n = nav('pos', VENDEDOR)
     const alcanza = pantallasAlcanzables(n)
     for (const k of ANTES) expect(alcanza.has(k), k).toBe(true)
-    for (const k of ['llamar_hoy', 'seguimientos', 'cartera_plazos', 'crm_embudo']) expect(resolverDestino(n, k), k).toEqual({ screen: 'g_seg_ven', pestana: k })
+    for (const k of ['seguimientos', 'cartera_plazos', 'crm_embudo']) expect(resolverDestino(n, k), k).toEqual({ screen: 'g_seg_ven', pestana: k })
     for (const k of ['productos_clientes', 'consigna', 'difusiones', 'av_promociones']) expect(resolverDestino(n, k), k).toEqual({ screen: 'g_herr_ven', pestana: k })
     for (const k of ['caja', 'links_pago', 'mis_ventas', 'clientes', 'asesorias']) expect(resolverDestino(n, k), k).toEqual({ screen: k })
   })
