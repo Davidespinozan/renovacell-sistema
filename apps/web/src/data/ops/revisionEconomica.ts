@@ -90,6 +90,15 @@ export async function leerDestinos(orderId: string): Promise<{ ok: true; data: D
   return { ok: true, data: { ...d, dinero: Number(d.dinero), pedidos: d.pedidos.map((p) => ({ ...p, total: Number(p.total), cobrado: Number(p.cobrado), debe: Number(p.debe) })) } }
 }
 
+/** «ESE COBRO NO ENTRÓ» (15 dic 2026): el cobro del cancelado nunca llegó (tarjeta que no pasó). Queda en $0 sin devolución. */
+export async function cobroNoEntro(orderId: string, motivo: string): Promise<{ ok: true; monto: number } | { ok: false; error: string }> {
+  if (!hasSupabase) return { ok: false, error: 'Sin conexión con el servidor.' }
+  const opId = (globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`)
+  const { data, error } = await rpcDe('cobro_no_entro', { p_op_id: opId, p_order: orderId, p_motivo: motivo })
+  if (error) return { ok: false, error: limpiaError(error.message) }
+  return { ok: true, monto: Number((data as { monto: number }).monto) }
+}
+
 export async function pasarPago(a: { desde: string; hacia: string; modo: ModoPago; motivo: string }): Promise<{ ok: true; monto: number; queda: number; hacia: string } | { ok: false; error: string }> {
   if (!hasSupabase) return { ok: false, error: 'Sin conexión con el servidor.' }
   const opId = (globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`)

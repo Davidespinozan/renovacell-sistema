@@ -36,3 +36,15 @@ describe('Ponerle cliente a una venta de mostrador (15 dic 2026)', () => {
     expect(mig).toContain('YA_TIENE_CLIENTE')
   })
 })
+
+describe('«Ese cobro no entró» en Revisión económica (15 dic 2026)', () => {
+  it('botón para Dirección y el vendedor; el servidor lo limita a cancelados y a sus pedidos', () => {
+    const ui = readFileSync(resolve(__dirname, '../screens/admin/RevisionEconomica.tsx'), 'utf8')
+    expect(ui).toContain('data-testid="rev-no-entro"')
+    expect(ui).toContain("(role === 'admin' || role === 'pos') && <button type=\"button\" className=\"btn ghost sm\" disabled={busy} onClick={() => void noEntro()}")
+    const mig = readFileSync(resolve(__dirname, '../../../../supabase/migrations/20270415220000_cobro_no_entro.sql'), 'utf8')
+    expect(mig).toContain('_venta_puede_cobrar(p_order)')
+    expect(mig).toContain("o.status <> 'cancelled'")
+    expect(mig).toContain('COBRO_EN_LINEA')
+  })
+})

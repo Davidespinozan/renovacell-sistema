@@ -8,7 +8,7 @@ import { AlertTriangle, ArrowRight, Copy, Undo2, Ban, ChevronDown, ChevronUp, Sc
 import { money, fmtDate } from '../../lib/format'
 import { useRole } from '../../auth/RoleContext'
 import { useRevisionEconomica } from '../../data/hooks/useRevisionEconomica'
-import { ETIQUETA_INCIDENCIA, ORIENTACION_INCIDENCIA, accionesDestino, anularReembolso, leerDestinos, pasarPago, textoCobro, type CasoRevision, type ClienteRevisionEconomica, type Destinos, type ModoPago, type PedidoDestino } from '../../data/ops/revisionEconomica'
+import { ETIQUETA_INCIDENCIA, ORIENTACION_INCIDENCIA, accionesDestino, anularReembolso, cobroNoEntro, leerDestinos, pasarPago, textoCobro, type CasoRevision, type ClienteRevisionEconomica, type Destinos, type ModoPago, type PedidoDestino } from '../../data/ops/revisionEconomica'
 import { autorizarReembolso, pagarReembolso, type PaymentMethod } from '../../data/ops/money'
 import { confirmar, pedirTexto } from '../../app/dialogos'
 import { revisarDeclaracion as revisarPorDefecto } from '../../data/store/ordersStore'
@@ -203,6 +203,17 @@ function QuePasoConElDinero({ caso: c, recargar }: { caso: CasoRevision; recarga
     setHecho(modo === 'pasar' ? `Listo: ${money(r.monto)} pasaron a ${r.hacia}.` : `Listo: se quitó el duplicado; el pago queda solo en ${r.hacia}.`)
     await recargar()
   }
+  const noEntro = async () => {
+    if (!(await confirmar(`Ese cobro de ${money(dinero)} nunca entró (por ejemplo, la tarjeta no pasó). Se quita del pedido y queda en $0, sin devolución porque no salió dinero.`, { aceptar: 'No entró' }))) return
+    const motivo = await pedirTexto('¿Qué pasó? (por ejemplo «la tarjeta no pasó; pagó por transferencia en el pedido nuevo»)')
+    if (!motivo || motivo.trim().length < 10) { if (motivo != null) setErr('Escribe qué pasó (al menos 10 letras).'); return }
+    setBusy(true); setErr(null)
+    const r = await cobroNoEntro(c.order_id, motivo.trim())
+    setBusy(false)
+    if (!r.ok) { setErr(r.error); return }
+    setHecho(`Listo: se quitó el cobro de ${money(r.monto)} que no entró.`)
+    await recargar()
+  }
   const devolver = async () => {
     if (!(await confirmar(`Autorizar devolverle ${money(dinero)} al cliente. Después se registra cuando se le entregue el dinero.`, { aceptar: 'Autorizar devolución' }))) return
     const motivo = await pedirTexto('Motivo de la devolución', c.cancelacion?.motivo?.replace(/^Solicitado \([a-z]+\):\s*/, '') ?? 'Pedido cancelado')
@@ -243,6 +254,7 @@ function QuePasoConElDinero({ caso: c, recargar }: { caso: CasoRevision; recarga
         </>
       ) : <div className="rev-sub">No hay otros pedidos de este cliente en esas fechas.</div>)}
       <div className="rev-otra">
+        {(role === 'admin' || role === 'pos') && <button type="button" className="btn ghost sm" disabled={busy} onClick={() => void noEntro()} data-testid="rev-no-entro"><Ban size={14} /> Ese cobro no entró</button>}
         {(role === 'admin' || role === 'pos')   // 15 dic 2026 (David): el vendedor también, en sus pedidos
           ? <button type="button" className="btn ghost sm" disabled={busy} onClick={() => void devolver()} data-testid="rev-devolver"><Undo2 size={14} /> No se recapturó: hay que devolvérselo</button>
           : <span className="ms" style={{ color: 'var(--ink-3)' }} data-testid="rev-devolver-direccion">Si no se recapturó y hay que devolverle el dinero, la devolución la autoriza Dirección.</span>}
