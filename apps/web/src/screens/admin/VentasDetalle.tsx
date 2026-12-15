@@ -450,7 +450,9 @@ function SaleDetail({ order, productsById, clientName, channel, dinero = null, o
   // 15 dic 2026 (David): Ventas también abre esta ventana desde «Mis ventas» (toda la trazabilidad de sus clientes).
   // Lo que decide Dirección no cambia: el vendedor no autoriza devoluciones y la cancelación la SOLICITA.
   const esVendedor = role === 'pos'
-  const puedeDevolver = !soloLectura && !esVendedor && order.status !== 'draft' && topeReembolso > 0.0001
+  // 15 dic 2026 (David, 2ª): el vendedor también hace las devoluciones de dinero de SUS pedidos con su motivo; Dirección
+  // las ve y las acepta en Revisión económica (el servidor lo anota).
+  const puedeDevolver = !soloLectura && order.status !== 'draft' && topeReembolso > 0.0001
   const lib = dinero ? etiquetaLiberacion(dinero) : null
   const [showForm, setShowForm] = useState(false)
   useEffect(() => {
@@ -567,8 +569,8 @@ function SaleDetail({ order, productsById, clientName, channel, dinero = null, o
                     <span className={'pill ' + (pagado ? 'p-ok' : 'p-warn')}>{pagado ? 'dinero entregado' : 'autorizado · sin pagar'}</span>
                     <span style={{ color: 'var(--ink-2)', flex: 1 }}>{r.motivo}</span>
                     <span style={{ color: 'var(--ink-3)', fontSize: 11.5, whiteSpace: 'nowrap' }}>{fmtDate(r.created_at)} · {r.usuario}</span>
-                    {!pagado && role === 'admin' && <PagarReembolso refundId={r.id} monto={r.monto} usuario={user?.name ?? 'Administración'} />}
-                    {!pagado && role === 'admin' && <AnularReembolso refundId={r.id} monto={r.monto} />}
+                    {!pagado && (role === 'admin' || esVendedor) && <PagarReembolso refundId={r.id} monto={r.monto} usuario={user?.name ?? 'Administración'} />}
+                    {!pagado && (role === 'admin' || esVendedor) && <AnularReembolso refundId={r.id} monto={r.monto} />}
                   </div>
                 )})}
               </div>

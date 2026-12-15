@@ -48,3 +48,16 @@ describe('«Ese cobro no entró» en Revisión económica (15 dic 2026)', () => 
     expect(mig).toContain('COBRO_EN_LINEA')
   })
 })
+
+describe('Devoluciones de dinero por Ventas con visto bueno de Dirección (15 dic 2026)', () => {
+  it('el vendedor devuelve, entrega y anula en su pedido; Dirección acepta en Revisión económica', () => {
+    const vd = readFileSync(resolve(__dirname, '../screens/admin/VentasDetalle.tsx'), 'utf8')
+    expect(vd).toContain("const puedeDevolver = !soloLectura && order.status !== 'draft'")
+    expect(vd).toContain("{!pagado && (role === 'admin' || esVendedor) && <PagarReembolso")
+    const rev = readFileSync(resolve(__dirname, '../screens/admin/RevisionEconomica.tsx'), 'utf8')
+    expect(rev).toContain('{!vendedor && <MovimientosDeVentas />}')
+    const mig = readFileSync(resolve(__dirname, '../../../../supabase/migrations/20270415230000_revision_ventas_movs.sql'), 'utf8')
+    expect(mig).toContain("if coalesce(public.auth_role(), '') <> 'pos' then return; end if;")
+    expect(mig.match(/perform public\._rev_ventas_anotar\(/g)?.length).toBe(5)
+  })
+})

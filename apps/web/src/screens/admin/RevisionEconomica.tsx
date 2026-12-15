@@ -8,7 +8,7 @@ import { AlertTriangle, ArrowRight, Copy, Undo2, Ban, ChevronDown, ChevronUp, Sc
 import { money, fmtDate } from '../../lib/format'
 import { useRole } from '../../auth/RoleContext'
 import { useRevisionEconomica } from '../../data/hooks/useRevisionEconomica'
-import { ETIQUETA_INCIDENCIA, ORIENTACION_INCIDENCIA, accionesDestino, anularReembolso, cobroNoEntro, leerDestinos, pasarPago, textoCobro, type CasoRevision, type ClienteRevisionEconomica, type Destinos, type ModoPago, type PedidoDestino } from '../../data/ops/revisionEconomica'
+import { ETIQUETA_INCIDENCIA, ORIENTACION_INCIDENCIA, accionesDestino, anularReembolso, cobroNoEntro, leerMovVentas, aceptarMovVentas, ETIQUETA_MOV_VENTAS, type MovVentas, leerDestinos, pasarPago, textoCobro, type CasoRevision, type ClienteRevisionEconomica, type Destinos, type ModoPago, type PedidoDestino } from '../../data/ops/revisionEconomica'
 import { autorizarReembolso, pagarReembolso, type PaymentMethod } from '../../data/ops/money'
 import { confirmar, pedirTexto } from '../../app/dialogos'
 import { revisarDeclaracion as revisarPorDefecto } from '../../data/store/ordersStore'
@@ -40,6 +40,7 @@ export function RevisionEconomica({ cliente, revisar = revisarPorDefecto }: { cl
         </div>
       </div>
 
+      {!vendedor && <MovimientosDeVentas />}   {/* 15 dic 2026: lo que hizo Ventas, para aceptar */}
       {!vendedor && <ConciliacionTarjeta />}
 
       {rev.estado === 'cargando' || rev.estado === 'inactivo' ? <div data-testid="revision-cargando"><Cargando filas={2} etiqueta="Cargando revisión económica…" /></div>
@@ -311,6 +312,48 @@ function DevolucionesPendientes({ caso: c, recargar }: { caso: CasoRevision; rec
       ))}
       {err && <div role="alert" className="rev-err">{err}</div>}
       {hecho && <div role="status" className="rev-ok">{hecho}</div>}
+    </div>
+  )
+}
+
+/** MOVIMIENTOS DE VENTAS POR ACEPTAR (15 dic 2026, David): el vendedor hizo la devolución o corrección en su pedido y
+ *  explicó por qué; Dirección solo lo ve y lo acepta. Aceptar no cambia el dinero: es el visto bueno. */
+function MovimientosDeVentas() {
+  const [movs, setMovs] = useState<MovVentas[] | null>(null)
+  const [err, setErr] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const cargar = async () => { const r = await leerMovVentas(); if (r.ok) { setMovs(r.data); setErr(null) } else setErr(r.error) }
+  useEffect(() => { void cargar() }, [])
+  const aceptar = async (ids: string[]) => {
+    setBusy(true)
+    const r = await aceptarMovVentas(ids)
+    setBusy(false)
+    if (!r.ok) { setErr(r.error); return }
+    await cargar()
+  }
+  if (err) return <div role="alert" className="rev-err">{err}</div>
+  if (!movs || movs.length === 0) return null
+  return (
+    <div className="card" data-testid="rev-movs-ventas">
+      <div className="promo-cab">
+        <div>
+          <h4 className="promo-titulo">Lo que hizo Ventas · por aceptar</h4>
+          <div className="promo-sub">Devoluciones y correcciones de dinero que hicieron los vendedores en sus pedidos, con su explicación. Ya están hechas: revísalas y acéptalas.</div>
+        </div>
+        {movs.length > 1 && <button type="button" className="btn sm" disabled={busy} onClick={() => void aceptar(movs.map((m) => m.id))} data-testid="rev-movs-todos"><Check size={14} /> Aceptar todos ({movs.length})</button>}
+      </div>
+      <div className="rev-movs">
+        {movs.map((m) => (
+          <div key={m.id} className="rev-mov" data-testid="rev-mov">
+            <div className="rev-mov-txt">
+              <div><b className="mono">{m.folio}</b> · {m.cliente} · <b>{money(m.monto)}</b></div>
+              <div>{m.quien ?? 'Ventas'} · {ETIQUETA_MOV_VENTAS[m.tipo] ?? m.tipo} · {fmtDate(m.fecha)}</div>
+              {m.motivo && <div className="rev-cobros">Por qué: {m.motivo}</div>}
+            </div>
+            <button type="button" className="btn btn-primary sm" disabled={busy} onClick={() => void aceptar([m.id])} data-testid="rev-mov-aceptar"><Check size={14} /> Aceptar</button>
+          </div>
+        ))}
+      </div>
     </div>
   )
 }
