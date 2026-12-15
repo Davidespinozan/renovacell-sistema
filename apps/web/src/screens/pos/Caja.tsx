@@ -40,6 +40,8 @@ import { stockByProduct, stockInfoFor, LOW_STOCK, type StockInfo } from '../../d
 import { venderPOS, newPosOp, type PosOp, type PosResult } from '../../data/ops/pos'
 import { FormaDePago } from '../../app/FormaDePago'
 import { DescuentoVenta } from '../../app/DescuentoVenta'   // DESCUENTOS (8 dic 2026)
+import { usePricing } from '../../data/hooks/usePricing'   // PRECIO PÚBLICO (14 dic 2026)
+import { LISTA_PUBLICO, listaDelCliente } from '../../data/store/pricingStore'
 import { seAplicaAlCrear, totalConDescuento, faltaEnDescuento, type PeticionDescuento } from '../../data/ops/descuentos'
 import { cobroParaServidor, faltaEnCobro, type CobroElegido } from '../../data/ops/cobro'
 import { hoyNegocio } from '../../data/periodo'
@@ -75,7 +77,7 @@ export function Caja() {
   useEffect(() => () => { buscadorRef.current?.limpiar() }, [])
   // Precio unitario efectivo previsto = LEAST(precio base, volumen por cantidad). El servidor
   // (vender_pos → precio_de) es la autoridad del cobro; esto es previsualización para el vendedor.
-  const effOf = (p: ProductSafe, qty: number): number => effectiveUnitPrice(p.price, volRules, p.id, qty, vq[p.id]) ?? (p.price ?? 0)
+  const effOf = (p: ProductSafe, qty: number): number => pubOf(p.id) ?? effectiveUnitPrice(p.price, volRules, p.id, qty, vq[p.id]) ?? (p.price ?? 0)
   const uid = currentUserId()
   // EVENTOS CON EQUIPO · vende el responsable y también quien Alberto puso en el equipo del evento
   const [misEventos, setMisEventos] = useState<Set<string>>(new Set())
@@ -139,6 +141,12 @@ export function Caja() {
   const [pedidoAbierto, setPedidoAbierto] = useState(false)
   const [cotizando, setCotizando] = useState(false)
   const [client, setClient] = useState<Client | null>(null) // opcional: null = mostrador
+  // PRECIO PÚBLICO (14 dic 2026): si el cliente elegido compra a precio público, ese manda tal cual (lo cobra igual el servidor).
+  const { prices: preciosLista } = usePricing()
+  const [listaCli, setListaCli] = useState<string | null>(null)
+  useEffect(() => { let vivo = true; setListaCli(null); if (client?.id) void listaDelCliente({ customerId: client.id }).then((l) => { if (vivo) setListaCli(l) }); return () => { vivo = false } }, [client?.id])
+  const esPublico = listaCli === LISTA_PUBLICO
+  function pubOf(id: string): number | null { return esPublico ? preciosLista.find((r) => r.product_id === id && r.list_id === LISTA_PUBLICO)?.price ?? null : null }
   const [pickOpen, setPickOpen] = useState(false)
   const [done, setDone] = useState<OrderWithItems | null>(null)
   const [err, setErr] = useState<string | null>(null)
@@ -329,7 +337,7 @@ export function Caja() {
         {/* CALIDAD VISUAL · en celular el cliente de la venta va ARRIBA (antes quedaba hasta abajo, tras todo el catálogo) */}
         <button type="button" className="pos-cliente-top" onClick={() => setPickOpen(true)} data-testid="pos-cliente-top">
           <Icon name="usercheck" style={{ width: 16, height: 16, color: client ? 'var(--green-deep)' : 'var(--ink-3)' }} />
-          <span className="pct-tx"><small>Vendiendo a</small><b>{client ? client.name : 'Mostrador · público general'}</b></span>
+          <span className="pct-tx"><small>Vendiendo a</small><b>{client ? client.name : 'Mostrador · público general'}</b>{esPublico && <small data-testid="caja-compra-publico">Compra a precio público</small>}</span>
           <span className="pct-cta">{client ? 'Cambiar cliente' : 'Elegir cliente'}</span>
         </button>
         <label className="searchbox pos-search">
@@ -361,7 +369,7 @@ export function Caja() {
                 <h5>{p.name}</h5>
                 <div className="lt">{p.category}</div>
                 {/* CAJAS-MEDIOS: precio por caja, existencias y cantidad en cajas para la media caja */}
-                <div className="pr">{qty > 0 && effOf(p, qty) < (p.price ?? 0) ? money(precioVista(p, effOf(p, qty))) : money(p.price == null ? p.price : precioVista(p, p.price))}{esMediaCaja(p) ? ' por caja' : ''}</div>
+                <div className="pr">{pubOf(p.id) != null ? <span data-testid="caja-precio-publico">{money(precioVista(p, pubOf(p.id) ?? 0))} · público</span> : qty > 0 && effOf(p, qty) < (p.price ?? 0) ? money(precioVista(p, effOf(p, qty))) : money(p.price == null ? p.price : precioVista(p, p.price))}{esMediaCaja(p) ? ' por caja' : ''}</div>
                 {(() => { const promo = volumePromoLabel(p.price, volRules, p.id); const disc = qty > 0 && effOf(p, qty) < (p.price ?? 0); const nivel = etiquetaNivel(p.price, volRules, p.id, qty, vq[p.id])
                   return promo ? <div className="pos-promo" title={promo}>{nivel ?? (disc ? 'Precio por volumen' : promo)}</div> : null })()}
                 {out ? <span className="pill p-dang" style={{ marginTop: 6 }}>Agotado</span>

@@ -62,7 +62,8 @@ const vendido = () => waitFor(() => expect(screen.getByText('Venta registrada'))
 // 27 nov 2026 · La regla, precisa: Ventas NO lee la tabla de clientes ni recibe datos fiscales completos. Lo único que
 // puede preguntar es `cliente_perfiles_fiscales` (la función del expediente, que a Ventas le contesta con el RFC
 // ENMASCARADO). Cualquier otra llamada fiscal sigue prohibida.
-const soloExpediente = () => h.rpcs.filter((x) => x !== 'cliente_perfiles_fiscales')
+// lista_precios_de (14 dic 2026) solo dice qué lista de precios tiene el cliente: no es dato fiscal.
+const soloExpediente = () => h.rpcs.filter((x) => x !== 'cliente_perfiles_fiscales' && x !== 'lista_precios_de')
 const CON_EXPEDIENTE = { customer_id: ID, puede_editar: false, perfiles: [{ id: 'PF-1', alias: 'Consultorio', rfc: 'GAP*******5K2', es_predeterminado: true }] }
 
 beforeEach(() => {
@@ -270,7 +271,7 @@ describe('Caja · Ventas · el cliente ya tiene datos fiscales en su expediente'
     fireEvent.click(cobrar()); await vendido()
     expect(h.ventas).toHaveLength(1)
     expect(h.ventas[0].opts.invoiceRequested).toBe(false); expect(h.ventas[0].opts.invoiceMeta).toBeNull()   // ningún dato fiscal viaja desde la pantalla
-    await waitFor(() => expect(h.rpcs).toEqual(['cliente_perfiles_fiscales', 'solicitar_cfdi']))
+    await waitFor(() => expect(h.rpcs.filter((x) => x !== 'lista_precios_de')).toEqual(['cliente_perfiles_fiscales', 'solicitar_cfdi']))
     expect(h.tablas).toEqual([]); expect(h.upserts).toEqual([])
   })
   it('«Capturar otros datos» regresa al formulario de siempre', async () => {
@@ -283,6 +284,6 @@ describe('Caja · Ventas · el cliente ya tiene datos fiscales en su expediente'
   it('venta de mostrador sin cliente: no hay expediente que consultar', async () => {
     h.expediente = CON_EXPEDIENTE
     render(<Caja />); agregar(); pedirFactura()
-    expect(screen.queryByTestId('caja-fiscal-expediente')).toBeNull(); expect(h.rpcs).toEqual([])
+    expect(screen.queryByTestId('caja-fiscal-expediente')).toBeNull(); expect(h.rpcs.filter((x) => x !== 'lista_precios_de')).toEqual([])
   })
 })
