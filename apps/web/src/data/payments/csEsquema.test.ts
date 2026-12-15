@@ -11,13 +11,14 @@ import config from '../../../../../supabase/config.toml?raw'
 import ccIndex from '../../../../../supabase/functions/cs-capture-context/index.ts?raw'
 import ccContrato from '../../../../../supabase/functions/cs-capture-context/contrato.ts?raw'
 import tdsIndex from '../../../../../supabase/functions/cs-3ds/index.ts?raw'
+import billTo from '../../../../../supabase/functions/_shared/csBillTo.ts?raw'
 import tdsContrato from '../../../../../supabase/functions/cs-3ds/contrato.ts?raw'
 import pagoIndex from '../../../../../supabase/functions/cs-pago/index.ts?raw'
 import pagoContrato from '../../../../../supabase/functions/cs-pago/contrato.ts?raw'
 import concIndex from '../../../../../supabase/functions/cs-conciliar/index.ts?raw'
 import concContrato from '../../../../../supabase/functions/cs-conciliar/contrato.ts?raw'
 
-const EDGES: Record<string, string> = { 'cs-capture-context': ccIndex + ccContrato, 'cs-3ds': tdsIndex + tdsContrato, 'cs-pago': pagoIndex + pagoContrato, 'cs-conciliar': concIndex + concContrato }
+const EDGES: Record<string, string> = { 'cs-capture-context': ccIndex + ccContrato, 'cs-3ds': tdsIndex + tdsContrato, 'cs-pago': pagoIndex + pagoContrato, 'cs-conciliar': concIndex + concContrato, 'csBillTo': billTo }
 
 /** Columnas del Row de una tabla o vista en database.types.ts (Tables y Views comparten la forma `nombre: { Row: { col: tipo … } }`). */
 function columnasRow(tabla: string): string[] {
@@ -46,12 +47,14 @@ describe('CS · esquema: las Edges solo leen columnas que existen', () => {
   it('cs-3ds y cs-pago leen del perfil solo nombre y correo (profiles no tiene teléfono); el teléfono sale del domicilio o del cliente', () => {
     expect(columnasRow('profiles')).not.toContain('phone')
     expect(columnasRow('customers')).toContain('phone')
-    for (const src of [tdsIndex, pagoIndex]) {
-      const l = lecturas(src).find((x) => x.tabla === 'profiles')
-      expect(l?.columnas).toEqual(['full_name', 'email'])
-      expect(src).toMatch(/phone: String\(address\?\.phone \?\? cliente\.phone \?\? ''\)/)
-      expect(src).not.toMatch(/perfil\.phone/)
-    }
+    const l = lecturas(billTo).find((x) => x.tabla === 'profiles')
+    expect(l?.columnas).toEqual(['full_name', 'email'])
+    expect(billTo).not.toMatch(/perfil\.phone/)
+    for (const src of [tdsIndex, pagoIndex]) expect(src).toMatch(/datosTarjetahabiente\(admin/)
+  })
+  it('recoger en sucursal: sin domicilio en el pedido usa el guardado y, si no hay, el de la sucursal (el banco lo exige)', () => {
+    expect(billTo).toMatch(/from\('doctor_locations'\)/)
+    expect(billTo).toMatch(/from\('company_settings'\)/)
   })
   it('las tablas y RPC CyberSource del contrato de tipos coinciden con las migraciones 184–187', () => {
     for (const t of ['card_payment_attempts', 'card_payment_attempt_events', 'v_order_disponible', 'card_payment_3ds_auth', 'cs_bitacora_pruebas']) expect(columnasRow(t).length).toBeGreaterThan(5)
