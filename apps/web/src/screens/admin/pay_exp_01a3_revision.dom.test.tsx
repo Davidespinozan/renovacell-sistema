@@ -8,7 +8,7 @@ import { render, screen, cleanup, act, fireEvent, waitFor, within } from '@testi
 
 const srv = vi.hoisted(() => ({ role: 'admin', setScreen: (() => {}) as (s: string) => void }))
 vi.mock('../../auth/RoleContext', () => ({ useRole: () => ({ role: srv.role, setScreen: (s: string) => srv.setScreen(s) }) }))
-vi.mock('../../data/store/ordersStore', () => ({ revisarDeclaracion: vi.fn() }))
+vi.mock('../../data/store/ordersStore', () => ({ revisarDeclaracion: vi.fn(), reloadOrders: vi.fn() }))
 
 import { RevisionEconomica } from './RevisionEconomica'
 import { ClienteRevisionEconomica, type CasoRevision, type RevisionEconomica as Rev } from '../../data/ops/revisionEconomica'

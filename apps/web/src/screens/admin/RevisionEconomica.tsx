@@ -11,7 +11,8 @@ import { useRevisionEconomica } from '../../data/hooks/useRevisionEconomica'
 import { ETIQUETA_INCIDENCIA, ORIENTACION_INCIDENCIA, accionesDestino, anularReembolso, cobroNoEntro, leerMovVentas, aceptarMovVentas, ETIQUETA_MOV_VENTAS, type MovVentas, leerDestinos, pasarPago, textoCobro, type CasoRevision, type ClienteRevisionEconomica, type Destinos, type ModoPago, type PedidoDestino } from '../../data/ops/revisionEconomica'
 import { autorizarReembolso, pagarReembolso, type PaymentMethod } from '../../data/ops/money'
 import { confirmar, pedirTexto } from '../../app/dialogos'
-import { revisarDeclaracion as revisarPorDefecto } from '../../data/store/ordersStore'
+import { revisarDeclaracion as revisarPorDefecto, reloadOrders } from '../../data/store/ordersStore'
+import { reloadMoney } from '../../data/store/moneyStore'
 import { pedirAbrirPedido } from '../../data/store/ventasIntentStore'
 import { pedirFiltro } from '../../data/store/filtroInicial'
 import { Vacio, Cargando } from '../../app/EmptyState'
@@ -27,6 +28,9 @@ export function RevisionEconomica({ cliente, revisar = revisarPorDefecto }: { cl
   const vendedor = role === 'pos'
   const rev = useRevisionEconomica(autorizado, cliente)
 
+  // 15 dic 2026 (David: «desde Dirección se corrigió pero Ventas no»): al resolver un caso también se refrescan los
+  // pedidos y su dinero, para que «Mis ventas» y «Ventas» enseñen el cambio sin recargar la página.
+  const recargarTodo = async () => { reloadOrders(); reloadMoney(); await rev.recargar() }
   if (!autorizado) return <Aviso testid="revision-no-autorizado">Solo Dirección, Facturación y Ventas pueden consultar la revisión económica.</Aviso>
   return (
     <div className="grid" style={{ gap: 16 }} data-testid="revision-economica">
@@ -52,7 +56,7 @@ export function RevisionEconomica({ cliente, revisar = revisarPorDefecto }: { cl
           </div>
         ) : rev.data.casos.length === 0 ? <Vacio icono="check" titulo="Sin casos abiertos" pista="No hay dinero ni declaraciones pendientes de decisión." data-testid="revision-vacia" />
         : <>
-            {rev.data.casos.map((c) => <Caso key={c.order_id} caso={c} revisar={revisar} recargar={rev.recargar} abrirEnVentas={() => { if (vendedor) { pedirFiltro('mis_ventas', 'buscar:' + (c.folio ?? '')); setScreen('mis_ventas') } else { pedirAbrirPedido(c.order_id, c.folio); setScreen('av_ventas') } }} />)}
+            {rev.data.casos.map((c) => <Caso key={c.order_id} caso={c} revisar={revisar} recargar={recargarTodo} abrirEnVentas={() => { if (vendedor) { pedirFiltro('mis_ventas', 'buscar:' + (c.folio ?? '')); setScreen('mis_ventas') } else { pedirAbrirPedido(c.order_id, c.folio); setScreen('av_ventas') } }} />)}
             <div className="ms" style={{ color: 'var(--ink-3)' }} data-testid="revision-nota-stripe">Anomalías de pago en línea (Stripe): todavía no disponibles en esta vista.</div>
           </>}
     </div>
