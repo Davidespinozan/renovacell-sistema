@@ -58,6 +58,7 @@ export function CotizacionesPorCerrar({ equipo = false, cliente = clientePorDefe
   const { user } = useRole()
   const { lista, error, recargar } = useCotizacionesAbiertas(cliente)
   const [ocupado, setOcupado] = useState<string | null>(null)
+  const [masDe, setMasDe] = useState<string | null>(null)   // cotización con sus opciones abiertas («···»)
   const [pedidoDe, setPedidoDe] = useState<CotizacionAbierta | null>(null)
   const [editar, setEditar] = useState<CotizacionAbierta | null>(null)   // «Editar»: sale una nueva y la anterior se cancela
   if (!lista?.length) return error ? <div className="sysnote" role="alert" data-testid="cot-inicio-error">No se pudieron leer las cotizaciones. {error}</div> : null
@@ -89,7 +90,7 @@ export function CotizacionesPorCerrar({ equipo = false, cliente = clientePorDefe
           return (
             <div key={c.id} className="taskrow rh-decision" data-testid="cot-inicio-fila">
               <span className="taskrow-tx">
-                <span className="taskrow-t">{capitalizarNombre(c.cliente ?? '') || 'Cliente'} · {money(c.total)}</span>
+                <span className="taskrow-t cot-t"><span>{capitalizarNombre(c.cliente ?? '') || 'Cliente'}</span><b className="cot-monto">{money(c.total)}</b></span>
                 <span className="taskrow-d">
                   <span className="mono">{c.folio}</span> · <span className={v.tono === 'dang' ? 'cifra-v--warn' : undefined} data-testid="cot-inicio-vence">{v.texto}</span>
                   {' · '}{c.lineas.length} producto{c.lineas.length === 1 ? '' : 's'}{yaSeMando ? '' : ' · aún no se le manda'}
@@ -98,20 +99,23 @@ export function CotizacionesPorCerrar({ equipo = false, cliente = clientePorDefe
               </span>
               <span className="rh-decision-btns">
                 {/* 15 dic 2026 (David, «como widgets»): a la vista solo «Hacer pedido»; lo demás en «···». */}
-                <details className="mas-menu">
-                <summary className="btn ghost sm" aria-label="Más acciones" title="Más acciones" data-testid="cot-inicio-mas">···</summary>
-                <span className="mas-menu-pop" onClick={(e) => { const d = e.currentTarget.closest("details"); if (d) d.open = false }}>
-                <button type="button" className="btn ghost sm" disabled={ocupado === c.id} onClick={() => void noSeCerro(c)} data-testid="cot-inicio-no">No se cerró</button>
-                {v.vencida || v.tono !== 'ok'
-                  ? <button type="button" className="btn ghost sm" disabled={ocupado === c.id} onClick={() => void accion(c, () => cliente.extender(c.id, 7), `${c.folio}: 7 días más`)} data-testid="cot-inicio-extender">+7 días</button>
-                  : null}
-                {!v.vencida && <button type="button" className="btn ghost sm" onClick={() => porWhatsApp(c)} data-testid="cot-inicio-wa">WhatsApp</button>}
-                <BotonCotizacionPDF cot={c} cliente={c.cliente} />
-                <button type="button" className="btn ghost sm" disabled={ocupado === c.id} onClick={() => setEditar(c)} data-testid="cot-inicio-editar">Editar</button>
-                </span>
-                </details>
+                <button type="button" className={`btn ghost sm cot-mas-btn${masDe === c.id ? ' activo' : ''}`} aria-expanded={masDe === c.id} aria-label="Más acciones" title="Más acciones"
+                  onClick={() => setMasDe((m) => (m === c.id ? null : c.id))} data-testid="cot-inicio-mas">···</button>
                 <button type="button" className="btn sm" disabled={ocupado === c.id || v.vencida} title={v.vencida ? 'Dale más días antes de volverla pedido' : undefined} onClick={() => setPedidoDe(c)} data-testid="cot-inicio-pedido">Hacer pedido</button>
               </span>
+              {/* 15 dic 2026 (David: «los 3 puntitos no abren nada»): el menú flotante quedaba recortado por la lista; ahora
+                  las opciones se abren aquí mismo, debajo de la cotización. */}
+              {masDe === c.id && (
+                <span className="cot-mas" onClick={() => setMasDe(null)} data-testid="cot-inicio-mas-opciones">
+                  <button type="button" className="btn ghost sm" disabled={ocupado === c.id} onClick={() => void noSeCerro(c)} data-testid="cot-inicio-no">No se cerró</button>
+                  {v.vencida || v.tono !== 'ok'
+                    ? <button type="button" className="btn ghost sm" disabled={ocupado === c.id} onClick={() => void accion(c, () => cliente.extender(c.id, 7), `${c.folio}: 7 días más`)} data-testid="cot-inicio-extender">+7 días</button>
+                    : null}
+                  {!v.vencida && <button type="button" className="btn ghost sm" onClick={() => porWhatsApp(c)} data-testid="cot-inicio-wa">WhatsApp</button>}
+                  <BotonCotizacionPDF cot={c} cliente={c.cliente} />
+                  <button type="button" className="btn ghost sm" disabled={ocupado === c.id} onClick={() => setEditar(c)} data-testid="cot-inicio-editar">Editar</button>
+                </span>
+              )}
             </div>
           )
         })}

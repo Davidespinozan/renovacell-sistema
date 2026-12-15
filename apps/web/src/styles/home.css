@@ -431,17 +431,27 @@ div.pd-kpi{cursor:default}div.pd-kpi:hover{transform:none;border-color:var(--lin
 .rh-widgets > .w .tasklist > .taskrow{padding-left:16px;padding-right:16px}
 .rh-widgets > .w > .card,.rh-widgets > .w > section > .card{box-shadow:none;border:0;padding:0 !important;background:none}
 .rh-widgets > .w-todo:has(> .rh-sec > .tienda-pedido){padding:0;background:none;box-shadow:none}
-.rh-prospectar{height:100%}
-.rh-prospectar-d{font-size:13px;color:var(--ink-3);line-height:1.4}
-.rh-prospectar > .btn{align-self:flex-start;justify-self:start;width:auto;margin-top:auto}
-/* 15 dic 2026: dentro de un recuadro el «todo al día» va plano (sin otra caja gris adentro) y sin punto rojo. */
-.rh-widgets > .w .rh-empty{background:none;padding:2px 0;gap:10px}
-.rh-widgets > .w .rh-empty-ic{width:28px;height:28px;box-shadow:none;background:var(--green-soft)}
-.rh-widgets > .w .rh-empty-ic svg{width:15px;height:15px}
+.rh-prospectar{display:flex;flex-direction:column;gap:6px}
+.rh-prospectar-d{font-size:13px;color:var(--ink-3);line-height:1.45}
+/* 15 dic 2026 (David, «optimiza mejor estos»): recuadros parejos — encabezado de la misma altura en todos (con su
+   botón a la derecha si lo tiene), «todo al día» en una línea discreta, botones chicos y el monto aparte. */
+.rh-widgets > .w .rh-sec{gap:8px;align-content:start}
+.rh-widgets > .w .rh-sec-h{min-height:30px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.rh-widgets > .w .rh-sec-h h3{font-size:15px !important}
+.rh-widgets > .w .btn.sm{min-height:30px;padding:5px 12px;font-size:13px;border-radius:10px}
+.rh-widgets > .w .rh-empty{background:none;padding:0;gap:10px;align-items:flex-start}
+.rh-widgets > .w .rh-empty-ic{width:22px;height:22px;box-shadow:none;background:var(--green-soft);margin-top:1px}
+.rh-widgets > .w .rh-empty-ic svg{width:13px;height:13px}
 .rh-widgets > .w .rh-empty-t{font-size:13.5px}
 .rh-widgets > .w .rh-empty-d{font-size:12.5px}
 .rh-sec--atencion:has(.rh-empty) .rh-sec-h h3::before{display:none}
-.rh-widgets > .w .rh-decision{flex-wrap:wrap;row-gap:8px}
+.rh-widgets > .w .rh-decision{flex-wrap:wrap;row-gap:6px;padding-top:8px;padding-bottom:8px}
+.rh-widgets > .w .rh-decision .taskrow-tx{flex:1 1 100%}
+.cot-t{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.cot-t > span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cot-monto{flex:none;font-variant-numeric:tabular-nums}
+.cot-mas-btn.activo{background:var(--green-soft);color:var(--green-deep)}
+.cot-mas{flex:1 1 100%;display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;padding-top:6px;border-top:1px dashed var(--line)}
 .rh-avance.rh-avance--lado{margin:0;width:96px;flex:none}
 @media (max-width:1200px){.rh-widgets{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:760px){.rh-widgets{grid-template-columns:1fr}.rh-widgets > .w-doble{grid-column:auto}.rh-avance.rh-avance--lado{display:none}}

@@ -123,7 +123,7 @@ describe('Inicio de Ventas', () => {
   it('vacío útil y asesoría activa sin "IA activa"', async () => {
     colaVendedor = [item({ conversation_id: 'CA', modo: 'human_active', iniciada: true, sin_leer: 2, atencion: at('activo') })]
     render(<RoleHome />); await flush()
-    expect(await screen.findByTestId('vacio-solicitudes')).toHaveTextContent('Sin solicitudes de asesor')
+    expect(await screen.findByTestId('vacio-solicitudes')).toHaveTextContent('Sin solicitudes por ahora')
     const a = screen.getByTestId('asesoria-activa')
     expect(a).toHaveTextContent('2 mensajes sin leer'); expect(a).not.toHaveTextContent(/IA atendiendo/)
   })

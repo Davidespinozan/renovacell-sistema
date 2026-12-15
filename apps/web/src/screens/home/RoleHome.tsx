@@ -166,7 +166,7 @@ export function HomeVendedor() {
         <Seccion titulo="Requiere tu atención" nivel="atencion" conteo={solicitudes.length} id="atencion">
           {est.error && <ErrorLectura texto={`No se pudieron actualizar tus solicitudes. ${est.error}`} onReintentar={() => void recargarAtencion()} />}
           {!est.listo ? <Cargando /> : solicitudes.length === 0 ? (
-            !est.error && <Vacio titulo="Sin solicitudes de asesor." detalle="Tu cartera está al día. Te avisaremos aquí en cuanto un cliente pida atención." testid="vacio-solicitudes" />
+            !est.error && <Vacio titulo="Sin solicitudes por ahora." detalle="Aquí te avisamos cuando un cliente pida atención." testid="vacio-solicitudes" />
           ) : (
             <Tarjetas>
               {solicitudes.map((c) => {
@@ -262,9 +262,9 @@ function BandaProspectar() {
   return (
     <section className="rh-sec rh-prospectar" data-testid="home-prospectar">
       {/* 15 dic 2026 (David, «estos pueden mejorar»): mismo encabezado que los otros recuadros y botón chico. */}
-      <div className="rh-sec-h"><h3>¿Cliente nuevo?</h3></div>
-      <span className="rh-prospectar-d">Regístralo con nombre y celular y mándale su primer WhatsApp.</span>
-      <button type="button" className="btn sm" onClick={() => setAbierto(true)} data-testid="home-prospectar-abrir">＋ Prospectar</button>
+      <div className="rh-sec-h"><h3>¿Cliente nuevo?</h3>
+        <button type="button" className="btn sm" onClick={() => setAbierto(true)} data-testid="home-prospectar-abrir">＋ Prospectar</button></div>
+      <span className="rh-prospectar-d">Regístralo con nombre y celular y mándale su primer WhatsApp desde aquí.</span>
       <Prospectar abierto={abierto} onCerrar={() => setAbierto(false)} />
     </section>
   )

@@ -13,7 +13,7 @@ const moneyLive = makeLive<OrderMoney>(async () => {
   const { data, error } = await leerTodo('el estado de cobro de los pedidos', (a, b) => supabase.from('v_order_money').select(MONEY_COLS).order('order_id').range(a, b))
   if (error) throw error
   return (data ?? []) as unknown as OrderMoney[]
-}, [])
+}, [], { recordar: 'dinero' })   // 15 dic 2026: al recargar se pinta lo último de la pestaña mientras llega lo nuevo
 
 const claimsLive = makeLive<PaymentClaim>(async () => {
   const { data, error } = await leerTodo('los pagos declarados', (a, b) => supabase.from('payment_claims').select(CLAIM_COLS).order('declared_at', { ascending: false }).order('id').range(a, b))

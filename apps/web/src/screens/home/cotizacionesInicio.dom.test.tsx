@@ -53,7 +53,7 @@ describe('<CotizacionesPorCerrar>', () => {
     const c = clienteFalso([cot()])
     render(<CotizacionesPorCerrar cliente={c} equipo />)
     const fila = await screen.findByTestId('cot-inicio-fila')
-    expect(fila).toHaveTextContent(/Diana Laura Velarde · \$6,500/)
+    expect(fila).toHaveTextContent(/Diana Laura Velarde\s*\$6,500/)
     expect(fila).toHaveTextContent(/vence en (4|5) días/)
     expect(fila).toHaveTextContent(/aún no se le manda/)
     expect(fila).toHaveTextContent(/Alejandra Cázarez/)   // Dirección ve de quién es
@@ -66,7 +66,10 @@ describe('<CotizacionesPorCerrar>', () => {
   })
   it('«Editar» abre la cotización con sus productos para guardarla con cambios (reemplaza a la anterior)', async () => {
     render(<CotizacionesPorCerrar cliente={clienteFalso([cot()])} />)
-    fireEvent.click(within(await screen.findByTestId('cot-inicio-fila')).getByTestId('cot-inicio-editar'))
+    const f = await screen.findByTestId('cot-inicio-fila')
+    expect(within(f).queryByTestId('cot-inicio-editar')).toBeNull()   // lo secundario va en «···»
+    fireEvent.click(within(f).getByTestId('cot-inicio-mas'))
+    fireEvent.click(within(f).getByTestId('cot-inicio-editar'))
     expect(screen.getByTestId('editar-cot')).toBeTruthy()
     expect(nuevaCot.props?.initialCart).toEqual({ p1: 2 })
     expect(nuevaCot.props?.reemplaza).toEqual({ id: 'c1', folio: 'COT-0001' })
@@ -76,9 +79,11 @@ describe('<CotizacionesPorCerrar>', () => {
     render(<CotizacionesPorCerrar cliente={c} />)
     const fila = await screen.findByTestId('cot-inicio-fila')
     expect(within(fila).getByTestId('cot-inicio-pedido')).toBeDisabled()
+    fireEvent.click(within(fila).getByTestId('cot-inicio-mas'))
     expect(within(fila).queryByTestId('cot-inicio-wa')).toBeNull()
     fireEvent.click(within(fila).getByTestId('cot-inicio-extender'))
     await waitFor(() => expect((c as { extender: ReturnType<typeof vi.fn> }).extender).toHaveBeenCalledWith('c1', 7))
+    fireEvent.click(within(fila).getByTestId('cot-inicio-mas'))
     fireEvent.click(within(fila).getByTestId('cot-inicio-no'))
     await waitFor(() => expect((c as { cancelar: ReturnType<typeof vi.fn> }).cancelar).toHaveBeenCalledWith('c1'))
   })

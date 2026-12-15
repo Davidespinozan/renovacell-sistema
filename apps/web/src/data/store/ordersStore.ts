@@ -20,6 +20,7 @@ import { notify } from './notificationsStore'
 import { logAudit } from './auditStore'
 import { restockByReference } from './lotsStore'
 import { cargarCorrecciones } from '../ops/atribucion'
+import { recordar, recuperar, olvidarTodo } from '../../lib/recuerdo'
 import { hasSupabase, supabase, currentUserId } from '../../lib/supabase'
 import { alCambiarSesion } from '../../lib/sesion'
 import { refrescoSuave } from '../../lib/refrescoSuave'
@@ -111,6 +112,7 @@ async function refrescarPedido(orderId: string): Promise<void> {
   emit()
 }
 const refrescarDinero = (orderId: string) => Promise.all([reloadMoneyDe(orderId), refrescarPedido(orderId)])
+let uidActual: string | null = null   // dueño del recuerdo de la pestaña (lib/recuerdo)
 let hgen = 0 // guard de generación: una hidratación obsoleta no pisa la más nueva
 async function hydrate() {
   if (!hasSupabase) return
@@ -133,12 +135,20 @@ async function hydrate() {
   items = rows.flatMap((r) => ((r as unknown as { order_items?: OrderItem[] }).order_items ?? []))
   hydrated = true
   emit()
+  recordar('pedidos', uidActual, { orders, items })
 }
 if (hasSupabase) {
-  alCambiarSesion((e) => {
+  alCambiarSesion((e, uid) => {
     // En login / cambio de sesión volvemos a "no hidratado" para no mostrar un
     // vacío falso; el refresco recarga en silencio.
-    if (e === 'cambio') hydrated = false
+    if (e === 'cambio') {
+      if (!uid) olvidarTodo()   // salió: no queda nada en la pestaña
+      uidActual = uid
+      hydrated = false
+      // Al recargar la página: se pinta lo último que esta pestaña ya tenía y la lectura nueva lo reemplaza.
+      const r = recuperar<{ orders: Order[]; items: OrderItem[] }>('pedidos', uid)
+      if (r) { orders = r.orders; items = r.items; hydrated = true; emit() }
+    }
     hydrate()
   })
   refrescoSuave(() => { if (hydrated) return hydrate() })   // REFRESCO SUAVE · «Entregado» llega solo a quien lo ve
