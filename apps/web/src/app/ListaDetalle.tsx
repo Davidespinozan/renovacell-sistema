@@ -42,7 +42,7 @@ export function ListaDetalle<T>({ items, clave, renglon, detalle, testid = 'md',
           const k = clave(x); const r = renglon(x); const abierta = elegida === k
           const g = grupo ? grupo(x) : null
           const cabecera = g != null && (i === 0 || grupo!(items[i - 1]) !== g)
-            ? <div className="md-grupo" style={{ padding: '10px 14px 6px', fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.04em', color: 'var(--ink-3)', background: 'var(--surface-2, #f3f4f6)' }} data-testid={`${testid}-grupo`}>{g} <span style={{ fontWeight: 600 }}>· {items.filter((y) => grupo!(y) === g).length}</span></div>
+            ? <div className="md-grupo" data-testid={`${testid}-grupo`}>{g} <span className="md-grupo-n">· {items.filter((y) => grupo!(y) === g).length}</span></div>
             : null
           const cuerpo = (
             <>

@@ -134,7 +134,7 @@ export function Existencias() {
         <div className="inv-lista card" data-testid="inv-agotados">
           {agotadosVis.map((p) => (
             <div key={p.id} className="inv-row inv-row--cero">
-              <div className="inv-row-main"><div className="inv-row-nom">{p.name} <span className={'ltag ' + (p.line === 'prof' ? 'prof' : 'cosm')}>{p.line === 'prof' ? 'Professional' : 'Home Care'}</span></div><div className="inv-row-sub">Sin existencia · entra al recibir una compra</div></div>
+              <div className="inv-row-main"><div className="inv-row-nom">{p.name}</div><div className="inv-row-sub">{p.line === 'prof' ? 'Professional' : 'Home Care'} · sin existencia · entra al recibir una compra</div></div>
               <div className="inv-row-tot"><b>0</b></div>
             </div>
           ))}
@@ -168,23 +168,22 @@ function ProductStock({ product, lots, abierto, onAlternar, onMerma, onAjuste, o
   const fefoId = conStock.length > 1 ? fefo?.id : undefined
   const capturar = conStock.filter(esPorCapturar).length
   const dFefo = fefo && !esPorCapturar(fefo) ? daysUntil(fefo.expiry_date) : null
-  const estado = caducado > 0 ? { cls: 'p-dang', txt: 'Hay caducado' }
-    : capturar > 0 ? { cls: 'p-warn', txt: capturar === conStock.length ? 'Lote por capturar' : `${capturar} por capturar` }
-    : dFefo != null && severity(dFefo) !== 'ok' ? { cls: sevPill(severity(dFefo)), txt: etiquetaCaducidad(dFefo, fefo?.expiry_date) }
-    : disponible === 0 ? { cls: 'p-dang', txt: 'Sin existencia' } : null
+  const cadAviso = dFefo != null && severity(dFefo) !== 'ok'   // la caducidad ya va en el texto: se pinta de su color, no se repite
   const sub = [`${conStock.length || lots.length} lote${(conStock.length || lots.length) === 1 ? '' : 's'}`,
-    dFefo != null ? `el próximo ${etiquetaCaducidad(dFefo, fefo?.expiry_date).replace(/^Caduca/, 'caduca')}` : null,
-    caducado > 0 ? `caducado ${numeroVista(product, caducado)}` : null].filter(Boolean).join(' · ')
+    dFefo != null ? <span key="c" className={cadAviso ? 'inv-row-aviso ' + sevPill(severity(dFefo)) : undefined}>el próximo {etiquetaCaducidad(dFefo, fefo?.expiry_date).replace(/^Caduca/, 'caduca')}</span> : null,
+    caducado > 0 ? <span key="x" className="inv-row-aviso p-dang">caducado {numeroVista(product, caducado)}</span> : null,
+    capturar > 0 ? <span key="p" className="inv-row-aviso p-warn">{capturar === conStock.length ? 'lote por capturar' : `${capturar} por capturar`}</span> : null].filter(Boolean).flatMap((x, i) => (i ? [' · ', x] : [x]))
 
   return (
     <div className={'inv-prod' + (abierto ? ' is-open' : '')} data-testid="inv-prod">
       <button type="button" className="inv-row" aria-expanded={abierto} onClick={onAlternar}>
         <div className="inv-row-main">
-          <div className="inv-row-nom">{product.name} <span className={'ltag ' + (isProf ? 'prof' : 'cosm')}>{isProf ? 'Professional' : 'Home Care'}</span></div>
-          <div className="inv-row-sub">{sub}</div>
+          {/* 15 dic 2026 (David: «demasiado ruido»): sin etiquetas de colores en cada renglón; la línea y el aviso van en
+              texto en el segundo renglón (el aviso en su color) y las piezas siempre en la misma columna. */}
+          <div className="inv-row-nom">{product.name}</div>
+          <div className="inv-row-sub">{isProf ? 'Professional' : 'Home Care'} · {sub}</div>
         </div>
-        {estado && <span className={'pill ' + estado.cls}>{estado.txt}</span>}
-        <div className="inv-row-tot" title="Disponible para vender (no caducado)"><b>{pzas(disponible)}</b>{caducado > 0 && <small>física {numeroVista(product, fisica)}</small>}</div>
+        <div className={'inv-row-tot' + (disponible === 0 ? ' inv-row-tot--cero' : '')} title="Disponible para vender (no caducado)"><b>{pzas(disponible)}</b>{caducado > 0 && <small>física {numeroVista(product, fisica)}</small>}</div>
         <span className="inv-chev" aria-hidden><Icon name="chevronRight" /></span>
       </button>
       {abierto && (

@@ -516,3 +516,6 @@ input.sw-in{height:42px}
 .rastreo-hist{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}
 .rastreo-hist li{font-size:12px;display:grid;grid-template-columns:150px 1fr;gap:8px}
 .rastreo-hist li > span:first-child{color:var(--ink-3)}
+.rastreo-full{flex-basis:100%}
+.seg-sep{color:var(--line);margin:0 2px}
+.seg-card .pill{font-size:11.5px}

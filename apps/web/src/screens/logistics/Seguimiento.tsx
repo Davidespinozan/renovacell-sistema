@@ -384,6 +384,10 @@ function ShipmentRow({ row, prodName }: { row: Row; prodName: Record<string, str
         <span style={{ marginLeft: 'auto', fontSize: 12, color: 'var(--ink-3)', whiteSpace: 'nowrap' }}>
           {shipment?.estimated_delivery_at ? `Llega aprox. ${fmtDate(shipment.estimated_delivery_at)}` : `Pedido el ${fmtDate(order.created_at)}`}
         </span>
+        {/* 15 dic 2026 (David: «demasiado alargado»): los botones arriba a la derecha, no en un renglón aparte. */}
+        {tieneGuia && shipment?.status !== 'delivered' && <button className="btn ghost sm" type="button" onClick={actualizarRastreo} disabled={consultando} data-testid="rastreo-actualizar" title="Consultar ahora a la paquetería"><Icon name="clock" /> {consultando ? 'Consultando…' : 'Actualizar rastreo'}</button>}
+        {cierreEnLinea && botonCierre}
+        {deshacible(order, role) && <span title="¿Lo marcaste entregado por error?" data-testid="seg-deshacer"><BotonDeshacerEntrega orderId={order.id} folio={order.external_ref ?? 'Pedido'} /></span>}
       </div>
       <div style={{ fontSize: 12.5, color: 'var(--ink-3)', marginTop: 3, display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'baseline' }}>
         <span className="mono">{order.external_ref}</span>
@@ -400,9 +404,10 @@ function ShipmentRow({ row, prodName }: { row: Row; prodName: Record<string, str
         </span>
         {row.etapa === 'por_preparar' && row.salida && !stuck && <span data-testid="seg-salida">· {row.salida}</span>}
         <button type="button" className="rc-link" onClick={() => setVerDetalle((v) => !v)} data-testid="seg-ver-detalle">{verDetalle ? 'ocultar detalle' : 'ver detalle'}</button>
-        {cierreEnLinea && !tieneGuia && <span style={{ marginLeft: 'auto' }}>{botonCierre}</span>}
+        {tieneGuia && <span className="seg-sep" aria-hidden>|</span>}
+        {tieneGuia && <RastreoEnvio enLinea rastreo={rastreo} cargando={consultando} />}
+        {stuck && !(tieneGuia && rastreo?.retraso) && <span style={{ color: 'var(--danger)', fontWeight: 600 }} data-testid="seg-motivo">· {reason}</span>}
       </div>
-      {stuck && !(tieneGuia && rastreo?.retraso) && <div style={{ fontSize: 12.5, color: 'var(--danger)', marginTop: 4, fontWeight: 600 }} data-testid="seg-motivo">{reason}</div>}
       {verDetalle && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))', gap: 10, fontSize: 12.5, marginTop: 8, paddingTop: 8, borderTop: '1px solid var(--line)' }}>
           <div><div className="lt" style={{ color: 'var(--ink-3)', fontSize: 11 }}>Dirección</div>{recoge ? 'Recoge en sucursal' : deliv.addr}</div>
@@ -410,9 +415,6 @@ function ShipmentRow({ row, prodName }: { row: Row; prodName: Record<string, str
         </div>
       )}
 
-      {/* 15 dic 2026 (David: «roba mucho espacio»): el rastreo en UNA línea y el cierre manual al lado, no en otro bloque. */}
-      {tieneGuia && <RastreoEnvio compacto rastreo={rastreo} cargando={consultando} onActualizar={actualizarRastreo}
-        acciones={cierreEnLinea ? botonCierre : undefined} />}
 
       {puedeGuiaCentral && shipment && (
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--line)' }} data-testid="seg-central">
@@ -459,13 +461,6 @@ function ShipmentRow({ row, prodName }: { row: Row; prodName: Record<string, str
           ) : (
             <button className="btn ghost sm" type="button" style={{ marginLeft: 'auto' }} onClick={() => setMarcando(true)} data-testid="seg-marcar-entregado" title={porChofer ? 'Márcalo si el chofer ya lo entregó y no lo marcó en su celular.' : 'Úsalo solo si la paquetería ya entregó al cliente y el sistema no lo refleja: normalmente se cierra solo con el rastreo.'}><Icon name="check" /> {porChofer ? 'Marcar entregado' : 'Cerrar entrega al cliente manualmente'}</button>
           ))}
-        </div>
-      )}
-      {/* DESHACER ENTREGA (5 dic 2026, Alberto: «le piqué a uno por error y sale como que se entregó, pero no»). */}
-      {deshacible(order, role) && (
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--line)' }} data-testid="seg-deshacer">
-          <span style={{ fontSize: 12, color: 'var(--ink-3)' }}>¿Lo marcaste entregado por error?</span>
-          <span style={{ marginLeft: 'auto' }}><BotonDeshacerEntrega orderId={order.id} folio={order.external_ref ?? 'Pedido'} /></span>
         </div>
       )}
     </div>

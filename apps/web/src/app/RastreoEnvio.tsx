@@ -8,14 +8,40 @@ import { ETIQUETA_RASTREO, type Rastreo } from '../data/shipping/rastreo'
 
 const hora = (iso: string): string => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : `${fmtDate(iso)} · ${d.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })}` }
 
-export function RastreoEnvio({ rastreo, cargando, onActualizar, vista = 'staff', compacto = false, acciones }: {
+export function RastreoEnvio({ rastreo, cargando, onActualizar, vista = 'staff', compacto = false, acciones, enLinea = false }: {
   rastreo: Rastreo | null; cargando: boolean; onActualizar?: () => void; vista?: 'staff' | 'cliente'
   /** 15 dic 2026 (David: «roba mucho espacio»): una sola línea sin caja; la explicación larga queda al pasar el mouse. */
   compacto?: boolean
   /** Botones extra a la derecha de la línea compacta (p. ej. cerrar la entrega). */
   acciones?: React.ReactNode
+  /** Solo el estado, como piezas sueltas dentro del renglón de quien lo usa (sin caja ni botones). */
+  enLinea?: boolean
 }) {
   const [abierto, setAbierto] = useState(false)
+  // EN LÍNEA (15 dic 2026, David: «se siente demasiado alargado»): solo el estado, dentro del renglón de quien lo usa; los
+  // botones los pone él. El historial y los avisos bajan a su propio renglón (flex-basis 100%).
+  if (enLinea && vista === 'staff') {
+    if (!rastreo) return cargando ? <span className="rastreo-act" data-testid="rastreo-cargando">Consultando a la paquetería…</span> : null
+    const ec = ETIQUETA_RASTREO[rastreo.estado]
+    const explica = rastreo.estado === 'sin_eventos' ? 'La paquetería aún no registra movimientos: el paquete sigue en el local hasta entregarlo en sucursal o que pasen a recogerlo.' : undefined
+    return (
+      <>
+        <span className={'pill ' + ec.pill} data-testid="rastreo-estado" title={explica}>{ec.label}</span>
+        {rastreo.retraso ? <span className="rastreo-retraso" data-testid="rastreo-retraso">Retraso: {rastreo.retraso}</span>
+          : rastreo.descripcion && rastreo.estado !== 'entregado' ? <span className="rastreo-desc">{rastreo.descripcion}</span> : null}
+        {rastreo.estado === 'entregado' && rastreo.firmadoPor && <span className="rastreo-act">Recibió: {rastreo.firmadoPor}</span>}
+        {rastreo.actualizadoAt && <span className="rastreo-act" title="Última consulta a la paquetería">act. {hora(rastreo.actualizadoAt)}</span>}
+        {rastreo.eventos.length > 0 && <button type="button" className="rc-link" onClick={() => setAbierto((v) => !v)} data-testid="rastreo-ver-historial">{abierto ? 'ocultar historial' : `historial (${rastreo.eventos.length})`}</button>}
+        {rastreo.aviso && <span className="rastreo-aviso rastreo-full" data-testid="rastreo-aviso">{rastreo.aviso}</span>}
+        {rastreo.cierre === 'pendiente' && <span className="rastreo-aviso rastreo-full">La paquetería ya lo reporta entregado; el pedido se cerrará cuando Almacén o Dirección actualicen el rastreo.</span>}
+        {abierto && (
+          <ol className="rastreo-hist rastreo-full" data-testid="rastreo-historial">
+            {rastreo.eventos.map((ev, i) => <li key={ev.at + ev.codigo + i}><span>{hora(ev.at)}</span><span>{ev.descripcion || ev.codigo || 'Movimiento'}{ev.lugar ? <span style={{ color: 'var(--ink-3)' }}> · {ev.lugar}</span> : null}</span></li>)}
+          </ol>
+        )}
+      </>
+    )
+  }
   if (compacto && vista === 'staff') {
     if (!rastreo) return cargando ? <div className="rastreo-linea" data-testid="rastreo-cargando"><span className="rastreo-act">Consultando a la paquetería…</span>{acciones && <span className="rastreo-acc">{acciones}</span>}</div> : acciones ? <div className="rastreo-linea"><span className="rastreo-acc">{acciones}</span></div> : null
     const ec = ETIQUETA_RASTREO[rastreo.estado]
