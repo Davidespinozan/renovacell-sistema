@@ -158,11 +158,27 @@ export function Seguimiento({ embebido = false, soloEtapas }: { embebido?: boole
 
 
   return (
-    <div className="grid" style={{ gap: 16 }}>
-      {!embebido && <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-        <div className="eyebrow">Seguimiento de envíos</div>
-        <div style={{ marginLeft: 'auto' }}><BotonCobertura /></div>
-        <ExportButton
+    <div className="grid seg-lista" style={{ gap: 10 }}>
+      {/* 15 dic 2026 (David: «roba mucho espacio»): filtros, cobertura y exportar en UNA fila; sin el título repetido
+          (la pestaña ya dice Seguimiento). */}
+      {!embebido && (
+        <div className="seg-filtros seg-barra" data-testid="seg-filtros">
+          <div className="hoy-filtros" role="group" aria-label="En qué va">
+            {/* BOTONES CON LÓGICA (5 dic 2026): una sola fila de filtros. «Por dónde viaja» es un selector compacto al inicio. */}
+            <label className={'fsel' + (medio !== 'todos' ? ' on' : '')}>
+              <select value={medio} onChange={(e) => setMedio(e.target.value as typeof medio)} data-testid="seg-medio" aria-label="Por dónde viaja">
+                <option value="todos">Viaja por: todos ({rows.length})</option>
+                {MEDIOS.map((m) => <option key={m} value={m}>{ETIQUETA_MEDIO[m]} ({cuenta.porMedio[m]})</option>)}
+              </select>
+            </label>
+            {/* 4 dic 2026 (Alberto): con «Chofer local» + «Sin confirmar entrega» en 0 no veía nada y no sabía cómo quitarlo. */}
+            <button type="button" className={'fchip' + (etapa === 'todas' ? ' on' : '')} aria-pressed={etapa === 'todas'} onClick={() => setEtapa('todas')} data-testid="seg-etapa-todas">Todos <b>{etapasChips.reduce((n, e) => n + (cuenta.porEtapa[e] ?? 0), 0)}</b></button>
+            {etapasChips.map((e) => (
+              <button key={e} type="button" className={'fchip' + (etapa === e ? ' on' : '')} aria-pressed={etapa === e} onClick={() => setEtapa(etapa === e ? 'todas' : e)} data-testid={`seg-etapa-${e}`}>{etiquetaEtapa(e)} <b>{cuenta.porEtapa[e]}</b></button>
+            ))}
+          </div>
+          <div className="seg-barra-der"><BotonCobertura />
+          <ExportButton
           name="seguimiento-envios"
           style={{}}
           rows={rows.map((r) => {
@@ -189,23 +205,6 @@ export function Seguimiento({ embebido = false, soloEtapas }: { embebido?: boole
             { key: 'estimada', label: 'Entrega estimada', format: (v) => (v ? fmtDate(v as string) : '') },
           ]}
         />
-      </div>}
-
-      {!embebido && (
-        <div className="seg-filtros" data-testid="seg-filtros">
-          <div className="hoy-filtros" role="group" aria-label="En qué va">
-            {/* BOTONES CON LÓGICA (5 dic 2026): una sola fila de filtros. «Por dónde viaja» es un selector compacto al inicio. */}
-            <label className={'fsel' + (medio !== 'todos' ? ' on' : '')}>
-              <select value={medio} onChange={(e) => setMedio(e.target.value as typeof medio)} data-testid="seg-medio" aria-label="Por dónde viaja">
-                <option value="todos">Viaja por: todos ({rows.length})</option>
-                {MEDIOS.map((m) => <option key={m} value={m}>{ETIQUETA_MEDIO[m]} ({cuenta.porMedio[m]})</option>)}
-              </select>
-            </label>
-            {/* 4 dic 2026 (Alberto): con «Chofer local» + «Sin confirmar entrega» en 0 no veía nada y no sabía cómo quitarlo. */}
-            <button type="button" className={'fchip' + (etapa === 'todas' ? ' on' : '')} aria-pressed={etapa === 'todas'} onClick={() => setEtapa('todas')} data-testid="seg-etapa-todas">Todos <b>{etapasChips.reduce((n, e) => n + (cuenta.porEtapa[e] ?? 0), 0)}</b></button>
-            {etapasChips.map((e) => (
-              <button key={e} type="button" className={'fchip' + (etapa === e ? ' on' : '')} aria-pressed={etapa === e} onClick={() => setEtapa(etapa === e ? 'todas' : e)} data-testid={`seg-etapa-${e}`}>{etiquetaEtapa(e)} <b>{cuenta.porEtapa[e]}</b></button>
-            ))}
           </div>
         </div>
       )}
@@ -222,13 +221,6 @@ export function Seguimiento({ embebido = false, soloEtapas }: { embebido?: boole
 
       {/* UN SOLO AVISO (28 nov 2026, dueño: «esta sección no se ve lo suficientemente bien»): los atrasados en una línea;
           el detalle va en cada renglón. */}
-      {stuckCount > 0 && (
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, color: 'var(--danger)', margin: '-4px 2px 2px' }}>
-          <Icon name="truck" />
-          <span><b>{stuckCount} {stuckCount === 1 ? 'atrasado' : 'atrasados'}</b>: ya pasó su fecha o están surtidos sin salir. Van primero dentro de su paquetería, marcados en rojo.</span>
-        </div>
-      )}
-
       {incidents.length > 0 && (
         <div className="card" style={{ borderLeft: '4px solid var(--danger)' }}>
           <div className="eyebrow">Incidencias de entrega ({incidents.length})</div>
@@ -282,8 +274,14 @@ export function Seguimiento({ embebido = false, soloEtapas }: { embebido?: boole
           accion={<button type="button" className="btn sm" onClick={() => setEtapa('todas')} data-testid="seg-ver-todos">Ver todos{medio !== 'todos' ? ` los de ${ETIQUETA_MEDIO[medio].toLowerCase()}` : ''}</button>} /></div>
       )}
 
-      {!solo && !embebido && visiblesBase.length > 0 && <FiltroPaqueteria items={visiblesBase} medioDe={medioFila} valor={paqFiltro} onCambio={setPaqFiltro} testid="seg-paq"
-        fijos={[{ nombre: 'DHL', rango: 0 }, { nombre: 'Estafeta', rango: 1 }, { nombre: 'Chofer propio', rango: 2 }]} />}
+      {((!solo && !embebido && visiblesBase.length > 0) || stuckCount > 0) && (
+        <div className="seg-barra seg-barra--paq">
+          {!solo && !embebido && visiblesBase.length > 0 && <FiltroPaqueteria items={visiblesBase} medioDe={medioFila} valor={paqFiltro} onCambio={setPaqFiltro} testid="seg-paq"
+            fijos={[{ nombre: 'DHL', rango: 0 }, { nombre: 'Estafeta', rango: 1 }, { nombre: 'Chofer propio', rango: 2 }]} />}
+          {/* UN SOLO AVISO (28 nov 2026): los atrasados en una línea; el detalle va en cada renglón. */}
+          {stuckCount > 0 && <span className="seg-atrasados"><Icon name="truck" /><span><b>{stuckCount} {stuckCount === 1 ? 'atrasado' : 'atrasados'}</b> · van primero en su paquetería, marcados en rojo</span></span>}
+        </div>
+      )}
       {/* 8 dic 2026 · David: organizados por paquetería (DHL, Estafeta, ETN, autobús, chofer propio…). */}
       {(solo ? [{ titulo: '', filas: visibles }] : agruparPorPaqueteria(visibles, (r) => grupoPaqueteria(r.order, r.shipment, r.medio))).map((g) => (
         <React.Fragment key={g.titulo || 'solo'}>
@@ -373,8 +371,11 @@ function ShipmentRow({ row, prodName }: { row: Row; prodName: Record<string, str
     if (r.ok) setMarcando(false)
   }
 
+  // El botón de cierre manual va en la línea del rastreo (paquetería con guía, sin formulario abierto).
+  const cierreEnLinea = puedeCerrarPaqueteria && !central && !marcando && !tienePrueba && (tieneGuia ? !porChofer : true)
+  const botonCierre = <button className="btn ghost sm" type="button" onClick={() => setMarcando(true)} data-testid="seg-marcar-entregado" title={porChofer ? 'Márcalo si el chofer ya lo entregó y no lo marcó en su celular.' : 'Úsalo solo si la paquetería ya entregó al cliente y el sistema no lo refleja: normalmente se cierra solo con el rastreo.'}><Icon name="check" /> {porChofer ? 'Marcar entregado' : 'Cerrar entrega manualmente'}</button>
   return (
-    <div className="card" style={{ padding: '12px 14px', ...(stuck ? { borderLeft: '4px solid var(--danger)' } : {}) }} data-testid={`seg-fila-${order.external_ref ?? order.id}`} data-medio={row.medio ?? ''} data-etapa={row.etapa}>
+    <div className="card seg-card" style={{ padding: '10px 14px', ...(stuck ? { borderLeft: '4px solid var(--danger)' } : {}) }} data-testid={`seg-fila-${order.external_ref ?? order.id}`} data-medio={row.medio ?? ''} data-etapa={row.etapa}>
       {/* RENGLÓN COMPACTO (28 nov 2026, «como Guías»): cliente arriba; folio, productos, destino y cómo va debajo. */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
         <b style={{ fontSize: 14.5 }}>{capitalizarNombre(client.name)}{client.clinic ? <span style={{ fontWeight: 400, color: 'var(--ink-3)' }}> · {client.clinic}</span> : null}</b>
@@ -399,8 +400,9 @@ function ShipmentRow({ row, prodName }: { row: Row; prodName: Record<string, str
         </span>
         {row.etapa === 'por_preparar' && row.salida && !stuck && <span data-testid="seg-salida">· {row.salida}</span>}
         <button type="button" className="rc-link" onClick={() => setVerDetalle((v) => !v)} data-testid="seg-ver-detalle">{verDetalle ? 'ocultar detalle' : 'ver detalle'}</button>
+        {cierreEnLinea && !tieneGuia && <span style={{ marginLeft: 'auto' }}>{botonCierre}</span>}
       </div>
-      {stuck && <div style={{ fontSize: 12.5, color: 'var(--danger)', marginTop: 4, fontWeight: 600 }} data-testid="seg-motivo">{reason}</div>}
+      {stuck && !(tieneGuia && rastreo?.retraso) && <div style={{ fontSize: 12.5, color: 'var(--danger)', marginTop: 4, fontWeight: 600 }} data-testid="seg-motivo">{reason}</div>}
       {verDetalle && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))', gap: 10, fontSize: 12.5, marginTop: 8, paddingTop: 8, borderTop: '1px solid var(--line)' }}>
           <div><div className="lt" style={{ color: 'var(--ink-3)', fontSize: 11 }}>Dirección</div>{recoge ? 'Recoge en sucursal' : deliv.addr}</div>
@@ -408,7 +410,9 @@ function ShipmentRow({ row, prodName }: { row: Row; prodName: Record<string, str
         </div>
       )}
 
-      {tieneGuia && <RastreoEnvio rastreo={rastreo} cargando={consultando} onActualizar={actualizarRastreo} />}
+      {/* 15 dic 2026 (David: «roba mucho espacio»): el rastreo en UNA línea y el cierre manual al lado, no en otro bloque. */}
+      {tieneGuia && <RastreoEnvio compacto rastreo={rastreo} cargando={consultando} onActualizar={actualizarRastreo}
+        acciones={cierreEnLinea ? botonCierre : undefined} />}
 
       {puedeGuiaCentral && shipment && (
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--line)' }} data-testid="seg-central">
@@ -435,7 +439,7 @@ function ShipmentRow({ row, prodName }: { row: Row; prodName: Record<string, str
         </div>
       )}
 
-      {(tienePrueba || puedeCerrarPaqueteria) && (
+      {(tienePrueba || (puedeCerrarPaqueteria && !cierreEnLinea)) && (
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--line)' }}>
           {tienePrueba && (
             <button className="btn ghost sm" type="button" onClick={abrirPrueba}><Icon name="image" /> Ver prueba de entrega</button>

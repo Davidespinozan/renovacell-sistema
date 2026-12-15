@@ -21,8 +21,15 @@ function Editar({ p, onCerrar, onListo }: { p: Proveedor | null; onCerrar: () =>
   const [f, setF] = useState(() => p ? { rfc: p.rfc ?? '', nombre: p.nombre, contacto: p.contacto ?? '', telefono: p.telefono ?? '', correo: p.correo ?? '', banco: p.banco ?? '', clabe: p.clabe ?? '', dias_credito: p.dias_credito != null ? String(p.dias_credito) : '', notas: p.notas ?? '' } : VACIO)
   const [error, setError] = useState<string | null>(null)
   const [ocupado, setOcupado] = useState(false)
-  const campo = (k: keyof typeof VACIO, t: string, ph = '') => (
-    <label className="pv-campo">{t}<input value={f[k]} placeholder={ph} onChange={(e) => setF({ ...f, [k]: k === 'rfc' ? e.target.value.toUpperCase() : e.target.value })} data-testid={`pv-${k}`} /></label>
+  // 15 dic 2026 (David: «mejora el UX de este cuadro»): campos con caja visible, agrupados por para qué sirven
+  // (quién es · cómo contactarlo · cómo pagarle), con el teclado correcto en el celular y una pista bajo cada uno.
+  const campo = (k: keyof typeof VACIO, t: string, o: { ph?: string; pista?: string; tipo?: string; modo?: 'numeric' | 'tel' | 'email'; max?: number } = {}) => (
+    <label className="pv-campo"><span className="pv-et">{t}</span>
+      {k === 'notas'
+        ? <textarea rows={2} value={f[k]} placeholder={o.ph} onChange={(e) => setF({ ...f, [k]: e.target.value })} data-testid={`pv-${k}`} />
+        : <input value={f[k]} placeholder={o.ph} type={o.tipo ?? 'text'} inputMode={o.modo} maxLength={o.max} onChange={(e) => setF({ ...f, [k]: k === 'rfc' ? e.target.value.toUpperCase() : k === 'clabe' || k === 'dias_credito' ? e.target.value.replace(/\D/g, '') : e.target.value })} data-testid={`pv-${k}`} />}
+      {o.pista && <span className="pv-pista">{o.pista}</span>}
+    </label>
   )
   const guardar = async (activo?: boolean) => {
     setOcupado(true); setError(null)
@@ -32,16 +39,21 @@ function Editar({ p, onCerrar, onListo }: { p: Proveedor | null; onCerrar: () =>
     onListo(activo === false ? `${f.nombre} quedó desactivado.` : `${f.nombre} guardado.`)
   }
   return (
-    <Hoja abierta onCerrar={onCerrar} titulo={p ? `Proveedor · ${p.nombre}` : 'Nuevo proveedor'} testid="pv-editar"
-      pie={<>{p && p.activo && <button type="button" className="btn ghost" disabled={ocupado} onClick={() => void guardar(false)}>Desactivar</button>}
-        <button type="button" className="btn" disabled={ocupado || f.nombre.trim().length < 2} onClick={() => void guardar()} data-testid="pv-guardar">{ocupado ? 'Guardando…' : 'Guardar'}</button></>}>
+    <Hoja abierta onCerrar={onCerrar} titulo={p ? `Proveedor · ${p.nombre}` : 'Nuevo proveedor'} ancha testid="pv-editar"
+      pie={<>{p && p.activo && <button type="button" className="btn ghost pv-desactivar" disabled={ocupado} onClick={() => void guardar(false)} title="Deja de aparecer al comprar; su historial se conserva">Desactivar proveedor</button>}
+        <button type="button" className="btn ghost" disabled={ocupado} onClick={onCerrar}>Cancelar</button>
+        <button type="button" className="btn" disabled={ocupado || f.nombre.trim().length < 2} onClick={() => void guardar()} data-testid="pv-guardar">{ocupado ? 'Guardando…' : p ? 'Guardar cambios' : 'Dar de alta'}</button></>}>
       <div className="pv-form">
-        {campo('nombre', 'Nombre o razón social')}
-        <div className="pv-2">{campo('rfc', 'RFC', 'opcional')}{campo('dias_credito', 'Días de crédito', 'p. ej. 30')}</div>
-        <div className="pv-2">{campo('contacto', 'Contacto')}{campo('telefono', 'Teléfono')}</div>
-        {campo('correo', 'Correo')}
-        <div className="pv-2">{campo('banco', 'Banco')}{campo('clabe', 'CLABE', '18 dígitos')}</div>
-        {campo('notas', 'Notas')}
+        <fieldset className="pv-grupo"><legend>Quién es</legend>
+          <div className="pv-2 pv-2--ancho">{campo('nombre', 'Nombre o razón social', { ph: 'Como aparece en su factura' })}{campo('rfc', 'RFC', { ph: 'Opcional', max: 13, pista: 'Con el RFC se reconoce solo al subir su factura.' })}</div>
+        </fieldset>
+        <fieldset className="pv-grupo"><legend>Cómo contactarlo</legend>
+          <div className="pv-3">{campo('contacto', 'Persona de contacto', { ph: 'Nombre' })}{campo('telefono', 'Teléfono', { tipo: 'tel', modo: 'tel', ph: '10 dígitos' })}{campo('correo', 'Correo', { tipo: 'email', modo: 'email', ph: 'ventas@proveedor.com' })}</div>
+        </fieldset>
+        <fieldset className="pv-grupo"><legend>Cómo pagarle</legend>
+          <div className="pv-3">{campo('banco', 'Banco', { ph: 'p. ej. BBVA' })}{campo('clabe', 'CLABE', { modo: 'numeric', max: 18, ph: '18 dígitos', pista: f.clabe && f.clabe.length !== 18 ? `Lleva ${f.clabe.length} de 18 dígitos.` : undefined })}{campo('dias_credito', 'Días de crédito', { modo: 'numeric', max: 3, ph: 'p. ej. 30', pista: 'Vacío = se paga al contado.' })}</div>
+        </fieldset>
+        {campo('notas', 'Notas', { ph: 'Lo que convenga recordar: horarios, condiciones, a quién pedirle…' })}
         {error && <div className="pc-msg" role="alert">{error}</div>}
       </div>
     </Hoja>

@@ -202,11 +202,10 @@ export function Surtido() {
                       {esComplemento(o) && (reenvioDeCambio(o) ? <span className="pill p-blue" data-testid="surtido-cambio">Cambio de producto de {folioOriginal(o)}{reenvioDeCambio(o)?.juntoCon ? ` · va en la misma caja que ${reenvioDeCambio(o)?.juntoCon}` : ''}</span>
                         : <span className="pill p-blue" data-testid="surtido-complemento">Lo que faltaba de {folioOriginal(o)} · se envía sin costo</span>)}
                       {reenvioDeCambio(o) && <VerHistoriaCambio orderId={o.id} />}
-                      <span>Pedido el {fmtDate(o.created_at)}</span>
                     </div>
                   </div>
                   <NotasDelPedido orderId={o.id} />
-                  <EntregaPill e={entregaDelPedido(o.shipping_meta)} />
+                  <EntregaPill e={entregaDelPedido(o.shipping_meta)} pedidoEl={o.created_at} />
                   <div className="hoy-detalle-dos">
                   <EmpacarConLote o={o} lots={lots} byId={byId} conLotes testid={`surtido-lotes-${o.id}`} aviso={<AvisoParcial o={o} nombre={(id) => byId[id]?.name ?? 'Producto'} />} />
                   <div className="hoy-detalle-col">

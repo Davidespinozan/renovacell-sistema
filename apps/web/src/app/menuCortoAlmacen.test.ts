@@ -16,7 +16,7 @@ describe('menú corto de Almacén', () => {
   })
   it('todo lo que tenía en el menú sigue alcanzable y abre su pestaña', () => {
     const n = nav('warehouse', ALBERTO); const alc = pantallasAlcanzables(n)
-    for (const k of ['stock', 'caduc', 'devoluciones', 'consigna_alm', 'entradas', 'compras', 'carga_inventario', 'av_promociones', 'plantillas_wa', 'av_catalogo', 'av_sitio', 'eventos', 'caja', 'vev', 'dis_solicitudes', 'dis_calendario', 'surtido', 'guia', 'seguimiento']) expect(alc.has(k), k).toBe(true)
+    for (const k of ['stock', 'caduc', 'devoluciones', 'consigna_alm', 'entradas', 'compras', 'av_promociones', 'plantillas_wa', 'av_catalogo', 'av_sitio', 'eventos', 'caja', 'vev', 'dis_solicitudes', 'dis_calendario', 'surtido', 'guia', 'seguimiento']) expect(alc.has(k), k).toBe(true)
     expect(resolverDestino(n, 'entradas')).toEqual({ screen: 'g_ent_alm', pestana: 'entradas' })
     expect(resolverDestino(n, 'caduc')).toEqual({ screen: 'g_inv_alm', pestana: 'caduc' })
     expect(resolverDestino(n, 'plantillas_wa')).toEqual({ screen: 'g_promo_alm', pestana: 'plantillas_wa' })

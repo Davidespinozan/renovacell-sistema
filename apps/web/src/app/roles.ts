@@ -110,7 +110,7 @@ export const ROLES: RoleDef[] = [
       // que arranca cerrada. Las claves de siempre siguen abriendo su pestaña (resolverDestino).
       { key: 'g_pedidos', label: 'Pedidos', icon: 'layers', section: 'Almacén' },
       { key: 'g_inv_alm', label: 'Inventario', icon: 'box', section: 'Almacén' },          // Existencias · Por caducar · Devoluciones · Custodia
-      { key: 'g_ent_alm', label: 'Entradas', icon: 'download', section: 'Almacén' },       // Recibir mercancía · Compras a proveedores · Cargar inventario (CSV)
+      { key: 'g_ent_alm', label: 'Entradas', icon: 'download', section: 'Almacén' },       // Recibir mercancía · Compras a proveedores · Proveedores (15 dic: el CSV ya se cargó; quitado)
       { key: 'g_promo_alm', label: 'Promociones', icon: 'megaphone', section: 'Almacén', mas: true },   // Promociones · Plantillas de WhatsApp
       // UX MODERNO · Fase 3 (15 nov 2026, auditoría: "un pedido se trabaja en seis menús"): UNA entrada "Pedidos" con
       // pestañas por etapa (Preparar → Por enviar → Guías → Despacho → Seguimiento → Horarios). Las claves sueltas
@@ -297,7 +297,7 @@ export const SUBPANTALLAS: Record<string, Array<{ key: string; label: string }>>
   g_sistema: [{ key: 'cfg_inicio', label: 'Toda la configuración' }, { key: 'av_config', label: 'Empresa y pagos' }, { key: 'av_ia', label: 'Asesora IA' }, { key: 'conv_horario', label: 'Horario y reparto' }, { key: 'av_audit', label: 'Bitácora' }, { key: 'sistema_errores', label: 'Errores' }, { key: 'examen_robot', label: 'Examen del robot' }],
   // MENÚ CORTO de Almacén (26 nov 2026)
   g_inv_alm: [{ key: 'stock', label: 'Existencias' }, { key: 'caduc', label: 'Por caducar' }, { key: 'devoluciones', label: 'Devoluciones' }, { key: 'disponer_alm', label: 'Destino de devoluciones' }, { key: 'consigna_alm', label: 'Custodia' }],
-  g_ent_alm: [{ key: 'entradas', label: 'Recibir mercancía' }, { key: 'compras', label: 'Compras a proveedores' }, { key: 'carga_inventario', label: 'Cargar inventario (CSV)' }, { key: 'proveedores', label: 'Proveedores' }],
+  g_ent_alm: [{ key: 'entradas', label: 'Recibir mercancía' }, { key: 'compras', label: 'Compras a proveedores' }, { key: 'proveedores', label: 'Proveedores' }],
   g_promo_alm: [{ key: 'av_promociones', label: 'Promociones' }, { key: 'plantillas_wa', label: 'Plantillas de WhatsApp' }],
   g_catsitio: [{ key: 'av_catalogo', label: 'Catálogo' }, { key: 'av_sitio', label: 'Sitio web' }],
   g_eventos: [{ key: 'eventos', label: 'Eventos' }, { key: 'caja', label: 'Punto de venta' }, { key: 'vev', label: 'Ventas desde custodia' }],

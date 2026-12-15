@@ -134,7 +134,7 @@ export function Entradas() {
             )
           })}
         </div>}
-        {pendientes.length === 0 && <div style={{ color: 'var(--ink-3)', padding: '2px 16px 14px', fontSize: 13.5 }}>No hay facturas pendientes de recibir. Si llegó mercancía sin compra registrada, regístrala abajo en «Entradas sin compra», o carga todo de una vez en «Cargar inventario (CSV)».</div>}
+        {pendientes.length === 0 && <div style={{ color: 'var(--ink-3)', padding: '2px 16px 14px', fontSize: 13.5 }}>No hay facturas pendientes de recibir. Si llegó mercancía sin compra registrada, regístrala abajo en «Entradas sin compra».</div>}
         {cerradas.length > 0 && (
           <div style={{ padding: '4px 16px 14px', fontSize: 12, color: 'var(--ink-3)' }}>
             Últimas cerradas: {cerradas.map((o) => `${o.product_name} (${STATUS_LABEL[o.status].toLowerCase()})`).join(' · ')}
@@ -260,7 +260,7 @@ function EntradasExcepcionales({ products, onAviso }: { products: ProductSafe[];
         <Icon name="shield" />
         <div style={{ flex: '1 1 320px', minWidth: 0 }}>
           <div className="eyebrow" style={{ margin: 0 }}>Entradas sin compra</div>
-          <p style={{ fontSize: 12.5, color: 'var(--ink-3)', margin: '4px 0 0' }}>Producto que entra <b>sin una compra registrada</b>: mercancía que llegó, inventario encontrado, muestra o corrección. Siempre con motivo (queda registrado quién y por qué). Para cargar mucho de una vez: «Cargar inventario (CSV)».</p>
+          <p style={{ fontSize: 12.5, color: 'var(--ink-3)', margin: '4px 0 0' }}>Producto que entra <b>sin una compra registrada</b>: mercancía que llegó, inventario encontrado, muestra o corrección. Siempre con motivo (queda registrado quién y por qué).</p>
         </div>
         <button className="btn ghost sm" type="button" style={{ marginLeft: 'auto' }} onClick={() => setAbierto((v) => !v)} aria-expanded={abierto} data-testid="btn-excepcional">
           {abierto ? 'Ocultar' : 'Registrar entrada sin compra'}

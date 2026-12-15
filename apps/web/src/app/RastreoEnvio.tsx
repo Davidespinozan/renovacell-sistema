@@ -8,10 +8,42 @@ import { ETIQUETA_RASTREO, type Rastreo } from '../data/shipping/rastreo'
 
 const hora = (iso: string): string => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : `${fmtDate(iso)} · ${d.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })}` }
 
-export function RastreoEnvio({ rastreo, cargando, onActualizar, vista = 'staff' }: {
+export function RastreoEnvio({ rastreo, cargando, onActualizar, vista = 'staff', compacto = false, acciones }: {
   rastreo: Rastreo | null; cargando: boolean; onActualizar?: () => void; vista?: 'staff' | 'cliente'
+  /** 15 dic 2026 (David: «roba mucho espacio»): una sola línea sin caja; la explicación larga queda al pasar el mouse. */
+  compacto?: boolean
+  /** Botones extra a la derecha de la línea compacta (p. ej. cerrar la entrega). */
+  acciones?: React.ReactNode
 }) {
   const [abierto, setAbierto] = useState(false)
+  if (compacto && vista === 'staff') {
+    if (!rastreo) return cargando ? <div className="rastreo-linea" data-testid="rastreo-cargando"><span className="rastreo-act">Consultando a la paquetería…</span>{acciones && <span className="rastreo-acc">{acciones}</span>}</div> : acciones ? <div className="rastreo-linea"><span className="rastreo-acc">{acciones}</span></div> : null
+    const ec = ETIQUETA_RASTREO[rastreo.estado]
+    const explica = rastreo.estado === 'sin_eventos' ? 'La paquetería aún no registra movimientos: el paquete sigue en el local hasta entregarlo en sucursal o que pasen a recogerlo.' : undefined
+    return (
+      <div data-testid="rastreo-envio">
+        <div className="rastreo-linea">
+          <span className={'pill ' + ec.pill} data-testid="rastreo-estado" title={explica}>{ec.label}</span>
+          {rastreo.retraso ? <span className="rastreo-retraso" data-testid="rastreo-retraso">Retraso: {rastreo.retraso}</span>
+            : rastreo.descripcion && rastreo.estado !== 'entregado' ? <span className="rastreo-desc">{rastreo.descripcion}</span> : null}
+          {rastreo.estado === 'entregado' && rastreo.firmadoPor && <span className="rastreo-act">Recibió: {rastreo.firmadoPor}</span>}
+          {rastreo.actualizadoAt && <span className="rastreo-act">act. {hora(rastreo.actualizadoAt)}</span>}
+          {rastreo.eventos.length > 0 && <button type="button" className="rc-link" onClick={() => setAbierto((v) => !v)} data-testid="rastreo-ver-historial">{abierto ? 'ocultar historial' : `historial (${rastreo.eventos.length})`}</button>}
+          <span className="rastreo-acc">
+            {onActualizar && rastreo.estado !== 'entregado' && <button className="btn ghost sm" type="button" onClick={onActualizar} disabled={cargando} data-testid="rastreo-actualizar"><Icon name="clock" style={{ width: 13, height: 13 }} /> {cargando ? 'Consultando…' : 'Actualizar rastreo'}</button>}
+            {acciones}
+          </span>
+        </div>
+        {rastreo.aviso && <div className="rastreo-aviso" data-testid="rastreo-aviso">{rastreo.aviso}</div>}
+        {rastreo.cierre === 'pendiente' && <div className="rastreo-aviso">La paquetería ya lo reporta entregado; el pedido se cerrará cuando Almacén o Dirección actualicen el rastreo.</div>}
+        {abierto && (
+          <ol className="rastreo-hist" data-testid="rastreo-historial">
+            {rastreo.eventos.map((ev, i) => <li key={ev.at + ev.codigo + i}><span>{hora(ev.at)}</span><span>{ev.descripcion || ev.codigo || 'Movimiento'}{ev.lugar ? <span style={{ color: 'var(--ink-3)' }}> · {ev.lugar}</span> : null}</span></li>)}
+          </ol>
+        )}
+      </div>
+    )
+  }
   if (!rastreo) return cargando ? <div style={{ fontSize: 12, color: 'var(--ink-3)', marginTop: 8 }} data-testid="rastreo-cargando">Consultando a la paquetería…</div> : null
   const e = ETIQUETA_RASTREO[rastreo.estado]
   return (
@@ -27,7 +59,7 @@ export function RastreoEnvio({ rastreo, cargando, onActualizar, vista = 'staff' 
         )}
       </div>
       {rastreo.descripcion && rastreo.estado !== 'entregado' && <div style={{ fontSize: 12.5, marginTop: 6 }}>{rastreo.descripcion}</div>}
-      {vista === 'staff' && rastreo.retraso && <div style={{ fontSize: 12.5, marginTop: 6, color: 'var(--danger, #b91c1c)', fontWeight: 600 }} data-testid="rastreo-retraso">⏰ Retraso: {rastreo.retraso}</div>}
+      {vista === 'staff' && rastreo.retraso && <div style={{ fontSize: 12.5, marginTop: 6, color: 'var(--danger, #b91c1c)', fontWeight: 600 }} data-testid="rastreo-retraso">Retraso: {rastreo.retraso}</div>}
       {rastreo.estado === 'sin_eventos' && vista === 'staff' && <div style={{ fontSize: 12, color: 'var(--ink-3)', marginTop: 6 }}>La paquetería aún no registra movimientos: el paquete sigue en el local hasta entregarlo en sucursal o que pasen a recogerlo.</div>}
       {rastreo.aviso && <div style={{ fontSize: 12, color: 'var(--warn, #b45309)', marginTop: 6 }} data-testid="rastreo-aviso">{rastreo.aviso}</div>}
       {vista === 'staff' && rastreo.cierre === 'pendiente' && <div style={{ fontSize: 12, color: 'var(--warn, #b45309)', marginTop: 6 }}>La paquetería ya lo reporta entregado; el pedido se cerrará cuando Almacén o Dirección actualicen el rastreo.</div>}

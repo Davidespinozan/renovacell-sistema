@@ -492,9 +492,48 @@ export function medioDePreparar(e: { tipo?: string | null; paqueteria?: string |
 export function grupoDePreparar(e: Parameters<typeof salidaDePedido>[0] & { texto?: string | null }, hoy: string): { orden: string; titulo: string } {
   const m = medioDePreparar(e)
   const dia = (e?.horario?.fecha || e?.salida || '').slice(0, 10)
-  const ddmm = dia ? `${dia.slice(8, 10)}/${dia.slice(5, 7)}` : ''
-  const cuando = !dia ? 'sin fecha' : dia < hoy ? `atrasados (debió salir el ${ddmm})` : dia === hoy ? `sale hoy ${ddmm}` : `sale el ${ddmm}`
+  // 15 dic 2026 (David: «que se entienda bien la fecha»): con el día de la semana en palabras, no «09/12».
+  const cuando = !dia ? 'sin fecha' : dia < hoy ? `atrasados · debían salir el ${fechaCorta(dia)} (${haceDias(dia, hoy)})` : dia === hoy ? `salen hoy, ${fechaCorta(dia)}` : dia === sumarDias(hoy, 1) ? `salen mañana, ${fechaCorta(dia)}` : `salen el ${fechaCorta(dia)}`
   return { orden: `${m.rango}|${dia || '9999'}`, titulo: `${m.nombre} · ${cuando}` }
+}
+/** «hace 1 día», «hace 6 días» (fechas ISO). */
+export function haceDias(dia: string, hoy: string): string {
+  const n = Math.round((Date.parse(hoy.slice(0, 10) + 'T00:00:00Z') - Date.parse(dia.slice(0, 10) + 'T00:00:00Z')) / 86400000)
+  return n <= 1 ? 'hace 1 día' : `hace ${n} días`
+}
+
+/** FECHAS DEL PEDIDO (15 dic 2026, David: «todo aplastado y con la misma jerarquía»). En vez de una frase larga, tres
+ *  datos con su nombre arriba: cuándo SALE (lo que le importa a Almacén, en grande), cómo se va y cuándo LLEGA al
+ *  cliente. El estado (atrasado / hoy / mañana) va aparte, en color. */
+export interface FechasPedido {
+  estado: { texto: string; tono: 'dang' | 'warn' | 'neu' } | null
+  sale: { etiqueta: string; dia: string; hora: string | null } | null
+  medio: string | null
+  llega: string | null
+}
+export function fechasDelPedido(e: EntregaPedido | null | undefined, hoy: string, corte: string = CORTE_POR_DEFECTO): FechasPedido | null {
+  if (!e) return null
+  const s = salidaDePedido(e, hoy, corte)
+  const recoge = e.tipo === 'recoge' || e.tipo === 'mostrador'
+  const medio = e.tipo === 'mostrador' ? 'En mostrador' : e.tipo === 'recoge' ? (e.texto || 'Recoge en sucursal') : e.tipo === 'local' ? 'Chofer (entrega local)'
+    : e.horario && esAutobusConChofer(e) ? `Chofer a la central ${e.paqueteria ? NOMBRE_PAQUETERIA[e.paqueteria] ?? '' : ''}`.trim()
+    : e.paqueteria ? (NOMBRE_PAQUETERIA[e.paqueteria] ?? e.paqueteria.toUpperCase()) : (e.texto ?? null)
+  if (!s) return { estado: null, sale: null, medio, llega: e.tipo === 'mostrador' ? null : promesaDe(e, hoy) }
+  const dia = (e.horario?.fecha || e.salida).slice(0, 10)
+  const diaTxt = s.cuando === 'hoy' ? `Hoy, ${fechaCorta(dia)}` : dia === sumarDias(hoy, 1) ? `Mañana, ${fechaCorta(dia)}` : fechaCorta(dia).replace(/^./, (c) => c.toUpperCase())
+  const estado = s.cuando === 'atrasado' ? { texto: `Atrasado · ${haceDias(dia, hoy)}`, tono: 'dang' as const }
+    : s.cuando === 'hoy' ? { texto: recoge ? 'Lo recogen hoy' : 'Sale hoy', tono: 'warn' as const }
+    : dia === sumarDias(hoy, 1) ? { texto: recoge ? 'Lo recogen mañana' : 'Sale mañana', tono: 'neu' as const } : null
+  // Llega: solo la parte de la llegada (la salida ya va en su propio dato).
+  let llega: string | null = recoge ? promesaDe(e, hoy) : null
+  if (!recoge) {
+    if (e.servicio?.llega_fecha) llega = llegadaServicio(e.servicio, hoy)
+    else if (e.tipo === 'local' && e.horario?.fecha) llega = `${e.horario.fecha === hoy ? 'hoy' : fechaCorta(e.horario.fecha)}${e.horario.inicio ? (e.horario.fin ? `, ${hora12(e.horario.inicio)} a ${hora12(e.horario.fin)}` : `, ${hora12(e.horario.inicio)}`) : ''}`
+    else if (e.llega_desde && e.llega_hasta) llega = e.llega_desde === e.llega_hasta ? (e.llega_desde === hoy ? 'hoy mismo' : fechaCorta(e.llega_desde)) : `entre el ${fechaCorta(e.llega_desde)} y el ${fechaCorta(e.llega_hasta)}`
+    if (llega) llega = llega.replace(/^./, (c) => c.toUpperCase())
+  }
+  const verbo = recoge ? (s.cuando === 'atrasado' ? 'Debían recogerlo' : 'Lo recogen') : s.cuando === 'atrasado' ? 'Debió salir' : 'Sale'
+  return { estado, sale: { etiqueta: verbo, dia: diaTxt, hora: s.hora ? `antes de las ${hora12(s.hora)}` : null }, medio, llega }
 }
 
 /** FILA DEL DÍA (27 nov 2026, «sistema sencillo por rol») · el Inicio de Almacén agrupa los pedidos por cuándo salen y

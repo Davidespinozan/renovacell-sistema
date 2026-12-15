@@ -234,18 +234,23 @@ export function MiFacturaComision({ vendedorId, nombre }: { vendedorId: string; 
   if (mes === pasado && delPasado?.estado === 'pagada' && Number(hoy.slice(8, 10)) > 10) return null
   return (
     <div className="card" data-testid="fc-mia">
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-        <div className="eyebrow" style={{ margin: 0, flex: 1 }}>Factura de tu comisión</div>
-        <select value={mes} onChange={(e) => setMes(e.target.value)} style={{ padding: '5px 8px', border: '1px solid var(--line)', borderRadius: 9, fontFamily: 'inherit', fontSize: 12.5 }}>
-          <option value={pasado}>{nombreMes(pasado)}</option><option value={esteMes}>{nombreMes(esteMes)}</option>
-        </select>
+      {/* 15 dic 2026 (David): el título y el texto a la izquierda; el mes y «Subir mi factura» juntos a la derecha, en la misma fila. */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+        <div style={{ flex: '1 1 320px', minWidth: 0 }}>
+          <div className="eyebrow" style={{ margin: 0 }}>Factura de tu comisión</div>
+          <div style={{ fontSize: 13, marginTop: 4 }}>
+            {!f && <>Aún no subes tu factura de {nombreMes(mes)}. Hazla a nombre de Renovacell por tu comisión y sube el XML.</>}
+            {f && <><b style={{ color: ESTADO[f.estado].c }}>{ESTADO[f.estado].t}</b> · {money2(f.total)}{f.estado === 'pagada' && f.pagada_el ? ` · pagada el ${f.pagada_el.split('-').reverse().join('/')}` : ''}{f.estado === 'recibida' ? ' · Dirección la revisa y te paga.' : ''}</>}
+            {f?.estado === 'rechazada' && f.motivo_rechazo && <div style={{ color: 'var(--danger)', marginTop: 4 }}>Corrige: {f.motivo_rechazo}</div>}
+          </div>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginLeft: 'auto' }}>
+          <select value={mes} onChange={(e) => setMes(e.target.value)} aria-label="Mes de la factura" style={{ padding: '7px 10px', border: '1px solid var(--line)', borderRadius: 9, fontFamily: 'inherit', fontSize: 13 }}>
+            <option value={pasado}>{nombreMes(pasado)}</option><option value={esteMes}>{nombreMes(esteMes)}</option>
+          </select>
+          {(!f || f.estado === 'rechazada') && <button className="btn sm" type="button" onClick={() => setSubir(true)} data-testid="fc-mia-subir"><Upload size={14} /> Subir mi factura</button>}
+        </div>
       </div>
-      <div style={{ fontSize: 13, marginTop: 8 }}>
-        {!f && <>Aún no subes tu factura de {nombreMes(mes)}. Hazla a nombre de Renovacell por tu comisión y sube el XML.</>}
-        {f && <><b style={{ color: ESTADO[f.estado].c }}>{ESTADO[f.estado].t}</b> · {money2(f.total)}{f.estado === 'pagada' && f.pagada_el ? ` · pagada el ${f.pagada_el.split('-').reverse().join('/')}` : ''}{f.estado === 'recibida' ? ' · Dirección la revisa y te paga.' : ''}</>}
-        {f?.estado === 'rechazada' && f.motivo_rechazo && <div style={{ color: 'var(--danger)', marginTop: 4 }}>Corrige: {f.motivo_rechazo}</div>}
-      </div>
-      {(!f || f.estado === 'rechazada') && <button className="btn sm" type="button" style={{ marginTop: 10 }} onClick={() => setSubir(true)} data-testid="fc-mia-subir"><Upload size={14} /> Subir mi factura</button>}
       {subir && <SubirFacturaComision vendedorId={vendedorId} nombre={nombre} mes={mes} comision={null} onListo={() => void recargar()} onClose={() => setSubir(false)} />}
     </div>
   )

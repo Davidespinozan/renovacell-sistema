@@ -227,7 +227,7 @@ export function HoyAlmacen({ encabezado }: { encabezado?: (kpis: React.ReactNode
           <div className="hoy-detalle-sub"><span className="mono">{o.external_ref}</span><span className={'pill ' + paso.pill}>{o.__accion.tipo === 'despacho' ? `Con ${driverName(envio?.driver_id ?? null)} · falta darle salida` : paso.texto}</span></div>
         </div>
         <NotasDelPedido orderId={o.id} />
-        <EntregaPill e={ent} />
+        <EntregaPill e={ent} pedidoEl={o.created_at} />
         <div className="hoy-detalle-dos">
         <EmpacarConLote o={o} lots={lots} byId={byId} conLotes={o.__accion.tipo === 'preparar'} testid={`hoy-lotes-${o.id}`} aviso={<AvisoParcial o={o} nombre={(id) => byId[id]?.name ?? 'Producto'} />} />
         <div className="hoy-detalle-col">

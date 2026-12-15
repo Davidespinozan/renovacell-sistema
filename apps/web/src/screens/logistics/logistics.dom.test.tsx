@@ -17,6 +17,6 @@ describe('<Despacho>', () => {
 describe('<Seguimiento>', () => {
   it('muestra el seguimiento de envíos', () => {
     renderWithRole(<Seguimiento />)
-    expect(screen.getByText('Seguimiento de envíos')).toBeInTheDocument()
+    expect(screen.getByTestId('seg-filtros')).toBeInTheDocument()   // 15 dic: sin el título repetido (la pestaña ya dice Seguimiento)
   })
 })

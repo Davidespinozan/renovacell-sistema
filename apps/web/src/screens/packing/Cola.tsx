@@ -40,7 +40,7 @@ import { useRole, useRoleOpcional } from '../../auth/RoleContext'
 import { CancelOrderModal } from '../../app/CancelOrderModal'
 import { AvisoCancelacion, SolicitarCancelacion } from '../../app/Cancelacion'
 import { solicitudDe, useSolicitudesCancelacion } from '../../data/ops/cancelacionSolicitud'
-import { NOMBRE_PAQUETERIA, esAutobusConChofer, medioDePreparar, promesaDe, resumenPaqueteria, salidaDePedido, textoLlevarACentral, type EntregaPedido } from '../../data/ops/entrega'
+import { NOMBRE_PAQUETERIA, esAutobusConChofer, fechasDelPedido, medioDePreparar, promesaDe, resumenPaqueteria, salidaDePedido, textoLlevarACentral, type EntregaPedido } from '../../data/ops/entrega'
 import { envioDeChofer } from '../../data/ops/autobusCentral'   // AUTOBÚS CON HORARIO · el chofer lo lleva a la central
 import { useCorteEntrega } from '../../data/hooks/useCorteEntrega'
 import { sinServiciosExcluidos } from '../../../../../supabase/functions/_shared/cotizarEnvio'   // PAQ-SIMPLE · la MISMA lista de servicios prohibidos que el servidor
@@ -94,19 +94,30 @@ export function metodoSugerido(e: EntregaPedido | null): Method {
 }
 const hoyLocal = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mazatlan', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
 
-export function EntregaPill({ e, sinSalida }: { e: EntregaPedido | null
+/** FECHAS DEL PEDIDO (15 dic 2026, David: «todo aplastado y con la misma jerarquía»). Franja con cada dato en su
+ *  casilla: el nombre pequeño arriba y la fecha grande abajo. Lo atrasado se ve en rojo de un vistazo. */
+export function EntregaPill({ e, sinSalida, pedidoEl }: { e: EntregaPedido | null
   /** La fila del día ya dice cuándo sale en el encabezado del grupo: dentro de la tarjeta no se repite. */
-  sinSalida?: boolean }) {
-  if (!e) return null
-  const hoy = hoyLocal()
+  sinSalida?: boolean
+  /** Fecha en que se hizo el pedido (created_at). */
+  pedidoEl?: string | null }) {
   const corte = useCorteEntrega()
-  // HORA DE SALIDA (26 nov 2026): el día Y la hora (horario reservado del chofer o corte de paquetería).
-  const s = salidaDePedido(e, hoy, corte)
+  if (!e) return null
+  const f = fechasDelPedido(e, hoyLocal(), corte)
+  if (!f) return null
+  const recoge = e.tipo === 'recoge' || e.tipo === 'mostrador'
   return (
-    <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', margin: '0 0 10px', fontSize: 12.5 }} data-testid="cola-entrega">
-      {s && !sinSalida && <span className={'pill ' + (s.cuando === 'atrasado' ? 'p-dang' : s.cuando === 'hoy' ? 'p-warn' : 'p-neu')} data-testid="pedido-salida">{s.etiqueta}</span>}
-      <b>{e.tipo === 'foraneo' && e.paqueteria ? NOMBRE_PAQUETERIA[e.paqueteria] ?? e.texto : e.texto}</b>
-      <span style={{ color: 'var(--ink-3)' }}>· {promesaDe(e, hoy)}{e.flete ? ` · flete ${money(e.flete)}` : ''}</span>
+    <div className={'ped-fechas' + (f.estado?.tono === 'dang' ? ' ped-fechas--tarde' : '')} data-testid="cola-entrega">
+      {f.sale && !sinSalida && (
+        <div className="ped-fecha ped-fecha--sale">
+          <span className="ped-fecha-et">{f.sale.etiqueta}{f.estado && <span className={'pill ped-fecha-estado p-' + f.estado.tono} data-testid="pedido-salida">{f.estado.texto}</span>}</span>
+          <b className="ped-fecha-val">{f.sale.dia}</b>
+          {f.sale.hora && <span className="ped-fecha-hora">{f.sale.hora}</span>}
+        </div>
+      )}
+      {f.medio && <div className="ped-fecha"><span className="ped-fecha-et">{recoge ? 'Entrega' : 'Se va por'}</span><b className="ped-fecha-val">{f.medio}</b>{e.flete ? <span className="ped-fecha-hora">flete {money(e.flete)}</span> : null}</div>}
+      {f.llega && <div className="ped-fecha"><span className="ped-fecha-et">{recoge ? 'Para recoger' : 'Llega al cliente'}</span><b className="ped-fecha-val">{f.llega}</b></div>}
+      {pedidoEl && <div className="ped-fecha"><span className="ped-fecha-et">Lo pidieron</span><b className="ped-fecha-val">{fmtDate(pedidoEl)}</b></div>}
     </div>
   )
 }
@@ -200,10 +211,9 @@ export function Cola() {
               <div className="hoy-detalle-sub">
                 <span className="mono">{o.external_ref}</span>
                 {o.status === 'shipped' ? <span className="pill p-green"><span className="d" /> Principal enviado</span> : <span className="pill p-ok">Preparado</span>}
-                <span>Pedido el {fmtDate(o.created_at)}</span>
               </div>
             </div>
-            <EntregaPill e={entregaDe(o)} />
+            <EntregaPill e={entregaDe(o)} pedidoEl={o.created_at} />
             <PaquetesDelPedido o={o} />
             <div>
               <h4>{extrasDe(o).length ? 'Productos (todo el pedido)' : 'Productos'}</h4>
