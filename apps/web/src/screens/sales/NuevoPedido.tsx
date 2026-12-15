@@ -24,6 +24,7 @@ import { cantidadesVolumen, effectiveUnitPrice, etiquetaNivel, volumeSavings, vo
 import { useInfoMayoreo } from '../../data/hooks/useInfoMayoreo'
 import { AvisoAhorroVolumen } from '../../app/AvisoAhorroVolumen'
 import { stockByProduct, stockInfoFor } from '../../data/ops/stock'
+import { useEnCamino, textoEnCamino } from '../../data/ops/enCamino'   // 15 dic · cuántas vienen de proveedor
 import { DeliveryLocationPicker, type DeliveryChoice } from '../../app/DeliveryLocationPicker'
 import { DomicilioClientePicker, type DomicilioElegido } from '../../app/DomicilioClientePicker'
 import { SelectorEntrega, eleccionCompleta } from '../../app/SelectorEntrega'
@@ -232,6 +233,7 @@ export function NuevoPedido({ doctor, customer, placedBy, onClose, initialCart, 
   }, [invoice, fiscalLoaded, fiscalPermanente])
 
   // SOBRE PEDIDO (26 nov 2026, dueño): los productos marcados se venden aunque no haya existencia.
+  const enCamino = useEnCamino()
   const sobrePedidoDe = (id: string) => products.find((x) => x.id === id)?.sobre_pedido === true
   const add = (id: string) => setCart((c) => {
     const info = stockInfoFor(stockMap, id)
@@ -433,6 +435,7 @@ export function NuevoPedido({ doctor, customer, placedBy, onClose, initialCart, 
                           {/* CAJAS-MEDIOS: precio por caja y existencias en cajas para la media caja */}
                           {pubOf(p.id) != null ? <b data-testid="np-precio-publico">{money(precioVista(p, pubOf(p.id) ?? 0))} · público</b> : qty > 0 && (effOf(p, qty) ?? 0) < (p.price ?? 0) ? <b style={{ color: 'var(--green-deep)' }}>{money(precioVista(p, effOf(p, qty) ?? 0))}</b> : money(p.price == null ? p.price : precioVista(p, p.price))}{esMediaCaja(p) ? ' por caja' : ''}{out ? ' · Agotado' : sp && sinStock ? ' · Sin existencia: se vende sobre pedido' : stock.status === 'low' ? ` · Quedan ${cantidadVista(p, stock.qty)}` : ''}
                         </div>
+                        {sp && (sinStock || faltanSP > 0) && (() => { const ec = enCamino[p.id]; const t = textoEnCamino(ec, (q) => numeroVista(p, q)); if (!t) return <div style={{ fontSize: 11, color: 'var(--danger)', fontWeight: 600 }} data-testid="np-en-camino">No hay compra a proveedor en camino</div>; const pasa = !!ec && faltanSP > ec.libres; return <div style={{ fontSize: 11, color: pasa ? 'var(--danger)' : 'var(--ink-2)', fontWeight: 600 }} data-testid="np-en-camino">{t}{pasa ? ' · pide más de lo que viene libre' : ''}</div> })()}
                         {faltanSP > 0 && <div style={{ fontSize: 11, color: 'var(--warn)', fontWeight: 600 }} data-testid="np-sobre-pedido">{stock.tracked && stock.qty > 0 ? `Hay ${numeroVista(p, stock.qty)} para entrega inmediata · ` : 'No hay para entrega inmediata · '}{numeroVista(p, faltanSP)} sobre pedido (se envían cuando lleguen y se facturan al surtir)</div>}
                         {(() => { const promo = etiquetaNivel(p.price, volRules, p.id, qty, vq[p.id]) ?? volumePromoLabel(p.price, volRules, p.id); return promo ? <div style={{ fontSize: 11, color: 'var(--green-deep)', fontWeight: 600 }}>{promo}</div> : null })()}
                       </div>
@@ -585,6 +588,7 @@ export function NuevoPedido({ doctor, customer, placedBy, onClose, initialCart, 
                   {faltasExistencia.map((x) => (
                     <span key={x.p.id} data-testid="np-existencia-linea">
                       {x.p.name}: pidió <b>{numeroVista(x.p, x.qty)}</b>, hay <b>{numeroVista(x.p, x.hay)}</b> para entrega inmediata y <b>{numeroVista(x.p, x.faltan)}</b> serían sobre pedido (se envían cuando lleguen).
+                      {' '}{textoEnCamino(enCamino[x.p.id], (q) => numeroVista(x.p, q)) ?? 'No hay compra a proveedor en camino'}.
                     </span>
                   ))}
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
