@@ -74,8 +74,11 @@ function Tarjeta({ titulo, valor, pie, icono, alerta, testid }: { titulo: string
 
 /** `encabezado`: el Inicio pone las tarjetas de números dentro de su franja verde, en la misma línea que el saludo (15 dic, David). */
 export function HoyAlmacen({ encabezado }: { encabezado?: (kpis: React.ReactNode) => React.ReactNode } = {}) {
-  const { data: orders } = useAllOrders()
-  const { byOrder } = useOrderMoney()
+  const { data: orders, loading: cargandoPedidos } = useAllOrders()
+  const { byOrder, loading: cargandoDinero } = useOrderMoney()
+  // 15 dic 2026 (David: «al recargar sale "Nada pendiente" y secciones viejas»): mientras llegan los pedidos y sus cobros
+  // no se dibuja la fila (salía vacía y todas las entregas locales como «fuera de la fila»): se ve «Cargando…».
+  const cargando = cargandoPedidos || cargandoDinero
   const { data: products } = useProducts()
   const { data: shipments, dispatchShipment } = useShipments()
   const [preparar, setPreparar] = useState<OrderWithItems | null>(null)
@@ -279,7 +282,7 @@ export function HoyAlmacen({ encabezado }: { encabezado?: (kpis: React.ReactNode
   )
   const kpi = (clave: 'preparar' | 'salir' | 'camino' | 'recoger', titulo: string, n: number, pie: React.ReactNode, tono = '') => (
     <button type="button" className={'pd-kpi' + tono + (filtro === clave ? ' pd-kpi--on' : '')} aria-pressed={filtro === clave} onClick={() => setFiltro(filtro === clave ? 'todos' : clave)} data-testid={`hoy-kpi-${clave}`}>
-      <span className="pd-kpi-t">{titulo}</span><b className="pd-kpi-v">{n}</b><span className="pd-kpi-p">{pie}</span>
+      <span className="pd-kpi-t">{titulo}</span><b className="pd-kpi-v">{cargando ? '…' : n}</b><span className="pd-kpi-p">{cargando ? 'cargando…' : pie}</span>
       <span className="pd-kpi-link">{filtro === clave ? 'Ver toda la fila →' : 'Ver solo esos →'}</span>
     </button>
   )
@@ -346,7 +349,9 @@ export function HoyAlmacen({ encabezado }: { encabezado?: (kpis: React.ReactNode
           <button type="button" className="btn ghost sm" onClick={() => setFiltro('atrasados')} data-testid="hoy-atraso-ver">Ver solo esos</button>
         </div>
       )}
-      {claves.length === 0 && esperaProducto.length === 0 ? (
+      {cargando ? (
+        <div className="card" style={{ padding: 18, color: 'var(--ink-3)', fontSize: 13.5 }} aria-busy="true" data-testid="hoy-cargando">Cargando la fila de hoy…</div>
+      ) : claves.length === 0 && esperaProducto.length === 0 ? (
         <Vacio icono="check" titulo={filtro === 'todos' ? 'Nada pendiente por ahora.' : 'Nada en esta parte de la fila.'} pista={filtro === 'todos' ? 'Los pedidos pagados aparecen aquí para prepararlos y enviarlos.' : 'Toca «Todos» para ver la fila completa.'} />
       ) : (
         <div className={'hoy-md' + (ancho ? '' : ' hoy-md--solo')}>
@@ -402,7 +407,7 @@ export function HoyAlmacen({ encabezado }: { encabezado?: (kpis: React.ReactNode
       )}
 
       {/* 15 dic 2026 (David): las que ya están en la fila de arriba no se repiten aquí; quedan las que ya salieron o se entregaron. */}
-      {fueraDeFila.length > 0 && (
+      {!cargando && fueraDeFila.length > 0 && (
       <Seccion titulo="Entregas locales de hoy" nivel="info" conteo={fueraDeFila.length} id="entregas-hoy" accion={{ label: 'Ver horarios de la semana', onClick: () => setScreen('agenda_entregas') }}>
         <div className="tasklist" data-testid="hoy-entregas-locales">
           {agenda.error ? <div className="taskrow"><span className="taskrow-d">No se pudo leer la agenda.</span></div>
