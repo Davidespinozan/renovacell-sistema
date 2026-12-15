@@ -8,7 +8,8 @@ import { Carteras } from './admin/Carteras'
 import { HorarioAtencionPantalla } from './admin/HorarioAtencion'
 import { CostosEnvio } from './logistics/CostosEnvio'
 import { Embudo } from './sales/Embudo'   // CRM (2 nov 2026)
-import { LlamarHoy } from './sales/LlamarHoy'   // PROSPECCIÓN (15 nov 2026)
+import { LlamarHoy } from './sales/LlamarHoy'
+import { ClientesWhatsAppPantalla } from './chat/ClientesWhatsApp'   // CLIENTES CON WHATSAPP (15 dic 2026)   // PROSPECCIÓN (15 nov 2026)
 import { Cargando } from '../app/EmptyState'
 import { BotonAvisos } from '../app/BotonAvisos'
 import React, { useEffect } from 'react'
@@ -185,12 +186,13 @@ const SCREENS: Record<string, () => React.ReactNode> = {
   mis_ventas: () => <MisVentas />,
   av_links: () => <LinksPago />,
   crm_embudo: () => <Embudo />,
+  clientes_wa: () => <ClientesWhatsAppPantalla />,
   llamar_hoy: () => <LlamarHoy />,   // PROSPECCIÓN (15 nov 2026) · a quién llamar hoy   // CRM (2 nov 2026) · embudo de ventas
   seguimientos: () => <Seguimientos />,   // HERRAMIENTAS DEL VENDEDOR · pendientes por retomar
   difusiones: () => <Difusiones />,   // HERRAMIENTAS DEL VENDEDOR · listas y difusiones
   // ── MENÚ DE DIRECCIÓN AGRUPADO (dueño, 17 oct 2026) · una entrada, pestañas internas; las claves sueltas siguen arriba ──
   g_clientes: () => <Pestanas grupo="g_clientes" pestanas={[{ key: 'av_doc', label: 'Clientes', render: () => <DoctoresDirectorio /> }, { key: 'av_repetidos', label: 'Repetidos', render: () => <ClientesRepetidos /> }, { key: 'crm_embudo', mas: true, label: 'Embudo de ventas', render: () => <Embudo /> }, { key: 'cartera_plazos', label: 'Plazos de cartera', render: () => <CarteraPlazos /> }, { key: 'av_verif', label: 'Por verificar', render: () => <Doctores /> }, { key: 'av_clasificar', label: 'Clasificar', render: () => <ClasificarCartera abiertoInicial /> }]} />,   // MENÚ SIN DUPLICADOS (26 nov 2026): «Difusiones» vive solo en Conversaciones
-  g_conversaciones: () => <Pestanas grupo="g_conversaciones" pestanas={[{ key: 'av_atencion', label: 'Bandeja', render: () => <AtencionComercialPantalla /> }, { key: 'asesorias', label: 'Asignadas', render: () => <AsesoriasPantalla /> }, { key: 'av_mensajes', label: 'Correos al cliente', render: () => <Comunicaciones /> }, { key: 'difusiones', label: 'Difusiones', render: () => <Difusiones /> }, { key: 'seguimientos', mas: true, label: 'Pendientes', render: () => <Seguimientos /> }, { key: 'av_ia', label: 'Asesora IA', render: () => <AsesoraIA /> }, { key: 'conv_horario', mas: true, label: 'Horario y reparto', render: () => <HorarioAtencionPantalla /> }]} />,
+  g_conversaciones: () => <Pestanas grupo="g_conversaciones" pestanas={[{ key: 'av_atencion', label: 'Bandeja', render: () => <AtencionComercialPantalla /> }, { key: 'asesorias', label: 'Asignadas', render: () => <AsesoriasPantalla /> }, { key: 'clientes_wa', label: 'Clientes con WhatsApp', render: () => <ClientesWhatsAppPantalla /> }, { key: 'av_mensajes', label: 'Correos al cliente', render: () => <Comunicaciones /> }, { key: 'difusiones', label: 'Difusiones', render: () => <Difusiones /> }, { key: 'seguimientos', mas: true, label: 'Pendientes', render: () => <Seguimientos /> }, { key: 'av_ia', label: 'Asesora IA', render: () => <AsesoraIA /> }, { key: 'conv_horario', mas: true, label: 'Horario y reparto', render: () => <HorarioAtencionPantalla /> }]} />,
   g_catalogo: () => <Pestanas grupo="g_catalogo" pestanas={[{ key: 'av_catalogo', label: 'Productos', render: () => <CatalogoAdmin /> }, { key: 'av_precios', label: 'Precios', render: () => <Precios /> }, { key: 'av_promociones', label: 'Promociones', render: () => <Promociones /> }, { key: 'av_conocimiento', label: 'Conocimiento de producto', render: () => <Conocimiento /> }, { key: 'av_manual_ventas', label: 'Manual de ventas', render: () => <ManualVentas /> }]} />,
   av_existencias: () => <Existencias />,
   av_entradas: () => <Entradas />,

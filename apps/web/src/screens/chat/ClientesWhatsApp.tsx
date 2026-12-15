@@ -9,6 +9,8 @@ import { telefonoLegible } from '../../lib/telefono'
 import { diaNegocio, diasEntre, hoyNegocio } from '../../data/periodo'
 import { EscribirWhatsApp } from './EscribirWhatsApp'
 import { Cargando, Vacio } from '../../app/EmptyState'
+import { useRole } from '../../auth/RoleContext'
+import { irAConversacion } from '../../data/store/navIntentStore'
 
 export interface ClienteWA {
   id: string; nombre: string; telefono: string; vendedor: string | null; tiene_cuenta: boolean; pedidos: number
@@ -100,4 +102,10 @@ export function ClientesWhatsApp({ esDireccion, onConversacion, leer = leerPorDe
       <EscribirWhatsApp cliente={escribir} onCerrar={() => setEscribir(null)} onListo={(conv, ventana) => { setEscribir(null); onConversacion(conv, ventana) }} />
     </div>
   )
+}
+
+/** Pestaña de Dirección en Conversaciones: al escribirle, abre su conversación en «Asignadas». */
+export function ClientesWhatsAppPantalla() {
+  const { role, setScreen } = useRole()
+  return <div className="card"><ClientesWhatsApp esDireccion={role === 'admin'} onConversacion={(conv) => irAConversacion(setScreen, conv, { origen: 'bandeja' })} /></div>
 }

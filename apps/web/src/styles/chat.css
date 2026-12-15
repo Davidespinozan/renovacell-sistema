@@ -892,8 +892,11 @@ body:has(.overlay) .ae-aviso,body:has(.sheet-wrap) .ae-aviso,body.drawer-open .a
    derecha; al levantar un pedido o una cotización (ventana acoplada a la derecha) se quita para no encimarse. */
 .chat-lado--con{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:12px;align-items:stretch}
 .chat-lado--con > :first-child{min-width:0}
-.pc-lado{display:flex;flex-direction:column;gap:12px;padding:16px;background:var(--cp-surface);border:1px solid var(--ds-card-line, var(--line));border-radius:var(--r);box-shadow:var(--ds-shadow-card, var(--sh-card));height:calc(calc(100vh / var(--zoom-app, 1)) - 160px);overflow-y:auto;overscroll-behavior:contain;min-width:0}
-.ases-chat .pc-lado{height:calc(calc(100dvh / var(--zoom-app, 1)) - 132px)}
+.pc-lado{display:flex;flex-direction:column;gap:12px;padding:16px;background:var(--cp-surface);border:1px solid var(--ds-card-line, var(--line));border-radius:var(--r);box-shadow:var(--ds-shadow-card, var(--sh-card));min-height:0;overflow-y:auto;overscroll-behavior:contain;min-width:0}
+/* mide lo mismo que el chat (la fila de la rejilla): nunca más alta que la pantalla */
+.chat-lado--con > .pc-lado{height:auto;max-height:100%}
+.bq .bq-chat.chat-lado--con{display:grid;grid-template-columns:minmax(0,1fr) 340px;grid-template-rows:minmax(0,1fr)}
+.bq .bq-chat.chat-lado--con > .pc-lado{flex:none;height:100%}
 .pc-lado-h{display:flex;gap:10px;align-items:center}
 .pc-lado-h b{display:block;font-size:15px;line-height:1.25}
 .pc-lado-h small{display:block;color:var(--ink-3);font-size:12.5px;margin-top:2px}
