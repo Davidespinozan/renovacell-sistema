@@ -902,3 +902,6 @@ body:has(.overlay) .ae-aviso,body:has(.sheet-wrap) .ae-aviso,body.drawer-open .a
 .pc-lado .pc-cot{flex-wrap:wrap}
 body.rc-acoplado .chat-lado--con{grid-template-columns:minmax(0,1fr)}
 body.rc-acoplado .pc-lado{display:none}
+/* CLIENTES CON WHATSAPP (15 dic 2026) */
+.cwa-intro{margin:4px 0 12px;font-size:13.5px;color:var(--ink-3)}
+.cwa .taskrow .btn{flex:none}

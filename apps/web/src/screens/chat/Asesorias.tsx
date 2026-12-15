@@ -21,6 +21,7 @@ import { EnlaceContactoBotones } from '../../app/EnlaceContacto'
 import { crearInvitacion } from '../../data/ops/invitacion'
 import { usePanelCliente, accionesIneVisitante } from './PanelCliente'
 import { useAnchoMinimo } from '../../app/useAnchoMinimo'
+import { seguimientos as segPorDefecto, cuandoRetomar, type Seguimiento } from '../../data/ops/seguimientos'
 import { HojaMarco } from './HojaChat'
 import { OrigenChip } from './OrigenConversacion'
 import { BuscadorConversaciones } from './BuscarMensajes'
@@ -34,6 +35,8 @@ import { ShieldCheck, Link as LinkIco, KeyRound as Llave } from 'lucide-react'
 import { useIne, elegirIne } from '../../data/store/ineSeleccion'
 import { PanelVerificacion } from './PanelVerificacion'
 import { EscribirACliente } from './EscribirACliente'
+import { ClientesWhatsApp } from './ClientesWhatsApp'
+import { Vistas } from '../../app/Vistas'
 import { MessageCirclePlus } from 'lucide-react'
 import { BotonAvisos } from '../../app/BotonAvisos'
 import { Vacio, Cargando } from '../../app/EmptyState'
@@ -53,6 +56,19 @@ export function Asesorias({ cliente = clientePorDefecto, intervaloMs = 20_000, e
   const [enfocar, setEnfocar] = useState(false)
   const [versionMis, setVersionMis] = useState(0)   // MIS CLIENTES · se relee al volver de una conversación
   const misClientes = useMisClientes(versionMis, cargarMis)
+  const [vistaLista, setVistaLista] = useState<'conversaciones' | 'clientes'>('conversaciones')   // CLIENTES CON WHATSAPP (15 dic 2026)
+  // ETIQUETAS EN LA LISTA (15 dic 2026, referencia Fukuroll): «Retomar hoy» / «vencido hace N días» del seguimiento que dejó.
+  const [segs, setSegs] = useState<Map<string, Seguimiento>>(new Map())
+  useEffect(() => {
+    let vivo = true
+    void segPorDefecto.mios().then((r) => {
+      if (!vivo || !r.ok) return
+      const m = new Map<string, Seguimiento>()
+      for (const x of r.data.seguimientos ?? []) if (!x.hecho && x.conversation_id && x.es_mio !== false) m.set(x.conversation_id, x)
+      setSegs(m)
+    }).catch(() => {})
+    return () => { vivo = false }
+  }, [versionMis])
   // WHATSAPP A TODA LA CARTERA · «Escribir a un cliente»: elige de su cartera, manda el mensaje aprobado y se abre su chat.
   const [eligiendo, setEligiendo] = useState(false)
   const intento = useIntento('asesorias')
@@ -204,7 +220,7 @@ export function Asesorias({ cliente = clientePorDefecto, intervaloMs = 20_000, e
   const filas: FilaChat[] = [
     ...cola.filter((c) => !sinAsignar.includes(c)).map((c): FilaChat => {
       const e = estadoDe(c)
-      const etiqueta = c.es_mia && c.modo === 'human_assigned' ? { texto: 'Te espera', tono: 'warn' as const }
+      const etiqueta = c.es_mia && c.modo === 'human_assigned' ? { texto: c.edad_min != null ? `Te espera · ${formatoMinutos(c.edad_min)}` : 'Te espera', tono: 'warn' as const }
         : !c.es_mia ? { texto: ETIQUETA_MODO[c.modo], tono: 'neu' as const }
         : e && tonoAtencion(e) !== 'ok' ? { texto: ETIQUETA_ATENCION[e], tono: tonoAtencion(e) } : null
       return { id: c.conversation_id, nombre: c.dueno, telefono: c.telefono ?? null, canal: c.canal ?? null, ultimo: c.ultimo ?? null, at: c.ultimo?.at ?? c.last_message_at,
@@ -218,6 +234,12 @@ export function Asesorias({ cliente = clientePorDefecto, intervaloMs = 20_000, e
       carrito: null, testid: 'mi-cliente', persona: c.persona ?? null, onAbrir: () => { void cargar(); abrir(c.conversation_id) },
     })),
   ].sort((a, b) => momento(b.at) - momento(a.at))   // 8 dic · por fecha real (el texto mezclaba «T» y espacio y salía revuelto)
+  for (const f of filas) {
+    const sg = segs.get(f.id)
+    if (!sg) continue
+    const q = cuandoRetomar(sg.recordar_el)
+    f.seg = { texto: q.texto.charAt(0).toUpperCase() + q.texto.slice(1), tono: q.tono, nota: sg.nota }
+  }
   // HILO-PERSONA · la misma persona por varios canales (WhatsApp y portal) aparece UNA vez: la fila más reciente, con
   // sus canales y sus no leídos sumados (al abrirla se ve todo junto).
   const porPersona = new Map<string, FilaChat>()
@@ -244,6 +266,13 @@ export function Asesorias({ cliente = clientePorDefecto, intervaloMs = 20_000, e
           <EnlaceContactoBotones />
         </div>
       </div>
+      <Vistas etiqueta="Vista de conversaciones" testid="conv-vista" valor={vistaLista} onCambio={setVistaLista} opciones={[['conversaciones', 'Conversaciones'], ['clientes', 'Clientes con WhatsApp']] as const} />
+      {vistaLista === 'clientes' && <ClientesWhatsApp esDireccion={esDireccion} onConversacion={(conv, ventana) => {
+        setVersionMis((n) => n + 1); setVistaLista('conversaciones')
+        setAviso(ventana ? 'Te escribió en las últimas 24 horas: escríbele normal aquí.' : 'Mensaje enviado por WhatsApp. Cuando conteste, sigue la plática aquí.')
+        setLlegada(conv); setEnfocar(true); setAbierta(conv)
+      }} />}
+      {vistaLista === 'conversaciones' && <>
       {/* HERRAMIENTAS DEL VENDEDOR · buscar una palabra en todas sus conversaciones (no se acuerda de con quién habló) */}
       <BuscadorConversaciones onAbrir={abrir} />
       <EscribirACliente abierto={eligiendo} onCerrar={() => setEligiendo(false)} onConversacion={(conv, ventana) => {
@@ -276,6 +305,7 @@ export function Asesorias({ cliente = clientePorDefecto, intervaloMs = 20_000, e
           {filasUnicas.map((f) => <FilaConversacion key={f.id} f={f} llegada={llegada === f.id} />)}
         </ul>
       )}
+      </>}
     </div>
   )
 }
@@ -293,6 +323,7 @@ export interface FilaChat {
   id: string; nombre: string; telefono: string | null; canal: string | null; ultimo: { actor: string; texto: string; at: string } | null; at: string | null
   sinLeer: number; etiqueta: { texto: string; tono: 'dang' | 'warn' | 'neu' | 'ok' } | null; carrito: number | null; testid: string; onAbrir: () => void
   persona?: string | null; canales?: string[]   // HILO-PERSONA
+  seg?: { texto: string; tono: 'dang' | 'warn' | 'neu'; nota: string | null } | null   // seguimiento pendiente
 }
 const QUIEN: Record<string, string> = { ai: 'Asistente: ', seller: 'Tú: ', admin: 'Equipo: ' }
 const CANAL_CORTO: Record<string, string> = { whatsapp: 'WhatsApp', instagram: 'Instagram', messenger: 'Facebook', portal: 'Portal' }
@@ -315,6 +346,7 @@ export function FilaConversacion({ f, llegada, accion }: { f: FilaChat; llegada?
             {(f.canales ?? (f.canal ? [f.canal] : [])).map((k) => <span key={k} data-testid="fila-canal">{CANAL_CORTO[k] ?? k}</span>)}
             {f.etiqueta && <span className={'pill ' + PILL[f.etiqueta.tono]} data-testid="estado-atencion">{f.etiqueta.texto}</span>}
             {!f.etiqueta && f.ultimo && (f.ultimo.actor === 'visitor' || f.ultimo.actor === 'doctor') && <span className="pill p-warn" data-testid="sin-responder">Sin responder</span>}
+            {f.seg && <span className={'pill ' + PILL[f.seg.tono]} title={f.seg.nota ?? undefined} data-testid="marca-seguimiento">{f.seg.texto}</span>}
             {f.carrito != null && <span className="pill p-neu" data-testid="marca-carrito">Carrito{f.carrito ? ` · ${f.carrito}` : ''}</span>}
           </span>
         </span>
