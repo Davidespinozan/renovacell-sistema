@@ -5,6 +5,7 @@
 import { PerfilComercialEditor } from './PerfilComercialEditor'
 import { InvitarCliente } from './InvitarCliente'
 import { DescuentosClienteEditor } from './DescuentosClienteEditor'   // DESCUENTOS (8 dic 2026)
+import { PrecioClienteEditor } from './PrecioClienteEditor'   // PRECIO PÚBLICO (14 dic 2026)
 import React, { useEffect, useMemo, useState } from 'react'
 import { ChevronLeft, Mail, Phone, MapPin, UserCheck, UserX, IdCard, Building2, ShoppingBag, Receipt, FileText, Clock, MessageCircle, ShieldCheck } from 'lucide-react'
 import { initials, avatarColor, money, fmtDate, fmtDateHora } from '../lib/format'
@@ -197,6 +198,13 @@ function DatosCliente({ d, cliente, atencion, recargar, capturarCedula }: { d: C
         <div id="c360-descuentos">
           <Section icon={<Receipt size={15} />} title="Descuentos">
             <DescuentosClienteEditor customerId={d.customer_id} dir={d.rol === 'direccion'} />
+          </Section>
+        </div>
+      )}
+      {(d.rol === 'direccion' || d.rol === 'vendedor') && (
+        <div id="c360-precios">
+          <Section icon={<Receipt size={15} />} title="Precios">
+            <PrecioClienteEditor customerId={d.customer_id} dir={d.rol === 'direccion'} />
           </Section>
         </div>
       )}

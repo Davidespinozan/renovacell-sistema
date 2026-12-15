@@ -41,6 +41,8 @@ import { EnviosExtra } from './EnviosExtra'   // ENVÍOS EXTRA
 import { COSTO_ENVIO_EXTRA, costoDeExtras, esPaqueteriaExtra, extrasParaServidor, faltaEnExtras, type EnvioExtraBorrador, type PaqueteriaExtra } from '../../data/ops/enviosExtra'
 import type { MotivoFallo } from '../../data/store/ordersStore'
 import { DescuentoVenta } from '../../app/DescuentoVenta'   // DESCUENTOS (8 dic 2026)
+import { usePricing } from '../../data/hooks/usePricing'   // PRECIO PÚBLICO (14 dic 2026)
+import { LISTA_PUBLICO, listaDelCliente } from '../../data/store/pricingStore'
 import { faltaEnDescuento, seAplicaAlCrear, totalConDescuento, type PeticionDescuento } from '../../data/ops/descuentos'
 
 // SEC-C4-FISCAL-3-FE · UNA operación de alta = un identificador estable (id + folio) que se reutiliza en cada reintento
@@ -101,7 +103,13 @@ export function NuevoPedido({ doctor, customer, placedBy, onClose, initialCart, 
     return sellable.filter((p) => cartIds.has(p.id) || `${p.name} ${p.category ?? ''} ${p.sku ?? ''}`.toLowerCase().includes(s))
   }, [sellable, buscar, cartIds])
   // Precio unitario efectivo previsto = LEAST(base, volumen). El servidor (crear_pedido) es la autoridad.
-  const effOf = (p: { id: string; price: number | null }, qty: number): number | null => effectiveUnitPrice(p.price, volRules, p.id, qty, vq[p.id])
+  // PRECIO PÚBLICO (14 dic 2026): si el cliente compra a precio público y el producto lo tiene, ese manda tal cual.
+  const { prices: preciosLista } = usePricing()
+  const [listaCli, setListaCli] = useState<string | null>(null)
+  useEffect(() => { let vivo = true; void listaDelCliente({ customerId: customer?.id ?? null, doctorId: doctor?.id ?? null }).then((l) => { if (vivo) setListaCli(l) }); return () => { vivo = false } }, [customer?.id, doctor?.id])
+  const esPublico = listaCli === LISTA_PUBLICO
+  const pubOf = (id: string): number | null => (esPublico ? preciosLista.find((r) => r.product_id === id && r.list_id === LISTA_PUBLICO)?.price ?? null : null)
+  const effOf = (p: { id: string; price: number | null }, qty: number): number | null => pubOf(p.id) ?? effectiveUnitPrice(p.price, volRules, p.id, qty, vq[p.id])
 
   // Domicilio base SOLO aplica al flujo doctor (perfil legacy). Customer captura dirección one-off.
   const ci = !isCustomer && doctor ? clientOf(doctor.id) : null
@@ -381,7 +389,7 @@ export function NuevoPedido({ doctor, customer, placedBy, onClose, initialCart, 
         ) : (
           <>
             <div className="mhead">
-              <div><h3>Levantar pedido</h3><div className="ms">A nombre de {capitalizarNombre(target.name) || target.name}{isCustomer ? ' · cliente comercial' : ''}</div></div>
+              <div><h3>Levantar pedido</h3><div className="ms">A nombre de {capitalizarNombre(target.name) || target.name}{isCustomer ? ' · cliente comercial' : ''}{esPublico ? ' · compra a precio público' : ''}</div></div>
               <button className="mclose" type="button" onClick={onClose}><X size={16} /></button>
             </div>
             <ol className="np-pasos" data-testid="np-pasos" aria-label={`Paso ${paso + 1} de 4`}>
@@ -423,7 +431,7 @@ export function NuevoPedido({ doctor, customer, placedBy, onClose, initialCart, 
                         <div style={{ fontWeight: 600, fontSize: 13.5 }}>{p.name}</div>
                         <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>
                           {/* CAJAS-MEDIOS: precio por caja y existencias en cajas para la media caja */}
-                          {qty > 0 && (effOf(p, qty) ?? 0) < (p.price ?? 0) ? <b style={{ color: 'var(--green-deep)' }}>{money(precioVista(p, effOf(p, qty) ?? 0))}</b> : money(p.price == null ? p.price : precioVista(p, p.price))}{esMediaCaja(p) ? ' por caja' : ''}{out ? ' · Agotado' : sp && sinStock ? ' · Sin existencia: se vende sobre pedido' : stock.status === 'low' ? ` · Quedan ${cantidadVista(p, stock.qty)}` : ''}
+                          {pubOf(p.id) != null ? <b data-testid="np-precio-publico">{money(precioVista(p, pubOf(p.id) ?? 0))} · público</b> : qty > 0 && (effOf(p, qty) ?? 0) < (p.price ?? 0) ? <b style={{ color: 'var(--green-deep)' }}>{money(precioVista(p, effOf(p, qty) ?? 0))}</b> : money(p.price == null ? p.price : precioVista(p, p.price))}{esMediaCaja(p) ? ' por caja' : ''}{out ? ' · Agotado' : sp && sinStock ? ' · Sin existencia: se vende sobre pedido' : stock.status === 'low' ? ` · Quedan ${cantidadVista(p, stock.qty)}` : ''}
                         </div>
                         {faltanSP > 0 && <div style={{ fontSize: 11, color: 'var(--warn)', fontWeight: 600 }} data-testid="np-sobre-pedido">{stock.tracked && stock.qty > 0 ? `Hay ${numeroVista(p, stock.qty)} para entrega inmediata · ` : 'No hay para entrega inmediata · '}{numeroVista(p, faltanSP)} sobre pedido (se envían cuando lleguen y se facturan al surtir)</div>}
                         {(() => { const promo = etiquetaNivel(p.price, volRules, p.id, qty, vq[p.id]) ?? volumePromoLabel(p.price, volRules, p.id); return promo ? <div style={{ fontSize: 11, color: 'var(--green-deep)', fontWeight: 600 }}>{promo}</div> : null })()}

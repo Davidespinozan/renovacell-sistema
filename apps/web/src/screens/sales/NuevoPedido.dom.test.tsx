@@ -57,7 +57,8 @@ const CLIENTE = { id: '11111111-1111-4111-8111-111111111111', name: 'Ana Prueba'
 // 27 nov 2026 · La regla, precisa: Ventas NO lee la tabla de clientes ni recibe datos fiscales completos. Lo único que
 // puede preguntar es `cliente_perfiles_fiscales`, la misma función del expediente, que a Ventas le contesta con el RFC
 // ENMASCARADO. Cualquier otra llamada fiscal sigue prohibida.
-const soloExpediente = () => h.rpcs.filter((x) => x !== 'cliente_perfiles_fiscales')
+// lista_precios_de (14 dic 2026) solo dice qué lista de precios tiene el cliente: no es dato fiscal.
+const soloExpediente = () => h.rpcs.filter((x) => x !== 'cliente_perfiles_fiscales' && x !== 'lista_precios_de')
 const CON_EXPEDIENTE = { customer_id: CLIENTE.id, puede_editar: false, perfiles: [{ id: 'PF-1', alias: 'Consultorio', rfc: 'GAP*******5K2', es_predeterminado: true }] }
 const exito = (extra: object = {}) => ({ ok: true, order: { external_ref: 'S1001' }, ...extra })
 const montar = (props: Partial<React.ComponentProps<typeof NuevoPedido>> = {}) => render(<NuevoPedido customer={CLIENTE} placedBy="Lucía (Ventas)" onClose={() => {}} {...props} />)
@@ -474,7 +475,7 @@ describe('Ventas · el cliente ya tiene datos fiscales en su expediente', () => 
     expect(aviso).toHaveTextContent('Este cliente ya tiene datos fiscales en su expediente'); expect(aviso).toHaveTextContent('GAP*******5K2')
     expect(screen.queryByTestId('form-fiscal')).toBeNull()
     expect(screen.getByTestId('np-fiscal-expediente-nota')).toHaveTextContent('no hay que volver a escribirlos')
-    expect(h.tablas).toEqual([]); expect(h.rpcs).toEqual(['cliente_perfiles_fiscales']); expect(h.upserts).toEqual([])
+    expect(h.tablas).toEqual([]); expect(h.rpcs.filter((x) => x !== 'lista_precios_de')).toEqual(['cliente_perfiles_fiscales']); expect(h.upserts).toEqual([])
   })
   it('crea el pedido SIN receptor y enseguida pide la factura: el servidor pone los datos del expediente', async () => {
     h.expediente = CON_EXPEDIENTE; h.respuestaPedido = exito({ order: { id: 'O-1', external_ref: 'S1001' } })
@@ -484,7 +485,7 @@ describe('Ventas · el cliente ya tiene datos fiscales en su expediente', () => 
     expect(await screen.findByTestId('np-factura-expediente')).toHaveTextContent('Factura pedida con los datos fiscales de su expediente.')
     expect(h.pedidos).toHaveLength(1)
     expect(h.pedidos[0].invoice_requested).toBe(false); expect(h.pedidos[0].receiver).toBeNull()   // ningún dato fiscal viaja desde la pantalla
-    expect(h.rpcs).toEqual(['cliente_perfiles_fiscales', 'solicitar_cfdi']); expect(h.tablas).toEqual([]); expect(h.upserts).toEqual([])
+    expect(h.rpcs.filter((x) => x !== 'lista_precios_de')).toEqual(['cliente_perfiles_fiscales', 'solicitar_cfdi']); expect(h.tablas).toEqual([]); expect(h.upserts).toEqual([])
   })
   it('si la factura no se pudo pedir, dice que el pedido SÍ se creó y por qué no quedó la factura', async () => {
     h.expediente = CON_EXPEDIENTE; h.respuestaPedido = exito({ order: { id: 'O-1', external_ref: 'S1001' } }); h.errorSolicitud = { message: 'DATOS_FISCALES_REQUERIDOS: incompletos' }
@@ -503,7 +504,7 @@ describe('Ventas · el cliente ya tiene datos fiscales en su expediente', () => 
     fireEvent.click(boton())
     await waitFor(() => expect(h.pedidos).toHaveLength(1))
     expect(h.pedidos[0].invoice_requested).toBe(true); expect(h.pedidos[0].receiver).toEqual(CAPTURA)
-    expect(h.rpcs).toEqual(['cliente_perfiles_fiscales'])                                          // no se pide por el expediente
+    expect(h.rpcs.filter((x) => x !== 'lista_precios_de')).toEqual(['cliente_perfiles_fiscales'])                                          // no se pide por el expediente
   })
   it('sin datos en el expediente, o si la consulta falla: formulario en blanco, igual que antes', async () => {
     h.expediente = { customer_id: CLIENTE.id, puede_editar: false, perfiles: [] }

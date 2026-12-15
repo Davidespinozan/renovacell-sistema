@@ -13,6 +13,8 @@ import { money } from '../../lib/format'
 import { useProducts, isActiveProduct } from '../../data/hooks/useProducts'
 import { useVolumePrices } from '../../data/hooks/useVolumePrices'
 import { setBasePrice } from '../../data/store/productsStore'
+import { usePricing } from '../../data/hooks/usePricing'
+import { LISTA_PUBLICO, setListPrice } from '../../data/store/pricingStore'
 import { volumeTiers, tierDiscountPct, nombreNivel, type VolumeRule } from '../../data/ops/volumePricing'
 import type { ProductSafe } from '../../data/types'
 import { aInterno, aVista, esMediaCaja, factor, numeroVista, precioVista } from '../../lib/cajas'
@@ -62,10 +64,11 @@ function GeneralTab({ skus }: { skus: ProductSafe[] }) {
       </div>
       <div data-testid="precios-nota-mismo" style={{ padding: '0 16px 12px', fontSize: 12.5, color: 'var(--ink-3)', lineHeight: 1.45 }}>
         Es el mismo precio que ves al abrir el producto en <b>Productos</b>: cambiarlo aquí o allá es lo mismo. Aquí sirve para cambiar varios de una vez.
+        <br /><b>Precio público</b> es para los clientes marcados como «Precio público» en su ficha: se les cobra ese precio tal cual, sin mayoreo ni promociones. Si un producto no lo tiene, se les cobra el general. Déjalo vacío para quitarlo.
       </div>
       <div className="tbl-scroll">
         <table className="tbl-cards">
-          <thead><tr><th>SKU</th><th>Producto</th><th>Precio general</th><th>Estado</th></tr></thead>
+          <thead><tr><th>SKU</th><th>Producto</th><th>Precio general</th><th>Precio público</th><th>Estado</th></tr></thead>
           <tbody>{list.map((p) => <GeneralRow key={p.id} p={p} />)}</tbody>
         </table>
       </div>
@@ -100,8 +103,38 @@ function GeneralRow({ p }: { p: ProductSafe }) {
         </span>
         {esMediaCaja(p) && <div style={{ fontSize: 11, color: 'var(--ink-3)', marginTop: 3 }}>Precio por caja. {NOTA_CAJAS}</div>}
       </td>
+      <td data-label="Precio público"><PrecioPublicoCelda p={p} /></td>
       <td data-label="Estado"><span className="pill p-ok" style={{ fontSize: 10.5 }}>Activo</span></td>
     </tr>
+  )
+}
+
+// PRECIO PÚBLICO (14 dic 2026, Claudia): precio fijo para los clientes marcados «Precio público». Vacío = no tiene.
+function PrecioPublicoCelda({ p }: { p: ProductSafe }) {
+  const { prices } = usePricing()
+  const actual = prices.find((r) => r.product_id === p.id && r.list_id === LISTA_PUBLICO)?.price ?? null
+  const vista = actual == null ? '' : String(precioVista(p, actual))
+  const [val, setVal] = useState<string | null>(null)
+  const v = val ?? vista
+  const dirty = v.trim() !== vista
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const [guardando, setGuardando] = useState(false)
+  const valido = v.trim() === '' || (Number.isFinite(Number(v)) && Number(v) > 0)
+  const save = async () => {
+    if (!dirty || !valido) return
+    setGuardando(true); setMsg(null)
+    const r = await setListPrice(p.id, LISTA_PUBLICO, v.trim() === '' ? null : precioInterno(p, Number(v)))
+    setGuardando(false)
+    setMsg(r.ok ? { ok: true, text: v.trim() === '' ? 'Quitado ✓' : 'Guardado ✓' } : { ok: false, text: r.error ?? 'No se guardó' })
+    if (r.ok) { setVal(null); setTimeout(() => setMsg(null), 2000) }
+  }
+  return (
+    <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+      <input value={v} onChange={(e) => setVal(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void save()} inputMode="decimal" placeholder="—" aria-label={`Precio público de ${p.name}`} data-testid="precio-publico"
+        style={{ width: 110, padding: '7px 10px', border: '1px solid var(--line)', borderRadius: 14, fontFamily: 'inherit', fontSize: 13, outline: 'none' }} />
+      <button className="btn ghost sm" type="button" title="Guardar precio público" disabled={!dirty || !valido || guardando} onClick={() => void save()} data-testid="precio-publico-guardar"><Check size={13} /></button>
+      {msg && <span style={{ fontSize: 11.5, color: msg.ok ? 'var(--green-deep)' : 'var(--danger)' }}>{msg.text}</span>}
+    </span>
   )
 }
 

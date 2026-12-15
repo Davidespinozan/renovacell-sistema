@@ -101,3 +101,29 @@ export async function assignDoctorList(doctorId: string, listId: string | null):
   if (!hasSupabase) return { ok: true }
   return confirmar('asignar la lista de precios al doctor', supabase.from('profiles').update({ price_list_id: listId }).eq('id', doctorId))
 }
+
+// ============================================================================
+// PRECIO PÚBLICO (14 dic 2026, Claudia). Lista de PRECIO FIJO: si el producto tiene precio público, ese se cobra tal
+// cual (sin mayoreo ni promociones); si no, el normal. Dirección la captura en Catálogo → Precios y la asigna en la
+// ficha del cliente. El servidor (precio_de) es la autoridad; esto solo lo muestra igual en pantalla.
+// ============================================================================
+export const LISTA_PUBLICO = '00000000-0000-4000-c000-000000000002'
+/** Precio público de un producto (o null si no tiene). */
+export function precioPublico(productId: string): number | null {
+  const row = pricesLive.current().find((r) => r.product_id === productId && r.list_id === LISTA_PUBLICO)
+  return row ? row.price : null
+}
+/** Lista de precios del cliente: la de su ficha o, si es doctor con cuenta, la de su perfil (lo resuelve el servidor). */
+export async function listaDelCliente(c: { customerId?: string | null; doctorId?: string | null }): Promise<string | null> {
+  if (!hasSupabase || (!c.customerId && !c.doctorId)) return null
+  try {
+    const { data } = await (supabase.rpc as unknown as (f: string, a: Record<string, unknown>) => PromiseLike<{ data: unknown }>)('lista_precios_de', { p_customer: c.customerId ?? null, p_doctor: c.doctorId ?? null })
+    return typeof data === 'string' ? data : null
+  } catch { return null }
+}
+/** Dirección: pone o quita la lista de precios del cliente (y de su cuenta del portal si la tiene). */
+export async function asignarListaCliente(customerId: string, listId: string | null): Promise<Escritura> {
+  if (!hasSupabase) return { ok: true }
+  return confirmar('cambiar la lista de precios del cliente',
+    (supabase.rpc as unknown as (f: string, a: Record<string, unknown>) => PromiseLike<{ data: unknown; error: { message: string } | null }>)('cliente_lista_precios', { p_customer: customerId, p_list: listId }))
+}
