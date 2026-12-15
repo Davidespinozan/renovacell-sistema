@@ -206,8 +206,9 @@ function TablaVentas({ lista, seg, nombreProducto, abierto, setAbierto, capturad
               })}
             </tbody>
           </table>
+          {/* 15 dic 2026: la ventana lee el seguimiento (guía, chofer, fechas) del pedido; aquí se le pasa (Mis ventas lo trae aparte). */}
           {/* 15 dic 2026 (David: «que Ventas vea toda la trazabilidad de sus clientes como Dirección»): la misma ventana. */}
-          {(() => { const o = lista.find((x) => x.id === abierto); return o ? <VentanaVenta order={o} onClose={() => setAbierto(null)} /> : null })()}
+          {(() => { const o = lista.find((x) => x.id === abierto); return o ? <VentanaVenta order={seg[o.id] ? { ...o, seguimiento: seg[o.id] } as OrderWithItems : o} onClose={() => setAbierto(null)} /> : null })()}
         </div>
   )
 }
