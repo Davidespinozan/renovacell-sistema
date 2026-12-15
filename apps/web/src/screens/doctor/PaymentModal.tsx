@@ -267,7 +267,7 @@ export function PaymentModal({
 
               <div style={{ display: 'flex', gap: 10, marginTop: 18, justifyContent: 'flex-end', alignItems: 'center', flexWrap: 'wrap' }}>
                 {method === 'tarjeta' && microformActivo && !error && <span className="ms" style={{ marginRight: 'auto', color: 'var(--ink-3)' }} data-testid="pm-cs-espera">{fasePago === 'confirmado' ? 'Pago confirmado' : fasePago ? 'Resultado del pago: ver arriba' : fase3ds === 'completada' ? 'Procesando el pago' : (tokenTarjeta || recuperar) ? 'Autenticación bancaria en curso' : 'Captura tu tarjeta y oprime Continuar'}</span>}
-                <button className="btn ghost" type="button" onClick={onClose} disabled={busy}>Cancelar</button>
+                <button className="btn ghost" type="button" onClick={onClose} disabled={busy}>{fasePago === 'confirmado' ? 'Cerrar' : 'Cancelar'}</button>
                 {method === 'tarjeta' && microformActivo ? null : (
                   <button className="btn" type="button" onClick={pay} disabled={busy || !cardOk} style={(busy || !cardOk) ? { opacity: 0.55, cursor: 'not-allowed' } : undefined}>
                     <Icon name="check" /> {busy ? 'Procesando…' : method === 'transferencia' ? 'Ya realicé la transferencia' : `Pagar ${money(amount)}`}

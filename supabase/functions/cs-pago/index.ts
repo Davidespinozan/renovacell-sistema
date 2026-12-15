@@ -58,8 +58,16 @@ Deno.serve(conCors(async (req) => {
   const intento = await leer()
   if (!intento) return json(404, { error: 'intento_inexistente', message: 'No encontramos este intento de pago.' })
   if (q.quien.role === 'doctor' && intento.doctor_id !== q.quien.uid) return json(403, { error: 'no_autorizado', message: 'Ese intento no es tuyo.' })
-  const respuestaEstado = (estado: string, extra: Record<string, unknown> = {}) =>
-    json(200, { estado, pagado: estado === 'posted', amount: Number(intento.amount), ambiente: intento.ambiente, message: MENSAJES_ESTADO[estado] ?? null, ...extra })
+  const respuestaEstado = async (estado: string, extra: Record<string, unknown> = {}) => {
+    // Pago confirmado: comprobante para el doctor (autorización del banco, referencia de CyberSource y hora).
+    let comprobante: Record<string, unknown> | undefined
+    if (estado === 'posted') {
+      const { data: c } = await admin.from('card_payment_attempts').select('cs_approval_code, cs_payment_id, cs_response_at').eq('id', attemptId).maybeSingle()
+      const r = (c ?? {}) as { cs_approval_code?: string | null; cs_payment_id?: string | null; cs_response_at?: string | null }
+      comprobante = { autorizacion: r.cs_approval_code ?? null, referencia: r.cs_payment_id ?? null, fecha: r.cs_response_at ?? null }
+    }
+    return json(200, { estado, pagado: estado === 'posted', amount: Number(intento.amount), ambiente: intento.ambiente, message: MENSAJES_ESTADO[estado] ?? null, ...(comprobante ? { comprobante } : {}), ...extra })
+  }
 
   const avanzar = async (estado: string, datos: Record<string, unknown> = {}) => {
     const { data, error } = await admin.rpc('cs_intento_avanzar', { p_attempt: attemptId, p_estado: estado, p_datos: datos })

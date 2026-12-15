@@ -77,8 +77,17 @@ export function ConfirmacionPago({ attemptId, token, titular, amount, onFin, dep
     <div data-testid="cpago" data-fase={fase}>
       <div className="sysnote" style={{ marginTop: 12, ...tono }}>
         <Icon name={icono} />
-        <span><b>{TEXTO[fase]}</b>{detalle && <> {detalle}</>}{fase === 'confirmado' && resp && <> Importe: <b>{money(amount)}</b>{resp.payment_status === 'paid' && <> · pedido pagado</>}</>}</span>
+        <span><b>{TEXTO[fase]}</b>{detalle && fase !== 'confirmado' && <> {detalle}</>}{fase === 'confirmado' && resp && <> Importe: <b>{money(amount)}</b>{resp.payment_status === 'paid' && <> · pedido pagado</>}</>}</span>
       </div>
+      {fase === 'confirmado' && resp?.comprobante && (
+        <dl className="cpago-recibo" data-testid="cpago-recibo" style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '6px 14px', margin: '12px 0 0', padding: '12px 14px', border: '1px solid var(--line)', borderRadius: 12, fontSize: 13 }}>
+          <dt style={{ color: 'var(--ink-3)' }}>Importe</dt><dd style={{ margin: 0 }}><b>{money(amount)}</b></dd>
+          {resp.comprobante.autorizacion && <><dt style={{ color: 'var(--ink-3)' }}>Autorización</dt><dd style={{ margin: 0, fontVariantNumeric: 'tabular-nums' }}>{resp.comprobante.autorizacion}</dd></>}
+          {resp.comprobante.referencia && <><dt style={{ color: 'var(--ink-3)' }}>Referencia</dt><dd style={{ margin: 0, fontVariantNumeric: 'tabular-nums', wordBreak: 'break-all' }}>{resp.comprobante.referencia}</dd></>}
+          {resp.comprobante.fecha && <><dt style={{ color: 'var(--ink-3)' }}>Fecha</dt><dd style={{ margin: 0 }}>{new Date(resp.comprobante.fecha).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Mazatlan' })}</dd></>}
+          <dd style={{ gridColumn: '1 / -1', margin: '4px 0 0', color: 'var(--ink-3)', fontSize: 12 }}>Guarda estos datos: con la autorización tu banco identifica el cargo.</dd>
+        </dl>
+      )}
     </div>
   )
 }
