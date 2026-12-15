@@ -413,3 +413,9 @@ div.pd-kpi{cursor:default}div.pd-kpi:hover{transform:none;border-color:var(--lin
 .rh-hello-ladocol .pd-kpi--dang{border-color:rgba(255,140,140,.6)}
 .rh-hello-ladocol .pd-kpi--dang .pd-kpi-t{color:#FFB4B4 !important}
 @media (max-width:900px){.rh .rh-hello.rh-hello--lado{flex-wrap:wrap}.rh .rh-hello.rh-hello--lado .rh-hello-t{max-width:none}.rh-hello-ladocol{flex-basis:100%}.rh-hello-ladocol .pd-kpis{grid-template-columns:repeat(auto-fit,minmax(110px,1fr))}}
+/* 15 dic 2026 (David): Inicio de Ventas en una franja como Almacén — 4 cifras, botones bajo el saludo. */
+.rh-hello-ladocol .pd-kpis.pd-kpis--4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.rh-hello-ladocol [data-testid="pv-comision-cuando"]{display:none}
+.rh .rh-hello.rh-hello--lado .rh-hello-extra{margin-top:8px}
+.rh .rh-hello.rh-hello--lado .rh-hello-extra .btn{padding:7px 14px;font-size:13.5px;min-height:0}
+.rh .rh-hello.rh-hello--lado:has(.rh-hello-extra) .rh-hello-t{max-width:300px}

@@ -20,7 +20,7 @@ describe('<PanelVentas>', () => {
     render(<PanelVentas onVer={() => {}} leer={async () => ({ email: 'ale@x.mx', tasa: 0.015, meta: 200000, tasa_jefe: null })} />)
     expect(screen.getByTestId('cifra-vendido')).toHaveTextContent('$108,000')   // total de sus pedidos (con envío, igual que Inicio), incluido el «por pagar»; sin lo de otro
     await waitFor(() => expect(screen.getByTestId('pv-comision')).toHaveTextContent('$1,500.00'))
-    expect(screen.getByTestId('pv-comision')).toHaveTextContent('1.5 % de lo cobrado de tus ventas')   // la comisión: solo lo pagado ($100,000)
+    expect(screen.getByTestId('pv-comision')).toHaveTextContent('1.5 % de lo cobrado')   // la comisión: solo lo pagado ($100,000)
     expect(screen.getByTestId('cifra-por-cobrar')).toHaveTextContent('$7,000')
     expect(screen.getByTestId('pv-meta')).toHaveTextContent('54 % · te faltan $92,000')
   })

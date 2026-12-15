@@ -129,7 +129,9 @@ export function HomeVendedor() {
   return (
     <div className="rh" data-testid="home-vendedor">
       {fuentes}
-      <Bienvenida nombre={user?.name ?? ''} avatarUrl={user?.avatarUrl} titulo={saludo(user?.name)} detalle={detalle} etiqueta="Ventas" panel>
+      {/* 15 dic 2026 (David): igual que Almacén — el saludo, los botones y las 4 cifras del mes en UNA franja verde. */}
+      <Bienvenida nombre={user?.name ?? ''} avatarUrl={user?.avatarUrl} titulo={saludo(user?.name)} detalle={detalle} etiqueta="Ventas" panel
+        lado={<PanelVentas onVer={(a) => (a === 'comisiones' ? setScreen('av_comisiones') : abrirMisVentas(setScreen, a === 'cobrar' ? 'cobrar' : 'mes'))} />}>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
           <button type="button" className="btn rh-vender" onClick={() => { buscador.current ??= new BuscadorClientes(); setEligiendo(true) }} data-testid="inicio-levantar-pedido">
             <Icon name="plus" /> Levantar pedido
@@ -137,7 +139,6 @@ export function HomeVendedor() {
           <BotonCotizar />
         </div>
       </Bienvenida>
-      <PanelVentas onVer={(a) => (a === 'comisiones' ? setScreen('av_comisiones') : abrirMisVentas(setScreen, a === 'cobrar' ? 'cobrar' : 'mes'))} />
       {role === 'pos' && user && currentUserId() && <MiFacturaComision vendedorId={currentUserId()!} nombre={user.name} />}
       {role === 'pos' && user && currentUserId() && <MiHistorialComisiones vendedorId={currentUserId()!} nombre={user.name} />}
       {porConfirmar.length > 0 && (

@@ -60,17 +60,17 @@ export function PanelVentas({ onVer, leer = leerMiTasa }: { onVer: (a: 'mes' | '
   const avance = meta > 0 ? Math.min(100, Math.round((c.vendido / meta) * 100)) : 0
   const nombreMes = periodo.etiqueta.replace(/^Este mes · /, '').split(' ')[0]
   return (
-    <section className="pd-kpis" aria-label="Tu mes" data-testid="pv-kpis">
+    <section className="pd-kpis pd-kpis--4" aria-label="Tu mes" data-testid="pv-kpis">
       <button type="button" className="pd-kpi" onClick={() => onVer('mes')} data-testid="cifra-vendido">
         <span className="pd-kpi-t">Vendiste en {nombreMes}</span>
         <b className="pd-kpi-v">{money(c.vendido)}</b>
         <span className="pd-kpi-p">{c.pedidos} pedido{c.pedidos === 1 ? '' : 's'}</span>
       </button>
-      <div className="pd-kpi pd-kpi--ok" data-testid="pv-comision">
+      <div className="pd-kpi pd-kpi--ok" data-testid="pv-comision" title={`Ventas del ${fmtDate(periodo.desde!)} a hoy · estimada, sube conforme te pagan`}>
         <span className="pd-kpi-t">Tu comisión de {nombreMes}</span>
         <b className="pd-kpi-v">{mia?.tasa == null ? '—' : money2(c.comision)}</b>
         <span className="pd-kpi-p">
-          {mia?.tasa == null ? 'Dirección aún no define tu %' : mia.tasa === 0 ? 'no generas comisión' : `${+(mia.tasa * 100).toFixed(2)} % de lo cobrado de tus ventas`}
+          {mia?.tasa == null ? 'Dirección aún no define tu %' : mia.tasa === 0 ? 'no generas comisión' : `${+(mia.tasa * 100).toFixed(2)} % de lo cobrado`}
           {c.deJefe > 0 ? ` + ${money2(c.deJefe)} como jefe de ventas` : ''}
         </span>
         {/* 4 dic 2026 (dueño): «les dice su comisión pero no es claro de cuándo es». */}
@@ -86,7 +86,7 @@ export function PanelVentas({ onVer, leer = leerMiTasa }: { onVer: (a: 'mes' | '
         <span className="pd-kpi-t">Meta del mes</span>
         <b className="pd-kpi-v">{meta > 0 ? money(meta) : 'Sin meta'}</b>
         {meta > 0 ? <><span className="pd-barra" aria-hidden><i style={{ width: `${avance}%` }} /></span><span className="pd-kpi-p">{avance} % · te faltan {money(Math.max(0, meta - c.vendido))}</span></>
-          : <span className="pd-kpi-p">Dirección la pone en Metas y comisiones</span>}
+          : <span className="pd-kpi-p" title="Dirección la pone en Metas y comisiones">La pone Dirección</span>}
       </div>
     </section>
   )
