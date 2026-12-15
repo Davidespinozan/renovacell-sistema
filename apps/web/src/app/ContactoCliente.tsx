@@ -20,7 +20,7 @@ export function ContactoCliente({ orderId }: { orderId: string }) {
   return (
     <div data-testid={`contacto-${orderId}`}>
       <h4>Datos del cliente</h4>
-      <div className="hoy-detalle-dir">{c.telefono ? `Tel: ${c.telefono}` : 'Sin teléfono'}{'\n'}{c.correo ? `Correo: ${c.correo}` : 'Sin correo'}</div>
+      <div className="hoy-detalle-dir">{[c.telefono ? `Tel: ${c.telefono}` : null, c.correo ? `Correo: ${c.correo}` : null].filter(Boolean).join(' · ')}</div>
     </div>
   )
 }

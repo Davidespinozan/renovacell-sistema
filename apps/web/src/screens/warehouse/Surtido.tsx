@@ -2,6 +2,7 @@
 // asignando lotes por caducidad ascendente. Al confirmar, descuenta lotes,
 // registra movimientos y mueve el pedido a Empacado (se ve en el Portal).
 import { PaquetesDelPedido, paquetesDelPedido } from '../../app/PaquetesDelPedido'
+import { EmpacarConLote, lineasRecibe } from '../../app/EmpacarConLote'
 import { ContactoCliente } from '../../app/ContactoCliente'
 import { Vacio } from '../../app/EmptyState'
 import { recargarInventario } from '../../data/store/lotsStore'
@@ -151,13 +152,15 @@ export function Surtido() {
         <Vacio icono="check" titulo="No hay pedidos por preparar." pista="Todo al día." />
       ) : (
         <>
-          <FiltroPaqueteria items={pending} medioDe={medioDe} valor={medio} onCambio={setMedio} testid="surtido-medio" />
+          <div className="surtido-barra">
+            <FiltroPaqueteria items={pending} medioDe={medioDe} valor={medio} onCambio={setMedio} testid="surtido-medio" />
+            {allFulfillable.length > 1 && selIds.length === 0 && (
+              <button className="btn ghost sm" type="button" onClick={selectAll}>
+                <Icon name="check" /> Seleccionar los que tienen existencia ({allFulfillable.length})
+              </button>
+            )}
+          </div>
           {visibles.length === 0 && <Vacio icono="check" titulo={`No hay pedidos de ${medio} por preparar.`} pista="Toca «Todos» para ver los demás." />}
-          {allFulfillable.length > 1 && selIds.length === 0 && (
-            <button className="btn ghost sm" type="button" style={{ alignSelf: 'flex-start' }} onClick={selectAll}>
-              <Icon name="check" /> Seleccionar todos los que tienen existencia ({allFulfillable.length})
-            </button>
-          )}
           {/* LISTA + DETALLE (27 nov 2026): antes era una tarjeta grande por pedido, con el mismo botón repetido. Ahora los
               pedidos van en renglones cortos y el elegido se abre al lado (en el celular, debajo de su renglón). La casilla
               para surtir varios de una vez sigue en cada renglón. */}
@@ -203,24 +206,9 @@ export function Surtido() {
                   </div>
                   <NotasDelPedido orderId={o.id} />
                   <EntregaPill e={entregaDelPedido(o.shipping_meta)} />
-                  <div>
-                    <h4>Productos a empacar</h4>
-                    {/* MISMO DETALLE QUE INICIO (7 dic 2026, Alberto): sin precios, con lotes y dirección. */}
-                    {o.items.filter((it) => cantidadQueSale(o, it) > 0).map((it) => <div key={it.id} className="hoy-detalle-prod"><b>{cantidadVista(byId[it.product_id ?? ''], cantidadQueSale(o, it))}</b> × {byId[it.product_id ?? '']?.name ?? 'Producto'}</div>)}
-                    <AvisoParcial o={o} nombre={(id) => byId[id]?.name ?? 'Producto'} />
-                  </div>
-                  {(() => {
-                    const planes = planSurtido(o, lots, mapaEnCustodia())
-                    return (
-                      <div data-testid={`surtido-lotes-${o.id}`}>
-                        <h4>Lotes que se descuentan <span className="hoy-lotes-nota">· sale primero el que caduca primero</span></h4>
-                        {planes.flatMap((pl) => pl.allocations.map((a) => (
-                          <div key={pl.item.id + a.lot.id} className="hoy-detalle-prod"><b>{numeroVista(byId[pl.item.product_id ?? ''], a.qty)}</b> × {byId[pl.item.product_id ?? '']?.name ?? 'Producto'} · lote <span className="mono">{a.lot.lot_code}</span></div>
-                        )))}
-                        {planes.filter((pl) => pl.shortfall > 0).map((pl) => <div key={'f' + pl.item.id} className="hoy-detalle-prod" role="alert" style={{ color: 'var(--danger)' }}>Falta existencia: {numeroVista(byId[pl.item.product_id ?? ''], pl.shortfall)} × {byId[pl.item.product_id ?? '']?.name ?? 'producto'}</div>)}
-                      </div>
-                    )
-                  })()}
+                  <div className="hoy-detalle-dos">
+                  <EmpacarConLote o={o} lots={lots} byId={byId} conLotes testid={`surtido-lotes-${o.id}`} aviso={<AvisoParcial o={o} nombre={(id) => byId[id]?.name ?? 'Producto'} />} />
+                  <div className="hoy-detalle-col">
                   {(() => {
                     const ent = entregaDelPedido(o.shipping_meta); const dir = orderAddress(o.shipping_meta, null)
                     const recoge = ent?.tipo === 'recoge' || ent?.tipo === 'mostrador'
@@ -228,11 +216,13 @@ export function Surtido() {
                     return (
                       <div>
                         <h4>{recoge ? 'Entrega' : 'Dirección'}</h4>
-                        <div className="hoy-detalle-dir">{recoge ? ent?.texto : dir ? formatAddress(dir) : <span style={{ color: 'var(--warn)' }}>Sin dirección en el pedido</span>}{dir?.refs ? `\nRef.: ${dir.refs}` : ''}{dir?.contact ? `\nRecibe: ${dir.contact}` : ''}{dir?.phone ? `\nTel: ${dir.phone}` : ''}</div>
+                        <div className="hoy-detalle-dir">{recoge ? ent?.texto : dir ? formatAddress(dir) : <span style={{ color: 'var(--warn)' }}>Sin dirección en el pedido</span>}{dir?.refs ? `\nRef.: ${dir.refs}` : ''}{lineasRecibe(dir?.contact, dir?.phone)}</div>
                       </div>
                     )
                   })()}
                   <ContactoCliente orderId={o.id} />
+                  </div>
+                  </div>
                   <div className="hoy-detalle-accion">
                     {notas[o.id]?.esperar
                       ? <span className="hoy-le-toca hoy-le-toca--esperar" data-testid={`surtido-esperar-${o.id}`}>Ventas pidió <b>no darle salida</b> todavía. Lee la nota; cuando se pueda, toca «Ya se puede dar salida».</span>

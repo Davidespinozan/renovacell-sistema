@@ -78,7 +78,7 @@ describe('<HoyAlmacen> · lista y detalle (computadora)', () => {
 
   it('los filtros dicen cuántos hay y dejan ver solo esa parte', () => {
     render(<HoyAlmacen />)
-    expect(screen.getByTestId('hoy-filtro-todos')).toHaveTextContent('Todos 4')
+    expect(screen.queryByTestId('hoy-filtro-todos')).toBeNull()   // sin atrasados no se repite «Todos» (ya está en el filtro de paquetería)
     expect(screen.getByTestId('hoy-kpi-preparar')).toHaveTextContent(/Preparar\s*1/)
     expect(screen.getByTestId('hoy-kpi-salir')).toHaveTextContent(/Por enviar\s*2/)
     expect(screen.getByTestId('hoy-kpi-recoger')).toHaveTextContent(/Para recoger\s*1/)
@@ -136,7 +136,7 @@ describe('<HoyAlmacen> · lista y detalle (computadora)', () => {
     for (const t of ['hoy-kpi-preparar', 'hoy-kpi-salir', 'hoy-kpi-camino', 'hoy-kpi-recoger', 'hoy-kpi-caducar']) expect(screen.getByTestId(t).className).toMatch(/pd-kpi/)
     fireEvent.click(screen.getByTestId('hoy-kpi-preparar'))
     expect(screen.queryByTestId('hoy-caso-o2')).toBeNull()
-    expect(screen.getByTestId('hoy-lotes-o1')).toHaveTextContent('Lotes que se descuentan')
+    expect(screen.getByTestId('hoy-lotes-o1')).toHaveTextContent('con el lote que se toma')
     fireEvent.click(screen.getByTestId('hoy-kpi-preparar'))      // tocar otra vez la misma tarjeta regresa a toda la fila
     expect(screen.getByTestId('hoy-caso-o2')).toBeTruthy()
     expect(screen.getByTestId('rh-sec-entregas-hoy')).toHaveTextContent('Entregas locales de hoy')

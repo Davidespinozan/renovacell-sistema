@@ -538,7 +538,7 @@ export function HomeAlmacen({ etiqueta = 'Almacén y empaque' }: { etiqueta?: st
   return (
     <div className="rh rh--almacen" data-testid="home-almacen">
       {fuentes}
-      <Bienvenida nombre={user?.name ?? ''} avatarUrl={user?.avatarUrl} titulo={saludo(user?.name)} etiqueta={etiqueta} panel
+      <Bienvenida nombre={user?.name ?? ''} avatarUrl={user?.avatarUrl} titulo={saludo(user?.name)} etiqueta={etiqueta}
         detalle="Lo de hoy, en una sola pantalla: prepara, envía y lo demás pendiente." />
       <HoyAlmacen />
       {resto.length > 0 && (

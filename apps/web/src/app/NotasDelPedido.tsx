@@ -41,6 +41,13 @@ export function NotasDelPedido({ orderId, abrirForm = false }: { orderId: string
   const resueltas = (notas ?? []).filter((n) => n.resuelta_at)
   const pideEsperar = abiertas.some((n) => n.esperar)
 
+  // 15 dic 2026 (David): sin notas no ocupa una tarjeta; queda un renglón chico con «+ Agregar nota».
+  if ((!notas || notas.length === 0) && !form && !error) return (
+    <div className="notas-pedido notas-pedido--vacia" data-testid="notas-pedido">
+      <span>Sin notas del pedido</span>
+      <button type="button" className="btn ghost sm" onClick={() => setForm(true)} data-testid="notas-agregar">+ Agregar nota</button>
+    </div>
+  )
   return (
     <div className={'notas-pedido' + (pideEsperar ? ' notas-pedido--esperar' : '')} data-testid="notas-pedido">
       <div className="notas-pedido-cab">

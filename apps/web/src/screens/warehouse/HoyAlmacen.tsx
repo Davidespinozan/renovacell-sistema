@@ -6,6 +6,7 @@
 import { PaquetesDelPedido, paquetesDelPedido } from '../../app/PaquetesDelPedido'
 import { envioDePaquete, extrasDe, extrasSinGuia, pedidoDePaquete, type EnvioExtra } from '../../data/ops/enviosExtra'   // 14 dic · guía de cada paquete aquí mismo (Alberto)
 import { esEnvioACentral } from '../../data/ops/autobusCentral'   // AUTOBÚS · ya en la central
+import { EmpacarConLote, lineasRecibe } from '../../app/EmpacarConLote'
 import { ContactoCliente } from '../../app/ContactoCliente'
 import React, { useMemo, useState } from 'react'
 import { Icon } from '../../app/icons'
@@ -224,23 +225,9 @@ export function HoyAlmacen() {
         </div>
         <NotasDelPedido orderId={o.id} />
         <EntregaPill e={ent} />
-        <div>
-          <h4>Productos a empacar</h4>
-          {o.items.filter((it) => cantidadQueSale(o, it) > 0).map((it) => <div key={it.id} className="hoy-detalle-prod"><b>{cantidadVista(byId[it.product_id ?? ''], cantidadQueSale(o, it))}</b> × {byId[it.product_id ?? '']?.name ?? 'Producto'}{/* CAJAS-MEDIOS */}</div>)}
-          <AvisoParcial o={o} nombre={(id) => byId[id]?.name ?? 'Producto'} />
-        </div>
-        {o.__accion.tipo === 'preparar' && (() => {
-          const planes = planSurtido(o, lots, mapaEnCustodia())
-          return (
-            <div data-testid={`hoy-lotes-${o.id}`}>
-              <h4>Lotes que se descuentan <span className="hoy-lotes-nota">· sale primero el que caduca primero</span></h4>
-              {planes.flatMap((pl) => pl.allocations.map((a) => (
-                <div key={pl.item.id + a.lot.id} className="hoy-detalle-prod"><b>{numeroVista(byId[pl.item.product_id ?? ''], a.qty)}</b> × {byId[pl.item.product_id ?? '']?.name ?? 'Producto'} · lote <span className="mono">{a.lot.lot_code}</span></div>
-              )))}
-              {planes.filter((pl) => pl.shortfall > 0).map((pl) => <div key={'f' + pl.item.id} className="hoy-detalle-prod" role="alert" style={{ color: 'var(--danger)' }}>Falta existencia: {numeroVista(byId[pl.item.product_id ?? ''], pl.shortfall)} × {byId[pl.item.product_id ?? '']?.name ?? 'producto'}</div>)}
-            </div>
-          )
-        })()}
+        <div className="hoy-detalle-dos">
+        <EmpacarConLote o={o} lots={lots} byId={byId} conLotes={o.__accion.tipo === 'preparar'} testid={`hoy-lotes-${o.id}`} aviso={<AvisoParcial o={o} nombre={(id) => byId[id]?.name ?? 'Producto'} />} />
+        <div className="hoy-detalle-col">
         <PaquetesDelPedido o={o} accion={(n) => {
           if (n === 1) {
             const e0 = envioDe[o.id]
@@ -259,9 +246,11 @@ export function HoyAlmacen() {
         }} />
         {!paquetesDelPedido(o).length && <div>
           <h4>{recoge ? 'Entrega' : 'Dirección'}</h4>
-          <div className="hoy-detalle-dir">{recoge ? ent?.texto : dir ? formatAddress(dir) : <span style={{ color: 'var(--warn)' }}>Sin dirección en el pedido</span>}{dir?.refs ? `\nRef.: ${dir.refs}` : ''}{dir?.contact ? `\nRecibe: ${dir.contact}` : ''}{dir?.phone ? `\nTel: ${dir.phone}` : ''}</div>
+          <div className="hoy-detalle-dir">{recoge ? ent?.texto : dir ? formatAddress(dir) : <span style={{ color: 'var(--warn)' }}>Sin dirección en el pedido</span>}{dir?.refs ? `\nRef.: ${dir.refs}` : ''}{lineasRecibe(dir?.contact, dir?.phone)}</div>
         </div>}
         <ContactoCliente orderId={o.id} />
+        </div>
+        </div>
         {errDespacho[o.id] && <div role="alert" style={{ fontSize: 12.5, color: 'var(--danger)' }}>{errDespacho[o.id]}</div>}
       </div>
     )
@@ -332,10 +321,11 @@ export function HoyAlmacen() {
       </section>
       <div className="hoy-fila-cab">
         <div className="eyebrow" style={{ margin: 0 }}>La fila de hoy <span style={{ fontWeight: 400, color: 'var(--ink-3)' }}>({total} {total === 1 ? 'pedido' : 'pedidos'}, por hora de salida)</span></div>
-        <div className="hoy-filtros" role="group" aria-label="Ver solo una parte de la fila">
+        {visibles.length > 0 && <FiltroPaqueteria items={visibles} medioDe={medioHoy} valor={paqFiltro} onCambio={setPaqFiltro} testid="hoy-paq" />}
+        {(nAtrasados > 0 || filtro !== 'todos') && <div className="hoy-filtros" role="group" aria-label="Ver solo una parte de la fila">
           {chip('todos', 'Todos', total)}
           {nAtrasados > 0 && chip('atrasados', 'Atrasados', nAtrasados)}
-        </div>
+        </div>}
       </div>
       {/* UN solo aviso de atraso, en vez de pintar de rojo cada grupo. En el celular basta el filtro «Atrasados N». */}
       {ancho && nAtrasados > 0 && filtro !== 'atrasados' && (
@@ -345,7 +335,6 @@ export function HoyAlmacen() {
           <button type="button" className="btn ghost sm" onClick={() => setFiltro('atrasados')} data-testid="hoy-atraso-ver">Ver solo esos</button>
         </div>
       )}
-      {visibles.length > 0 && <FiltroPaqueteria items={visibles} medioDe={medioHoy} valor={paqFiltro} onCambio={setPaqFiltro} testid="hoy-paq" />}
       {claves.length === 0 && esperaProducto.length === 0 ? (
         <Vacio icono="check" titulo={filtro === 'todos' ? 'Nada pendiente por ahora.' : 'Nada en esta parte de la fila.'} pista={filtro === 'todos' ? 'Los pedidos pagados aparecen aquí para prepararlos y enviarlos.' : 'Toca «Todos» para ver la fila completa.'} />
       ) : (
