@@ -155,7 +155,9 @@ export function HoyAlmacen({ encabezado }: { encabezado?: (kpis: React.ReactNode
   const esperanCobro = useMemo(() => orders.filter((o) => o.status !== 'cancelled' && !(byOrder[o.id]?.liberado ?? o.payment_status === 'paid') && isSurtible(o, { liberado: true })), [orders, byOrder])
   const recogerIds = useMemo(() => new Set(recoger.map((o) => o.id)), [recoger])
   const enFila = new Set(casos.map((c) => c.id))
-  const fueraDeFila = entregasHoy.filter((e) => !enFila.has(e.order_id))
+  // 15 dic 2026 (David): tampoco las que ya salieron (cuentan en «En camino» arriba) ni las ya entregadas: aquí solo queda
+  // lo de hoy que no aparece en ningún otro lado (p. ej. espera cobro).
+  const fueraDeFila = entregasHoy.filter((e) => !enFila.has(e.order_id) && e.estado_pedido !== 'shipped' && e.envio_estado !== 'delivered' && !['delivered', 'fulfilled'].includes(e.estado_pedido ?? ''))
   const enCamino = useMemo(() => orders.filter((o) => o.status === 'shipped' && !recogerIds.has(o.id)), [orders, recogerIds])
   // AUTOBÚS (11 dic 2026): lo que ya se dejó en la central viaja en autobús, no «con el chofer».
   const vaConChofer = (o: OrderWithItems) => { const e = envioDe[o.id]; return !!e?.driver_id && !(e.status === 'in_transit' && esEnvioACentral(e)) }
