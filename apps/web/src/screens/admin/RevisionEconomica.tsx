@@ -243,7 +243,7 @@ function QuePasoConElDinero({ caso: c, recargar }: { caso: CasoRevision; recarga
         </>
       ) : <div className="rev-sub">No hay otros pedidos de este cliente en esas fechas.</div>)}
       <div className="rev-otra">
-        {role === 'admin'
+        {(role === 'admin' || role === 'pos')   // 15 dic 2026 (David): el vendedor también, en sus pedidos
           ? <button type="button" className="btn ghost sm" disabled={busy} onClick={() => void devolver()} data-testid="rev-devolver"><Undo2 size={14} /> No se recapturó: hay que devolvérselo</button>
           : <span className="ms" style={{ color: 'var(--ink-3)' }} data-testid="rev-devolver-direccion">Si no se recapturó y hay que devolverle el dinero, la devolución la autoriza Dirección.</span>}
       </div>
@@ -289,11 +289,11 @@ function DevolucionesPendientes({ caso: c, recargar }: { caso: CasoRevision; rec
             {r.motivo && <div className="rev-cobros">Motivo: {r.motivo}</div>}
           </div>
           <div className="rev-destino-btns">
-            {role === 'admin' && <select value={metodo[r.refund_id] ?? 'transferencia'} onChange={(e) => setMetodo({ ...metodo, [r.refund_id]: e.target.value as PaymentMethod })} aria-label="Cómo se le devolvió" className="rev-select">
+            {(role === 'admin' || role === 'pos') && <select value={metodo[r.refund_id] ?? 'transferencia'} onChange={(e) => setMetodo({ ...metodo, [r.refund_id]: e.target.value as PaymentMethod })} aria-label="Cómo se le devolvió" className="rev-select">
               <option value="transferencia">Por transferencia</option><option value="efectivo">En efectivo</option><option value="tarjeta">A su tarjeta</option>
             </select>}
-            {role === 'admin' && <button type="button" className="btn btn-primary sm" disabled={busy} onClick={() => void entregar(r.refund_id, r.monto)} data-testid="rev-entregada"><Check size={14} /> Ya se le devolvió</button>}
-            {role === 'admin' && <button type="button" className="btn ghost sm" disabled={busy} onClick={() => void anular(r.refund_id, r.monto)} data-testid="rev-anular"><Ban size={14} /> No había que devolver</button>}
+            {(role === 'admin' || role === 'pos') && <button type="button" className="btn btn-primary sm" disabled={busy} onClick={() => void entregar(r.refund_id, r.monto)} data-testid="rev-entregada"><Check size={14} /> Ya se le devolvió</button>}
+            {(role === 'admin' || role === 'pos') && <button type="button" className="btn ghost sm" disabled={busy} onClick={() => void anular(r.refund_id, r.monto)} data-testid="rev-anular"><Ban size={14} /> No había que devolver</button>}
           </div>
         </div>
       ))}
