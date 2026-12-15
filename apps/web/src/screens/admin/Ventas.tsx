@@ -281,7 +281,7 @@ function ListaClientes({ refSeccion, lista, grupo, onGrupo, onFicha, periodo, al
   const total = filas.reduce((t, c) => t + c.total, 0)
   return (
     <section className="pd-card" ref={refSeccion} data-testid="vr-lista-clientes" style={{ scrollMarginTop: 80 }}>
-      <div className="pd-card-h"><h3>Quiénes compraron</h3><span>{periodo} · los que más compraron primero · toca un nombre para abrir su ficha</span></div>
+      <div className="pd-card-h"><h3>Quiénes compraron</h3><span>periodo: {periodo} · los que más compraron primero · toca un nombre para abrir su ficha</span></div>
       <div className="fchips" style={{ margin: '10px 0' }}>
         {GRUPOS.map(([g, t]) => {
           const n = lista.filter((c) => enGrupo(c, g)).length
@@ -293,7 +293,7 @@ function ListaClientes({ refSeccion, lista, grupo, onGrupo, onFicha, periodo, al
       {filas.length === 0 ? <span className="pd-kpi-p">No hay clientes en este grupo.</span> : (
         <div className="vr-tabla" style={{ maxHeight: 560, overflowY: 'auto', overscrollBehavior: 'contain' }}>
           <table className="tbl-cards">
-            <thead><tr><th>Cliente</th><th>Veces que compró</th><th>Compró</th><th>Última compra</th><th>Antes del periodo</th></tr></thead>
+            <thead><tr><th>Cliente</th><th>Pedidos en el periodo</th><th>Compró en el periodo</th><th>Última compra</th><th>Pedidos de antes</th><th>Pedidos en total</th></tr></thead>
             <tbody>
               {filas.map((c) => (
                 <tr key={c.clave}>
@@ -301,10 +301,11 @@ function ListaClientes({ refSeccion, lista, grupo, onGrupo, onFicha, periodo, al
                     {c.customerId ? <button type="button" className="rc-link" onClick={() => onFicha(c.customerId!)}><b>{capitalizarNombre(c.nombre || 'Cliente')}</b></button> : <b>{capitalizarNombre(c.nombre || 'Cliente')}</b>}
                     {c.nuevo && <small className="vr-ok"> · nuevo</small>}
                   </td>
-                  <td data-label="Veces que compró" className="mono">{c.pedidos}</td>
-                  <td data-label="Compró" data-rol="valor" className="mono">{money(c.total)}</td>
+                  <td data-label="Pedidos en el periodo" className="mono">{c.pedidos}</td>
+                  <td data-label="Compró en el periodo" data-rol="valor" className="mono">{money(c.total)}</td>
                   <td data-label="Última compra">{fecha(c.ultimo)}</td>
-                  <td data-label="Antes del periodo">{c.volvio ? `${c.pedidosAntes} pedido${c.pedidosAntes === 1 ? '' : 's'} · ${money(c.totalAntes)}` : c.nuevo ? 'primera compra' : 'sin compras en el sistema (venía de Odoo)'}</td>
+                  <td data-label="Pedidos de antes">{c.volvio ? `${c.pedidosAntes} pedido${c.pedidosAntes === 1 ? '' : 's'} · ${money(c.totalAntes)}` : c.nuevo ? 'ninguno: es su primera compra' : 'ninguno en el sistema (venía de Odoo)'}</td>
+                  <td data-label="Pedidos en total" className="mono">{c.pedidos + c.pedidosAntes}</td>
                 </tr>
               ))}
             </tbody>
