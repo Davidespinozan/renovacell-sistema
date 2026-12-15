@@ -176,7 +176,7 @@ export function PaymentModal({
                 </div>
               )}
               {!tarjetaEnLinea && hasSupabase && orderId && <LinkPagoTarjeta orderId={orderId} />}
-              <div className="seg" style={{ marginBottom: 4, overflow: 'visible', ...(tarjetaEnLinea ? {} : { display: 'none' }) }}>
+              <div className="seg" style={{ marginBottom: 4, overflow: 'visible', WebkitMaskImage: 'none', maskImage: 'none', ...(tarjetaEnLinea ? {} : { display: 'none' }) }}>
                 <button type="button" className={method === 'tarjeta' ? 'active' : undefined} onClick={() => setMethod('tarjeta')}>Tarjeta</button>
                 <button type="button" className={method === 'transferencia' ? 'active' : undefined} onClick={() => setMethod('transferencia')}>Transferencia</button>
               </div>
