@@ -176,7 +176,7 @@ export function PaymentModal({
                 </div>
               )}
               {!tarjetaEnLinea && hasSupabase && orderId && <LinkPagoTarjeta orderId={orderId} />}
-              <div className="seg" style={{ marginBottom: 4, ...(tarjetaEnLinea ? {} : { display: 'none' }) }}>
+              <div className="seg" style={{ marginBottom: 4, overflow: 'visible', ...(tarjetaEnLinea ? {} : { display: 'none' }) }}>
                 <button type="button" className={method === 'tarjeta' ? 'active' : undefined} onClick={() => setMethod('tarjeta')}>Tarjeta</button>
                 <button type="button" className={method === 'transferencia' ? 'active' : undefined} onClick={() => setMethod('transferencia')}>Transferencia</button>
               </div>
@@ -265,12 +265,10 @@ export function PaymentModal({
                 </div>
               )}
 
-              <div style={{ display: 'flex', gap: 10, marginTop: 18, justifyContent: 'flex-end' }}>
+              <div style={{ display: 'flex', gap: 10, marginTop: 18, justifyContent: 'flex-end', alignItems: 'center', flexWrap: 'wrap' }}>
+                {method === 'tarjeta' && microformActivo && <span className="ms" style={{ marginRight: 'auto', color: 'var(--ink-3)' }} data-testid="pm-cs-espera">{fasePago === 'confirmado' ? 'Pago confirmado' : fasePago ? 'Resultado del pago: ver arriba' : fase3ds === 'completada' ? 'Procesando el pago' : (tokenTarjeta || recuperar) ? 'Autenticación bancaria en curso' : 'Captura tu tarjeta y oprime Continuar'}</span>}
                 <button className="btn ghost" type="button" onClick={onClose} disabled={busy}>Cancelar</button>
-                {method === 'tarjeta' && microformActivo ? (
-                  // CS-1A.3: sin botón de pago. El cobro llegará con 3DS (CS-1A.4) y se confirmará en el servidor.
-                  <span className="ms" data-testid="pm-cs-espera">{fasePago === 'confirmado' ? 'Pago confirmado' : fasePago ? 'Resultado del pago: ver arriba' : fase3ds === 'completada' ? 'Procesando el pago' : (tokenTarjeta || recuperar) ? 'Autenticación bancaria en curso' : 'Captura tu tarjeta para continuar'}</span>
-                ) : (
+                {method === 'tarjeta' && microformActivo ? null : (
                   <button className="btn" type="button" onClick={pay} disabled={busy || !cardOk} style={(busy || !cardOk) ? { opacity: 0.55, cursor: 'not-allowed' } : undefined}>
                     <Icon name="check" /> {busy ? 'Procesando…' : method === 'transferencia' ? 'Ya realicé la transferencia' : `Pagar ${money(amount)}`}
                   </button>

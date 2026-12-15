@@ -12,8 +12,8 @@ export interface TokenTarjeta { token: string; attemptId: string; amount: number
 type Estado = 'cargando' | 'listo' | 'tokenizando' | 'tokenizado' | 'expirado' | 'no_disponible' | 'error'
 
 const label: React.CSSProperties = { display: 'block', fontSize: 11, fontWeight: 700, letterSpacing: '.04em', textTransform: 'uppercase', color: 'var(--ink-3)', marginTop: 14, marginBottom: 6 }
-const caja: React.CSSProperties = { width: '100%', minHeight: 42, padding: '2px 12px', border: '1px solid var(--line)', borderRadius: 14, background: 'var(--surface, #fff)', boxSizing: 'border-box' }
-const select: React.CSSProperties = { width: '100%', padding: '10px 12px', border: '1px solid var(--line)', borderRadius: 14, fontFamily: 'inherit', fontSize: 13.5, background: 'var(--surface, #fff)' }
+const caja: React.CSSProperties = { width: '100%', height: 44, padding: '0 12px', overflow: 'hidden', border: '1px solid var(--line)', borderRadius: 14, background: 'var(--surface, #fff)', boxSizing: 'border-box' }
+const select: React.CSSProperties = { width: '100%', height: 44, padding: '0 12px', border: '1px solid var(--line)', borderRadius: 14, fontFamily: 'inherit', fontSize: 13.5, background: 'var(--surface, #fff)' }
 
 const MESES = Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, '0'))
 const anioActual = new Date().getFullYear()
@@ -123,7 +123,7 @@ export function MicroformTarjeta({ orderId, onToken, onRecuperar, deps }: {
     <div data-testid="mf-formulario">
       {ctx && <div className="ms" style={{ marginTop: 12 }}>Importe a pagar: <b>{money(ctx.amount)}</b>{ctx.ambiente === 'test' && <span className="pill" style={{ marginLeft: 8, fontSize: 10 }}>SANDBOX</span>}</div>}
       <label style={label}>Número de tarjeta</label>
-      <div ref={numeroRef} style={caja} data-testid="mf-numero" />
+      <div ref={numeroRef} className="mf-campo" style={caja} data-testid="mf-numero" />
       <div className="form-grid-2" style={{ marginTop: 0 }}>
         <div>
           <label style={label}>Vence</label>
@@ -138,7 +138,7 @@ export function MicroformTarjeta({ orderId, onToken, onRecuperar, deps }: {
         </div>
         <div>
           <label style={label}>CVV</label>
-          <div ref={cvvRef} style={caja} data-testid="mf-cvv" />
+          <div ref={cvvRef} className="mf-campo" style={caja} data-testid="mf-cvv" />
         </div>
       </div>
       {mensaje && <div className="sysnote" style={{ marginTop: 12, background: 'var(--danger-bg)', borderColor: 'var(--danger-line)', color: 'var(--danger)' }}><Icon name="x" /><span>{mensaje}</span></div>}
