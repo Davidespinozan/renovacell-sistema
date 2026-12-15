@@ -55,10 +55,8 @@ import { abrirMisVentas } from '../sales/MisVentas'
 import { BotonCotizar, CotizacionesPorCerrar } from './CotizacionesInicio'   // COTIZACIONES EN INICIO
 import { PanelDireccion, PanelDireccionPie, type DestinoPanel } from './PanelDireccion'
 import { PanelVentas } from './PanelVentas'
-import { MiFacturaComision } from '../../app/FacturasComision'
 import { DescuentosPorAprobar } from '../../app/DescuentosPorAprobar'   // DESCUENTOS (8 dic 2026)
 import { descuentoDelPedido } from '../../data/ops/descuentos'
-import { MiHistorialComisiones } from '../../app/HistorialComisiones'   // 4 dic 2026 · pagadas y por pagar   // FACTURAS DE COMISIÓN (30 nov 2026)
 import { currentUserId } from '../../lib/supabase'
 import { isSale } from '../../data/metrics'
 import { BotonMandarSinPago } from '../../app/MandarSinPago'
@@ -131,7 +129,7 @@ export function HomeVendedor() {
       {fuentes}
       {/* 15 dic 2026 (David): igual que Almacén — el saludo, los botones y las 4 cifras del mes en UNA franja verde. */}
       <Bienvenida nombre={user?.name ?? ''} avatarUrl={user?.avatarUrl} titulo={saludo(user?.name)} detalle={detalle} etiqueta="Ventas" panel
-        lado={<PanelVentas onVer={(a) => (a === 'comisiones' ? setScreen('av_comisiones') : abrirMisVentas(setScreen, a === 'cobrar' ? 'cobrar' : 'mes'))} />}>
+        lado={<PanelVentas onVer={(a) => (a === 'comisiones' ? setScreen('mis_comisiones') : abrirMisVentas(setScreen, a === 'cobrar' ? 'cobrar' : 'mes'))} />}>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
           <button type="button" className="btn rh-vender" onClick={() => { buscador.current ??= new BuscadorClientes(); setEligiendo(true) }} data-testid="inicio-levantar-pedido">
             <Icon name="plus" /> Levantar pedido
@@ -139,8 +137,7 @@ export function HomeVendedor() {
           <BotonCotizar />
         </div>
       </Bienvenida>
-      {role === 'pos' && user && currentUserId() && <MiFacturaComision vendedorId={currentUserId()!} nombre={user.name} />}
-      {role === 'pos' && user && currentUserId() && <MiHistorialComisiones vendedorId={currentUserId()!} nombre={user.name} />}
+      {/* 15 dic 2026 (David): la factura y el historial de comisiones se fueron a «Mis comisiones» del menú. */}
       {porConfirmar.length > 0 && (
         <Seccion titulo="Esperan pago para pasar a Almacén" nivel="atencion" conteo={porConfirmar.length} id="por-confirmar"
           >

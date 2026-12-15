@@ -1,7 +1,7 @@
 // FACTURAS DE COMISIÓN (30 nov 2026). Los vendedores le facturan su comisión a Renovacell (servicio). Aquí:
 //  · SubirFacturaComision — ventana para subir el XML (se lee solo: importes y retenciones) y/o el PDF.
 //  · FacturasComisionDireccion — en Metas y comisiones: por vendedor, la comisión calculada vs su factura; pagar o rechazar.
-//  · MiFacturaComision — en el Inicio del vendedor: su factura del mes pasado y de este mes.
+//  · MiFacturaComision — en «Mis comisiones» del vendedor (15 dic 2026; antes en su Inicio): su factura del mes pasado y de este mes.
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { X, Upload, Check, FileText } from 'lucide-react'
 import { money2 } from '../lib/format'
@@ -220,7 +220,7 @@ export function FacturasComisionDireccion({ mes, filas }: { mes: string; filas: 
 }
 
 /** Inicio del vendedor: su factura del mes pasado (lo normal) o de este mes. */
-export function MiFacturaComision({ vendedorId, nombre }: { vendedorId: string; nombre: string }) {
+export function MiFacturaComision({ vendedorId, nombre, siempre = false }: { vendedorId: string; nombre: string; siempre?: boolean }) {
   const { lista, recargar } = useFacturasComision()
   const hoy = hoyNegocio()
   const esteMes = primerDiaMes(mesNegocio(new Date()))
@@ -231,7 +231,7 @@ export function MiFacturaComision({ vendedorId, nombre }: { vendedorId: string; 
   const f = facturaDelMes(lista, vendedorId, mes)
   // Inicio = trabajo de hoy: con la del mes pasado ya pagada, después del día 10 no estorba.
   const delPasado = facturaDelMes(lista, vendedorId, pasado)
-  if (mes === pasado && delPasado?.estado === 'pagada' && Number(hoy.slice(8, 10)) > 10) return null
+  if (!siempre && mes === pasado && delPasado?.estado === 'pagada' && Number(hoy.slice(8, 10)) > 10) return null
   return (
     <div className="card" data-testid="fc-mia">
       {/* 15 dic 2026 (David): el título y el texto a la izquierda; el mes y «Subir mi factura» juntos a la derecha, en la misma fila. */}

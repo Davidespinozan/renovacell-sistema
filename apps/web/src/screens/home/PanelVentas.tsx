@@ -76,7 +76,7 @@ export function PanelVentas({ onVer, leer = leerMiTasa }: { onVer: (a: 'mes' | '
         {/* 4 dic 2026 (dueño): «les dice su comisión pero no es claro de cuándo es». */}
         <span className="pd-kpi-p" data-testid="pv-comision-cuando">Ventas del {fmtDate(periodo.desde!)} a hoy · estimada, sube conforme te pagan</span>
       </div>
-      <button type="button" className={'pd-kpi' + (c.porCobrar > 0 ? ' pd-kpi--warn' : '')} onClick={() => onVer('cobrar')} data-testid="cifra-por-cobrar">
+      <button type="button" className="pd-kpi" onClick={() => onVer('cobrar')} data-testid="cifra-por-cobrar">
         <span className="pd-kpi-t">Por cobrar</span>
         <b className="pd-kpi-v">{money(c.porCobrar)}</b>
         <span className="pd-kpi-p">{c.nCobrar} pedido{c.nCobrar === 1 ? '' : 's'}</span>
