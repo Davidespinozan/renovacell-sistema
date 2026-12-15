@@ -21,6 +21,16 @@ describe('Toda la configuración', () => {
     fireEvent.change(screen.getByTestId('cfg-buscar'), { target: { value: 'zzz' } })
     expect(screen.getByText(/Nada coincide/)).toBeTruthy()
   })
+  it('abre la pantalla ahí mismo y «Toda la configuración» regresa', () => {
+    renderWithRole(<ConfiguracionInicio pantalla={(k) => <div data-testid="pantalla">{k}</div>} />)
+    fireEvent.click(screen.getByText('Asesora IA'))
+    expect(screen.getByTestId('pantalla').textContent).toBe('av_ia')
+    fireEvent.click(screen.getByTestId('cfg-volver'))
+    expect(screen.getByText('Tu empresa')).toBeTruthy()
+  })
+  it('cada renglón tiene pantalla en el registro', () => {
+    for (const g of GRUPOS_CONFIG) for (const i of g.items) expect(SCREENS[i.key], i.key).toBeTruthy()
+  })
   it('Difusiones y correos tiene entrada propia', () => {
     expect(SUBPANTALLAS.g_difusiones.map((x) => x.key)).toEqual(['difusiones', 'av_mensajes'])
   })

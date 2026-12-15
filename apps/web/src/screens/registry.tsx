@@ -147,7 +147,9 @@ export const SCREENS: Record<string, () => React.ReactNode> = {
   av_finanzas: () => <Finanzas />,
   av_cierre: () => <CierreCaja />,
   av_audit: () => <Bitacora />,
-  cfg_inicio: () => <ConfiguracionInicio />,   // TODA LA CONFIGURACIÓN (15 dic 2026)
+  cfg_inicio: () => <ConfiguracionInicio pantalla={pantallaConfig} />,
+  horarios_libres: () => <HorariosLibres />,
+  examen_robot: () => <ExamenRobot />,   // la abre «Toda la configuración»   // TODA LA CONFIGURACIÓN (15 dic 2026)
   sistema_errores: () => <ErroresApp />,
   mapa_choferes: () => <MapaChoferes />,
   av_inv: () => <Pestanas grupo="g_compras_dir" pestanas={[{ key: 'av_inv_compras', label: 'Compras', render: () => <Reabastecimiento /> }, { key: 'proveedores', label: 'Proveedores', render: () => <Proveedores /> }]} />,   // PROVEEDORES (28 nov 2026)
@@ -244,7 +246,7 @@ export const SCREENS: Record<string, () => React.ReactNode> = {
   g_cobros: () => <Pestanas grupo="g_cobros" pestanas={[{ key: 'av_pagos', label: 'Pagos por validar', render: () => <PagosPorValidar /> }, { key: 'av_links', label: 'Cobrar pedidos', render: () => <LinksPago /> }, { key: 'av_revision', label: 'Revisión económica', render: () => <RevisionEconomica /> }]} />,
   g_facturacion: () => <Pestanas grupo="g_facturacion" pestanas={[{ key: 'av_fin', label: 'Facturación', render: () => <Facturacion /> }, { key: 'av_global', label: 'Factura global', render: () => <FacturaGlobalPantalla /> }, { key: 'av_fiscal', label: 'Revisión fiscal', render: () => <RevisionFiscal /> }]} />,
   g_equipo: () => <Pestanas grupo="g_equipo" pestanas={[{ key: 'av_equipo', label: 'Personas', render: () => <Equipo /> }, { key: 'av_cartera', label: 'Carteras', render: () => <Carteras /> }, { key: 'av_comisiones', label: 'Metas y comisiones', render: () => <Comisiones /> }]} />,
-  g_sistema: () => <Pestanas grupo="g_sistema" pestanas={[{ key: 'cfg_inicio', label: 'Toda la configuración', render: () => <ConfiguracionInicio /> }, { key: 'av_config', label: 'Empresa y pagos', render: () => <Configuracion /> }, { key: 'av_ia', label: 'Asesora IA', render: () => <AsesoraIA /> }, { key: 'conv_horario', label: 'Horario y reparto', render: () => <HorarioAtencionPantalla /> }, { key: 'av_audit', label: 'Bitácora', render: () => <Bitacora /> }, { key: 'sistema_errores', label: 'Errores', render: () => <ErroresApp /> }, { key: 'examen_robot', label: 'Examen del robot', render: () => <ExamenRobot /> }]} />,
+  g_sistema: () => <Pestanas grupo="g_sistema" pestanas={[{ key: 'cfg_inicio', label: 'Toda la configuración', render: () => <ConfiguracionInicio pantalla={pantallaConfig} /> }, { key: 'av_config', label: 'Empresa y pagos', render: () => <Configuracion /> }, { key: 'av_ia', label: 'Asesora IA', render: () => <AsesoraIA /> }, { key: 'conv_horario', label: 'Horario y reparto', render: () => <HorarioAtencionPantalla /> }, { key: 'av_audit', label: 'Bitácora', render: () => <Bitacora /> }, { key: 'sistema_errores', label: 'Errores', render: () => <ErroresApp /> }, { key: 'examen_robot', label: 'Examen del robot', render: () => <ExamenRobot /> }]} />,
 }
 
 // UX-1 · Enlaces/recuerdos a la pantalla retirada 'asist' caen en la conversación canónica (sin segunda implementación).
@@ -254,6 +256,8 @@ function RedirigirChat() {
   return null
 }
 
+// «Toda la configuración» abre cada pantalla ahí mismo (sin cambiar de sección).
+function pantallaConfig(key: string): React.ReactNode { const f = SCREENS[key]; return f ? conCarga(f()) : null }
 const conCarga = (el: React.ReactNode) => <React.Suspense fallback={<Cargando />}>{el}</React.Suspense>
 
 export function renderScreen(role: RoleKey, screen: string, capabilities: string[] = []): React.ReactNode {

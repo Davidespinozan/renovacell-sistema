@@ -135,6 +135,7 @@ export function Promociones({ listar = listarPromociones, guardar = guardarPromo
     const sinProducto = lineas.filter((x) => !x.product_id).length
     setAviso(`Leí ${lineas.length} ${lineas.length === 1 ? 'renglón' : 'renglones'}${sinProducto ? `; ${sinProducto} sin producto emparejado: elígelo en la lista` : ''}${l.sinLeer.length ? `; no entendí: ${l.sinLeer.join(' / ')}` : ''}. Revisa y guarda.`)
   }
+  const hayPromos = lista === null || lista.length > 0   // vacío: solo las 3 tarjetas de abajo
   const nueva = () => { setForm({ ...VACIO(), lineas: [{ product_id: '', min_qty: 1, precio: '' }] }); setPegar(false); setFlyerImg(null) }
   const leerImagen = async (f: File | undefined) => {
     if (!f || leyendo) return
@@ -160,14 +161,14 @@ export function Promociones({ listar = listarPromociones, guardar = guardarPromo
             <h4 className="promo-titulo">Promociones</h4>
             <div className="promo-sub">Precios especiales por unos días. Se aplican solos en el portal, la caja y el chat; nunca cobran más que el precio normal del cliente.</div>
           </div>
-          <div className="promo-acciones">
+          {hayPromos && <div className="promo-acciones">
             <label className="btn ghost sm" style={{ cursor: leyendo ? 'wait' : 'pointer' }} data-testid="promo-flyer">
               {leyendo ? 'Leyendo flyer…' : 'Leer de un flyer'}
               <input type="file" accept="image/jpeg,image/png,image/webp" hidden disabled={leyendo} onChange={(e) => { void leerImagen(e.target.files?.[0]); e.target.value = '' }} data-testid="promo-flyer-input" />
             </label>
             <button className="btn ghost sm" type="button" onClick={() => { setPegar((v) => !v); setForm(null); setFlyerImg(null) }} data-testid="promo-pegar">Pegar texto</button>
             <button className="btn btn-primary sm" type="button" onClick={nueva} data-testid="promo-nueva"><Plus size={14} /> Nueva promoción</button>
-          </div>
+          </div>}
         </div>
         {aviso && <div role="status" className="ms" style={{ color: 'var(--green-deep)', marginTop: 8 }} data-testid="promo-aviso">{aviso}</div>}
         {error && <div role="alert" className="ms" style={{ color: 'var(--danger)', marginTop: 8 }}>{error}</div>}
@@ -237,19 +238,19 @@ export function Promociones({ listar = listarPromociones, guardar = guardarPromo
         )}
       </div>
 
-      {lista === null ? <Cargando /> : lista.length === 0 ? (
+      {lista === null ? <Cargando /> : lista.length === 0 ? (form || pegar ? null : 
         <div className="card promo-vacio" data-testid="promo-vacio">
           <b>Todavía no hay promociones</b>
           <span className="promo-sub">Tres formas de crear una; el sistema propone y tú revisas antes de guardar.</span>
           <div className="promo-vias">
             <label className="promo-via" style={{ cursor: leyendo ? 'wait' : 'pointer' }}>
               <ImageIcon size={18} /><b>Leer de un flyer</b><span>Sube la imagen del proveedor y se leen productos, precios y fechas.</span>
-              <input type="file" accept="image/jpeg,image/png,image/webp" hidden disabled={leyendo} onChange={(e) => { void leerImagen(e.target.files?.[0]); e.target.value = '' }} />
+              <input type="file" accept="image/jpeg,image/png,image/webp" hidden disabled={leyendo} onChange={(e) => { void leerImagen(e.target.files?.[0]); e.target.value = '' }} data-testid="promo-flyer-input" />
             </label>
-            <button type="button" className="promo-via" onClick={() => { setPegar(true); setForm(null); setFlyerImg(null) }}>
+            <button type="button" className="promo-via" onClick={() => { setPegar(true); setForm(null); setFlyerImg(null) }} data-testid="promo-pegar">
               <ClipboardPaste size={18} /><b>Pegar texto</b><span>Copia el mensaje del proveedor tal cual y se convierte en promoción.</span>
             </button>
-            <button type="button" className="promo-via" onClick={nueva}>
+            <button type="button" className="promo-via" onClick={nueva} data-testid="promo-nueva">
               <Plus size={18} /><b>Capturar a mano</b><span>Elige productos, precio especial y desde cuántas piezas aplica.</span>
             </button>
           </div>
