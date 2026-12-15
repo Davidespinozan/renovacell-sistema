@@ -462,7 +462,9 @@ input.sw-in{height:42px}
 .hoy-detalle-col{display:grid;gap:12px;min-width:0}
 .hoy-detalle-falta{color:var(--danger)}
 .notas-pedido--vacia{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:4px 0 !important;border:0 !important;background:none !important;color:var(--ink-3);font-size:12.5px}
-.hoy-detalle-accion{position:sticky;bottom:0;z-index:2;background:var(--card);padding:10px 0 2px;margin-top:4px}
+/* Botón siempre a la vista: cubre también el relleno de abajo del panel (si no, el contenido se veía debajo del botón). */
+.hoy-detalle .hoy-detalle-accion{position:sticky;bottom:-22px;z-index:3;background:var(--card);margin:4px -22px -22px;padding:12px 22px 18px;box-shadow:0 -8px 12px -10px rgba(0,0,0,.18)}
+.md-abierto .hoy-detalle-accion{position:static}
 .rh--almacen .pd-kpis .pd-kpi{padding:10px 14px;gap:2px}
 .rh--almacen .pd-kpis .pd-kpi-v{font-size:22px}
 .surtido-barra{display:flex;align-items:center;justify-content:space-between;gap:10px 16px;flex-wrap:wrap}
