@@ -47,58 +47,73 @@ export function Solicitudes() {
     const order = { solicitado: 0, en_proceso: 1, entregado: 2 }
     return order[a.status] - order[b.status] || (a.at < b.at ? 1 : -1)
   })
-  const abiertas = data.filter((r) => r.status !== 'entregado').length
+  const cuenta = { solicitado: 0, en_proceso: 0, entregado: 0 } as Record<ResourceStatus, number>
+  for (const r of data) cuenta[r.status]++
+  const abiertas = cuenta.solicitado + cuenta.en_proceso
+  type Filtro = 'abiertos' | 'entregados' | 'todos'
+  const [filtroSel, setFiltro] = useState<Filtro | null>(null)
+  const filtro: Filtro = filtroSel ?? (abiertas > 0 ? 'abiertos' : 'todos')
+  const visibles = sorted.filter((r) => filtro === 'todos' || (filtro === 'abiertos' ? r.status !== 'entregado' : r.status === 'entregado'))
+  const resumen = abiertas === 0 ? 'Todo entregado. Nada esperando.'
+    : [cuenta.solicitado ? `${cuenta.solicitado} por tomar` : '', cuenta.en_proceso ? `${cuenta.en_proceso} en proceso` : ''].filter(Boolean).join(' · ')
 
   return (
-    <div className="grid" style={{ gap: 16 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-        <div className="eyebrow crumb" style={{ margin: 0 }}>Diseño · Solicitudes y pendientes</div>
-        <button className="btn sm" type="button" style={{ marginLeft: 'auto' }} onClick={() => setNuevo(true)}>
-          <Plus size={14} /> Nuevo pendiente
-        </button>
+    <div className="grid" style={{ gap: 14 }}>
+      <div className="card">
+        <div className="promo-cab">
+          <div>
+            <h4 className="promo-titulo">Diseño · Solicitudes y pendientes</h4>
+            <div className="promo-sub">Lo que el equipo te pide y tus propios proyectos. Toma uno, súbelo cuando esté listo y queda en la Biblioteca.</div>
+          </div>
+          <div className="promo-acciones">
+            <button className="btn btn-primary sm" type="button" onClick={() => setNuevo(true)}><Plus size={14} /> Nuevo pendiente</button>
+          </div>
+        </div>
+        <div className="sol-resumen" data-testid="sol-resumen"><b>{resumen}</b></div>
+        <div className="fchips" style={{ marginTop: 10 }}>
+          <button type="button" className={'fchip' + (filtro === 'abiertos' ? ' on' : '')} onClick={() => setFiltro('abiertos')}>Abiertos · {abiertas}</button>
+          <button type="button" className={'fchip' + (filtro === 'entregados' ? ' on' : '')} onClick={() => setFiltro('entregados')}>Entregados · {cuenta.entregado}</button>
+          <button type="button" className={'fchip' + (filtro === 'todos' ? ' on' : '')} onClick={() => setFiltro('todos')}>Todos · {data.length}</button>
+        </div>
       </div>
 
-      {abiertas > 0 && (
-        <div className="alert" style={{ cursor: 'default' }}>
-          <div className="ico"><Play size={18} /></div>
-          <div className="x"><b>{abiertas} {abiertas === 1 ? 'pendiente abierto' : 'pendientes abiertos'}.</b> Lo que el equipo pidió y tus propios proyectos de diseño.</div>
+      {visibles.length > 0 && (
+        <div className="tasklist sol-lista">
+          {visibles.map((r) => {
+            const m = META[r.status]
+            const propio = r.origin === 'propio'
+            const esImagen = !!r.assetUrl && /\.(png|jpe?g|webp|gif)(\?|$)/i.test(r.assetUrl)
+            return (
+              <div key={r.id} className={'sol-fila sol-' + r.status} data-testid="sol-fila">
+                <div className="sol-cuerpo">
+                  <div className="sol-tit">
+                    <b>{r.title}</b>
+                    <span className={'pill ' + m.pill}>{m.label}</span>
+                    {propio && <span className="pill p-neu" title="Proyecto propio de Diseño"><Sparkles size={11} /> Propio</span>}
+                  </div>
+                  {r.description && <div className="sol-desc">{r.description}</div>}
+                  <div className="sol-meta">{propio ? 'Plan propio' : `Pidió ${r.requestedBy}`} · {fmtDate(r.at)}</div>
+                </div>
+                {r.status === 'entregado' && esImagen && <a href={r.assetUrl} target="_blank" rel="noreferrer" className="sol-mini"><img src={r.assetUrl} alt="" loading="lazy" /></a>}
+                <div className="sol-accion">
+                  {r.status === 'solicitado' && <button className="btn btn-primary sm" type="button" onClick={() => setStatus(r.id, 'en_proceso')}><Play size={14} /> Tomar</button>}
+                  {r.status === 'en_proceso' && (
+                    <label className="btn btn-primary sm" style={{ cursor: 'pointer' }}>
+                      <Upload size={14} /> Subir y entregar
+                      <input type="file" style={{ display: 'none' }} onChange={(e) => onDeliver(r.id, e.target.files?.[0])} />
+                    </label>
+                  )}
+                  {r.status === 'entregado' && (r.assetUrl
+                    ? <a className="btn ghost sm" href={r.assetUrl} target="_blank" rel="noreferrer" download><Eye size={14} /> Ver recurso</a>
+                    : <span className="pill p-ok"><Check size={12} /> Listo</span>)}
+                </div>
+              </div>
+            )
+          })}
         </div>
       )}
-
-      {sorted.map((r) => {
-        const m = META[r.status]
-        const propio = r.origin === 'propio'
-        return (
-          <div key={r.id} className="card">
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontWeight: 600 }}>{r.title}</div>
-                <div style={{ fontSize: 12.5, color: 'var(--ink-3)' }}>{r.description}</div>
-              </div>
-              {propio && <span className="pill p-neu" title="Proyecto propio de Diseño"><Sparkles size={11} /> Propio</span>}
-              <span className={'pill ' + m.pill}>{m.label}</span>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 12, borderTop: '1px solid var(--line)', paddingTop: 12 }}>
-              <span style={{ fontSize: 11.5, color: 'var(--ink-3)' }}>
-                {propio ? 'Plan propio' : `Pidió ${r.requestedBy}`} · {fmtDate(r.at)}
-              </span>
-              <div style={{ marginLeft: 'auto', display: 'flex', gap: 8, alignItems: 'center' }}>
-                {r.status === 'solicitado' && <button className="btn ghost sm" type="button" onClick={() => setStatus(r.id, 'en_proceso')}><Play size={14} /> Tomar</button>}
-                {r.status === 'en_proceso' && (
-                  <label className="btn sm" style={{ cursor: 'pointer' }}>
-                    <Upload size={14} /> Subir y entregar
-                    <input type="file" style={{ display: 'none' }} onChange={(e) => onDeliver(r.id, e.target.files?.[0])} />
-                  </label>
-                )}
-                {r.status === 'entregado' && (r.assetUrl
-                  ? <a className="btn ghost sm" href={r.assetUrl} target="_blank" rel="noreferrer" download><Eye size={14} /> Ver recurso</a>
-                  : <span className="pill p-ok"><Check size={12} /> Listo</span>)}
-              </div>
-            </div>
-          </div>
-        )
-      })}
       {sorted.length === 0 && <Vacio icono="check" titulo="Sin pendientes." pista="Crea uno con “Nuevo pendiente”." accion={<button type="button" className="btn ghost sm" onClick={() => setNuevo(true)}>Nuevo pendiente</button>} />}
+      {sorted.length > 0 && visibles.length === 0 && <div className="card" style={{ fontSize: 13, color: 'var(--ink-3)' }}>Nada en esta vista.</div>}
 
       {nuevo && <NuevoPendiente onCreate={onCrearPendiente} onClose={() => setNuevo(false)} />}
       {toast && <div className="toast show"><Check size={16} /> {toast}</div>}

@@ -69,15 +69,19 @@ export function Flyers({ promociones = [], listar = listarFlyers, guardar = guar
 
   return (
     <div className="card" data-testid="flyers">
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-        <h4 style={{ margin: 0, fontSize: 14, fontWeight: 700 }}>Flyers del portal</h4>
-        <span style={{ fontSize: 12.5, color: 'var(--ink-3)' }}>Las mismas piezas que mandas por WhatsApp e historias, en el Inicio de cada doctor. Vertical (1080 × 1920) se ve mejor.</span>
-        <button className="btn sm" type="button" style={{ marginLeft: 'auto' }} onClick={() => { setForm(VACIO()); setError(null) }} data-testid="flyer-nuevo"><Plus size={14} /> Subir flyer</button>
+      <div className="promo-cab">
+        <div>
+          <h4 className="promo-titulo">Flyers del portal</h4>
+          <div className="promo-sub">Las imágenes que ve cada doctor en su Inicio del portal. Vertical (1080 × 1920) se ve mejor.</div>
+        </div>
+        <div className="promo-acciones">
+          <button className="btn ghost sm" type="button" onClick={() => { setForm(VACIO()); setError(null) }} data-testid="flyer-nuevo"><Plus size={14} /> Poner flyer en el portal</button>
+        </div>
       </div>
       {aviso && <div role="status" className="ms" style={{ color: 'var(--green-deep)', marginTop: 8 }} data-testid="flyer-aviso">{aviso}</div>}
       {error && <div role="alert" className="ms" style={{ color: 'var(--danger)', marginTop: 8 }}>{error}</div>}
       {form && (
-        <div style={{ marginTop: 12, border: '1px solid var(--line)', borderRadius: 12, padding: 12, display: 'grid', gridTemplateColumns: 'minmax(120px, 160px) 1fr', gap: 14 }} data-testid="flyer-form">
+        <div className="promo-form flyer-form" data-testid="flyer-form">
           <div>
             <button type="button" onClick={() => archivoRef.current?.click()} aria-label="Elegir imagen del flyer" data-testid="flyer-elegir"
               style={{ width: '100%', aspectRatio: '9 / 16', border: '1px dashed var(--line)', borderRadius: 12, background: 'var(--surface-2, #f6f8f6)', display: 'grid', placeItems: 'center', overflow: 'hidden', cursor: 'pointer', padding: 0, fontFamily: 'inherit', color: 'var(--ink-3)', fontSize: 12 }}>

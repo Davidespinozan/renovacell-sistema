@@ -4,7 +4,7 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { confirmar } from '../../app/dialogos'   // CALIDAD VISUAL · diálogos del sistema
 import { Cargando } from '../../app/EmptyState'
-import { Plus } from 'lucide-react'
+import { ClipboardPaste, Image as ImageIcon, Plus } from 'lucide-react'
 import { money } from '../../lib/format'
 import { aInterno, aVista, cantidadVista, esMediaCaja, factor, precioVista } from '../../lib/cajas'
 import { useProducts, isActiveProduct } from '../../data/hooks/useProducts'
@@ -135,6 +135,7 @@ export function Promociones({ listar = listarPromociones, guardar = guardarPromo
     const sinProducto = lineas.filter((x) => !x.product_id).length
     setAviso(`Leí ${lineas.length} ${lineas.length === 1 ? 'renglón' : 'renglones'}${sinProducto ? `; ${sinProducto} sin producto emparejado: elígelo en la lista` : ''}${l.sinLeer.length ? `; no entendí: ${l.sinLeer.join(' / ')}` : ''}. Revisa y guarda.`)
   }
+  const nueva = () => { setForm({ ...VACIO(), lineas: [{ product_id: '', min_qty: 1, precio: '' }] }); setPegar(false); setFlyerImg(null) }
   const leerImagen = async (f: File | undefined) => {
     if (!f || leyendo) return
     setLeyendo(true); setError(null); setAviso(null); setPegar(false); setForm(null)
@@ -154,16 +155,18 @@ export function Promociones({ listar = listarPromociones, guardar = guardarPromo
   return (
     <div className="grid" style={{ gap: 14 }} data-testid="promociones">
       <div className="card">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-          <h4 style={{ margin: 0, fontSize: 14, fontWeight: 700 }}>Promociones</h4>
-          <span style={{ fontSize: 12.5, color: 'var(--ink-3)' }}>Varios productos, un periodo. Se aplican solas en el portal, la caja y el chat mientras duran; nunca se cobra más que el precio normal del cliente.</span>
-          <div className="promo-acciones" style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
+        <div className="promo-cab">
+          <div>
+            <h4 className="promo-titulo">Promociones</h4>
+            <div className="promo-sub">Precios especiales por unos días. Se aplican solos en el portal, la caja y el chat; nunca cobran más que el precio normal del cliente.</div>
+          </div>
+          <div className="promo-acciones">
             <label className="btn ghost sm" style={{ cursor: leyendo ? 'wait' : 'pointer' }} data-testid="promo-flyer">
-              {leyendo ? 'Leyendo flyer…' : 'Subir flyer'}
+              {leyendo ? 'Leyendo flyer…' : 'Leer de un flyer'}
               <input type="file" accept="image/jpeg,image/png,image/webp" hidden disabled={leyendo} onChange={(e) => { void leerImagen(e.target.files?.[0]); e.target.value = '' }} data-testid="promo-flyer-input" />
             </label>
             <button className="btn ghost sm" type="button" onClick={() => { setPegar((v) => !v); setForm(null); setFlyerImg(null) }} data-testid="promo-pegar">Pegar texto</button>
-            <button className="btn sm" type="button" onClick={() => { setForm(VACIO()); setPegar(false); setFlyerImg(null) }} data-testid="promo-nueva"><Plus size={14} /> Nueva promoción</button>
+            <button className="btn btn-primary sm" type="button" onClick={nueva} data-testid="promo-nueva"><Plus size={14} /> Nueva promoción</button>
           </div>
         </div>
         {aviso && <div role="status" className="ms" style={{ color: 'var(--green-deep)', marginTop: 8 }} data-testid="promo-aviso">{aviso}</div>}
@@ -175,7 +178,7 @@ export function Promociones({ listar = listarPromociones, guardar = guardarPromo
           </div>
         )}
         {form && (
-          <div style={{ marginTop: 12, border: '1px solid var(--line)', borderRadius: 12, padding: 12, display: 'grid', gap: 10 }} data-testid="promo-form">
+          <div className="promo-form" data-testid="promo-form">
             <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: 8 }}>
               <label style={{ fontSize: 12 }}>Nombre<input style={input} value={form.nombre} onChange={(e) => setForm({ ...form, nombre: e.target.value })} aria-label="Nombre de la promoción" /></label>
               <label style={{ fontSize: 12 }}>Desde<input style={input} type="date" value={form.desde} onChange={(e) => setForm({ ...form, desde: e.target.value })} aria-label="Desde" /></label>
@@ -198,9 +201,10 @@ export function Promociones({ listar = listarPromociones, guardar = guardarPromo
               </div>
             )}
             <div>
-              <div style={{ display: 'grid', gridTemplateColumns: '2.2fr 0.8fr 1fr 1fr auto', gap: 8, fontSize: 10.5, color: 'var(--ink-3)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.04em', marginBottom: 4 }}>
+              {form.lineas.length === 0 && <div className="promo-sin-lineas">Agrega los productos de la promoción con su precio especial.</div>}
+              {form.lineas.length > 0 && <div style={{ display: 'grid', gridTemplateColumns: '2.2fr 0.8fr 1fr 1fr auto', gap: 8, fontSize: 10.5, color: 'var(--ink-3)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.04em', marginBottom: 4 }}>
                 <span>Producto</span><span>Desde (pzas)</span><span>Precio promo</span><span>Precio normal</span><span />
-              </div>
+              </div>}
               <div style={{ display: 'grid', gap: 6 }}>
                 {form.lineas.map((l, i) => {
                   const normal = l.product_id ? precioNormal(l.product_id) : null
@@ -234,7 +238,22 @@ export function Promociones({ listar = listarPromociones, guardar = guardarPromo
       </div>
 
       {lista === null ? <Cargando /> : lista.length === 0 ? (
-        <div className="card" style={{ fontSize: 13, color: 'var(--ink-3)' }}>Sin promociones todavía. Crea una o pega el texto del proveedor.</div>
+        <div className="card promo-vacio" data-testid="promo-vacio">
+          <b>Todavía no hay promociones</b>
+          <span className="promo-sub">Tres formas de crear una; el sistema propone y tú revisas antes de guardar.</span>
+          <div className="promo-vias">
+            <label className="promo-via" style={{ cursor: leyendo ? 'wait' : 'pointer' }}>
+              <ImageIcon size={18} /><b>Leer de un flyer</b><span>Sube la imagen del proveedor y se leen productos, precios y fechas.</span>
+              <input type="file" accept="image/jpeg,image/png,image/webp" hidden disabled={leyendo} onChange={(e) => { void leerImagen(e.target.files?.[0]); e.target.value = '' }} />
+            </label>
+            <button type="button" className="promo-via" onClick={() => { setPegar(true); setForm(null); setFlyerImg(null) }}>
+              <ClipboardPaste size={18} /><b>Pegar texto</b><span>Copia el mensaje del proveedor tal cual y se convierte en promoción.</span>
+            </button>
+            <button type="button" className="promo-via" onClick={nueva}>
+              <Plus size={18} /><b>Capturar a mano</b><span>Elige productos, precio especial y desde cuántas piezas aplica.</span>
+            </button>
+          </div>
+        </div>
       ) : lista.map((p) => (
         <div key={p.id} className="card" data-testid={`promo-${p.id}`} style={{ opacity: p.estado === 'vencida' || p.estado === 'inactiva' ? 0.75 : 1 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>

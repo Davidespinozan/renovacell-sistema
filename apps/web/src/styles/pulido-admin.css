@@ -319,3 +319,51 @@ input.sw-in{height:42px}
 .ex-det{padding:0 16px 14px 16px;font-size:13px;color:var(--ds-text-2)}
 .ex-det p{margin:0 0 6px}
 .ex-resp{margin-top:8px;padding:10px 12px;border-radius:var(--ds-r);background:var(--ds-subtle);color:var(--ds-ink);line-height:1.5}
+
+/* Conocimiento de producto (15 dic): una fila por producto; presentaciones dentro, heredan la ficha. */
+.kn-grupo{border-bottom:1px solid var(--line)}
+.kn-grupo:last-of-type{border-bottom:0}
+.kn-fila{display:flex;align-items:center;gap:10px;padding:10px 12px}
+.kn-fila--sel{background:color-mix(in srgb,var(--green) 8%,transparent)}
+.kn-fila-btn{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;text-align:left;background:none;border:0;padding:0;cursor:pointer;color:inherit;font:inherit}
+.kn-nombre{font-weight:600;font-size:14px}
+.kn-hijos{display:flex;flex-direction:column;padding:0 12px 10px 28px;gap:2px}
+.kn-hijo{display:flex;justify-content:space-between;gap:10px;align-items:baseline;text-align:left;background:none;border:0;border-left:2px solid var(--line);padding:7px 10px;cursor:pointer;color:inherit;font:inherit;font-size:13.5px}
+.kn-hijo:hover{border-left-color:var(--green)}
+.kn-hereda{margin:6px 0 4px;padding:8px 12px;border-radius:10px;background:color-mix(in srgb,var(--green) 8%,transparent);font-size:13px}
+.kn-link{background:none;border:0;padding:0;color:var(--green-deep);font:inherit;font-weight:600;text-decoration:underline;cursor:pointer}
+
+/* Promociones y Flyers (15 dic): cabecera limpia, vacío con las 3 formas, formulario con el diseño del sistema. */
+.promo-cab{display:flex;align-items:flex-start;gap:14px;flex-wrap:wrap}
+.promo-cab > div:first-child{flex:1;min-width:240px}
+.promo-titulo{margin:0;font-size:16px;font-weight:700}
+.promo-sub{font-size:13px;color:var(--ink-3);margin-top:2px;max-width:70ch}
+.promo-acciones{display:flex;gap:8px;flex-wrap:wrap}
+.promo-form{margin-top:14px;border:1px solid var(--line);border-radius:14px;padding:16px;display:grid;gap:12px;background:var(--bg-2,#fafbfa)}
+.promo-form.flyer-form{grid-template-columns:minmax(120px,160px) 1fr;gap:16px}
+.promo-form label{font-size:12.5px;font-weight:600;color:var(--ink-2,inherit);display:grid;gap:5px}
+.promo-form input:not([type=checkbox]):not([type=radio]),.promo-form select,.promo-form textarea{min-height:42px;border-radius:12px !important;background:var(--card,#fff)}
+.promo-form input:focus,.promo-form select:focus,.promo-form textarea:focus{border-color:var(--green) !important;box-shadow:0 0 0 3px color-mix(in srgb,var(--green) 18%,transparent)}
+.promo-form label:has(> input[type=checkbox]),.promo-form label:has(> input[type=radio]){display:inline-flex;align-items:center;gap:6px;font-weight:500}
+.promo-sin-lineas{font-size:13px;color:var(--ink-3);padding:10px 0}
+.promo-vacio{display:grid;gap:4px}
+.promo-vias{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-top:10px}
+.promo-via{display:grid;gap:4px;text-align:left;border:1px solid var(--line);border-radius:14px;padding:14px;background:var(--card,#fff);color:inherit;font:inherit;cursor:pointer;transition:border-color .15s,box-shadow .15s}
+.promo-via:hover{border-color:var(--green);box-shadow:0 2px 10px rgba(0,0,0,.05)}
+.promo-via svg{color:var(--green-deep)}
+.promo-via span{font-size:12.5px;color:var(--ink-3)}
+@media (max-width:640px){.promo-form.flyer-form{grid-template-columns:1fr}}
+
+/* Diseño · solicitudes (15 dic): sin banner rojo; resumen + filtros y una lista compacta. */
+.sol-resumen{margin-top:10px;font-size:14px}
+.sol-fila{display:flex;align-items:center;gap:14px;padding:14px 16px;border-bottom:1px solid var(--line)}
+.sol-fila:last-child{border-bottom:0}
+.sol-fila.sol-solicitado{box-shadow:inset 3px 0 0 var(--warn,#b45309)}
+.sol-fila.sol-en_proceso{box-shadow:inset 3px 0 0 var(--green)}
+.sol-cuerpo{flex:1;min-width:0;display:grid;gap:3px}
+.sol-tit{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.sol-desc{font-size:13px;color:var(--ink-2,inherit);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.sol-meta{font-size:12px;color:var(--ink-3)}
+.sol-mini img{width:48px;height:48px;object-fit:cover;border-radius:10px;border:1px solid var(--line);display:block}
+.sol-accion{flex:none}
+@media (max-width:640px){.sol-fila{flex-wrap:wrap}.sol-accion{width:100%}.sol-accion .btn{width:100%;justify-content:center}}

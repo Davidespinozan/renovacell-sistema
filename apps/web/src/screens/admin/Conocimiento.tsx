@@ -5,7 +5,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { confirmar as confirmarDlg, pedirTexto } from '../../app/dialogos'   // CALIDAD VISUAL · diálogos del sistema
 import { Cargando } from '../../app/EmptyState'
-import { conocimiento as clientePorDefecto, SECCIONES, TIPOS_FUENTE, type ClienteConocimiento, type Cobertura, type Fuente, type Version, type Claim } from '../../data/ops/conocimiento'
+import { conocimiento as clientePorDefecto, SECCIONES, TIPOS_FUENTE, type ClienteConocimiento, type Cobertura, type Fuente, agruparCobertura, filtrarGrupos, resumenCobertura, aprobadasEfectivas, type Version, type Claim } from '../../data/ops/conocimiento'
 
 const input: React.CSSProperties = { width: '100%', padding: '9px 11px', border: '1px solid var(--line, #e5e7eb)', borderRadius: 10, fontFamily: 'inherit', fontSize: 14, background: 'var(--card, #fff)', color: 'inherit' }
 const sutil: React.CSSProperties = { fontSize: 12, color: 'var(--ink-3, #667)' }
@@ -43,11 +43,13 @@ export function Conocimiento({ cliente = clientePorDefecto }: { cliente?: Client
   }, [cliente])
   useEffect(() => { void cargar() }, [cargar])
 
-  const lista = useMemo(() => {
-    const q = filtro.trim().toLowerCase()
-    return cobertura.filter((c) => (!q || c.nombre.toLowerCase().includes(q) || (c.familia ?? '').toLowerCase().includes(q) || (c.categoria ?? '').toLowerCase().includes(q)) && (!soloFaltantes || c.aprobadas.length === 0))
-  }, [cobertura, filtro, soloFaltantes])
-  const resumen = useMemo(() => ({ total: cobertura.length, conAlgo: cobertura.filter((c) => c.aprobadas.length > 0).length, conBorrador: cobertura.filter((c) => c.borradores.length > 0).length }), [cobertura])
+  const grupos = useMemo(() => agruparCobertura(cobertura), [cobertura])
+  const lista = useMemo(() => filtrarGrupos(grupos, filtro, soloFaltantes), [grupos, filtro, soloFaltantes])
+  const resumen = useMemo(() => resumenCobertura(grupos), [grupos])
+  const [abiertos, setAbiertos] = useState<Set<string>>(new Set())
+  const [mostrar, setMostrar] = useState(25)
+  const alternar = (id: string) => setAbiertos((a) => { const n = new Set(a); if (n.has(id)) n.delete(id); else n.add(id); return n })
+  const padreDe = (c: Cobertura) => (c.padre ? cobertura.find((x) => x.product_id === c.padre) ?? null : null)
 
   const abrir = async (p: Cobertura) => { setSel(p); setEditor(null); setClaims([]); setAviso(null); await cargarVersiones(p) }
   const refrescar = async () => { await cargar(); if (sel) { const s = cobertura.find((c) => c.product_id === sel.product_id); await cargarVersiones(s ?? sel) } }
@@ -125,26 +127,57 @@ export function Conocimiento({ cliente = clientePorDefecto }: { cliente?: Client
       {error && <div role="alert" style={{ marginTop: 12, padding: '8px 12px', borderRadius: 8, background: '#fef2f2', color: '#991b1b', fontSize: 13 }}>{error}</div>}
       {aviso && <div style={{ marginTop: 12, padding: '8px 12px', borderRadius: 8, background: '#f0fdf4', color: '#166534', fontSize: 13 }}>{aviso}</div>}
       <div style={{ display: 'flex', gap: 16, marginTop: 12, ...sutil }} data-testid="resumen">
-        <span>Productos: <b>{resumen.total}</b></span><span>Con algo aprobado: <b>{resumen.conAlgo}</b></span><span>Con borradores: <b>{resumen.conBorrador}</b></span>
+        <span>Productos: <b>{resumen.productos}</b></span><span>Presentaciones: <b>{resumen.presentaciones}</b> <span style={{ fontWeight: 400 }}>(usan la ficha de su producto)</span></span><span>Con ficha aprobada: <b>{resumen.conFicha}</b></span><span>Con borradores: <b>{resumen.conBorrador}</b></span>
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: sel ? 'minmax(260px, 1fr) 2fr' : '1fr', gap: 16, marginTop: 16 }}>
         <section>
           <div style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
-            <input style={input} placeholder="Buscar producto, familia o categoría" value={filtro} onChange={(e) => setFiltro(e.target.value)} />
-            <label style={{ ...sutil, whiteSpace: 'nowrap', display: 'flex', alignItems: 'center', gap: 6 }}><input type="checkbox" checked={soloFaltantes} onChange={(e) => setSoloFaltantes(e.target.checked)} /> Sin aprobadas</label>
+            <input style={input} placeholder="Buscar producto, presentación, familia o categoría" value={filtro} onChange={(e) => setFiltro(e.target.value)} />
+            <label style={{ ...sutil, whiteSpace: 'nowrap', display: 'flex', alignItems: 'center', gap: 6 }}><input type="checkbox" checked={soloFaltantes} onChange={(e) => setSoloFaltantes(e.target.checked)} /> Sin ficha</label>
           </div>
           {cargando && <Cargando plano />}
-          <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 560, overflow: 'auto' }}>
-            {lista.map((c) => (
-              <li key={c.product_id}>
-                <button type="button" onClick={() => void abrir(c)} data-testid="producto-item" style={{ width: '100%', textAlign: 'left', padding: '8px 10px', borderRadius: 10, border: '1px solid ' + (sel?.product_id === c.product_id ? 'var(--green)' : 'var(--line, #e5e7eb)'), background: 'var(--card, #fff)', cursor: 'pointer' }}>
-                  <div style={{ fontWeight: 600, fontSize: 14 }}>{c.nombre}{c.es_padre ? ' · con varias presentaciones' : ''}</div>
-                  <div style={sutil}>{[c.categoria, c.familia].filter(Boolean).join(' · ')} — {c.aprobadas.length} aprobadas{c.borradores.length ? `, ${c.borradores.length} borrador${c.borradores.length > 1 ? 'es' : ''}` : ''}</div>
-                </button>
-              </li>
-            ))}
-          </ul>
+          <div className="tasklist" data-testid="lista-productos">
+            {lista.slice(0, filtro || soloFaltantes ? lista.length : mostrar).map(({ prod: c, hijos }) => {
+              const abierto = abiertos.has(c.product_id) || ((!!filtro.trim() || soloFaltantes) && hijos.length > 0 && hijos.length < 8)
+              const total = cobertura.filter((x) => x.padre === c.product_id).length
+              return (
+                <div key={c.product_id} className="kn-grupo">
+                  <div className={'kn-fila' + (sel?.product_id === c.product_id ? ' kn-fila--sel' : '')}>
+                    <button type="button" className="kn-fila-btn" onClick={() => void abrir(c)} data-testid="producto-item">
+                      <span className="kn-nombre">{c.nombre}</span>
+                      <span style={sutil}>{[c.categoria, c.familia && c.familia !== c.nombre ? c.familia : null].filter(Boolean).join(' · ')}</span>
+                    </button>
+                    <span className={'pill ' + (c.aprobadas.length ? 'p-ok' : c.borradores.length ? 'p-warn' : '')} data-testid="estado-ficha">
+                      {c.aprobadas.length ? `${c.aprobadas.length} secciones aprobadas` : c.borradores.length ? `${c.borradores.length} en borrador` : 'Sin ficha'}
+                    </span>
+                    {total > 0 && (
+                      <button type="button" className="btn ghost sm" onClick={() => alternar(c.product_id)} aria-expanded={abierto} data-testid="ver-presentaciones">
+                        {total} presentaci{total === 1 ? 'ón' : 'ones'} {abierto ? '▴' : '▾'}
+                      </button>
+                    )}
+                  </div>
+                  {abierto && hijos.length > 0 && (
+                    <div className="kn-hijos" data-testid="presentaciones">
+                      {hijos.map((h) => {
+                        const ef = aprobadasEfectivas(h, c)
+                        return (
+                          <button key={h.product_id} type="button" className={'kn-hijo' + (sel?.product_id === h.product_id ? ' kn-fila--sel' : '')} onClick={() => void abrir(h)} data-testid="presentacion-item">
+                            <span>{h.nombre}</span>
+                            <span style={sutil}>{h.aprobadas.length ? `${h.aprobadas.length} propias + usa la del producto` : ef.length ? 'Usa la ficha del producto' : 'Sin ficha'}{h.borradores.length ? ` · ${h.borradores.length} en borrador` : ''}</span>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+            {!cargando && lista.length === 0 && <div className="task" style={sutil}>Nada coincide con la búsqueda.</div>}
+            {!filtro && !soloFaltantes && lista.length > mostrar && (
+              <button type="button" className="rh-mas" onClick={() => setMostrar(lista.length)} data-testid="ver-mas-productos">Ver los {lista.length - mostrar} restantes</button>
+            )}
+          </div>
         </section>
 
         {sel && (
@@ -156,7 +189,10 @@ export function Conocimiento({ cliente = clientePorDefecto }: { cliente?: Client
                 <button type="button" className="btn ghost sm" onClick={() => { setSel(null); setEditor(null) }}>Cerrar</button>
               </span>
             </div>
-            <div style={{ ...sutil, margin: '4px 0 12px' }}>Falta lo general: {(sel.faltantes_t0 ?? []).map(etiquetaSeccion).join(', ') || 'nada'} · Falta lo técnico: {(sel.faltantes_t1 ?? []).map(etiquetaSeccion).join(', ') || 'nada'}</div>
+            {padreDe(sel) && (
+              <div className="kn-hereda" data-testid="aviso-hereda">Esta presentación usa la ficha de <button type="button" className="kn-link" onClick={() => { const p = padreDe(sel); if (p) void abrir(p) }}>{padreDe(sel)!.nombre}</button>{padreDe(sel)!.aprobadas.length ? ` (${padreDe(sel)!.aprobadas.length} secciones aprobadas)` : ' (todavía sin aprobar)'}. Aquí solo escribe lo que sea distinto en esta presentación.</div>
+            )}
+            <div style={{ ...sutil, margin: '4px 0 12px' }}>Falta lo general: {(sel.faltantes_t0 ?? []).filter((k) => !(padreDe(sel)?.aprobadas ?? []).includes(k)).map(etiquetaSeccion).join(', ') || 'nada'} · Falta lo técnico: {(sel.faltantes_t1 ?? []).filter((k) => !(padreDe(sel)?.aprobadas ?? []).includes(k)).map(etiquetaSeccion).join(', ') || 'nada'}</div>
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
               {SECCIONES.map((s) => <button key={s.key} type="button" className="btn ghost sm" onClick={() => nuevaSeccion(s.key)} data-testid={`nueva-${s.key}`}>+ {s.label} <span style={sutil}>{nivelHumano(s.nivel)}</span></button>)}
             </div>

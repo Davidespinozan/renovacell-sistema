@@ -36,7 +36,46 @@ export const TEMAS_EMPRESA: { key: string; label: string; ayuda: string }[] = [
 export interface VersionEmpresa { id: string; tema: string; titulo: string; version: number; rev: number; estado: EstadoConocimiento; audiencia: string; contenido: string; source_id: string | null; importado_de: string | null; created_at: string; approved_at: string | null }
 export const tieneMarcaPendiente = (t: string) => /\[COMPLETAR/i.test(t)
 
-export interface Cobertura { product_id: string; nombre: string; familia: string | null; categoria: string | null; es_padre: boolean; aprobadas: string[]; borradores: string[]; faltantes_t0: string[] | null; faltantes_t1: string[] | null }
+export interface Cobertura { product_id: string; nombre: string; familia: string | null; categoria: string | null; es_padre: boolean; aprobadas: string[]; borradores: string[]; faltantes_t0: string[] | null; faltantes_t1: string[] | null; padre?: string | null }
+
+// Una familia en pantalla: el producto (padre o suelto) y sus presentaciones. Las presentaciones heredan lo que el padre
+// tenga aprobado (fichas por familia); lo propio de la presentación manda.
+export interface GrupoCobertura { prod: Cobertura; hijos: Cobertura[] }
+export const aprobadasEfectivas = (c: Cobertura, padre?: Cobertura | null): string[] =>
+  [...new Set([...(c.aprobadas ?? []), ...(padre?.aprobadas ?? [])])].sort()
+
+export function agruparCobertura(cob: Cobertura[]): GrupoCobertura[] {
+  const porId = new Map(cob.map((c) => [c.product_id, c]))
+  const grupos = new Map<string, GrupoCobertura>()
+  for (const c of cob) if (!c.padre || !porId.has(c.padre)) grupos.set(c.product_id, { prod: c, hijos: [] })
+  for (const c of cob) if (c.padre && porId.has(c.padre)) grupos.get(c.padre)!.hijos.push(c)
+  return [...grupos.values()]
+}
+
+// Filtra por texto (producto, familia, categoría o cualquier presentación) y «sin ficha» (nada aprobado, ni heredado).
+export function filtrarGrupos(grupos: GrupoCobertura[], q: string, soloSinFicha: boolean): GrupoCobertura[] {
+  const t = q.trim().toLowerCase()
+  const coincide = (c: Cobertura) => !t || c.nombre.toLowerCase().includes(t) || (c.familia ?? '').toLowerCase().includes(t) || (c.categoria ?? '').toLowerCase().includes(t)
+  const out: GrupoCobertura[] = []
+  for (const g of grupos) {
+    const sinFicha = (c: Cobertura) => aprobadasEfectivas(c, c === g.prod ? null : g.prod).length === 0
+    const padreOk = coincide(g.prod)
+    let hijos = padreOk ? g.hijos : g.hijos.filter(coincide)
+    if (soloSinFicha) hijos = hijos.filter(sinFicha)
+    const padreCuenta = padreOk && (!soloSinFicha || sinFicha(g.prod))
+    if (padreCuenta || hijos.length) out.push({ prod: g.prod, hijos })
+  }
+  return out
+}
+
+export function resumenCobertura(grupos: GrupoCobertura[]) {
+  return {
+    productos: grupos.length,
+    presentaciones: grupos.reduce((n, g) => n + g.hijos.length, 0),
+    conFicha: grupos.filter((g) => g.prod.aprobadas.length > 0).length,
+    conBorrador: grupos.filter((g) => g.prod.borradores.length > 0 || g.hijos.some((h) => h.borradores.length > 0)).length,
+  }
+}
 export interface Version { id: string; seccion: string; nivel: Nivel; version: number; rev: number; estado: EstadoConocimiento; audiencia: string; contenido: string; datos: unknown; source_id: string | null; fuente: string | null; importado_de: string | null; created_at: string; approved_at: string | null; retired_at: string | null; retired_reason: string | null }
 export interface Fuente { id: string; tipo: string; referencia: string; documento_url: string | null; version: string | null; captured_at: string; notas: string | null }
 export interface Claim { tipo: 'prohibido' | 'requiere_aprobacion' | 'disclaimer'; patron: string; motivo: string }
