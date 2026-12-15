@@ -33,8 +33,10 @@ interface Abierto { id: string; nombre: string }
 const peligro = { background: 'var(--danger-bg)', borderColor: 'var(--danger-line)', color: 'var(--danger)' }
 const tenue = { fontSize: 12.5, color: 'var(--ink-3)' }
 
-export function DirectorioVentas({ title, conCartera, clienteCartera = carteraPorDefecto, buscador: buscadorInyectado, cliente360, vistaInicial }: {
+export function DirectorioVentas({ title, conCartera, clienteCartera = carteraPorDefecto, buscador: buscadorInyectado, cliente360, vistaInicial, accion }: {
   vistaInicial?: Vista
+  /** 15 dic 2026: botón de la pantalla (p. ej. «Nuevo cliente») en la misma fila que «Mi cartera · Buscar en todos». */
+  accion?: React.ReactNode
   title: string
   conCartera: boolean
   clienteCartera?: ClienteCartera
@@ -122,11 +124,15 @@ export function DirectorioVentas({ title, conCartera, clienteCartera = carteraPo
       </Hoja>
       <div className="eyebrow crumb">{title} · Directorio comercial</div>
 
-      {conCartera && (
-        <div className="seg" style={{ alignSelf: 'flex-start' }}>
-          {([['cartera', 'Mi cartera'], ['all', 'Buscar en todos']] as const).map(([k, lbl]) => (
-            <button key={k} type="button" className={vista === k ? 'active' : undefined} aria-pressed={vista === k} onClick={() => setVista(k)} data-testid={`vista-${k}`}>{lbl}</button>
-          ))}
+      {(conCartera || accion) && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          {conCartera && <div className="seg">
+            {([['cartera', 'Mi cartera'], ['all', 'Buscar en todos']] as const).map(([k, lbl]) => (
+              <button key={k} type="button" className={vista === k ? 'active' : undefined} aria-pressed={vista === k} onClick={() => setVista(k)} data-testid={`vista-${k}`}
+                title={k === 'cartera' ? 'Clientes asignados a ti por Dirección (asignación vigente)' : undefined}>{lbl}</button>
+            ))}
+          </div>}
+          {accion && <span style={{ marginLeft: 'auto' }}>{accion}</span>}
         </div>
       )}
 
@@ -181,7 +187,6 @@ export function DirectorioVentas({ title, conCartera, clienteCartera = carteraPo
 
       {vista === 'cartera' && (
         <>
-          <div style={{ ...tenue, marginTop: -8 }} data-testid="cartera-explicacion">Clientes asignados a ti por Dirección (asignación vigente).</div>
           <div style={{ display: 'flex', gap: 8 }}>
             <label className="searchbox op-search">
               <Search aria-hidden />

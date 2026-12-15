@@ -47,7 +47,7 @@ describe('CARTERA-P1 · Mi cartera (vigente)', () => {
     fireEvent.click(screen.getByTestId('vista-cartera'))
     await waitFor(() => expect(filas()).toHaveLength(1))
     expect(filas()[0]).toHaveTextContent('david espinoza'); expect(within(filas()[0]).queryByTestId('marca-asignado')).toBeNull()   // en «Mi cartera» todos son asignados
-    expect(screen.getByTestId('cartera-explicacion')).toHaveTextContent('asignados a ti por Dirección')
+    expect(screen.getByTestId('vista-cartera')).toHaveAttribute('title', expect.stringContaining('asignados a ti por Dirección'))   // 15 dic: la explicación va en el botón, no en una línea aparte
   })
   it('también por PERFIL cuando la asignación no trae id de cliente', async () => {
     const f = carteraFalsa([{ profile_id: 'P-DAVID', customer_id: null }])

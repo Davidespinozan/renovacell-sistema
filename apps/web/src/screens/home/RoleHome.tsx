@@ -260,14 +260,13 @@ export function HomeVendedor() {
 function BandaProspectar() {
   const [abierto, setAbierto] = useState(false)
   return (
-    <div className="card" style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', padding: '12px 16px' }} data-testid="home-prospectar">
-      <div style={{ flex: 1, minWidth: 200 }}>
-        <b style={{ display: 'block' }}>¿Conseguiste un cliente nuevo?</b>
-        <span style={{ fontSize: 12.5, color: 'var(--ink-3)' }}>Regístralo con su nombre y celular y mándale su primer WhatsApp desde aquí.</span>
-      </div>
-      <button type="button" className="btn" onClick={() => setAbierto(true)} data-testid="home-prospectar-abrir">＋ Prospectar</button>
+    <section className="rh-sec rh-prospectar" data-testid="home-prospectar">
+      {/* 15 dic 2026 (David, «estos pueden mejorar»): mismo encabezado que los otros recuadros y botón chico. */}
+      <div className="rh-sec-h"><h3>¿Cliente nuevo?</h3></div>
+      <span className="rh-prospectar-d">Regístralo con nombre y celular y mándale su primer WhatsApp.</span>
+      <button type="button" className="btn sm" onClick={() => setAbierto(true)} data-testid="home-prospectar-abrir">＋ Prospectar</button>
       <Prospectar abierto={abierto} onCerrar={() => setAbierto(false)} />
-    </div>
+    </section>
   )
 }
 

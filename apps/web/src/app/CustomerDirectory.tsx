@@ -32,13 +32,13 @@ const EXPLICACION: Record<VistaCartera, string> = {
   historica: 'Registros heredados de Odoo según la equivalencia de vendedor que autorizó Dirección. Son de consulta: no son asignaciones vigentes.',
 }
 
-type Props = { title: string; scope: VistaCartera; carteraToggle?: boolean; clienteCartera?: ClienteCartera }
+type Props = { title: string; scope: VistaCartera; carteraToggle?: boolean; clienteCartera?: ClienteCartera; accion?: React.ReactNode }
 
 // SEC-C4-B4 · Solo Dirección monta el directorio completo (y lo descarga). Ventas, y cualquier otro rol que llegue
 // aquí, recibe la vista de descubrimiento mínimo: buscador seguro + su cartera; nunca la precarga de customers.
 export function CustomerDirectory(props: Props) {
   const { role } = useRole()
-  if (role !== 'admin') return <DirectorioVentas title={props.title} conCartera={!!props.carteraToggle} clienteCartera={props.clienteCartera} />
+  if (role !== 'admin') return <DirectorioVentas title={props.title} conCartera={!!props.carteraToggle} clienteCartera={props.clienteCartera} accion={props.accion} />
   return <DirectorioDireccion {...props} />
 }
 

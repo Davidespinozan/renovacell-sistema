@@ -13,14 +13,12 @@ export function Clientes() {
   const [registrando, setRegistrando] = useState(false)
   return (
     <div className="grid" style={{ gap: 16 }}>
-      {/* NUEVO PROSPECTO · registrar a alguien que la vendedora consiguió por su cuenta */}
-      {/* PROSPECTAR (23 nov 2026) · mismo flujo que en Inicio: registrar y mandarle su primer WhatsApp en un paso */}
-      <div className="card prospecto-card">
-        <button type="button" className="btn" onClick={() => setRegistrando(true)} data-testid="clientes-nuevo-prospecto">＋ Nuevo cliente</button>
-        <Prospectar abierto={registrando} onCerrar={() => setRegistrando(false)} />
-      </div>
+      {/* NUEVO PROSPECTO · 15 dic 2026 (David: «abarca toda una hilera, es innecesario»): el botón va en la fila de
+          «Mi cartera · Buscar en todos», no en un recuadro propio. */}
+      <Prospectar abierto={registrando} onCerrar={() => setRegistrando(false)} />
       <PorVerificar />
-      <CustomerDirectory title="Clientes" scope="all" carteraToggle />
+      <CustomerDirectory title="Clientes" scope="all" carteraToggle
+        accion={<button type="button" className="btn sm" onClick={() => setRegistrando(true)} data-testid="clientes-nuevo-prospecto">＋ Nuevo cliente</button>} />
       {/* UX MODERNO · la herramienta de clasificar va después de la lista (antes estorbaba arriba) */}
       <ClasificarCartera />
     </div>
