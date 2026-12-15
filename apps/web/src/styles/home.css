@@ -414,6 +414,13 @@ div.pd-kpi{cursor:default}div.pd-kpi:hover{transform:none;border-color:var(--lin
 .rh-hello-ladocol .pd-kpi--dang .pd-kpi-t{color:#FFB4B4 !important}
 @media (max-width:900px){.rh .rh-hello.rh-hello--lado{flex-wrap:wrap}.rh .rh-hello.rh-hello--lado .rh-hello-t{max-width:none}.rh-hello-ladocol{flex-basis:100%}.rh-hello-ladocol .pd-kpis{grid-template-columns:repeat(auto-fit,minmax(110px,1fr))}}
 /* 15 dic 2026 (David): Inicio de Ventas en una franja como Almacén — 4 cifras, botones bajo el saludo. */
+.rh-hello-ladocol .pd-kpi-cambio{display:none !important}
+.rh-hello-ladocol .pd-kpi-t{text-transform:none !important;letter-spacing:0 !important;font-size:12px !important;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;max-width:100%}
+.rh-hello-ladocol .pd-kpi{justify-content:flex-start;text-align:left;align-items:flex-start;min-width:0}
+.rh-hello-ladocol .pd-barra{margin-top:6px;width:100%}
+.rh-hello-ladocol .pd-kpi-sub{color:inherit}
+.rh-hello-ladocol .pd-kpi-sub--link{color:#fff;text-decoration:underline;text-underline-offset:2px}
+.rh-hello-ladocol .pd-barra{background:rgba(255,255,255,.18)}
 .rh-hello-ladocol .pd-kpis.pd-kpis--4{grid-template-columns:repeat(4,minmax(0,1fr))}
 .rh-hello-ladocol [data-testid="pv-comision-cuando"]{display:none}
 .rh .rh-hello.rh-hello--lado .rh-hello-extra{margin-top:8px}
@@ -462,3 +469,7 @@ div.pd-kpi{cursor:default}div.pd-kpi:hover{transform:none;border-color:var(--lin
 .mas-menu > summary::-webkit-details-marker{display:none}
 .mas-menu-pop{position:absolute;right:0;top:calc(100% + 6px);z-index:20;display:grid;gap:4px;min-width:170px;padding:8px;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:var(--ux-shadow-pop, var(--ds-shadow))}
 .mas-menu-pop .btn{justify-content:flex-start;width:100%}
+.rh-hello-ladocol .pd-kpi > *{max-width:100%;min-width:0}
+.rh-hello-ladocol .pd-kpi-p{display:block}
+.rh-hello-ladocol .pd-kpi-sub{display:block;text-align:left;overflow:hidden}
+.rh-hello-ladocol .pd-kpi-p .pd-kpi-sub{display:inline}

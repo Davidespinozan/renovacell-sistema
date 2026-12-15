@@ -454,11 +454,12 @@ export function HomeDireccion() {
     <div className="rh" data-testid="home-direccion">
       {fuentes}
       <Bienvenida nombre={user?.name ?? ''} avatarUrl={user?.avatarUrl} titulo={saludo(user?.name)} etiqueta="Panel de Dirección" panel
+        lado={<PanelDireccion onVer={verDesdePanel} parte="kpis" />}
         detalle={interv.length ? `${interv.length} solicitud${interv.length === 1 ? '' : 'es'} comercial${interv.length === 1 ? '' : 'es'} requiere${interv.length === 1 ? '' : 'n'} tu intervención.` : urgentes ? 'Hay pendientes críticos en tu bandeja.' : 'Nada comercial requiere tu intervención ahora.'}>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><BotonCotizar /><button type="button" className="btn ghost rh-vender" onClick={() => setScreen('caja')} data-testid="dir-punto-venta"><Icon name="store" /> Punto de venta</button></div>
       </Bienvenida>
       {/* PANEL DE DIRECCIÓN (28 nov 2026, «como Numa»): el negocio en 5 segundos, antes de las listas de acción. */}
-      <PanelDireccion onVer={verDesdePanel} />
+      <PanelDireccion onVer={verDesdePanel} parte="resto" />
       <Seccion titulo="Requiere tu intervención" nivel="atencion" conteo={interv.length} id="atencion" accion={{ label: 'Ver solicitudes', onClick: () => setScreen('av_atencion') }}>
         {est.error && <ErrorLectura texto={`No se pudo actualizar la atención comercial. ${est.error}`} onReintentar={() => void recargarAtencion()} />}
         {horario && !horario.configurado && (

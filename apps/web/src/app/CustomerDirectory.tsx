@@ -42,7 +42,7 @@ export function CustomerDirectory(props: Props) {
   return <DirectorioDireccion {...props} />
 }
 
-function DirectorioDireccion({ title, scope, carteraToggle = false, clienteCartera }: Props) {
+function DirectorioDireccion({ title, scope, carteraToggle = false, clienteCartera, accion }: Props) {
   const { data: all, loading, error } = useCustomers()
   const { role, user, setScreen } = useRole()
   const isAdmin = role === 'admin'
@@ -116,6 +116,7 @@ function DirectorioDireccion({ title, scope, carteraToggle = false, clienteCarte
           { key: 'profile_id', label: 'Portal', format: (v) => (v ? 'Con acceso' : 'Sin acceso') },
           { key: 'id', label: 'Segmento', format: (_: unknown, c: Customer) => TEXTO_SEGMENTO[segmentoDe(datosSeg(c))] },
         ]} />
+        {accion}
       </div>
 
       {carteraToggle && (

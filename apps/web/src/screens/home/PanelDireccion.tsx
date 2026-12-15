@@ -67,7 +67,9 @@ export type DestinoPanel = 'ventas' | 'cobrar' | 'almacen' | 'comisiones' | 'cli
 // no se siente orgánico ni moderno»; propuesta aprobada). Arriba: 5 cifras del mes en la MISMA tarjeta, las ventas por día
 // y los clientes del mes. Abajo de las listas de acción (PanelDireccionPie): pedidos en curso, quién vendió y lo que más se
 // vende. El «Tablero» viejo que vivía al final se quitó: repetía estas cifras con otro diseño.
-export function PanelDireccion({ onVer }: { onVer: (a: DestinoPanel) => void }) {
+/** `parte` (15 dic 2026, David: «roba mucho espacio el cuadro verde vacío»): las 5 cifras van DENTRO de la franja
+ *  verde del saludo ('kpis') y las gráficas abajo ('resto'); sin `parte` sale todo junto como antes. */
+export function PanelDireccion({ onVer, parte }: { onVer: (a: DestinoPanel) => void; parte?: 'kpis' | 'resto' }) {
   const { data: orders } = useAllOrders()
   const { byOrder } = useOrderMoney()
   const { data: team } = useTeam()
@@ -87,9 +89,9 @@ export function PanelDireccion({ onVer }: { onVer: (a: DestinoPanel) => void }) 
   const verClientes = (g: GrupoCliente) => { pedirFiltro('av_ventas_clientes', g); onVer('clientes') }
   return (
     <>
-      <section className="pd-kpis pd-kpis--5" aria-label={`Tu mes · ${c.mes}`} data-testid="pd-kpis">
+      {parte !== 'resto' && <section className="pd-kpis pd-kpis--5" aria-label={`Tu mes · ${c.mes}`} data-testid="pd-kpis">
         <button type="button" className="pd-kpi" onClick={() => onVer('ventas')} data-testid="pd-vendido">
-          <span className="pd-kpi-t">Vendido en {c.mes}</span>
+          <span className="pd-kpi-t" title={`Vendido en ${c.mes}`}>Vendido este mes</span>
           <b className="pd-kpi-v">{money(c.vendido)}</b>
           <span className="pd-kpi-p">{c.pedidos} pedido{c.pedidos === 1 ? '' : 's'}</span>
           {cambio != null
@@ -97,7 +99,7 @@ export function PanelDireccion({ onVer }: { onVer: (a: DestinoPanel) => void }) 
             : <span className="pd-kpi-cambio" data-testid="pd-cambio">vs. mes pasado: desde enero</span>}
         </button>
         <div className="pd-kpi" data-testid="pd-clientes">
-          <button type="button" className="pd-kpi-sub" onClick={() => verClientes('todos')}><span className="pd-kpi-t">Clientes que compraron</span></button>
+          <button type="button" className="pd-kpi-sub" onClick={() => verClientes('todos')}><span className="pd-kpi-t">Compraron</span></button>
           <button type="button" className="pd-kpi-sub" onClick={() => verClientes('todos')}><b className="pd-kpi-v">{cl.clientes}</b></button>
           {alta
             ? <span className="pd-kpi-p"><button type="button" className="pd-kpi-sub pd-kpi-sub--link" onClick={() => verClientes('ya_eran')}>{cl.yaEran} ya eran clientes</button> · <button type="button" className="pd-kpi-sub pd-kpi-sub--link" onClick={() => verClientes('nuevos')} data-testid="pd-ver-nuevos">{cl.nuevos} nuevo{cl.nuevos === 1 ? '' : 's'}</button></span>
@@ -117,15 +119,15 @@ export function PanelDireccion({ onVer }: { onVer: (a: DestinoPanel) => void }) 
           <span className="pd-barra" aria-hidden><i style={{ width: `${pctCobrado}%` }} /></span>
         </button>
         {/* POR COBRAR (28 nov 2026, regla del dueño: un pedido no pagado YA es venta). Cuadra con «Cobrado · % de lo vendido». */}
-        <button type="button" className={'pd-kpi' + (c.porCobrar > 0 ? ' pd-kpi--warn' : '')} onClick={() => onVer('cobrar')} data-testid="pd-por-cobrar">
+        <button type="button" className="pd-kpi" onClick={() => onVer('cobrar')} data-testid="pd-por-cobrar">
           <span className="pd-kpi-t">Por cobrar</span>
           <b className="pd-kpi-v">{money(c.porCobrar)}</b>
           <span className="pd-kpi-p">{c.pedidosPorCobrar} pedido{c.pedidosPorCobrar === 1 ? '' : 's'}</span>
           <span className="pd-kpi-link">Ver a quién cobrar →</span>
         </button>
-      </section>
+      </section>}
 
-      <section className="pd-fila" data-testid="pd-graficas">
+      {parte !== 'kpis' && <section className="pd-fila" data-testid="pd-graficas">
         <div className="pd-card pd-card--llena">
           <div className="pd-card-h"><h3>Ventas por día</h3><span>últimos 14 días{promedio > 0 ? ` · la línea es tu promedio (${corto(promedio)})` : ''}</span></div>
           <div className="pd-barras pd-barras--prom" role="img" aria-label={c.dias.map((x) => `${x.etiqueta}: ${money(x.total)}`).join(', ')}>
@@ -152,7 +154,7 @@ export function PanelDireccion({ onVer }: { onVer: (a: DestinoPanel) => void }) 
           </div>
           <button type="button" className="rc-link" onClick={() => verClientes('todos')}>Ver quiénes son →</button>
         </div>
-      </section>
+      </section>}
     </>
   )
 }
