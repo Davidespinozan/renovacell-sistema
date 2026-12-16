@@ -23,6 +23,14 @@ describe('<BottomNav> · Ventas', () => {
     expect(BARRA_POR_ROL.pos).toEqual(['inicio', 'asesorias', 'caja', 'clientes'])   // los destinos no cambiaron
     expect(screen.getByText('Menú')).toBeTruthy()
   })
+  it('el doctor tiene «Cuenta» en lugar de «Menú» (su perfil, datos y cerrar sesión viven en esa página)', () => {
+    srv.role = 'doctor'
+    render(<BottomNav onMenu={() => {}} />)
+    expect(screen.queryByText('Menú')).toBeNull()
+    fireEvent.click(screen.getByTestId('bnav-cuenta'))
+    expect(srv.setScreen).toHaveBeenCalledWith('g_cuenta')
+    expect(screen.getByTestId('bnav-carrito')).toBeTruthy()
+  })
   it('los demás roles no tienen botón resaltado', () => {
     for (const r of ['admin', 'warehouse', 'packing', 'driver', 'doctor']) {
       srv.role = r

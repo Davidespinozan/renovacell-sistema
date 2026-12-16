@@ -3,7 +3,7 @@
 // es un comando idempotente (operation_id) y pasa por la mutación canónica, que es la que dispara
 // el handoff comercial al primer artículo. Las mutaciones se SERIALIZAN (doble clic, ráfagas) y la
 // vista es optimista solo mientras el servidor confirma; la verdad final es la proyección del servidor.
-import { publicarPiezas } from '../store/carritoConteo'
+import { publicarPiezas, publicarTotalCarrito } from '../store/carritoConteo'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { carrito as clientePorDefecto, type Carrito, type ClienteCarrito, type Mutacion } from '../ops/carrito'
 import { chatUi, handoffNuevoDe } from '../store/chatUiStore'
@@ -66,5 +66,7 @@ export function useCarritoCanonico(activo: boolean, cliente: ClienteCarrito = cl
 
   // UX · el contador de la pestaña "Carrito" (barra de abajo del doctor)
   useEffect(() => { if (activo) publicarPiezas(Object.values(qty).reduce((a, b) => a + b, 0)) }, [qty, activo])
+  // TIENDA · el total del servidor, para el carrito de la cabecera (el Catálogo publica además su estimado con volumen).
+  useEffect(() => { if (activo && cart) publicarTotalCarrito(cart.n_items > 0 && cart.total.estado === 'completo' ? cart.total.monto ?? null : null) }, [cart, activo])
   return { cart, qty, error, fijar, vaciar, recargar, esperar, listo: !!cart }
 }

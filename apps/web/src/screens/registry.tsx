@@ -50,6 +50,8 @@ const CatalogoPantalla = lazyPantalla(() => import('./doctor/Catalogo').then((m)
 const MisPedidos = lazyPantalla(() => import('./doctor/MisPedidos').then((m) => m.MisPedidos))
 const Historial = lazyPantalla(() => import('./doctor/Historial').then((m) => m.Historial))
 const MisPagosFacturas = lazyPantalla(() => import('./doctor/MisPagosFacturas').then((m) => m.MisPagosFacturas))
+const MiCuenta = lazyPantalla(() => import('./doctor/MiCuenta').then((m) => m.MiCuenta))
+const MisDatos = lazyPantalla(() => import('./doctor/MiCuenta').then((m) => m.MisDatos))
 const Existencias = lazyPantalla(() => import('./warehouse/Existencias').then((m) => m.Existencias))
 const Surtido = lazyPantalla(() => import('./warehouse/Surtido').then((m) => m.Surtido))
 const HoyAlmacen = lazyPantalla(() => import('./warehouse/HoyAlmacen').then((m) => m.HoyAlmacen))
@@ -124,6 +126,9 @@ export const SCREENS: Record<string, () => React.ReactNode> = {
   hist: () => <Historial />,
   pagosdr: () => <MisPagosFacturas />,
   g_pedidosdr: () => <Pestanas grupo="g_pedidosdr" pestanas={[{ key: 'pedidosdr', label: 'En curso', render: () => <MisPedidos /> }, { key: 'hist', label: 'Historial', render: () => <Historial /> }, { key: 'pagosdr', label: 'Pagos y facturas', render: () => <MisPagosFacturas /> }]} />,
+  g_cuenta: () => <Pestanas grupo="g_cuenta" pestanas={[{ key: 'mi_cuenta', label: 'Mi cuenta', render: () => <MiCuenta /> }, { key: 'mi_datos', label: 'Direcciones y facturación', render: () => <MisDatos /> }, { key: 'mi_verificacion', label: 'Verificación', render: () => <MiVerificacion /> }]} />,   // TIENDA · cuenta del doctor
+  mi_cuenta: () => <MiCuenta />,
+  mi_datos: () => <MisDatos />,
   asist: () => <RedirigirChat />,   // UX-1 · alias heredado ('Asistente IA') → la conversación canónica
   stock: () => <Existencias />,
   alm_hoy: () => <HoyAlmacen />,   // ALM-1 · sin entrada de menú: Inicio de Almacén la incluye

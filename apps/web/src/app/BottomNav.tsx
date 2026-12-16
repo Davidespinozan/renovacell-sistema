@@ -61,7 +61,16 @@ export function BottomNav({ onMenu }: { onMenu: () => void }) {
           <span>Carrito</span>
         </a>
       )}
-      {showMenu && (
+      {/* TIENDA DEL DOCTOR (16 dic 2026): su última pestaña es «Cuenta» (perfil, datos, verificación, ayuda y cerrar
+          sesión viven en esa página), no el cajón de menú del equipo. */}
+      {role === 'doctor' && (
+        <a role="button" tabIndex={0} aria-current={screen === 'g_cuenta' ? 'page' : undefined} className={screen === 'g_cuenta' ? 'on' : undefined}
+          onClick={() => setScreen('g_cuenta')} onKeyDown={onKey(() => setScreen('g_cuenta'))} data-testid="bnav-cuenta">
+          <Icon name="usercheck" />
+          <span>Cuenta</span>
+        </a>
+      )}
+      {showMenu && role !== 'doctor' && (
         <a role="button" tabIndex={0} onClick={onMenu} onKeyDown={onKey(onMenu)}>
           <Icon name="menu" />
           <span>Menú</span>

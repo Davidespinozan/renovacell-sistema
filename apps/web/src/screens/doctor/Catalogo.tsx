@@ -11,7 +11,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../../app/icons'
 import { money } from '../../lib/format'
 import { useProducts, isActiveProduct, isPortalProduct } from '../../data/hooks/useProducts'
-import { catalogEntries, isSellableVariant, type CatalogEntry } from '../../data/ops/productVariants'
+import { catalogEntries, esRegaloSuelto, isSellableVariant, type CatalogEntry } from '../../data/ops/productVariants'
 import { useOrders } from '../../data/hooks/useOrders'
 import { usePricing } from '../../data/hooks/usePricing'
 import { useReglasPrecio } from '../../data/hooks/useReglasPrecio'   // PROMO-1 · volumen + promociones vigentes
@@ -21,9 +21,10 @@ import { AvisoAhorroVolumen } from '../../app/AvisoAhorroVolumen'
 import { useStock } from '../../data/hooks/useStock'
 import { stockInfoFor, type StockInfo } from '../../data/ops/stock'
 import { takeReorderSeed } from '../../data/store/reorderStore'
-import { tomarBusqueda, tomarRevisarPedido } from '../../data/store/catalogoIntento'
+import { oirCatalogo, tomarBusqueda, tomarCatalogo, tomarRevisarPedido, type IntentoCatalogo } from '../../data/store/catalogoIntento'
+import { publicarPiezas, publicarTotalCarrito } from '../../data/store/carritoConteo'
 import { useMasPedidos } from '../../data/ops/masPedidos'
-import { Star, Trash2 } from 'lucide-react'
+import { SlidersHorizontal, Star, Trash2, X } from 'lucide-react'
 import { hasSupabase } from '../../lib/supabase'
 import type { ProductSafe } from '../../data/types'
 import { cantidadVista, esMediaCaja, numeroVista, precioVista, aVista } from '../../lib/cajas'
@@ -62,8 +63,10 @@ export function Catalogo({ verified = true }: { verified?: boolean }) {
   // Precio unitario EFECTIVO previsto para una cantidad = LEAST(lista, volumen aplicable).
   const effOf = (p: ProductSafe, qty: number): number | null => effectiveUnitPrice(priceOf(p), volRules, p.id, qty, vq[p.id])
 
-  const [filter, setFilter] = useState<LineFilter>('all')
-  const [busca, setBusca] = useState(() => tomarBusqueda() ?? '')   // UX MODERNO · búsqueda que viene del Inicio
+  // TIENDA (16 dic 2026) · lo que pidió la cabecera de la tienda antes de abrir el catálogo (buscar, una categoría, el carrito).
+  const inicial = useRef<IntentoCatalogo | null>(tomarCatalogo()).current
+  const [filter, setFilter] = useState<LineFilter>(inicial?.linea ?? 'all')
+  const [busca, setBusca] = useState(() => inicial?.busca ?? tomarBusqueda() ?? '')   // UX MODERNO · búsqueda que viene del Inicio
   const canon = useCarritoCanonico(hasSupabase)            // CC-7 · carrito canónico (servidor)
   const [cartLocal, setCartLocal] = useState<Cart>({})      // solo modo demo (sin backend)
   const cart: Cart = hasSupabase ? canon.qty : cartLocal
@@ -75,7 +78,7 @@ export function Catalogo({ verified = true }: { verified?: boolean }) {
     setCartLocal((c) => { if (n <= 0) { const { [id]: _d, ...rest } = c; return rest } return { ...c, [id]: n } })
   }
   const [checkout, setCheckout] = useState(false)
-  const [verCarrito, setVerCarrito] = useState(false)   // carrito deslizable en celular (16 dic 2026)
+  const [verCarrito, setVerCarrito] = useState(!!inicial?.carrito)   // carrito deslizable: hoja en celular, cajón a la derecha en computadora
   const revisarAlCargar = useRef(tomarRevisarPedido())   // UX MODERNO · "Ver pedido" desde el Inicio: se abre en cuanto carga el carrito
   const [reorderNote, setReorderNote] = useState<string | null>(null)
 
@@ -95,6 +98,7 @@ export function Catalogo({ verified = true }: { verified?: boolean }) {
     seed.forEach(({ product_id, qty }) => {
       const prod = products.find((p) => p.id === product_id)
       if (!prod || !isActiveProduct(prod) || prod.price == null) { dropped += 1; return }
+      if (esRegaloSuelto(prod)) return // el regalo lo agrega el equipo; no cuenta como producto que ya no está
       const info = stockInfoFor(stockMap, product_id)
       const max = info.tracked ? info.qty : 0
       const q = Math.min(qty, max)
@@ -136,7 +140,7 @@ export function Catalogo({ verified = true }: { verified?: boolean }) {
   const entries = useMemo(
     () => catalogEntries(
       products,
-      (p) => isPortalProduct(p) && (filter === 'all' ? true : p.line === filter),
+      (p) => isPortalProduct(p) && !esRegaloSuelto(p) && (filter === 'all' ? true : p.line === filter), // los regalos en $0 no se ofrecen
       (v) => isPortalProduct(v), // variantes visibles (incl. sin precio → "No disponible")
     ),
     [products, filter],
@@ -144,11 +148,27 @@ export function Catalogo({ verified = true }: { verified?: boolean }) {
   const [openFamily, setOpenFamily] = useState<ProductSafe | null>(null)
   const [fichaDe, setFichaDe] = useState<ProductSafe | null>(null)   // IA-VENDEDORA · ficha abierta
   // IA-VENDEDORA · "Promociones": productos (o familias con alguna presentación) en una promoción vigente.
-  const [soloPromos, setSoloPromos] = useState(false)
+  const [soloPromos, setSoloPromos] = useState(!!inicial?.promos)
   // UX · categorías como chips (referencia: menú de STRYV Restaurant) y "Más pedido" en la tarjeta.
-  const [cat, setCat] = useState<string | null>(null)
+  const [cat, setCat] = useState<string | null>(inicial?.cat ?? null)
   const categorias = useMemo(() => [...new Set(entries.map((e) => e.product.category).filter((c): c is string => !!c && !!c.trim()))].sort((a, b) => a.localeCompare(b, 'es')), [entries])
-  useEffect(() => { if (cat && !categorias.includes(cat)) setCat(null) }, [categorias, cat])
+  useEffect(() => { if (cat && categorias.length > 0 && !categorias.includes(cat)) setCat(null) }, [categorias, cat])
+  // TIENDA · con el catálogo ya abierto, la cabecera (buscador, categorías, carrito) lo mueve en vivo.
+  const fichaPedida = useRef<string | null>(inicial?.ficha ?? null)
+  useEffect(() => oirCatalogo((i) => {
+    if (i.linea !== undefined) setFilter(i.linea)
+    if (i.busca !== undefined) setBusca(i.busca)
+    if (i.cat !== undefined) setCat(i.cat)
+    if (i.promos !== undefined) setSoloPromos(i.promos)
+    if (i.carrito) setVerCarrito(true)
+    if (i.ficha) { const f = products.find((x) => x.id === i.ficha); if (f) setFichaDe(f) }
+  }), [products])
+  useEffect(() => {
+    if (!fichaPedida.current || products.length === 0) return
+    const f = products.find((x) => x.id === fichaPedida.current); fichaPedida.current = null
+    if (f) setFichaDe(f)
+  }, [products])
+  const cuantosPorCategoria = useMemo(() => { const m: Record<string, number> = {}; for (const e of entries) { const c = e.product.category; if (c) m[c] = (m[c] ?? 0) + 1 } return m }, [entries])
   const masPedidos = useMasPedidos()
   const enPromo = useMemo(() => new Set(volRules.filter((r) => r.promo && r.active).map((r) => r.product_id)), [volRules])
   const tienePromo = (e: CatalogEntry) => enPromo.has(e.product.id) || (e.kind === 'family' && e.variants.some((v) => enPromo.has(v.id)))
@@ -204,6 +224,14 @@ export function Catalogo({ verified = true }: { verified?: boolean }) {
   // Total con descuento por volumen previsualizado (el servidor recalcula al crear el pedido).
   const total = lines.reduce((sum, l) => sum + (effOf(l.product, l.qty) ?? 0) * l.qty, 0)
   const savings = lines.reduce((sum, l) => sum + volumeSavings(priceOf(l.product), volRules, l.product.id, l.qty, vq[l.product.id]), 0)
+  // TIENDA · el botón del carrito de la cabecera: piezas y el MISMO total estimado del panel (con volumen).
+  const cartServidor = canon.cart
+  useEffect(() => {
+    if (!verified) return
+    if (!hasSupabase) publicarPiezas(lines.reduce((n, l) => n + l.qty, 0))
+    publicarTotalCarrito(lines.length ? total : null)
+  }, [lines, total, verified, cartServidor])
+  useEffect(() => { if (!verCarrito) return; const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setVerCarrito(false) }; window.addEventListener('keydown', esc); return () => window.removeEventListener('keydown', esc) }, [verCarrito])
   // ENT-P · cuánto falta para el envío gratis (regla y zona del servidor, con la dirección predeterminada del doctor).
   const envio = useAvisoEnvioGratis(lines.length ? total : null, { activo: verified && hasSupabase })
 
@@ -249,18 +277,20 @@ export function Catalogo({ verified = true }: { verified?: boolean }) {
 
   if (loading) return <div className="card">Cargando catálogo…</div>
 
+  const filtrosActivos = (cat ? 1 : 0) + (soloPromos ? 1 : 0) + (filter !== 'all' ? 1 : 0) + (busca.trim() ? 1 : 0)
+  const limpiar = () => { setCat(null); setSoloPromos(false); setFilter('all'); setBusca('') }
+  const titulo = busca.trim() ? `Resultados de “${busca.trim()}”` : cat ?? (soloPromos ? 'Promociones' : filter === 'cosm' ? 'Home Care' : filter === 'prof' ? 'Professional' : 'Todo el catálogo')
+
   return (
-    <div className="grid pos-wrap">
-      {/* IZQUIERDA: catálogo */}
-      <div className="grid" style={{ gap: 16 }}>
-        {reorderNote && (
-          <div className="sysnote" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <Icon name="cart" />
-            <span style={{ flex: 1 }}>{reorderNote}</span>
-            <button className="mclose" type="button" aria-label="Cerrar" onClick={() => setReorderNote(null)}><Icon name="x" /></button>
-          </div>
-        )}
-        <div className="dcat-barra">
+    <div className="t-catalogo" data-testid="catalogo">
+      {/* IZQUIERDA (computadora) / ARRIBA (celular): buscar y filtrar */}
+      <aside className="dcat-barra t-filtros" aria-label="Filtros del catálogo">
+        <label className="dcat-buscar">
+          <Icon name="search" />
+          <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar producto" aria-label="Buscar producto" data-testid="catalogo-buscar" />
+        </label>
+        <div className="t-filtro">
+          <div className="t-filtro-t">Línea</div>
           <div className="seg" role="group" aria-label="Línea">
             {([['all', 'Todos'], ['cosm', 'Home Care'], ['prof', 'Professional']] as const).map(([k, lbl]) => (
               <button key={k} type="button" className={filter === k ? 'active' : undefined} onClick={() => setFilter(k)}>
@@ -268,28 +298,46 @@ export function Catalogo({ verified = true }: { verified?: boolean }) {
               </button>
             ))}
           </div>
-          {enPromo.size > 0 && (
-            <button type="button" className={'fchip' + (soloPromos ? ' on' : '')} aria-pressed={soloPromos} onClick={() => setSoloPromos((v) => !v)} data-testid="catalogo-promos">
-              <Icon name="megaphone" /> Promociones
-            </button>
-          )}
-          {verified && (
-            <select className="input" style={{ width: 'auto', minHeight: 36 }} value={orden} onChange={(e) => setOrden(e.target.value as typeof orden)} aria-label="Ordenar productos" data-testid="catalogo-orden">
-              <option value="relevancia">Más pedidos</option>
-              <option value="precio_asc">Precio: menor a mayor</option>
-              <option value="precio_desc">Precio: mayor a menor</option>
-              <option value="nombre">Nombre (A–Z)</option>
-            </select>
-          )}
-          <label className="dcat-buscar">
-            <Icon name="search" />
-            <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar producto" aria-label="Buscar producto" data-testid="catalogo-buscar" />
-          </label>
-          {categorias.length > 1 && (
+        </div>
+        {enPromo.size > 0 && (
+          <button type="button" className={'fchip' + (soloPromos ? ' on' : '')} aria-pressed={soloPromos} onClick={() => setSoloPromos((v) => !v)} data-testid="catalogo-promos">
+            <Icon name="megaphone" /> Promociones
+          </button>
+        )}
+        {categorias.length > 1 && (
+          <div className="t-filtro">
+            <div className="t-filtro-t">Categoría</div>
             <div className="dcat-cats" role="group" aria-label="Categoría" data-testid="catalogo-categorias">
-              <button type="button" aria-pressed={cat === null} onClick={() => setCat(null)}>Todas</button>
-              {categorias.map((c) => <button key={c} type="button" aria-pressed={cat === c} onClick={() => setCat(cat === c ? null : c)}>{c}</button>)}
+              <button type="button" aria-pressed={cat === null} onClick={() => setCat(null)}>Todas<span className="t-n">{entries.length}</span></button>
+              {categorias.map((c) => <button key={c} type="button" aria-pressed={cat === c} onClick={() => setCat(cat === c ? null : c)}>{c}<span className="t-n">{cuantosPorCategoria[c] ?? 0}</span></button>)}
             </div>
+          </div>
+        )}
+      </aside>
+
+      <div className="t-cat-main">
+        {reorderNote && (
+          <div className="sysnote" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <Icon name="cart" />
+            <span style={{ flex: 1 }}>{reorderNote}</span>
+            <button className="mclose" type="button" aria-label="Cerrar" onClick={() => setReorderNote(null)}><Icon name="x" /></button>
+          </div>
+        )}
+        <div className="t-cat-cab">
+          <div className="t-cat-cab-t">
+            <h2>{titulo}</h2>
+            <span data-testid="catalogo-cuantos">{disponibles.length} disponible{disponibles.length === 1 ? '' : 's'}{agotados.length > 0 ? ` · ${agotados.length} agotado${agotados.length === 1 ? '' : 's'}` : ''}</span>
+          </div>
+          {filtrosActivos > 0 && <button type="button" className="t-limpiar" onClick={limpiar} data-testid="catalogo-limpiar"><X size={14} aria-hidden /> Quitar filtros</button>}
+          {verified && (
+            <label className="t-orden"><SlidersHorizontal size={15} aria-hidden /><span>Ordenar</span>
+              <span className="fsel"><select value={orden} onChange={(e) => setOrden(e.target.value as typeof orden)} aria-label="Ordenar productos" data-testid="catalogo-orden">
+                <option value="relevancia">Más pedidos</option>
+                <option value="precio_asc">Precio: menor a mayor</option>
+                <option value="precio_desc">Precio: mayor a menor</option>
+                <option value="nombre">Nombre (A–Z)</option>
+              </select></span>
+            </label>
           )}
         </div>
 
@@ -322,10 +370,18 @@ export function Catalogo({ verified = true }: { verified?: boolean }) {
         />
       )}
 
-      {/* DERECHA: pedido en curso */}
-      {hasSupabase && canon.error && <div role="alert" className="sysnote" style={{ gridColumn: '1 / -1' }}>{canon.error}</div>}
-      {verified && <CartPanel lines={lines} total={total} savings={savings} envio={envio} priceOf={priceOf} onInc={add} onDec={dec} onClear={clear} onReview={() => setCheckout(true)}
-        reglas={volRules} onAgregar={(id, n) => setQty(id, (cart[id] ?? 0) + n)} disponible={(id) => { const i = stockInfoFor(stockMap, id); return i.tracked ? i.qty : 0 }} />}
+      {hasSupabase && canon.error && <div role="alert" className="sysnote t-cat-error">{canon.error}</div>}
+      {/* EL CARRITO · un solo panel: cajón a la derecha en computadora (lo abre el carrito de la cabecera), hoja de abajo en
+          celular (lo abre «Ver carrito»). Siempre montado: mismo carrito, mismo checkout. */}
+      {verified && (
+        <div className={'t-carrito' + (verCarrito && !checkout ? ' t-carrito--abierto' : '')} data-testid="carrito-hoja" onClick={() => setVerCarrito(false)}>
+          <div className="t-carrito-panel" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Tu pedido">
+            <button type="button" className="t-carrito-x" onClick={() => setVerCarrito(false)} aria-label="Cerrar carrito" data-testid="carrito-cerrar"><X size={18} aria-hidden /></button>
+            <CartPanel lines={lines} total={total} savings={savings} envio={envio} priceOf={priceOf} onInc={add} onDec={dec} onClear={clear} onReview={() => { setVerCarrito(false); setCheckout(true) }}
+              reglas={volRules} onAgregar={(id, n) => setQty(id, (cart[id] ?? 0) + n)} disponible={(id) => { const i = stockInfoFor(stockMap, id); return i.tracked ? i.qty : 0 }} />
+          </div>
+        </div>
+      )}
       {/* MC-3 · barra contextual en móvil: mismo carrito, mismo checkout. Se oculta con checkout/modal abierto y con un
           carrito que no es el activo del servidor (convertido o inaccesible). Total = el mismo estimado del panel. */}
       {verified && <BarraCarrito
@@ -336,15 +392,6 @@ export function Catalogo({ verified = true }: { verified?: boolean }) {
         onVerCarrito={() => setVerCarrito(true)}
         envio={envio?.titulo ?? null}
       />}
-      {verified && verCarrito && !checkout && (
-        <div className="overlay carrito-hoja" onClick={() => setVerCarrito(false)} data-testid="carrito-hoja">
-          <div className="carrito-hoja-panel" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Tu pedido">
-            <button type="button" className="btn ghost sm" style={{ float: 'right' }} onClick={() => setVerCarrito(false)} aria-label="Cerrar carrito"><Icon name="x" /></button>
-            <CartPanel lines={lines} total={total} savings={savings} envio={envio} priceOf={priceOf} onInc={add} onDec={dec} onClear={clear} onReview={() => { setVerCarrito(false); setCheckout(true) }}
-              reglas={volRules} onAgregar={(id, n) => setQty(id, (cart[id] ?? 0) + n)} disponible={(id) => { const i = stockInfoFor(stockMap, id); return i.tracked ? i.qty : 0 }} />
-          </div>
-        </div>
-      )}
 
       {checkout && (
         <CheckoutCanonico
@@ -378,7 +425,7 @@ function ProductCard({ p, price, qty, stock, promo, nivel, effPrice, onAdd, onDe
         {sellable && stock.status === 'low' && <span className="dcat-estado dcat-estado--pocas">Quedan {cantidadVista(p, stock.qty)}</span>}
       </div>
       <div className="pb">
-        <div className={'dcat-linea ' + (isProf ? 'prof' : 'cosm')}>{isProf ? 'Professional' : 'Home Care'}{p.category ? <span> · {p.category}</span> : null}</div>
+        <div className={'dcat-linea ' + (isProf ? 'prof' : 'cosm')}>{p.category?.trim() || (isProf ? 'Professional' : 'Home Care')}</div>
         <h5>{onVer ? <button type="button" className="dcat-nombre" onClick={onVer}>{p.name}</button> : p.name}</h5>
         {!pendiente && price != null && (
           <div className="pr dcat-precio">
@@ -434,13 +481,13 @@ function FamilyCard({ entry, cart, onOpen, priceOf }: { entry: CatalogEntry; car
         {p.image_url ? <img src={p.image_url} alt={p.name} loading="lazy" /> : <Icon name="leaf" />}
       </div>
       <div className="pb">
-        <div className={'dcat-linea ' + (isProf ? 'prof' : 'cosm')}>{isProf ? 'Professional' : 'Home Care'}</div>
+        <div className={'dcat-linea ' + (isProf ? 'prof' : 'cosm')}>{p.category?.trim() || (isProf ? 'Professional' : 'Home Care')}</div>
         <h5>{p.name}</h5>
         {/* Una sola línea en el lugar del precio: cuántas presentaciones y, si ya hay precios
             cargados (doctor verificado), "desde" el más barato que se puede vender. */}
         <div className="pr pp-fam-pr" data-testid="familia-resumen">
-          {entry.variants.length} {entry.variants.length === 1 ? 'presentación' : 'presentaciones'}
-          {desde != null && <span className="pp-fam-desde"> · desde {money(desde)}</span>}
+          {desde != null && <span className="pp-fam-desde"><small>Desde</small> {money(desde)}</span>}
+          <span className="pp-fam-n">{entry.variants.length} {entry.variants.length === 1 ? 'presentación' : 'presentaciones'}</span>
         </div>
         <button className="addb" type="button" onClick={onOpen}>
           <Icon name="grid" /> Ver variantes{enCarrito > 0 ? ` (${enCarrito})` : ''}
@@ -540,7 +587,7 @@ function CartPanel({
 }) {
   const empty = lines.length === 0
   return (
-    <div className="card ticket" style={{ position: 'sticky', top: 90 }}>
+    <div className="card ticket">
       <div style={{ display: 'flex', alignItems: 'center', gap: 9, marginBottom: 6 }}>
         <Icon name="cart" style={{ width: 18, height: 18, color: 'var(--green-deep)' }} />
         <h3 style={{ fontSize: 16, fontWeight: 600 }}>Tu pedido</h3>
@@ -589,13 +636,14 @@ function CartPanel({
 
 function LineRow({ l, price, onInc, onDec }: { l: CartLine; price: number | null; onInc: () => void; onDec: () => void }) {
   return (
-    <div className="titem">
-      <div>
+    <div className="titem t-linea">
+      <span className="t-linea-foto" aria-hidden>{l.product.image_url ? <img src={l.product.image_url} alt="" loading="lazy" /> : <Icon name="leaf" />}</span>
+      <div className="t-linea-tx">
         <div>{l.product.name}</div>
         {/* CAJAS-MEDIOS · precio por caja y cantidad en cajas con medios */}
         <div className="tl">{money(price == null ? price : precioVista(l.product, price))}{esMediaCaja(l.product) ? ' c/caja' : ' c/u'}{price != null && <> · <b>{money(price * l.qty)}</b></>}</div>
       </div>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+      <div className="t-linea-cant">
         <button className="btn ghost sm" type="button" aria-label="Quitar uno" onClick={onDec}><Icon name="minus" /></button>
         <span className="mono">{numeroVista(l.product, l.qty)}</span>
         <button className="btn ghost sm" type="button" aria-label="Agregar uno" onClick={onInc}><Icon name="plus" /></button>

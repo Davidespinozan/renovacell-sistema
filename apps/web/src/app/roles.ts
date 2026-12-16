@@ -89,7 +89,8 @@ export const ROLES: RoleDef[] = [
       // UX-1 · UNA sola conversación con Renovacell (IA + asesor humano en el mismo hilo). El antiguo
       // 'asist' (Asistente IA) ya no es módulo: su clave sigue resolviendo a esta pantalla (alias).
       { key: 'chat_cc', label: 'Habla con Renovacell', icon: 'chat' },
-      { key: 'mi_verificacion', label: 'Mi verificación', icon: 'shield' },   // cuenta ≠ verificación
+      // TIENDA (16 dic 2026): «Mi cuenta» junta perfil, direcciones, datos de factura y verificación (antes solo «Mi verificación»).
+      { key: 'g_cuenta', label: 'Mi cuenta', icon: 'usercheck' },
     ],
   },
   {
@@ -310,6 +311,7 @@ export const SUBPANTALLAS: Record<string, Array<{ key: string; label: string }>>
   g_equipo_ven: [{ key: 'ventas_equipo', label: 'Ventas del equipo' }, { key: 'av_comisiones', label: 'Metas y comisiones' }],   // jefe de ventas
   g_pedidos_aux: [{ key: 'surtido', label: 'Preparar' }, { key: 'cola', label: 'Pedidos listos' }, { key: 'despacho', label: 'Despacho' }, { key: 'agenda_entregas', label: 'Horarios' }, { key: 'para_recoger', label: 'Para recoger' }, { key: 'entregados', label: 'Entregados' }],   // Auxiliar (Blanca) · ETAPAS 1 dic: Preparar · Por enviar (listos, despacho, horarios) · Para recoger
   g_pedidosdr: [{ key: 'pedidosdr', label: 'En curso' }, { key: 'hist', label: 'Historial' }, { key: 'pagosdr', label: 'Pagos y facturas' }],   // portal del doctor
+  g_cuenta: [{ key: 'mi_cuenta', label: 'Mi cuenta' }, { key: 'mi_datos', label: 'Direcciones y facturación' }, { key: 'mi_verificacion', label: 'Verificación' }],   // portal del doctor
 }
 /** ETAPAS de «Pedidos» (1 dic 2026): pestañas que agrupan pantallas (ver registry g_pedidos / g_pedidos_aux). */
 export const ETAPAS_PEDIDOS = { etapa_enviar: 'Por enviar', etapa_camino: 'En camino' } as const

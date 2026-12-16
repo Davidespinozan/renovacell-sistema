@@ -8,6 +8,12 @@ export function isSellableVariant(p: ProductSafe): boolean {
   return p.sellable !== false && p.price != null && p.price > 0
 }
 
+// REGALO SUELTO (16 dic 2026): producto sin variantes, vendible y con precio $0 (p. ej. los conectores que se regalan
+// con la compra). El portal del doctor NO lo ofrece: lo agrega el equipo al pedido; que no se pidan regalos solos.
+export function esRegaloSuelto(p: ProductSafe): boolean {
+  return p.price === 0 && p.sellable !== false && !p.parent_product_id
+}
+
 // Variantes hijas (por parent_product_id). Incluye no-vendibles (para mostrarlas como "No disponible").
 export function variantsOf(parentId: string, all: ProductSafe[]): ProductSafe[] {
   return all.filter((p) => p.parent_product_id === parentId)

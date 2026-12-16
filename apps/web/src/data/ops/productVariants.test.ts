@@ -1,6 +1,6 @@
 // Agrupación producto→variantes (Opción A): una tarjeta por familia; variantes nunca sueltas.
 import { describe, it, expect } from 'vitest'
-import { catalogEntries, variantsOf, sellableVariantsOf, isVisualParent, isVariant, isSellableVariant } from './productVariants'
+import { catalogEntries, variantsOf, sellableVariantsOf, isVisualParent, isVariant, isSellableVariant, esRegaloSuelto } from './productVariants'
 import type { ProductSafe } from '../types'
 
 const mk = (o: Partial<ProductSafe>): ProductSafe => ({
@@ -28,6 +28,26 @@ describe('helpers de variantes', () => {
     expect(isSellableVariant(v1)).toBe(true)
     expect(isSellableVariant(v3)).toBe(false)   // price null
     expect(isSellableVariant(parent)).toBe(false) // sellable false + price null
+  })
+})
+
+describe('regalo suelto (producto en $0 sin variantes): el portal del doctor no lo ofrece', () => {
+  it('solo el producto suelto, vendible y en $0 es regalo; con precio, sin precio, variante o no vendible no lo es', () => {
+    expect(esRegaloSuelto(mk({ id: 'g', price: 0 }))).toBe(true)
+    expect(esRegaloSuelto(mk({ id: 'a', price: 120 }))).toBe(false)
+    expect(esRegaloSuelto(mk({ id: 'b', price: null }))).toBe(false) // se cotiza aparte: sí se muestra
+    expect(esRegaloSuelto(mk({ id: 'c', price: 0, parent_product_id: 'fam' }))).toBe(false) // variante: se ve «No disponible»
+    expect(esRegaloSuelto(mk({ id: 'd', price: 0, sellable: false }))).toBe(false) // tarjeta de familia
+  })
+  it('las cuatro superficies de la tienda lo excluyen (catálogo, portada, buscador de la cabecera y categorías)', async () => {
+    const cat = (await import('../../screens/doctor/Catalogo.tsx?raw')).default
+    const home = (await import('../../screens/home/HomeDoctor.tsx?raw')).default
+    const cab = (await import('../../app/CabeceraTienda.tsx?raw')).default
+    const cats = (await import('../hooks/useCategoriasTienda.ts?raw')).default
+    expect(cat).toMatch(/isPortalProduct\(p\) && !esRegaloSuelto\(p\)/)
+    expect((home.match(/!esRegaloSuelto\(p\)/g) ?? []).length).toBe(3)
+    expect(cab).toMatch(/isPortalProduct\(p\) && !esRegaloSuelto\(p\)/)
+    expect(cats).toMatch(/esRegaloSuelto\(p\)/)
   })
 })
 
