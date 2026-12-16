@@ -1,6 +1,7 @@
 // Caja (Punto de Venta): venta en persona. Selecciona productos, arma la venta,
 // cobra (efectivo/tarjeta) y completa. Al cobrar: crea orden POS pagada/entregada
 // y descuenta inventario por lote (FEFO de Almacén, reutilizada).
+import { useApartados, restarApartados } from '../../data/ops/apartados'
 import { AvisoCliente, AVISO_SIEMPRE, canalesDe, type MedioAviso } from '../../app/AvisoCliente'   // AVISO AL CLIENTE (30 nov 2026)
 import { Vacio } from '../../app/EmptyState'
 import { BarraVenta } from './BarraVenta'
@@ -96,6 +97,7 @@ export function Caja() {
   //  · en CUSTODIA, del saldo EN PODER del tenedor (derivado del libro, no de un contador);
   //  · de MOSTRADOR, de la DISPONIBILIDAD del almacén (propio − lo que está en custodia).
   // Las dos las define el servidor; aquí solo se muestran.
+  const apartados = useApartados()   // APARTADO (16 dic 2026)
   const stockMap = useMemo(() => {
     if (custodyId) {
       const m: Record<string, StockInfo> = {}
@@ -106,7 +108,8 @@ export function Caja() {
     }
     // AUDITORÍA (19 nov 2026) · de mostrador se puede vender lo DISPONIBLE (lo que está en custodia de una vendedora no):
     // antes se mostraba todo el lote y al cobrar fallaba con «verifica existencias».
-    const base = stockByProduct(lots)
+    // APARTADO (16 dic 2026, Toño): tampoco se vende en mostrador lo que ya está vendido en un pedido por salir.
+    const base = restarApartados(stockByProduct(lots), apartados)
     if (!disponible.length) return base
     const disp = disponiblePorProducto(disponible)
     const m: Record<string, StockInfo> = {}
@@ -115,7 +118,7 @@ export function Caja() {
       m[pid] = info.tracked ? { ...info, qty: q, status: q <= 0 ? 'out' : q <= LOW_STOCK ? 'low' : 'ok' } : info
     })
     return m
-  }, [custodyId, custodyStock, lots, disponible])
+  }, [custodyId, custodyStock, lots, disponible, apartados])
   const productName = useMemo(() => Object.fromEntries(products.map((p) => [p.id, p.name])) as Record<string, string>, [products])
   const unidadesRecibo = useMemo(() => Object.fromEntries(products.map((p) => [p.id, p])), [products])   // CAJAS-MEDIOS · recibo en cajas
   const [buscar, setBuscar] = useState('')

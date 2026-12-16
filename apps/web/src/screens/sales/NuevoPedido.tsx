@@ -17,6 +17,7 @@ import { fiscalDelExpediente, pedirFacturaConExpediente, type FiscalEnExpediente
 import { FiscalDelExpediente } from '../../app/FiscalDelExpediente'
 import { emptyFiscalProfile, isFiscalProfileComplete, normalizeFiscalProfile, type FiscalProfile } from '../../data/ops/fiscal'
 import { useProducts, isActiveProduct } from '../../data/hooks/useProducts'
+import { useApartados, restarApartados, leerApartados } from '../../data/ops/apartados'   // APARTADO (16 dic 2026)
 import { useLots } from '../../data/hooks/useLots'
 import { useOrders } from '../../data/hooks/useOrders'
 import { useReglasPrecio } from '../../data/hooks/useReglasPrecio'   // PROMO-1 · volumen + promociones vigentes
@@ -92,7 +93,9 @@ export function NuevoPedido({ doctor, customer, placedBy, onClose, initialCart, 
   const { data: lots } = useLots()
   const { createOrder } = useOrders()
   const volRules = useReglasPrecio()
-  const stockMap = useMemo(() => stockByProduct(lots), [lots])
+  // APARTADO (16 dic 2026, Toño): lo disponible = existencia − lo ya vendido que aún no sale de Almacén.
+  const apartados = useApartados()
+  const stockMap = useMemo(() => restarApartados(stockByProduct(lots), apartados), [lots, apartados])
   const sellable = useMemo(() => products.filter((p) => p.price != null && isActiveProduct(p) && p.sellable !== false), [products])
   // Buscador (igual que Caja): por nombre, categoría o SKU, para no scrollear todo el catálogo. Lo que ya va en el
   // pedido se queda visible aunque no coincida, para poder ajustar su cantidad.
@@ -310,6 +313,7 @@ export function NuevoPedido({ doctor, customer, placedBy, onClose, initialCart, 
     try {
       const r = await createOrder({ ...it.solicitud, operacion: it.op })
       if (r.ok) {
+        void leerApartados(true)   // APARTADO: lo que se acaba de vender ya no sale disponible
         intento.current = null; setRepetido(!!r.repetido); setCobroHecho(cobro)
         setDescPendienteHecho(!!it.solicitud.descuento && !seAplicaAlCrear(it.solicitud.descuento as PeticionDescuento, role))
         if (facturaConExp.current) {

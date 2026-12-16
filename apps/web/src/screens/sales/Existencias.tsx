@@ -1,6 +1,7 @@
 // EXISTENCIAS PARA VENTAS (8 dic 2026, Toño: «necesitan ver el inventario antes de la venta para que no se repita vender
 // un producto no disponible sin estar enterados»). Solo consulta: cuántas piezas hay en almacén para entrega inmediata.
 // Es la misma cuenta que usa «Levantar pedido» (lotes vigentes, sin caducados). Lo demás se vende sobre pedido.
+import { useApartados, restarApartados } from '../../data/ops/apartados'
 import React, { useMemo, useState } from 'react'
 import { PageHead } from '../../app/PageHead'
 import { Cargando } from '../../app/EmptyState'
@@ -16,7 +17,8 @@ export function Existencias() {
   const { data: products, loading } = useProducts() as { data: ReturnType<typeof useProducts>['data']; loading?: boolean }
   const { data: lots } = useLots()
   const enCamino = useEnCamino()
-  const stock = useMemo(() => stockByProduct(lots), [lots])
+  const apartados = useApartados()   // APARTADO (16 dic 2026): disponible = existencia − lo vendido que aún no sale
+  const stock = useMemo(() => restarApartados(stockByProduct(lots), apartados), [lots, apartados])
   const [buscar, setBuscar] = useState('')
   const [soloSin, setSoloSin] = useState(false)
   const filas = useMemo(() => {
@@ -32,7 +34,7 @@ export function Existencias() {
   return (
     <div className="grid" style={{ gap: 16 }} data-testid="existencias">
       <PageHead title="Existencias">
-        Cuántas piezas hay en almacén <b>para entrega inmediata</b>. Revísalo antes de vender: si el cliente pide más de lo
+        Cuántas piezas hay <b>disponibles para entrega inmediata</b> (lo del almacén menos lo ya vendido que aún no sale). Revísalo antes de vender: si el cliente pide más de lo
         que hay, lo que falta se vende <b>sobre pedido</b> y se envía cuando llegue. Si ya se pidió al proveedor, abajo dice
         cuántas <b>vienen en camino</b>, cuántas ya se vendieron esperándolas y cuántas quedan <b>libres para vender</b>.
       </PageHead>
@@ -52,6 +54,7 @@ export function Existencias() {
                 <div style={{ fontWeight: 600, fontSize: 14 }}>{p.name}</div>
                 {p.category && <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>{p.category}</div>}
                 {(() => { const t = textoEnCamino(enCamino[p.id], (q) => numeroVista(p, q)); return t ? <div style={{ fontSize: 12, color: 'var(--ink-2)', fontWeight: 600 }} data-testid="existencias-en-camino">{t}</div> : null })()}
+                {(apartados[p.id]?.apartado ?? 0) > 0 && <div style={{ fontSize: 12, color: 'var(--ink-3)' }} data-testid="existencias-apartado">{numeroVista(p, apartados[p.id].apartado)} ya vendidas, por salir de Almacén{apartados[p.id].existencia > 0 ? ` · ${numeroVista(p, apartados[p.id].existencia)} en almacén` : ''}</div>}
               </div>
               {hay > 0
                 ? <span className={'pill ' + (hay <= 10 ? 'p-warn' : 'p-ok')} data-testid="existencias-hay"><b className="mono">{numeroVista(p, hay)}</b>&nbsp;disponibles</span>
