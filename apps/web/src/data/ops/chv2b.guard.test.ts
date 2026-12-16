@@ -25,7 +25,8 @@ describe('navegación por rol', () => {
     expect(SUBPANTALLAS.g_conversaciones.map((x) => x.key)).toEqual(['av_atencion', 'asesorias', 'seguimientos'])   // HORARIO Y REPARTO (28 nov 2026): sale de Equipo   // MENÚ SIN DUPLICADOS (26 nov 2026): se declara «Pendientes», que la pantalla ya mostraba   // las keys no cambian (avisos y enlaces); IA mejor que el humano (2 nov 2026) agrega Asesora IA; Difusiones para Dirección (2 nov 2026)
     expect(resolverDestino(getNav(getRole('admin')), 'av_atencion')).toEqual({ screen: 'g_conversaciones', pestana: 'av_atencion' })
     expect(resolverDestino(getNav(getRole('admin')), 'bandeja')).toEqual({ screen: 'inicio' })   // Inicio ES la bandeja
-    expect(getNav(getRole('doctor')).map((s) => s.key)).toEqual(['inicio', 'catalogo', 'g_pedidosdr', 'chat_cc', 'mi_verificacion'])   // MENÚ · Mis pedidos = En curso · Historial
+    expect(getNav(getRole('doctor')).map((s) => s.key)).toEqual(['inicio', 'catalogo', 'g_pedidosdr', 'chat_cc', 'g_cuenta'])   // MENÚ · Mis pedidos = En curso · Historial; Mi cuenta = Mi cuenta · Direcciones y facturación · Verificación (16 dic 2026)
+    expect(resolverDestino(getNav(getRole('doctor')), 'mi_verificacion')).toEqual({ screen: 'g_cuenta', pestana: 'mi_verificacion' })   // los avisos de verificación siguen llegando
     expect(resolverDestino(getNav(getRole('doctor')), 'hist')).toEqual({ screen: 'g_pedidosdr', pestana: 'hist' })
     expect(getNav(getRole('doctor')).some((s) => s.key === 'comun' || s.key === 'chat')).toBe(false)
   })

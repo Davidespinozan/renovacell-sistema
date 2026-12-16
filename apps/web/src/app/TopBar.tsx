@@ -141,7 +141,7 @@ export function TopBar({ onMenu }: { onMenu: () => void }) {
   )
 }
 
-function NotifBell() {
+export function NotifBell() {
   const { role, setScreen, capabilities } = useRole()
   const { data, markAllRead, markRead } = useNotifications()
   const [open, setOpen] = useState(false)

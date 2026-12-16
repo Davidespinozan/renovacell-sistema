@@ -20,7 +20,10 @@ const leer = (grupo: string): string | null => { try { return localStorage.getIt
 const guardar = (grupo: string, k: string) => { try { localStorage.setItem(CLAVE(grupo), k) } catch { /* sin almacenamiento */ } }
 // Pestaña pedida por un aviso/enlace profundo (resolverDestino): se consume una vez al montar el grupo.
 const pedidas: Record<string, string> = {}
-export function pedirPestana(grupo: string, pestana: string) { pedidas[grupo] = pestana }
+// TIENDA (16 dic 2026) · si el grupo YA está en pantalla (la cabecera de la tienda pide «Pagos y facturas» estando en
+// Mis pedidos), cambia en vivo; si no, queda pedida y la toma al montarse.
+const oyentes: Record<string, Set<(k: string) => void>> = {}
+export function pedirPestana(grupo: string, pestana: string) { const o = oyentes[grupo]; if (o?.size) o.forEach((f) => f(pestana)); else pedidas[grupo] = pestana }
 export const tomarPedida = (grupo: string): string | null => { const p = pedidas[grupo] ?? null; delete pedidas[grupo]; return p }
 
 /** 15 dic 2026 (David): dentro de una pestaña el nombre ya está en la pestaña; PageHead no lo repite. */
@@ -58,6 +61,11 @@ function Barra({ grupo, pestanas, inicial, conteos, sub }: Props & { conteos?: C
     return conTrabajo ?? recordada ?? inicial ?? pestanas[0].key
   })
   const actual = pestanas.find((p) => p.key === activa) ?? pestanas[0]
+  useEffect(() => {
+    const f = (k: string) => { if (pestanas.some((p) => p.key === k)) { setActiva(k); guardar(grupo, k) } else pedidas[grupo] = k }
+    const o = (oyentes[grupo] ??= new Set()); o.add(f)
+    return () => { o.delete(f) }
+  }, [grupo, pestanas])
   const cuenta = (p: PestanaDef) => p.conteo ?? conteos?.[p.key]
   useEffect(() => { registrarUso(grupo, actual.key) }, [grupo, actual.key])
   return (

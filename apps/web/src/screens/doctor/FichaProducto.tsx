@@ -47,62 +47,78 @@ export function FichaProducto({ p, precio, verificado, reglas, qty, puedeAgregar
   const folleto = ficha?.folleto_url ?? (p as { brochure_url?: string | null }).brochure_url ?? null
   const preguntar = () => { pedirAbrirChat(`Hola, me interesa ${p.name}. ¿Me das más información?`); onClose() }
 
+  const ref = (p as { odoo_reference?: string | null }).odoo_reference
+  // El precio que le toca HOY con lo que lleva en el carrito (el escalón más alto que ya alcanzó).
+  const vigente = precio == null ? null : pasos.filter((s) => qty >= s.desde).reduce((m, s) => Math.min(m, s.precio), precio)
+
   return (
     <div className="overlay" onClick={onClose}>
-      <div className="modal dcat-ficha" role="dialog" aria-modal="true" aria-label={p.name} onClick={(e) => e.stopPropagation()} data-testid="ficha-producto">
-        <div className="mhead">
-          <div><h3>{p.name}</h3><div className="ms">{[p.category, (p as { odoo_reference?: string | null }).odoo_reference].filter(Boolean).join(' · ')}</div></div>
-          <button className="mclose" type="button" aria-label="Cerrar" onClick={onClose}><Icon name="x" /></button>
+      <div className="modal dcat-ficha t-ficha" role="dialog" aria-modal="true" aria-label={p.name} onClick={(e) => e.stopPropagation()} data-testid="ficha-producto">
+        <button className="mclose t-ficha-x" type="button" aria-label="Cerrar" onClick={onClose}><Icon name="x" /></button>
+        <div className="t-ficha-cuerpo">
+          <div className="t-ficha-foto">
+            {p.image_url ? <img src={p.image_url} alt={p.name} /> : <Icon name="leaf" />}
+          </div>
+          <div className="t-ficha-info">
+            <div className="t-ficha-cat">{[p.category, ref].filter(Boolean).join(' · ')}</div>
+            <h3>{p.name}</h3>
+
+            {verificado ? (
+              <>
+                {vigente != null && (
+                  <div className="t-ficha-precio" data-testid="ficha-precio">
+                    {money(precioVista(p, vigente))}<span>{esMediaCaja(p) ? ' por caja' : ' c/u'}</span>
+                    {precio != null && vigente < precio && <s>{money(precioVista(p, precio))}</s>}
+                  </div>
+                )}
+                {pasos.length > 0 && (
+                  <section aria-label="Precio por cantidad" data-testid="ficha-escalera" className="t-ficha-esc">
+                    <div className="t-ficha-sub">Precio por cantidad</div>
+                    {/* CAJAS-MEDIOS · media caja: «desde N cajas … por caja» (la escalera sigue en unidades internas) */}
+                    {pasos.map((s) => (
+                      <div key={s.etiqueta + s.desde} className={'t-ficha-paso' + (vigente === s.precio && qty >= s.desde && qty > 0 ? ' t-ficha-paso--tuyo' : '')}>
+                        <span><b>{s.etiqueta}</b>{s.desde > 1 ? <span className="t-ficha-desde"> · desde {esMediaCaja(p) ? `${aVista(p, s.desde)} cajas` : `${s.desde} piezas`}</span> : null}
+                          {s.nota && <small>{s.nota}</small>}</span>
+                        <span className="mono">{money(precioVista(p, s.precio))}<i>{esMediaCaja(p) ? ' por caja' : ' c/u'}</i></span>
+                      </div>
+                    ))}
+                  </section>
+                )}
+              </>
+            ) : (
+              <div className="sysnote" data-testid="ficha-sin-precio">Los precios y la ficha técnica completa se habilitan al aprobar tu verificación.</div>
+            )}
+
+            <div className="t-ficha-acc">
+              {verificado && puedeAgregar && (qty > 0 ? (
+                <span className="t-ficha-cant">
+                  <button className="btn ghost sm" type="button" aria-label="Quitar uno" onClick={onDec}><Icon name="minus" /></button>
+                  <b className="mono">{numeroVista(p, qty)}</b>{/* CAJAS-MEDIOS */}
+                  <button className="btn sm" type="button" aria-label="Agregar uno" onClick={onAdd}><Icon name="plus" /></button>
+                  <em>en tu pedido</em>
+                </span>
+              ) : <button className="btn t-ficha-agregar" type="button" onClick={onAdd} data-testid="ficha-agregar"><Icon name="cart" /> Agregar al pedido</button>)}
+              <button className="btn ghost" type="button" onClick={preguntar} data-testid="ficha-preguntar"><Icon name="chat" /> Preguntar por este producto</button>
+            </div>
+            {folleto && <a className="t-ficha-folleto" href={folleto} target="_blank" rel="noreferrer"><Icon name="download" /> Ver folleto</a>}
+          </div>
         </div>
-        <div className="mbody" style={{ display: 'grid', gap: 14 }}>
-          {p.image_url && <img src={p.image_url} alt={p.name} style={{ width: '100%', maxHeight: 220, objectFit: 'contain', borderRadius: 12, background: 'var(--hueso)' }} />}
 
-          {verificado ? (
-            pasos.length > 0 && (
-              <section aria-label="Precio por cantidad" data-testid="ficha-escalera">
-                <div className="eyebrow" style={{ margin: '0 0 6px' }}>Precio por cantidad</div>
-                <div style={{ display: 'grid', gap: 6 }}>
-                  {/* CAJAS-MEDIOS · media caja: «desde N cajas … por caja» (la escalera sigue en unidades internas) */}
-                  {pasos.map((s) => (
-                    <div key={s.etiqueta + s.desde} style={{ display: 'flex', alignItems: 'baseline', gap: 8, padding: '8px 10px', borderRadius: 10, background: 'var(--cp-surface, #fff)', border: '1px solid var(--line)' }}>
-                      <span style={{ flex: 1 }}><b>{s.etiqueta}</b>{s.desde > 1 ? <span style={{ color: 'var(--ink-3)' }}> · desde {esMediaCaja(p) ? `${aVista(p, s.desde)} cajas` : `${s.desde} piezas`}</span> : null}
-                        {s.nota && <span style={{ display: 'block', fontSize: 12, color: 'var(--green-deep)' }}>{s.nota}</span>}</span>
-                      <span className="mono" style={{ fontWeight: 700 }}>{money(precioVista(p, s.precio))}<span style={{ fontWeight: 400, fontSize: 12, color: 'var(--ink-3)' }}>{esMediaCaja(p) ? ' por caja' : ' c/u'}</span></span>
-                    </div>
-                  ))}
-                </div>
-              </section>
-            )
-          ) : (
-            <div className="sysnote" data-testid="ficha-sin-precio">Los precios y la ficha técnica completa se habilitan al aprobar tu verificación.</div>
-          )}
-
-          {ficha === undefined ? <div style={{ color: 'var(--ink-3)', fontSize: 13 }}>Cargando ficha…</div>
+        <div className="t-ficha-tec">
+          {ficha === undefined ? <div className="t-ficha-carga">Cargando ficha…</div>
             : secciones.length === 0 ? (
               <div className="sysnote" data-testid="ficha-en-preparacion">La ficha técnica de este producto está en preparación. Pregúntanos lo que necesites saber.</div>
             ) : (
-              <section aria-label="Ficha técnica" data-testid="ficha-secciones" style={{ display: 'grid', gap: 10 }}>
+              <section aria-label="Ficha técnica" data-testid="ficha-secciones" className="t-ficha-secs">
                 {secciones.map(([k, etiqueta]) => (
                   <div key={k}>
-                    <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '.04em', textTransform: 'uppercase', color: 'var(--ink-3)' }}>{etiqueta}</div>
-                    <div style={{ fontSize: 14, whiteSpace: 'pre-line' }}>{ficha!.conocimiento[k].contenido}</div>
+                    <div className="t-ficha-sub">{etiqueta}</div>
+                    <p>{ficha!.conocimiento[k].contenido}</p>
                   </div>
                 ))}
-                {(ficha?.disclaimers ?? []).map((d) => <div key={d} style={{ fontSize: 12, color: 'var(--ink-3)' }}>{d}</div>)}
+                {(ficha?.disclaimers ?? []).map((d) => <small key={d}>{d}</small>)}
               </section>
             )}
-          {folleto && <a className="btn ghost sm" href={folleto} target="_blank" rel="noreferrer" style={{ justifySelf: 'start' }}><Icon name="download" /> Ver folleto</a>}
-
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', borderTop: '1px solid var(--line)', paddingTop: 12 }}>
-            {verificado && puedeAgregar && (qty > 0 ? (
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                <button className="btn ghost sm" type="button" aria-label="Quitar uno" onClick={onDec}>−</button>
-                <b className="mono">{numeroVista(p, qty)}</b>{/* CAJAS-MEDIOS */}
-                <button className="btn ghost sm" type="button" aria-label="Agregar uno" onClick={onAdd}>+</button>
-              </span>
-            ) : <button className="btn" type="button" onClick={onAdd} data-testid="ficha-agregar"><Icon name="cart" /> Agregar al pedido</button>)}
-            <button className="btn ghost" type="button" onClick={preguntar} data-testid="ficha-preguntar" style={{ marginLeft: 'auto' }}><Icon name="chat" /> Preguntar por este producto</button>
-          </div>
         </div>
       </div>
     </div>

@@ -6,6 +6,7 @@ import { useProducts } from '../../data/hooks/useProducts'
 import { useRole } from '../../auth/RoleContext'
 import { seedReorder } from '../../data/store/reorderStore'
 import { OrderCard } from './OrderCard'
+import { Icon } from '../../app/icons'
 import { useFacturasPedidos } from './FacturaDelPedido'
 import { useOrderMoney } from '../../data/hooks/useMoney'
 import { isPast } from './orderStatus'
@@ -40,7 +41,7 @@ export function Historial() {
     && (!q.trim() || norm([o.external_ref ?? '', ...o.items.map((it) => byId[it.product_id ?? '']?.name ?? '')].join(' ')).includes(norm(q.trim()))))
 
   return (
-    <div className="grid" style={{ gap: 16 }}>
+    <div className="grid t-historial" style={{ gap: 12 }}>
       <div className="eyebrow crumb">Portal del Doctor · Historial</div>
       {loading ? (
         <Cargando etiqueta="Cargando tu historial…" />
@@ -48,8 +49,8 @@ export function Historial() {
         <Vacio icono="clock" titulo="Aún no hay pedidos en tu historial." pista="Aquí verás los pedidos ya entregados o cerrados." />
       ) : (
         <>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-            <input className="input" style={{ flex: '1 1 220px' }} value={q} onChange={(e) => { setQ(e.target.value); setVer(10) }} placeholder="Buscar por folio o producto" aria-label="Buscar en mi historial" data-testid="historial-buscar" />
+          <div className="t-hist-barra">
+            <label className="t-busca"><Icon name="search" /><input value={q} onChange={(e) => { setQ(e.target.value); setVer(10) }} placeholder="Buscar por folio o producto" aria-label="Buscar en mi historial" data-testid="historial-buscar" /></label>
             <div className="seg" role="tablist">
               {(['todos', 'entregados', 'cancelados'] as const).map((f) => (
                 <button key={f} type="button" className={filtro === f ? 'active' : undefined} onClick={() => { setFiltro(f); setVer(10) }} data-testid={`historial-${f}`}>{f === 'todos' ? 'Todos' : f === 'entregados' ? 'Entregados' : 'Cancelados'}</button>
@@ -57,7 +58,7 @@ export function Historial() {
             </div>
           </div>
           {visibles.length === 0 ? <Vacio icono="search" titulo="No encontramos pedidos con esa búsqueda." pista="Prueba con el folio (por ejemplo S100041) o el nombre del producto." /> : (
-            visibles.slice(0, ver).map((o) => <OrderCard key={o.id} order={o} productsById={byId} showTracking={false} dinero={byOrder[o.id] ?? null} onReorder={() => reorder(o)} factura={facturas[o.id]} />)
+            visibles.slice(0, ver).map((o) => <OrderCard key={o.id} compacta order={o} productsById={byId} showTracking={false} dinero={byOrder[o.id] ?? null} onReorder={() => reorder(o)} factura={facturas[o.id]} />)
           )}
           {visibles.length > ver && <button type="button" className="rh-mas" onClick={() => setVer((v) => v + 10)} data-testid="historial-mas">Ver los {visibles.length - ver} restantes</button>}
         </>

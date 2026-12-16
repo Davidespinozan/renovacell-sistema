@@ -3,6 +3,7 @@ import { Toaster } from './Toast'
 import React, { useEffect, useState } from 'react'
 import { Sidebar } from './Sidebar'
 import { TopBar } from './TopBar'
+import { CabeceraTienda } from './CabeceraTienda'   // TIENDA · cabecera del doctor en computadora
 import { BottomNav } from './BottomNav'
 import { useRole } from '../auth/RoleContext'
 import { renderScreen } from '../screens/registry'
@@ -60,7 +61,7 @@ export function AppShell() {
   }, [role, user, setScreen])
 
   return (
-    <div className="app">
+    <div className={role === 'doctor' ? 'app app--tienda' : 'app'}>
       <Sidebar onNavigate={() => setDrawer(false)} />
       <div className="main" data-area={role}>
         {vistaPrevia && (
@@ -75,6 +76,9 @@ export function AppShell() {
             <button type="button" onClick={() => verComo(null)} data-testid="vista-previa-volver">← Volver a Dirección</button>
           </div>
         )}
+        {/* TIENDA · el doctor (cliente) ve una tienda: en computadora, cabecera con buscador, cuenta y carrito (el CSS
+            esconde ahí el menú lateral y esta barra); en celular siguen la barra del logo y la de abajo. */}
+        {role === 'doctor' && user && <CabeceraTienda />}
         <TopBar onMenu={() => setDrawer(true)} />
         <main className="canvas">
           {/* Fuera de #content: no se desmonta al cambiar de pantalla. */}

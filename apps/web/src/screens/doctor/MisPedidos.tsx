@@ -11,6 +11,8 @@ import { useRole } from '../../auth/RoleContext'
 import { currentUserId } from '../../lib/supabase'
 import { seedReorder } from '../../data/store/reorderStore'
 import { OrderCard } from './OrderCard'
+import { Icon } from '../../app/icons'
+import { pedirAbrirChat } from '../../data/store/chatUiStore'
 import { useFacturasPedidos } from './FacturaDelPedido'
 import { PaymentModal } from './PaymentModal'
 import { CancelOrderModal } from '../../app/CancelOrderModal'
@@ -53,15 +55,18 @@ export function MisPedidos() {
     .map((o) => ({ id: o.id, folio: o.external_ref ?? o.id.slice(0, 8), saldo: byOrder[o.id]!.saldo }))
   const debe = porPagar.reduce((s, p) => s + p.saldo, 0)
 
+  const cuenta = !loading && porPagar.length > 0 && (
+    <div className="card t-lado-cuenta" data-testid="estado-cuenta">
+      <span className="t-lado-eti">Por pagar · {porPagar.length === 1 ? '1 pedido' : `${porPagar.length} pedidos`}</span>
+      <b className="t-lado-monto">{money(debe)}</b>
+      <span className="t-lado-tx">Págalo desde la tarjeta del pedido. En cuanto se confirma, pasa a preparación.</span>
+      {porPagar.length > 1 && <button type="button" className="btn" onClick={() => setVarios(true)} data-testid="estado-cuenta-varios">Pagar varios con una transferencia</button>}
+    </div>
+  )
+
   return (
-    <div className="grid" style={{ gap: 16 }}>
+    <div className="grid t-pedidos" style={{ gap: 16 }}>
       <div className="eyebrow crumb">Portal del Doctor · Mis pedidos</div>
-      {!loading && porPagar.length > 0 && (
-        <div className="sysnote" style={{ background: 'var(--warn-bg)', borderColor: 'var(--ds-warning-line)', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }} data-testid="estado-cuenta">
-          <span style={{ flex: 1 }}>Tienes <b>{money(debe)}</b> por pagar en {porPagar.length === 1 ? '1 pedido' : `${porPagar.length} pedidos`}.</span>
-          {porPagar.length > 1 && <button type="button" className="btn sm" onClick={() => setVarios(true)} data-testid="estado-cuenta-varios">Pagar varios con una transferencia</button>}
-        </div>
-      )}
       {varios && <PagoVarios pedidos={porPagar} onClose={() => setVarios(false)} />}
       {loading ? (
         <Cargando etiqueta="Cargando tus pedidos…" />
@@ -69,20 +74,33 @@ export function MisPedidos() {
         <Vacio icono="bag" titulo="No tienes pedidos activos." pista="Cuando hagas un pedido, aquí verás su avance hasta que llegue."
           accion={<button type="button" className="btn" onClick={() => setScreen('catalogo')} data-testid="mis-pedidos-ir-catalogo">Ir al catálogo</button>} />
       ) : (
-        active.map((o) => (
-          <OrderCard
-            key={o.id}
-            order={o}
-            productsById={byId}
-            onPay={() => setPaying(o)}
-            onCancel={o.doctor_id && o.doctor_id === currentUserId() ? () => setCancelling(o) : undefined}   // el servidor solo deja cancelar los pedidos que hizo el propio doctor; los que levantó su vendedor se cancelan con él
-            onReorder={() => reorder(o)}
-            dinero={byOrder[o.id] ?? null}
-            pagoReportado={claims.some((c) => c.order_id === o.id && c.status === 'reportado')}
-            pagoRechazado={ultimoRechazo(claims, o.id)}
-            factura={facturas[o.id]}
-          />
-        ))
+        <div className="t-ped-pagina">
+          <aside className="t-ped-lado">
+            {cuenta}
+            <div className="card t-lado-ayuda">
+              <b>¿Dudas con un pedido?</b>
+              <span>Tu asesor te responde por el chat: cambios, entregas, pagos o facturas.</span>
+              <button type="button" className="btn ghost" onClick={() => pedirAbrirChat()} data-testid="mis-pedidos-asesor"><Icon name="chat" /> Habla con tu asesor</button>
+              <button type="button" className="t-lado-liga" onClick={() => setScreen('catalogo')} data-testid="mis-pedidos-seguir">Seguir comprando</button>
+            </div>
+          </aside>
+          <div className="t-ped-lista">
+            {active.map((o) => (
+              <OrderCard
+                key={o.id}
+                order={o}
+                productsById={byId}
+                onPay={() => setPaying(o)}
+                onCancel={o.doctor_id && o.doctor_id === currentUserId() ? () => setCancelling(o) : undefined}   // el servidor solo deja cancelar los pedidos que hizo el propio doctor; los que levantó su vendedor se cancelan con él
+                onReorder={() => reorder(o)}
+                dinero={byOrder[o.id] ?? null}
+                pagoReportado={claims.some((c) => c.order_id === o.id && c.status === 'reportado')}
+                pagoRechazado={ultimoRechazo(claims, o.id)}
+                factura={facturas[o.id]}
+              />
+            ))}
+          </div>
+        </div>
       )}
 
       {cancelling && (

@@ -285,7 +285,7 @@ function IdentityReview({ doctor }: { doctor: Profile }) {
       <div style={{ fontSize: 12, color: 'var(--ink-2)', marginBottom: fotos.length ? 10 : 0 }}>
         {fotos.length
           ? 'Coteja el nombre y la foto del INE con los datos del registro y la cédula antes de aprobar.'
-          : 'Sin fotos del INE: pídeselas por el chat o que las suba en "Mi verificación" antes de aprobar.'}
+          : 'Sin fotos del INE: pídeselas por el chat o que las suba en "Mi cuenta", pestaña "Verificación", antes de aprobar.'}
       </div>
       {fotos.length > 0 && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2,1fr)', gap: 8 }}>

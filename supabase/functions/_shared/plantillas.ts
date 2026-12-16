@@ -138,7 +138,7 @@ function cuerpo(p: Plantilla, d: Record<string, unknown>): Cuerpo {
       const motivo = String(d.motivo ?? '').trim()
       return { asunto: 'Necesitamos un dato más para verificar tu cuenta', titulo: 'Tu verificación necesita una corrección', parrafos: [
         'Revisamos tus datos pero todavía no pudimos verificar tu cuenta.',
-        'Corrígelo en "Mi verificación" y lo revisamos de nuevo. Si tienes dudas, responde a este correo.',
+        'Corrígelo en "Mi cuenta", pestaña "Verificación", y lo revisamos de nuevo. Si tienes dudas, responde a este correo.',
       ], datos: motivo ? [['Motivo', motivo]] : [], boton: { label: 'Corregir mis datos', href: URL_SISTEMA }, pie: 'Recibes este correo por tu cuenta en Renovacell.' }
     }
     case 'pago_rechazado': {

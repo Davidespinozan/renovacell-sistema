@@ -18,6 +18,7 @@ export const MIGRADOS = [
   'styles/ux-moderno.css',
   'app/Toast.tsx', 'app/Hoja.tsx', 'app/PageHead.tsx', 'app/BottomNav.tsx', 'app/TopBar.tsx', 'app/Sidebar.tsx', 'app/GuiaInventario.tsx',
   'screens/home/HomeDoctor.tsx', 'screens/doctor/BarraCarrito.tsx', 'screens/doctor/Catalogo.tsx', 'screens/doctor/OrderCard.tsx',
+  'styles/tienda.css', 'app/CabeceraTienda.tsx', 'screens/doctor/MiCuenta.tsx', 'screens/doctor/MisPedidos.tsx', 'screens/doctor/Historial.tsx',   // TIENDA DEL DOCTOR (16 dic 2026)
   'screens/chat/Asesorias.tsx',
   'screens/sales/LlamarHoy.tsx', 'data/ops/prospeccion.ts',
 ]
