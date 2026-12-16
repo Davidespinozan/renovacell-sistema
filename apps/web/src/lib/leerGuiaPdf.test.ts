@@ -1,6 +1,6 @@
 // Lector de guías en PDF (4 dic 2026). Datos de prueba inventados (sin datos de clientes reales).
 import { describe, it, expect } from 'vitest'
-import { md5, textoDeContenido, datosDeGuia } from './leerGuiaPdf'
+import { nombreEnGuia, md5, textoDeContenido, datosDeGuia } from './leerGuiaPdf'
 
 const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('')
 const enc = (s: string) => new TextEncoder().encode(s)
@@ -31,5 +31,12 @@ describe('datos de la guía', () => {
   })
   it('un PDF que no es guía no inventa nada', () => {
     expect(datosDeGuia('Factura 123\nTotal $500')).toBeNull()
+  })
+  it('nombreEnGuia: revisa a nombre de quién va la etiqueta (16 dic, Toño)', () => {
+    const est = 'RENOVACEL SA DE CV\nREMITENTE PRUEBA\n* * *\nMario Lopez\n100 Centro'
+    expect(nombreEnGuia(est, 'ANA RUIZ')).toBe(false)
+    expect(nombreEnGuia(est, 'MARIO LOPEZ')).toBe(true)
+    expect(nombreEnGuia('Receiver :\nLucía Pérez Gómez\nCalle', 'Lucia Perez Gomez')).toBe(true)
+    expect(nombreEnGuia('To :\nLAURA SOFIA DIAZ MORA', 'Nombres: Laura Sofía Díaz Mora / Pedro Ríos Vega')).toBe(true)
   })
 })

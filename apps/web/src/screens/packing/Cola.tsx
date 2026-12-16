@@ -44,7 +44,7 @@ import { NOMBRE_PAQUETERIA, esAutobusConChofer, fechasDelPedido, medioDePreparar
 import { envioDeChofer } from '../../data/ops/autobusCentral'   // AUTOBÚS CON HORARIO · el chofer lo lleva a la central
 import { useCorteEntrega } from '../../data/hooks/useCorteEntrega'
 import { sinServiciosExcluidos } from '../../../../../supabase/functions/_shared/cotizarEnvio'   // PAQ-SIMPLE · la MISMA lista de servicios prohibidos que el servidor
-import { leerGuiaPdf, type GuiaLeida } from '../../lib/leerGuiaPdf'   // 4 dic · subir la guía en PDF y que la detecte
+import { leerGuiaPdf, nombreEnGuia, type GuiaLeida } from '../../lib/leerGuiaPdf'   // 4 dic · subir la guía en PDF y que la detecte
 import { imprimirPdf } from '../../lib/imprimirPdf'   // 7 dic · al subirla sale para imprimir
 import { AnularGuia, CORREGIR_GUIA_EMPACADO } from './Guias'
 import { FiltroPaqueteria } from '../../app/FiltroPaqueteria'   // 8 dic · corregir una guía equivocada antes de la salida
@@ -356,6 +356,9 @@ export function AsignarModal({ order, onClose, paquete = 0, guiaCliente = false,
   const sugerenciaCp = useMemo(() => (faltaEntrega.cp ? cpSugerido(destino) : null), [destino, faltaEntrega.cp])
   const [entrega, setEntrega] = useState({ cp: '', phone: '' })
   const receiver = useMemo(() => receptorParaGuia(destino, entrega), [destino, entrega])
+  // 16 dic 2026 (Toño) · cuando recibe otra persona, la guía va a SU nombre, no al del cliente: se avisa en grande.
+  const nombreCliente = ((order.shipping_meta ?? {}) as { customer?: { name?: string } | null }).customer?.name?.trim() ?? ''
+  const recibeOtro = !!receiver.name && !!nombreCliente && !nombreEnGuia(receiver.name, nombreCliente)
   const shipperInfo = useMemo(() => shipperFromCompany(currentCompany()), [])
   // Paquete FÍSICO final: se captura en empaque. SIN defaults silenciosos (vacío
   // hasta que el operador lo mida). pieces por defecto 1 (bulto único).
@@ -644,6 +647,7 @@ export function AsignarModal({ order, onClose, paquete = 0, guiaCliente = false,
                       {esTerminal(receiver.address)
                         ? <><b>Destino:</b> <span data-testid="destino-terminal">{textoTerminal(receiver.address, entregaPedido?.paqueteria)}</span>.<br /></>   /* AUTOBÚS SOLO CIUDAD · sin calle ni C.P. */
                         : <><b>Destino:</b> {receiver.name || '—'} · {receiver.address.line1 || '—'}{receiver.address.cp ? `, C.P. ${receiver.address.cp}` : ''}{receiver.address.city ? `, ${receiver.address.city}` : ''}.<br /></>}
+                      {recibeOtro && <span data-testid="guia-a-nombre-de" style={{ display: 'block', margin: '2px 0 4px', color: 'var(--warn)' }}><b>La guía va a nombre de {receiver.name}</b> (quien recibe), no de {capitalizarNombre(nombreCliente)}.</span>}
                       <b>Origen:</b> {shipperInfo.config.city || '—'}{shipperInfo.config.cp ? ` (C.P. ${shipperInfo.config.cp})` : ''}.
                     </span>
                   </div>
@@ -669,14 +673,16 @@ export function AsignarModal({ order, onClose, paquete = 0, guiaCliente = false,
                         const cpPedido = receiver.address.cp
                         const otroCp = !!l.cpDestino && !!cpPedido && l.cpDestino !== cpPedido
                         const otraPaq = manual === 'estafeta' && l.paqueteria !== 'Estafeta'
+                        const otroNombre = !!l.texto && !!receiver.name && !esTerminal(receiver.address) && !nombreEnGuia(l.texto, receiver.name)
                         return (
-                          <div className="sysnote" style={{ alignItems: 'flex-start', background: otroCp || otraPaq ? 'var(--warn-bg, #fff7ed)' : 'var(--ok-bg)' }} data-testid="guia-detectada">
-                            <Icon name={otroCp || otraPaq ? 'bell' : 'check'} />
+                          <div className="sysnote" style={{ alignItems: 'flex-start', background: otroCp || otraPaq || otroNombre ? 'var(--warn-bg, #fff7ed)' : 'var(--ok-bg)' }} data-testid="guia-detectada">
+                            <Icon name={otroCp || otraPaq || otroNombre ? 'bell' : 'check'} />
                             <span>
                               <b>Detecté: {l.paqueteria} · guía {l.guia}</b>{l.servicio ? ` · ${l.servicio}` : ''}{l.pesoKg ? ` · ${l.pesoKg} kg` : ''}{l.cpDestino ? ` · C.P. ${l.cpDestino}` : ''}.
                               {otroCp && <><br /><b>Ojo:</b> la guía va al C.P. {l.cpDestino} y este pedido es para el C.P. {cpPedido}. Revisa que sea la guía correcta.</>}
                               {otraPaq && <><br /><b>Ojo:</b> esta guía es de {l.paqueteria}, no de Estafeta.</>}
-                              {!otroCp && !otraPaq && <><br />El PDF se guarda con la guía para volver a imprimirla.</>}
+                              {otroNombre && <><br /><b data-testid="guia-otro-nombre">Ojo: la guía no viene a nombre de {receiver.name}</b>, que es quien recibe. Rehazla a su nombre para que se la entreguen.</>}
+                              {!otroCp && !otraPaq && !otroNombre && <><br />El PDF se guarda con la guía para volver a imprimirla.</>}
                             </span>
                           </div>
                         )

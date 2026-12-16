@@ -166,6 +166,18 @@ export interface GuiaLeida {
   pesoKg: number | null
   cpDestino: string | null
   fecha: string | null
+  /** Todo el texto de la etiqueta (para revisar a nombre de quién va). Solo lo pone leerGuiaPdf. */
+  texto?: string
+}
+
+/** 16 dic 2026 (Toño: «ponen quién recibe pero la guía sale a nombre del cliente») · ¿la etiqueta trae ese nombre?
+ *  Sin acentos ni mayúsculas; basta con 2 palabras del nombre (o la única que tenga). */
+export function nombreEnGuia(texto: string, nombre: string): boolean {
+  const norm = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase()
+  const palabras = new Set(norm(texto).split(/[^A-Z0-9Ñ]+/).filter(Boolean))
+  const del = norm(nombre).replace(/^\s*NOMBRES?\s*:/, '').split(/[^A-Z0-9Ñ]+/).filter((w) => w.length >= 3 && !/^\d+$/.test(w))
+  if (!del.length) return true
+  return del.filter((w) => palabras.has(w)).length >= Math.min(2, del.length)
 }
 
 /** De ese texto: paquetería y número de guía (lo indispensable) + servicio, peso, C.P. destino y fecha si aparecen. */
@@ -191,5 +203,9 @@ export function datosDeGuia(texto: string): GuiaLeida | null {
 
 /** Todo junto: archivo → datos de la guía (o null si no es una etiqueta que sepamos leer). */
 export async function leerGuiaPdf(archivo: Blob): Promise<GuiaLeida | null> {
-  try { return datosDeGuia(await textoDePdf(new Uint8Array(await archivo.arrayBuffer()))) } catch { return null }
+  try {
+    const texto = await textoDePdf(new Uint8Array(await archivo.arrayBuffer()))
+    const d = datosDeGuia(texto)
+    return d ? { ...d, texto } : null
+  } catch { return null }
 }
