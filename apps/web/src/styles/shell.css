@@ -779,3 +779,7 @@ body.chat-open{overflow:hidden}
 /* Campos seguros de CyberSource: el iframe llena la caja (si no, sale de 150 px) */
 .mf-campo{display:flex;align-items:center}
 .mf-campo iframe{height:42px !important;width:100% !important;border:0}
+/* Carrito deslizable del catálogo en celular (16 dic 2026): hoja desde abajo con el mismo panel del carrito */
+.carrito-hoja{display:flex;align-items:flex-end;justify-content:center}
+.carrito-hoja-panel{width:100%;max-width:560px;max-height:85vh;overflow:auto;background:var(--cp-surface,#fff);border-radius:18px 18px 0 0;padding:12px 12px calc(12px + env(safe-area-inset-bottom));box-shadow:0 -8px 30px rgba(15,23,42,.18)}
+.carrito-hoja-panel .card.ticket{position:static !important;box-shadow:none;border:0}

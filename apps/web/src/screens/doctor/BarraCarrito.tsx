@@ -36,7 +36,7 @@ export function useChatAbierto(): boolean { return useSyncExternalStore(suscribi
 
 const textoUnidades = (n: number) => `${n} producto${n === 1 ? '' : 's'}`
 
-export function BarraCarrito({ unidades, totalEstimado, bloqueada, onRevisar, envio = null }: {
+export function BarraCarrito({ unidades, totalEstimado, bloqueada, onRevisar, onVerCarrito, envio = null }: {
   unidades: number
   totalEstimado: number | null
   /** ENT-P · línea corta del aviso de envío gratis (la misma que el carrito de escritorio). */
@@ -44,6 +44,8 @@ export function BarraCarrito({ unidades, totalEstimado, bloqueada, onRevisar, en
   /** Quien monta: checkout o modal abierto, carrito convertido/inaccesible. */
   bloqueada: boolean
   onRevisar: () => void
+  /** Carrito deslizable (16 dic 2026, fase 4): ver y cambiar cantidades sin bajar hasta el final del catálogo. */
+  onVerCarrito?: () => void
 }) {
   const movil = useEsMovil()
   const chat = useChatAbierto()
@@ -68,6 +70,7 @@ export function BarraCarrito({ unidades, totalEstimado, bloqueada, onRevisar, en
         {total && <span className="rc-cart-bar-total"><span className="rc-cart-bar-lbl">Total </span>estimado <b>{total}</b></span>}
         {envio && <span className="rc-cart-bar-envio" data-testid="barra-carrito-envio">{envio}</span>}
       </div>
+      {onVerCarrito && <button type="button" className="btn ghost rc-cart-bar-btn" onClick={onVerCarrito} data-testid="barra-carrito-ver">Ver carrito</button>}
       <button type="button" className="btn rc-cart-bar-btn" onClick={onRevisar} aria-label={`Revisar pedido: ${resumen}`} data-testid="barra-carrito-revisar">Revisar pedido</button>
     </div>
   )
