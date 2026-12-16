@@ -16,6 +16,7 @@
 import { createClient } from 'jsr:@supabase/supabase-js@2'
 import { resolverQuien, tieneRol } from '../_shared/quien.ts'
 import { RESPUESTA_APAGADO, tarjetaEnLineaActiva } from '../_shared/pagosEnLinea.ts'   // PAGOS EN LÍNEA · interruptor de Dirección
+import { conTitular, datosTarjetahabiente } from '../_shared/csBillTo.ts'
 import { conCors } from '../_shared/cors.ts'
 import { observador } from '../_shared/observa.ts'
 import { csConfig, RUTAS_CS } from '../_shared/cybersource.ts'
@@ -42,7 +43,7 @@ Deno.serve(conCors(async (req) => {
   if (!q.ok) return json(q.status, q.body)
   if (!(tieneRol(q.quien, ['admin']) || (q.quien.role === 'doctor' && q.quien.verified))) return json(403, { error: 'no_verificado', message: 'Tu cuenta aún no está verificada por Renovacell.' })
 
-  let p: { accion?: string; attempt_id?: string; token?: string }
+  let p: { accion?: string; attempt_id?: string; token?: string; titular?: unknown }
   try { p = await req.json() } catch { return json(400, { error: 'JSON inválido.' }) }
   const accion = String(p.accion ?? 'pagar')
   const attemptId = String(p.attempt_id ?? '')
@@ -57,8 +58,16 @@ Deno.serve(conCors(async (req) => {
   const intento = await leer()
   if (!intento) return json(404, { error: 'intento_inexistente', message: 'No encontramos este intento de pago.' })
   if (q.quien.role === 'doctor' && intento.doctor_id !== q.quien.uid) return json(403, { error: 'no_autorizado', message: 'Ese intento no es tuyo.' })
-  const respuestaEstado = (estado: string, extra: Record<string, unknown> = {}) =>
-    json(200, { estado, pagado: estado === 'posted', amount: Number(intento.amount), ambiente: intento.ambiente, message: MENSAJES_ESTADO[estado] ?? null, ...extra })
+  const respuestaEstado = async (estado: string, extra: Record<string, unknown> = {}) => {
+    // Pago confirmado: comprobante para el doctor (autorización del banco, referencia de CyberSource y hora).
+    let comprobante: Record<string, unknown> | undefined
+    if (estado === 'posted') {
+      const { data: c } = await admin.from('card_payment_attempts').select('cs_approval_code, cs_payment_id, cs_response_at').eq('id', attemptId).maybeSingle()
+      const r = (c ?? {}) as { cs_approval_code?: string | null; cs_payment_id?: string | null; cs_response_at?: string | null }
+      comprobante = { autorizacion: r.cs_approval_code ?? null, referencia: r.cs_payment_id ?? null, fecha: r.cs_response_at ?? null }
+    }
+    return json(200, { estado, pagado: estado === 'posted', amount: Number(intento.amount), ambiente: intento.ambiente, message: MENSAJES_ESTADO[estado] ?? null, ...(comprobante ? { comprobante } : {}), ...extra })
+  }
 
   const avanzar = async (estado: string, datos: Record<string, unknown> = {}) => {
     const { data, error } = await admin.rpc('cs_intento_avanzar', { p_attempt: attemptId, p_estado: estado, p_datos: datos })
@@ -126,17 +135,7 @@ Deno.serve(conCors(async (req) => {
   }
 
   // Bill-to del ERP (mismo armado que en 3DS); el navegador no manda nada de esto.
-  const [{ data: o }, { data: pr }] = await Promise.all([
-    admin.from('orders').select('shipping_meta, customer_id').eq('id', intento.order_id).maybeSingle(),
-    admin.from('profiles').select('full_name, email').eq('id', intento.doctor_id).maybeSingle(),   // profiles no tiene teléfono: el teléfono sale del domicilio o del cliente
-  ])
-  const meta = ((o as { shipping_meta?: Record<string, unknown> } | null)?.shipping_meta ?? {}) as Record<string, unknown>
-  const address = (meta.address && typeof meta.address === 'object' ? meta.address : null) as Record<string, unknown> | null
-  const perfil = (pr ?? {}) as { full_name?: string; email?: string }
-  let cliente: { full_name?: string; email?: string; phone?: string } = {}
-  const customerId = (o as { customer_id?: string } | null)?.customer_id
-  if (customerId) { const { data: c } = await admin.from('customers').select('full_name, email, phone').eq('id', customerId).maybeSingle(); cliente = (c ?? {}) as typeof cliente }
-  const bt = buildBillTo({ nombre: String(address?.nombre ?? cliente.full_name ?? perfil.full_name ?? ''), email: String(cliente.email ?? perfil.email ?? q.quien.email ?? ''), phone: String(address?.phone ?? cliente.phone ?? ''), address })
+  const bt = buildBillTo(conTitular(await datosTarjetahabiente(admin, { orderId: intento.order_id, doctorId: intento.doctor_id, correoSesion: q.quien.email }), p.titular))
   if (!bt.ok) return json(409, { error: 'datos_incompletos', faltan: bt.faltan, message: 'Faltan datos de facturación del pedido.' })
   let cuerpo
   try { cuerpo = buildPaymentRequest({ attemptId, amount, jti: lt.token.jti, auth, marca, commerceIndicator: ind.valor, billTo: bt.billTo, modo, rutaModo: rutaTransactionMode(Deno.env.get('CS_TRANSACTION_MODE_RUTA')) }) }

@@ -25,7 +25,7 @@ export function LinkPagoTarjeta({ orderId, cliente = clientePorDefecto }: { orde
       ) : (
         <>
           <b style={{ display: 'block' }}><CreditCard size={14} /> ¿Prefieres pagar con tarjeta?</b>
-          <span style={{ display: 'block', margin: '4px 0 8px' }}>Te mandamos un link de pago seguro de BanBajío por el total de tu pedido.</span>
+          <span style={{ display: 'block', margin: '4px 0 8px' }}>Te mandamos un link de pago seguro de BanBajío por lo que falta pagar de tu pedido.</span>
           <button type="button" className="btn ghost sm" onClick={() => void pedir()} disabled={busy} data-testid="link-pago-pedir">{busy ? 'Pidiendo…' : 'Pedir link de pago'}</button>
         </>
       )}

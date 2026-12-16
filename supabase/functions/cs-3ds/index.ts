@@ -18,6 +18,7 @@
 // NO llama a /pts/v2/payments. NO contabiliza. NO libera reservas. Sin secretos ni cabeceras firmadas en respuestas/logs.
 import { createClient } from 'jsr:@supabase/supabase-js@2'
 import { resolverQuien, tieneRol } from '../_shared/quien.ts'
+import { conTitular, datosTarjetahabiente } from '../_shared/csBillTo.ts'
 import { conCors, origenPermitido } from '../_shared/cors.ts'
 import { observador } from '../_shared/observa.ts'
 import { csConfig, RUTAS_CS } from '../_shared/cybersource.ts'
@@ -158,20 +159,11 @@ Deno.serve(conCors(async (req) => {
     const dispositivo = normalizarDispositivo(p.dispositivo, { accept: req.headers.get('accept'), userAgent: req.headers.get('user-agent'), ip: req.headers.get('cf-connecting-ip') ?? req.headers.get('x-forwarded-for') })
     if (!dispositivo) return json(400, { error: 'dispositivo_incompleto', message: 'No se pudo leer la información del navegador.' })
     // Bill-to con lo que el ERP ya sabe: domicilio del pedido (snapshot), cliente del pedido y perfil del doctor. Nunca lo manda el navegador.
-    const [{ data: o }, { data: pr }] = await Promise.all([
-      admin.from('orders').select('shipping_meta, customer_id').eq('id', intento.order_id).maybeSingle(),
-      admin.from('profiles').select('full_name, email').eq('id', intento.doctor_id).maybeSingle(),   // profiles no tiene teléfono: el teléfono sale del domicilio o del cliente
-    ])
-    const meta = ((o as { shipping_meta?: Record<string, unknown> } | null)?.shipping_meta ?? {}) as Record<string, unknown>
-    const address = (meta.address && typeof meta.address === 'object' ? meta.address : null) as Record<string, unknown> | null
-    const perfil = (pr ?? {}) as { full_name?: string; email?: string }
-    let cliente: { full_name?: string; email?: string; phone?: string } = {}
-    const customerId = (o as { customer_id?: string } | null)?.customer_id
-    if (customerId) { const { data: c } = await admin.from('customers').select('full_name, email, phone').eq('id', customerId).maybeSingle(); cliente = (c ?? {}) as typeof cliente }
-    const bt = buildBillTo({ nombre: String(address?.nombre ?? cliente.full_name ?? perfil.full_name ?? ''), email: String(cliente.email ?? perfil.email ?? q.quien.email ?? ''), phone: String(address?.phone ?? cliente.phone ?? ''), address })
+    const th = conTitular(await datosTarjetahabiente(admin, { orderId: intento.order_id, doctorId: intento.doctor_id, correoSesion: q.quien.email }), (p as { titular?: unknown }).titular)
+    const bt = buildBillTo(th)
     if (!bt.ok) return json(409, { error: 'datos_incompletos', faltan: bt.faltan, message: 'Faltan datos de facturación del pedido (domicilio, correo o teléfono). Completa tu perfil o elige un domicilio.' })
     let cuerpo
-    try { cuerpo = buildEnrollRequest({ attemptId, jti: lt.t.jti, amount, billTo: bt.billTo, referenceId: intento.cs_auth_reference_id, returnUrl: ret.url, dispositivo, movil: cliente.phone ?? address?.phone }) }
+    try { cuerpo = buildEnrollRequest({ attemptId, jti: lt.t.jti, amount, billTo: bt.billTo, referenceId: intento.cs_auth_reference_id, returnUrl: ret.url, dispositivo, movil: th.phone }) }
     catch { return json(400, { error: 'token_invalido', message: 'Vuelve a capturar la tarjeta.' }) }
     await avanzar('auth_pending')   // "enrolamiento solicitado" queda registrado ANTES de llamar
     const r = await llamarCS(cfg, admin, attemptId, 'enroll', { metodo: 'POST', ruta: RUTAS_CS.payerEnroll, cuerpo })

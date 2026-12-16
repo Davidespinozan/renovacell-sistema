@@ -5,7 +5,9 @@ import { ZONA_NEGOCIO } from '../periodo'
 export interface SeguimientoVenta {
   empacado_at?: string | null; salio_at?: string | null; entregado_at?: string | null; carga_recibida_at?: string | null
   despacho_por?: string | null; chofer?: string | null; recibio?: string | null; con_foto?: boolean
-  guia?: string | null; paqueteria?: string | null; incidente?: string | null
+  guia?: string | null; paqueteria?: string | null
+  /** El servidor lo manda como objeto ({type, note, resolved, resolved_on_delivery, at}); antes podía ser texto. */
+  incidente?: string | { type?: string | null; note?: string | null; resolved?: boolean; resolved_on_delivery?: boolean; at?: string | null } | null
   sin_ubicacion?: string | null   // motivo del chofer cuando entregó sin ubicación (4 dic 2026)
 }
 export type EtapaSeguimiento = 'entregado' | 'salio' | 'empacado' | 'almacen' | 'por_confirmar' | 'esperando_mercancia' | 'cancelado'
@@ -70,4 +72,14 @@ export function useSeguimiento(ids: string[], activo = true): Record<string, Seg
     return () => { vivo = false; window.clearInterval(t) }
   }, [clave])
   return seg
+}
+
+/** INCIDENTE EN TEXTO (15 dic 2026): el incidente del chofer llega como objeto; mostrarlo tal cual tumbaba la ventana de la
+ *  venta (S432284, «Cliente ausente»). Siempre texto: «Cliente ausente · nota (resuelto al entregar)». */
+export function textoIncidente(i: SeguimientoVenta['incidente']): string | null {
+  if (!i) return null
+  if (typeof i === 'string') return i
+  if (typeof i !== 'object') return String(i)
+  const base = [i.type, i.note].filter((x) => typeof x === 'string' && x.trim()).join(' · ') || 'Incidente en la entrega'
+  return base + (i.resolved_on_delivery ? ' (resuelto al entregar)' : i.resolved ? ' (resuelto)' : '')
 }

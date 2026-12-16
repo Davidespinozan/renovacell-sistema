@@ -90,6 +90,15 @@ export async function leerDestinos(orderId: string): Promise<{ ok: true; data: D
   return { ok: true, data: { ...d, dinero: Number(d.dinero), pedidos: d.pedidos.map((p) => ({ ...p, total: Number(p.total), cobrado: Number(p.cobrado), debe: Number(p.debe) })) } }
 }
 
+/** «ESE COBRO NO ENTRÓ» (15 dic 2026): el cobro del cancelado nunca llegó (tarjeta que no pasó). Queda en $0 sin devolución. */
+export async function cobroNoEntro(orderId: string, motivo: string): Promise<{ ok: true; monto: number } | { ok: false; error: string }> {
+  if (!hasSupabase) return { ok: false, error: 'Sin conexión con el servidor.' }
+  const opId = (globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`)
+  const { data, error } = await rpcDe('cobro_no_entro', { p_op_id: opId, p_order: orderId, p_motivo: motivo })
+  if (error) return { ok: false, error: limpiaError(error.message) }
+  return { ok: true, monto: Number((data as { monto: number }).monto) }
+}
+
 export async function pasarPago(a: { desde: string; hacia: string; modo: ModoPago; motivo: string }): Promise<{ ok: true; monto: number; queda: number; hacia: string } | { ok: false; error: string }> {
   if (!hasSupabase) return { ok: false, error: 'Sin conexión con el servidor.' }
   const opId = (globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`)
@@ -110,4 +119,25 @@ export async function anularReembolso(refundId: string, motivo: string): Promise
   if (!hasSupabase) return { ok: false, error: 'Sin conexión con el servidor.' }
   const { error } = await rpcDe('reembolso_anular', { p_refund: refundId, p_motivo: motivo })
   return error ? { ok: false, error: limpiaError(error.message) } : { ok: true }
+}
+
+// ── MOVIMIENTOS DE VENTAS POR ACEPTAR (15 dic 2026, David) ────────────────────────────────────────────────────────────
+// Ventas hace las devoluciones y correcciones de dinero de SUS pedidos con su motivo; Dirección las ve aquí y las acepta.
+export type TipoMovVentas = 'devolucion_autorizada' | 'devolucion_entregada' | 'devolucion_anulada' | 'cobro_no_entro' | 'pago_pasado' | 'pago_duplicado'
+export interface MovVentas { id: string; tipo: TipoMovVentas; order_id: string; folio: string | null; cliente: string; monto: number; motivo: string | null; quien: string | null; fecha: string }
+export const ETIQUETA_MOV_VENTAS: Record<TipoMovVentas, string> = {
+  devolucion_autorizada: 'Autorizó una devolución', devolucion_entregada: 'Registró que se le devolvió', devolucion_anulada: 'Anuló una devolución',
+  cobro_no_entro: 'Quitó un cobro que no entró', pago_pasado: 'Pasó el pago a otro pedido', pago_duplicado: 'Quitó un pago repetido',
+}
+export async function leerMovVentas(): Promise<{ ok: true; data: MovVentas[] } | { ok: false; error: string }> {
+  if (!hasSupabase) return { ok: true, data: [] }
+  const { data, error } = await rpcDe('revision_ventas_pendientes', {})
+  if (error) return { ok: false, error: limpiaError(error.message) }
+  return { ok: true, data: ((data ?? []) as MovVentas[]).map((m) => ({ ...m, monto: Number(m.monto) })) }
+}
+export async function aceptarMovVentas(ids: string[]): Promise<{ ok: true; n: number } | { ok: false; error: string }> {
+  if (!hasSupabase) return { ok: true, n: ids.length }
+  const { data, error } = await rpcDe('revision_ventas_aceptar', { p_ids: ids })
+  if (error) return { ok: false, error: limpiaError(error.message) }
+  return { ok: true, n: Number((data as { aceptados: number }).aceptados) }
 }

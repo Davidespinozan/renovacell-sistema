@@ -8,12 +8,14 @@ import { useProducts, isActiveProduct } from '../../data/hooks/useProducts'
 import { useLots } from '../../data/hooks/useLots'
 import { stockByProduct, stockInfoFor } from '../../data/ops/stock'
 import { numeroVista } from '../../lib/cajas'
+import { useEnCamino, textoEnCamino } from '../../data/ops/enCamino'   // 15 dic · lo que viene de proveedor
 
 const sinAcentos = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
 
 export function Existencias() {
   const { data: products, loading } = useProducts() as { data: ReturnType<typeof useProducts>['data']; loading?: boolean }
   const { data: lots } = useLots()
+  const enCamino = useEnCamino()
   const stock = useMemo(() => stockByProduct(lots), [lots])
   const [buscar, setBuscar] = useState('')
   const [soloSin, setSoloSin] = useState(false)
@@ -31,7 +33,8 @@ export function Existencias() {
     <div className="grid" style={{ gap: 16 }} data-testid="existencias">
       <PageHead title="Existencias">
         Cuántas piezas hay en almacén <b>para entrega inmediata</b>. Revísalo antes de vender: si el cliente pide más de lo
-        que hay, lo que falta se vende <b>sobre pedido</b> y se envía cuando llegue.
+        que hay, lo que falta se vende <b>sobre pedido</b> y se envía cuando llegue. Si ya se pidió al proveedor, abajo dice
+        cuántas <b>vienen en camino</b>, cuántas ya se vendieron esperándolas y cuántas quedan <b>libres para vender</b>.
       </PageHead>
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
         <input className="np-buscar" style={{ flex: '1 1 240px' }} placeholder="Buscar producto…" aria-label="Buscar producto"
@@ -48,6 +51,7 @@ export function Existencias() {
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontWeight: 600, fontSize: 14 }}>{p.name}</div>
                 {p.category && <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>{p.category}</div>}
+                {(() => { const t = textoEnCamino(enCamino[p.id], (q) => numeroVista(p, q)); return t ? <div style={{ fontSize: 12, color: 'var(--ink-2)', fontWeight: 600 }} data-testid="existencias-en-camino">{t}</div> : null })()}
               </div>
               {hay > 0
                 ? <span className={'pill ' + (hay <= 10 ? 'p-warn' : 'p-ok')} data-testid="existencias-hay"><b className="mono">{numeroVista(p, hay)}</b>&nbsp;disponibles</span>

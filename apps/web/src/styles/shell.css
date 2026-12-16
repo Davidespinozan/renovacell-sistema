@@ -775,3 +775,7 @@ body.chat-open{overflow:hidden}
 .arrancando img{border-radius:16px;opacity:.9;animation:arrancando-pulso 1.2s ease-in-out infinite}
 @keyframes arrancando-pulso{50%{opacity:.55}}
 @media (prefers-reduced-motion: reduce){.arrancando img{animation:none}}
+
+/* Campos seguros de CyberSource: el iframe llena la caja (si no, sale de 150 px) */
+.mf-campo{display:flex;align-items:center}
+.mf-campo iframe{height:42px !important;width:100% !important;border:0}

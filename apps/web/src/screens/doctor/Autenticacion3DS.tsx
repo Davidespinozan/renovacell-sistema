@@ -21,8 +21,10 @@ const TEXTO: Record<Fase, string> = {
   recapturar: 'La captura de la tarjeta caducó. Vuelve a capturarla.',
 }
 
-export function Autenticacion3DS({ attemptId, token, modo = 'completo', onFin, deps }: {
+export function Autenticacion3DS({ attemptId, token, titular, modo = 'completo', onFin, deps }: {
   attemptId: string
+  /** Nombre y domicilio de la tarjeta capturados en el formulario (el banco los usa para autenticar). */
+  titular?: Record<string, string>
   /** Token transitorio en memoria (viene de Microform). No se necesita en modo 'validar'. */
   token: string | null
   /** 'completo': setup→DDC→enroll(→reto→validate). 'validar': solo validar un reto ya iniciado (recuperación tras interrupción). */
@@ -91,7 +93,7 @@ export function Autenticacion3DS({ attemptId, token, modo = 'completo', onFin, d
       setFase('verificando')
       if (contenedorDdc.current) await ddc({ url: s.data.ddc_url, token: s.data.ddc_token, origen: s.data.ddc_origen, timeoutMs: s.data.ddc_timeout_ms, contenedor: contenedorDdc.current })
       if (!vivo) return
-      const e = await cs.enroll(attemptId, token, recolectar())
+      const e = await cs.enroll(attemptId, token, recolectar(), titular)
       if (!vivo) return
       if (!e.ok) {
         if (e.error === 'tarjeta_expirada' || e.error === 'reautenticar' || e.error === 'token_invalido' || e.error === 'token_rechazado') { terminar('recapturar', e.message); return }

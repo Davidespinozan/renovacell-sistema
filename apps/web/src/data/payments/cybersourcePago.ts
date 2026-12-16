@@ -4,7 +4,7 @@
 import { supabase, hasSupabase } from '../../lib/supabase'
 
 export type EstadoPago = 'posted' | 'captured' | 'authorized' | 'declined' | 'unknown_requires_reconciliation' | 'amount_changed' | 'authz_sent' | string
-export interface RespPago { estado: EstadoPago; pagado: boolean; amount: number; ambiente: 'test' | 'production'; message: string | null; detalle?: string; repetido?: boolean; saldo?: number; payment_status?: string }
+export interface RespPago { estado: EstadoPago; pagado: boolean; amount: number; ambiente: 'test' | 'production'; message: string | null; detalle?: string; repetido?: boolean; saldo?: number; payment_status?: string; comprobante?: { autorizacion: string | null; referencia: string | null; fecha: string | null } }
 export type ResultadoPago = { ok: true; data: RespPago } | { ok: false; error: string; message: string; estado?: string; saldo_vigente?: number }
 
 async function cuerpoDeError(e: unknown): Promise<{ error?: string; message?: string; estado?: string; saldo_vigente?: number } | null> {
@@ -21,7 +21,7 @@ async function llamar(body: Record<string, unknown>): Promise<ResultadoPago> {
 }
 export const csPago = {
   /** UNA solicitud de cobro para un intento autenticado. El servidor impide segundos cargos. */
-  pagar: (attemptId: string, token: string) => llamar({ accion: 'pagar', attempt_id: attemptId, token }),
+  pagar: (attemptId: string, token: string, titular?: Record<string, string>) => llamar({ accion: 'pagar', attempt_id: attemptId, token, ...(titular ? { titular } : {}) }),
   /** Estado real del intento (recuperación tras recarga o cierre). Nunca dispara un cargo. */
   estado: (attemptId: string) => llamar({ accion: 'estado', attempt_id: attemptId }),
 }

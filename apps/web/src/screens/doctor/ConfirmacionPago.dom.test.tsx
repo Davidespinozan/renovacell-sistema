@@ -31,6 +31,13 @@ describe('CS-1A.5 · ConfirmacionPago', () => {
     expect(onFin).toHaveBeenCalledWith('confirmado', expect.objectContaining({ estado: 'posted' }))
     expect(document.body.innerHTML).not.toContain(TOKEN)
   })
+  it('pago confirmado muestra el comprobante: autorización, referencia y fecha', async () => {
+    const d = deps(resp('posted', { payment_status: 'paid', comprobante: { autorizacion: '744279', referencia: '7973660526746772703867', fecha: '2026-12-15T20:20:54Z' } }))
+    render(<ConfirmacionPago attemptId={ATT} token={TOKEN} amount={2} deps={d} />)
+    await esperar('confirmado')
+    const r = screen.getByTestId('cpago-recibo').textContent ?? ''
+    expect(r).toContain('744279'); expect(r).toContain('7973660526746772703867'); expect(r).toMatch(/2026/)
+  })
   it('remontaje del mismo intento (cerrar/abrir el modal) NO reenvía el cobro: solo consulta el estado', async () => {
     const d = deps()
     const { unmount } = render(<ConfirmacionPago attemptId={ATT} token={TOKEN} amount={6000} deps={d} />)

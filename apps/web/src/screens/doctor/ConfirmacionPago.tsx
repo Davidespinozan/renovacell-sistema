@@ -28,8 +28,10 @@ export const SIN_CARGO: readonly string[] = ['token_invalido', 'tarjeta_expirada
 const enviados = new Set<string>()
 export function _reiniciarEnviadosPago(): void { enviados.clear() }
 
-export function ConfirmacionPago({ attemptId, token, amount, onFin, deps }: {
+export function ConfirmacionPago({ attemptId, token, titular, amount, onFin, deps }: {
   attemptId: string
+  /** Nombre y domicilio de la tarjeta (los mismos que en 3DS). */
+  titular?: Record<string, string>
   /** Token transitorio en memoria; null si se está recuperando un intento ya enviado (solo consulta). */
   token: string | null
   amount: number
@@ -49,7 +51,7 @@ export function ConfirmacionPago({ attemptId, token, amount, onFin, deps }: {
     ;(async () => {
       const yaEnviado = enviados.has(attemptId)
       let r
-      if (token && !yaEnviado) { enviados.add(attemptId); setFase('procesando'); r = await cs.pagar(attemptId, token) }
+      if (token && !yaEnviado) { enviados.add(attemptId); setFase('procesando'); r = await cs.pagar(attemptId, token, titular) }
       else { setFase('consultando'); r = await cs.estado(attemptId) }
       if (!vivo) return
       if (!r.ok) {
@@ -75,8 +77,17 @@ export function ConfirmacionPago({ attemptId, token, amount, onFin, deps }: {
     <div data-testid="cpago" data-fase={fase}>
       <div className="sysnote" style={{ marginTop: 12, ...tono }}>
         <Icon name={icono} />
-        <span><b>{TEXTO[fase]}</b>{detalle && <> {detalle}</>}{fase === 'confirmado' && resp && <> Importe: <b>{money(amount)}</b>{resp.payment_status === 'paid' && <> · pedido pagado</>}</>}</span>
+        <span><b>{TEXTO[fase]}</b>{detalle && fase !== 'confirmado' && <> {detalle}</>}{fase === 'confirmado' && resp && <> Importe: <b>{money(amount)}</b>{resp.payment_status === 'paid' && <> · pedido pagado</>}</>}</span>
       </div>
+      {fase === 'confirmado' && resp?.comprobante && (
+        <dl className="cpago-recibo" data-testid="cpago-recibo" style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '6px 14px', margin: '12px 0 0', padding: '12px 14px', border: '1px solid var(--line)', borderRadius: 12, fontSize: 13 }}>
+          <dt style={{ color: 'var(--ink-3)' }}>Importe</dt><dd style={{ margin: 0 }}><b>{money(amount)}</b></dd>
+          {resp.comprobante.autorizacion && <><dt style={{ color: 'var(--ink-3)' }}>Autorización</dt><dd style={{ margin: 0, fontVariantNumeric: 'tabular-nums' }}>{resp.comprobante.autorizacion}</dd></>}
+          {resp.comprobante.referencia && <><dt style={{ color: 'var(--ink-3)' }}>Referencia</dt><dd style={{ margin: 0, fontVariantNumeric: 'tabular-nums', wordBreak: 'break-all' }}>{resp.comprobante.referencia}</dd></>}
+          {resp.comprobante.fecha && <><dt style={{ color: 'var(--ink-3)' }}>Fecha</dt><dd style={{ margin: 0 }}>{new Date(resp.comprobante.fecha).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Mazatlan' })}</dd></>}
+          <dd style={{ gridColumn: '1 / -1', margin: '4px 0 0', color: 'var(--ink-3)', fontSize: 12 }}>Guarda estos datos: con la autorización tu banco identifica el cargo.</dd>
+        </dl>
+      )}
     </div>
   )
 }

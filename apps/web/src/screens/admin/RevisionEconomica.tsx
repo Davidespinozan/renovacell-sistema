@@ -8,10 +8,11 @@ import { AlertTriangle, ArrowRight, Copy, Undo2, Ban, ChevronDown, ChevronUp, Sc
 import { money, fmtDate } from '../../lib/format'
 import { useRole } from '../../auth/RoleContext'
 import { useRevisionEconomica } from '../../data/hooks/useRevisionEconomica'
-import { ETIQUETA_INCIDENCIA, ORIENTACION_INCIDENCIA, accionesDestino, anularReembolso, leerDestinos, pasarPago, textoCobro, type CasoRevision, type ClienteRevisionEconomica, type Destinos, type ModoPago, type PedidoDestino } from '../../data/ops/revisionEconomica'
+import { ETIQUETA_INCIDENCIA, ORIENTACION_INCIDENCIA, accionesDestino, anularReembolso, cobroNoEntro, leerMovVentas, aceptarMovVentas, ETIQUETA_MOV_VENTAS, type MovVentas, leerDestinos, pasarPago, textoCobro, type CasoRevision, type ClienteRevisionEconomica, type Destinos, type ModoPago, type PedidoDestino } from '../../data/ops/revisionEconomica'
 import { autorizarReembolso, pagarReembolso, type PaymentMethod } from '../../data/ops/money'
 import { confirmar, pedirTexto } from '../../app/dialogos'
-import { revisarDeclaracion as revisarPorDefecto } from '../../data/store/ordersStore'
+import { revisarDeclaracion as revisarPorDefecto, reloadOrders } from '../../data/store/ordersStore'
+import { reloadMoney } from '../../data/store/moneyStore'
 import { pedirAbrirPedido } from '../../data/store/ventasIntentStore'
 import { pedirFiltro } from '../../data/store/filtroInicial'
 import { Vacio, Cargando } from '../../app/EmptyState'
@@ -27,6 +28,9 @@ export function RevisionEconomica({ cliente, revisar = revisarPorDefecto }: { cl
   const vendedor = role === 'pos'
   const rev = useRevisionEconomica(autorizado, cliente)
 
+  // 15 dic 2026 (David: «desde Dirección se corrigió pero Ventas no»): al resolver un caso también se refrescan los
+  // pedidos y su dinero, para que «Mis ventas» y «Ventas» enseñen el cambio sin recargar la página.
+  const recargarTodo = async () => { reloadOrders(); reloadMoney(); await rev.recargar() }
   if (!autorizado) return <Aviso testid="revision-no-autorizado">Solo Dirección, Facturación y Ventas pueden consultar la revisión económica.</Aviso>
   return (
     <div className="grid" style={{ gap: 16 }} data-testid="revision-economica">
@@ -40,6 +44,7 @@ export function RevisionEconomica({ cliente, revisar = revisarPorDefecto }: { cl
         </div>
       </div>
 
+      {!vendedor && <MovimientosDeVentas />}   {/* 15 dic 2026: lo que hizo Ventas, para aceptar */}
       {!vendedor && <ConciliacionTarjeta />}
 
       {rev.estado === 'cargando' || rev.estado === 'inactivo' ? <div data-testid="revision-cargando"><Cargando filas={2} etiqueta="Cargando revisión económica…" /></div>
@@ -51,7 +56,7 @@ export function RevisionEconomica({ cliente, revisar = revisarPorDefecto }: { cl
           </div>
         ) : rev.data.casos.length === 0 ? <Vacio icono="check" titulo="Sin casos abiertos" pista="No hay dinero ni declaraciones pendientes de decisión." data-testid="revision-vacia" />
         : <>
-            {rev.data.casos.map((c) => <Caso key={c.order_id} caso={c} revisar={revisar} recargar={rev.recargar} abrirEnVentas={() => { if (vendedor) { pedirFiltro('mis_ventas', 'buscar:' + (c.folio ?? '')); setScreen('mis_ventas') } else { pedirAbrirPedido(c.order_id, c.folio); setScreen('av_ventas') } }} />)}
+            {rev.data.casos.map((c) => <Caso key={c.order_id} caso={c} revisar={revisar} recargar={recargarTodo} abrirEnVentas={() => { if (vendedor) { pedirFiltro('mis_ventas', 'buscar:' + (c.folio ?? '')); setScreen('mis_ventas') } else { pedirAbrirPedido(c.order_id, c.folio); setScreen('av_ventas') } }} />)}
             <div className="ms" style={{ color: 'var(--ink-3)' }} data-testid="revision-nota-stripe">Anomalías de pago en línea (Stripe): todavía no disponibles en esta vista.</div>
           </>}
     </div>
@@ -203,6 +208,17 @@ function QuePasoConElDinero({ caso: c, recargar }: { caso: CasoRevision; recarga
     setHecho(modo === 'pasar' ? `Listo: ${money(r.monto)} pasaron a ${r.hacia}.` : `Listo: se quitó el duplicado; el pago queda solo en ${r.hacia}.`)
     await recargar()
   }
+  const noEntro = async () => {
+    if (!(await confirmar(`Ese cobro de ${money(dinero)} nunca entró (por ejemplo, la tarjeta no pasó). Se quita del pedido y queda en $0, sin devolución porque no salió dinero.`, { aceptar: 'No entró' }))) return
+    const motivo = await pedirTexto('¿Qué pasó? (por ejemplo «la tarjeta no pasó; pagó por transferencia en el pedido nuevo»)')
+    if (!motivo || motivo.trim().length < 10) { if (motivo != null) setErr('Escribe qué pasó (al menos 10 letras).'); return }
+    setBusy(true); setErr(null)
+    const r = await cobroNoEntro(c.order_id, motivo.trim())
+    setBusy(false)
+    if (!r.ok) { setErr(r.error); return }
+    setHecho(`Listo: se quitó el cobro de ${money(r.monto)} que no entró.`)
+    await recargar()
+  }
   const devolver = async () => {
     if (!(await confirmar(`Autorizar devolverle ${money(dinero)} al cliente. Después se registra cuando se le entregue el dinero.`, { aceptar: 'Autorizar devolución' }))) return
     const motivo = await pedirTexto('Motivo de la devolución', c.cancelacion?.motivo?.replace(/^Solicitado \([a-z]+\):\s*/, '') ?? 'Pedido cancelado')
@@ -243,7 +259,8 @@ function QuePasoConElDinero({ caso: c, recargar }: { caso: CasoRevision; recarga
         </>
       ) : <div className="rev-sub">No hay otros pedidos de este cliente en esas fechas.</div>)}
       <div className="rev-otra">
-        {role === 'admin'
+        {(role === 'admin' || role === 'pos') && <button type="button" className="btn ghost sm" disabled={busy} onClick={() => void noEntro()} data-testid="rev-no-entro"><Ban size={14} /> Ese cobro no entró</button>}
+        {(role === 'admin' || role === 'pos')   // 15 dic 2026 (David): el vendedor también, en sus pedidos
           ? <button type="button" className="btn ghost sm" disabled={busy} onClick={() => void devolver()} data-testid="rev-devolver"><Undo2 size={14} /> No se recapturó: hay que devolvérselo</button>
           : <span className="ms" style={{ color: 'var(--ink-3)' }} data-testid="rev-devolver-direccion">Si no se recapturó y hay que devolverle el dinero, la devolución la autoriza Dirección.</span>}
       </div>
@@ -289,16 +306,58 @@ function DevolucionesPendientes({ caso: c, recargar }: { caso: CasoRevision; rec
             {r.motivo && <div className="rev-cobros">Motivo: {r.motivo}</div>}
           </div>
           <div className="rev-destino-btns">
-            {role === 'admin' && <select value={metodo[r.refund_id] ?? 'transferencia'} onChange={(e) => setMetodo({ ...metodo, [r.refund_id]: e.target.value as PaymentMethod })} aria-label="Cómo se le devolvió" className="rev-select">
+            {(role === 'admin' || role === 'pos') && <select value={metodo[r.refund_id] ?? 'transferencia'} onChange={(e) => setMetodo({ ...metodo, [r.refund_id]: e.target.value as PaymentMethod })} aria-label="Cómo se le devolvió" className="rev-select">
               <option value="transferencia">Por transferencia</option><option value="efectivo">En efectivo</option><option value="tarjeta">A su tarjeta</option>
             </select>}
-            {role === 'admin' && <button type="button" className="btn btn-primary sm" disabled={busy} onClick={() => void entregar(r.refund_id, r.monto)} data-testid="rev-entregada"><Check size={14} /> Ya se le devolvió</button>}
-            {role === 'admin' && <button type="button" className="btn ghost sm" disabled={busy} onClick={() => void anular(r.refund_id, r.monto)} data-testid="rev-anular"><Ban size={14} /> No había que devolver</button>}
+            {(role === 'admin' || role === 'pos') && <button type="button" className="btn btn-primary sm" disabled={busy} onClick={() => void entregar(r.refund_id, r.monto)} data-testid="rev-entregada"><Check size={14} /> Ya se le devolvió</button>}
+            {(role === 'admin' || role === 'pos') && <button type="button" className="btn ghost sm" disabled={busy} onClick={() => void anular(r.refund_id, r.monto)} data-testid="rev-anular"><Ban size={14} /> No había que devolver</button>}
           </div>
         </div>
       ))}
       {err && <div role="alert" className="rev-err">{err}</div>}
       {hecho && <div role="status" className="rev-ok">{hecho}</div>}
+    </div>
+  )
+}
+
+/** MOVIMIENTOS DE VENTAS POR ACEPTAR (15 dic 2026, David): el vendedor hizo la devolución o corrección en su pedido y
+ *  explicó por qué; Dirección solo lo ve y lo acepta. Aceptar no cambia el dinero: es el visto bueno. */
+function MovimientosDeVentas() {
+  const [movs, setMovs] = useState<MovVentas[] | null>(null)
+  const [err, setErr] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const cargar = async () => { const r = await leerMovVentas(); if (r.ok) { setMovs(r.data); setErr(null) } else setErr(r.error) }
+  useEffect(() => { void cargar() }, [])
+  const aceptar = async (ids: string[]) => {
+    setBusy(true)
+    const r = await aceptarMovVentas(ids)
+    setBusy(false)
+    if (!r.ok) { setErr(r.error); return }
+    await cargar()
+  }
+  if (err) return <div role="alert" className="rev-err">{err}</div>
+  if (!movs || movs.length === 0) return null
+  return (
+    <div className="card" data-testid="rev-movs-ventas">
+      <div className="promo-cab">
+        <div>
+          <h4 className="promo-titulo">Lo que hizo Ventas · por aceptar</h4>
+          <div className="promo-sub">Devoluciones y correcciones de dinero que hicieron los vendedores en sus pedidos, con su explicación. Ya están hechas: revísalas y acéptalas.</div>
+        </div>
+        {movs.length > 1 && <button type="button" className="btn sm" disabled={busy} onClick={() => void aceptar(movs.map((m) => m.id))} data-testid="rev-movs-todos"><Check size={14} /> Aceptar todos ({movs.length})</button>}
+      </div>
+      <div className="rev-movs">
+        {movs.map((m) => (
+          <div key={m.id} className="rev-mov" data-testid="rev-mov">
+            <div className="rev-mov-txt">
+              <div><b className="mono">{m.folio}</b> · {m.cliente} · <b>{money(m.monto)}</b></div>
+              <div>{m.quien ?? 'Ventas'} · {ETIQUETA_MOV_VENTAS[m.tipo] ?? m.tipo} · {fmtDate(m.fecha)}</div>
+              {m.motivo && <div className="rev-cobros">Por qué: {m.motivo}</div>}
+            </div>
+            <button type="button" className="btn btn-primary sm" disabled={busy} onClick={() => void aceptar([m.id])} data-testid="rev-mov-aceptar"><Check size={14} /> Aceptar</button>
+          </div>
+        ))}
+      </div>
     </div>
   )
 }

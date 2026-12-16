@@ -27,7 +27,7 @@ async function llamar<T>(body: Record<string, unknown>): Promise<Resultado3ds<T>
 export const cs3ds = {
   estado: (attemptId: string) => llamar<RespEstado>({ accion: 'estado', attempt_id: attemptId }),
   setup: (attemptId: string, token: string) => llamar<RespSetup>({ accion: 'setup', attempt_id: attemptId, token }),
-  enroll: (attemptId: string, token: string, dispositivo: DispositivoNavegador) => llamar<RespEnroll>({ accion: 'enroll', attempt_id: attemptId, token, dispositivo }),
+  enroll: (attemptId: string, token: string, dispositivo: DispositivoNavegador, titular?: Record<string, string>) => llamar<RespEnroll>({ accion: 'enroll', attempt_id: attemptId, token, dispositivo, ...(titular ? { titular } : {}) }),
   /** transactionId: el que el banco devolvió al returnUrl (el servidor lo compara con el guardado). En recuperación no hay. */
   validate: (attemptId: string, transactionId?: string | null) => llamar<RespValidate>({ accion: 'validate', attempt_id: attemptId, ...(transactionId ? { transaction_id: transactionId } : {}) }),
   abandonar: (attemptId: string) => llamar<{ estado: string }>({ accion: 'abandonar', attempt_id: attemptId }),

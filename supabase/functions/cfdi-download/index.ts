@@ -45,13 +45,17 @@ Deno.serve(conCors(async (req) => {
   if (!q.ok) return json(q.status, q.body)
   const who = { user: { id: q.quien.uid } }
   // VENDEDORES FACTURAN (2 dic 2026): Ventas también, pero solo en los pedidos que vendió (se revisa abajo con cfdi_puedo).
-  if (!tieneRol(q.quien, ['admin', 'billing', 'pos'])) return json(403, { error: 'No tienes permiso para descargar facturas.' })
+  // MIS PAGOS Y FACTURAS (15 dic 2026): el doctor descarga las facturas de SUS pedidos (se revisa abajo con _doctor_ve_pedido).
+  if (!tieneRol(q.quien, ['admin', 'billing', 'pos', 'doctor'])) return json(403, { error: 'No tienes permiso para descargar facturas.' })
 
   let payload: { order_id?: string; doc_id?: string; format?: unknown }
   try { payload = await req.json() } catch { return json(400, { error: 'JSON inválido.' }) }
   if (!formatoValido(payload.format)) return json(422, { error: 'invalid_format', message: 'format debe ser "xml" o "pdf".' })
   if (!payload.order_id) return json(400, { error: 'Falta order_id.' })
-  if (!tieneRol(q.quien, ['admin', 'billing'])) {
+  if (tieneRol(q.quien, ['doctor'])) {
+    const { data: suyo } = await caller.rpc('_doctor_ve_pedido', { p_order: payload.order_id })
+    if (suyo !== true) return json(403, { error: 'Esa factura no es de tus pedidos.' })
+  } else if (!tieneRol(q.quien, ['admin', 'billing'])) {
     const { data: puede } = await caller.rpc('cfdi_puedo', { p_order: payload.order_id, p_doc: payload.doc_id ?? null })
     if (puede !== true) return json(403, { error: 'Solo puedes descargar facturas de los pedidos que tú vendiste.' })
   }

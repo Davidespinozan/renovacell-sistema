@@ -142,9 +142,8 @@ export function PaymentModal({
                 <>
                   <h3>Pago informado</h3>
                   <p>
-                    Transfiere <b>{money(amount)}</b> con el folio <b>{folio}</b> como referencia.
-                    Tu reporte quedó en revisión: en cuanto <b>verifiquemos</b> que el dinero llegó,
-                    tu pedido pasa a preparación — te avisaremos.
+                    Recibimos tu aviso de transferencia por <b>{money(amount)}</b> del pedido <b>{folio}</b>.
+                    En cuanto <b>verifiquemos</b> que el dinero llegó, tu pedido pasa a preparación y te avisamos.
                   </p>
                 </>
               ) : (
@@ -176,7 +175,7 @@ export function PaymentModal({
                 </div>
               )}
               {!tarjetaEnLinea && hasSupabase && orderId && <LinkPagoTarjeta orderId={orderId} />}
-              <div className="seg" style={{ marginBottom: 4, ...(tarjetaEnLinea ? {} : { display: 'none' }) }}>
+              <div className="seg" style={{ marginBottom: 4, overflow: 'visible', WebkitMaskImage: 'none', maskImage: 'none', ...(tarjetaEnLinea ? {} : { display: 'none' }) }}>
                 <button type="button" className={method === 'tarjeta' ? 'active' : undefined} onClick={() => setMethod('tarjeta')}>Tarjeta</button>
                 <button type="button" className={method === 'transferencia' ? 'active' : undefined} onClick={() => setMethod('transferencia')}>Transferencia</button>
               </div>
@@ -185,13 +184,13 @@ export function PaymentModal({
                 <>
                   {!tokenTarjeta && !recuperar && <MicroformTarjeta orderId={orderId!} onToken={(t) => setTokenTarjeta(t)} onRecuperar={(id) => setRecuperar(id)} />}
                   {(tokenTarjeta || recuperar) && fase3ds !== 'completada' && (
-                    <Autenticacion3DS attemptId={tokenTarjeta?.attemptId ?? recuperar!} token={tokenTarjeta?.token ?? null} modo={tokenTarjeta ? 'completo' : 'validar'}
+                    <Autenticacion3DS attemptId={tokenTarjeta?.attemptId ?? recuperar!} token={tokenTarjeta?.token ?? null} titular={tokenTarjeta?.titular as Record<string, string> | undefined} modo={tokenTarjeta ? 'completo' : 'validar'}
                       onFin={(f) => { setFase3ds(f); if (f === 'recapturar') { setTokenTarjeta(null); setRecuperar(null) } }} />
                   )}
                   {(tokenTarjeta || recuperar) && fase3ds === 'completada' && (
                     // CS-1A.5: una sola solicitud de cobro; el estado lo decide el servidor. Recuperar (sin token) solo consulta.
-                    <ConfirmacionPago attemptId={tokenTarjeta?.attemptId ?? recuperar!} token={tokenTarjeta?.token ?? null} amount={tokenTarjeta?.amount ?? amount}
-                      onFin={(f) => { setFasePago(f); if (f === 'recuperable') { setTokenTarjeta(null); setRecuperar(null); setFase3ds(null) } }} />
+                    <ConfirmacionPago attemptId={tokenTarjeta?.attemptId ?? recuperar!} token={tokenTarjeta?.token ?? null} titular={tokenTarjeta?.titular as Record<string, string> | undefined} amount={tokenTarjeta?.amount ?? amount}
+                      onFin={(f) => { setFasePago(f); if (f === 'recuperable') { setTokenTarjeta(null); setRecuperar(null); setFase3ds(null) } if (f === 'confirmado') void import('../../data/store/refrescar').then((m) => m.refrescarDatos()).catch(() => {}) }} />
                   )}
                 </>
               ) : method === 'tarjeta' ? (
@@ -252,7 +251,7 @@ export function PaymentModal({
                   )}
                   <label style={{ display: 'block', marginTop: 12 }}>
                     <span style={{ fontSize: 12.5, color: 'var(--ink-3)' }}>Adjunta el comprobante <span style={{ opacity: .7 }}>(opcional · agiliza la confirmación)</span></span>
-                    <input type="file" accept="image/*" style={{ display: 'block', marginTop: 6, fontSize: 12.5 }}
+                    <input type="file" accept="image/*,application/pdf" style={{ display: 'block', marginTop: 6, fontSize: 12.5 }}
                       onChange={async (e) => { const f = e.target.files?.[0]; if (f) setProof(await fileToDataUrl(f)) }} />
                     {proof && <span style={{ fontSize: 12, color: 'var(--green-deep)', display: 'inline-flex', alignItems: 'center', gap: 4, marginTop: 4 }}><Icon name="check" style={{ width: 13, height: 13 }} /> Comprobante adjunto</span>}
                   </label>
@@ -265,12 +264,13 @@ export function PaymentModal({
                 </div>
               )}
 
-              <div style={{ display: 'flex', gap: 10, marginTop: 18, justifyContent: 'flex-end' }}>
-                <button className="btn ghost" type="button" onClick={onClose} disabled={busy}>Cancelar</button>
-                {method === 'tarjeta' && microformActivo ? (
-                  // CS-1A.3: sin botón de pago. El cobro llegará con 3DS (CS-1A.4) y se confirmará en el servidor.
-                  <span className="ms" data-testid="pm-cs-espera">{fasePago === 'confirmado' ? 'Pago confirmado' : fasePago ? 'Resultado del pago: ver arriba' : fase3ds === 'completada' ? 'Procesando el pago' : (tokenTarjeta || recuperar) ? 'Autenticación bancaria en curso' : 'Captura tu tarjeta para continuar'}</span>
-                ) : (
+              <div style={{ display: 'flex', gap: 10, marginTop: 18, justifyContent: 'flex-end', alignItems: 'center', flexWrap: 'wrap' }}>
+                {method === 'tarjeta' && microformActivo && !error && <span className="ms" style={{ marginRight: 'auto', color: 'var(--ink-3)' }} data-testid="pm-cs-espera">{fasePago === 'confirmado' ? 'Pago confirmado' : fasePago ? 'Resultado del pago: ver arriba' : fase3ds === 'completada' ? 'Procesando el pago' : (tokenTarjeta || recuperar) ? 'Autenticación bancaria en curso' : 'Captura tu tarjeta y oprime Continuar'}</span>}
+                {method === 'tarjeta' && microformActivo && (fasePago === 'rechazado' || fase3ds === 'rechazada') && (
+                  <button className="btn" type="button" onClick={() => { setTokenTarjeta(null); setRecuperar(null); setFase3ds(null); setFasePago(null) }} data-testid="pm-otra-tarjeta">Intentar con otra tarjeta</button>
+                )}
+                <button className="btn ghost" type="button" onClick={onClose} disabled={busy}>{fasePago === 'confirmado' ? 'Cerrar' : 'Cancelar'}</button>
+                {method === 'tarjeta' && microformActivo ? null : (
                   <button className="btn" type="button" onClick={pay} disabled={busy || !cardOk} style={(busy || !cardOk) ? { opacity: 0.55, cursor: 'not-allowed' } : undefined}>
                     <Icon name="check" /> {busy ? 'Procesando…' : method === 'transferencia' ? 'Ya realicé la transferencia' : `Pagar ${money(amount)}`}
                   </button>
