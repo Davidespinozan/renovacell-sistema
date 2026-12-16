@@ -543,13 +543,15 @@ function CartPanel({
           <AvisoAhorroVolumen lineas={lines.map((l) => ({ product_id: l.product.id, qty: l.qty, base: priceOf(l.product) }))} reglas={reglas}
             nombreDe={(id) => lines.find((l) => l.product.id === id)?.product.name ?? 'este producto'} onAgregar={onAgregar} disponible={disponible} />
           {/* MAYOREO-REGLAS · cómo se arma el precio por cantidad del pedido */}
-          <div style={{ marginTop: 8, fontSize: 11.5, color: 'var(--ink-3)' }} data-testid="reglas-mayoreo">
+          <details style={{ marginTop: 8, fontSize: 11.5, color: 'var(--ink-3)' }} data-testid="reglas-mayoreo">
+            <summary style={{ cursor: 'pointer' }}>¿Cómo funciona el precio de mayoreo?</summary>
             Puedes juntar piezas de distintos productos para llegar al medio mayoreo de 10. Con 50 cajas en tu pedido (juntando productos distintos), o si un producto llega a su mayoreo, todo tu pedido va a precio de mayoreo. No cuentan las microagujas H24/H36/HR ni Mounjaro, Wegovy y Saxenda.
-          </div>
+          </details>
           <div className="tket-total" style={{ marginTop: 12, borderTop: '1px solid var(--line)' }}>
             <span>Total</span>
             <b>{money(total)}</b>
           </div>
+          <div style={{ fontSize: 11, color: 'var(--ink-3)', textAlign: 'right' }} data-testid="carrito-iva">Precio final · incluye IVA cuando aplica</div>
           <AvisoEnvioGratisVista aviso={envio} />
           <button className="btn" type="button" style={{ width: '100%', marginTop: 14 }} onClick={onReview}>
             <Icon name="check" /> Revisar y crear pedido

@@ -11,6 +11,7 @@ export const PLANTILLAS = [
   'cotizacion',  // COTIZACIONES (20270209) · cotización que el vendedor le manda a su cliente
   'difusion',    // DIFUSIONES (20270217) · lo que un vendedor manda a sus listas (texto, enlace, imagen), con baja
   'link_pago',   // LINK DE PAGO (2 nov 2026) · el link de BanBajío que sacó su vendedor
+  'pago_rechazado',   // PORTAL DOCTOR (16 dic 2026) · su aviso de transferencia no se pudo confirmar (con el motivo)
 ] as const
 export type Plantilla = (typeof PLANTILLAS)[number]
 
@@ -78,7 +79,10 @@ function cuerpo(p: Plantilla, d: Record<string, unknown>): Cuerpo {
       return { asunto: `Pago recibido · ${ref}`, titulo: 'Recibimos tu pago', parrafos: [
         sp ? `Gracias. ${sp.charAt(0).toUpperCase() + sp.slice(1)} todavía no llega a nuestro almacén: tu pedido sale completo en cuanto llegue y te avisaremos cuando salga a entrega.`
           : 'Gracias. Ya estamos preparando tu pedido y te avisaremos cuando salga a entrega.',
-      ], datos: [...fila('Pedido', folio), ...fila('Monto', monto), ...fila('Forma de pago', m ? m.charAt(0).toUpperCase() + m.slice(1) : '')] }
+      ], datos: [...fila('Pedido', folio), ...fila('Monto', monto), ...fila('Forma de pago', m ? m.charAt(0).toUpperCase() + m.slice(1) : ''),
+        ...fila('Autorización del banco', String(d.autorizacion ?? '')), ...fila('Referencia', String(d.referencia ?? '')),
+        ...fila('Fecha', d.fecha ? new Date(String(d.fecha)).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Mazatlan' }) : ''),
+        ...fila('Falta por pagar', Number(d.saldo ?? 0) > 0.009 ? dinero(d.saldo) : '')] }
     }
     case 'pedido_enviado': {
       // Recoge en sucursal: el mismo hecho (sale del almacén) para el cliente es "ya puedes pasar por él".
@@ -136,6 +140,13 @@ function cuerpo(p: Plantilla, d: Record<string, unknown>): Cuerpo {
         'Revisamos tus datos pero todavía no pudimos verificar tu cuenta.',
         'Corrígelo en "Mi verificación" y lo revisamos de nuevo. Si tienes dudas, responde a este correo.',
       ], datos: motivo ? [['Motivo', motivo]] : [], boton: { label: 'Corregir mis datos', href: URL_SISTEMA }, pie: 'Recibes este correo por tu cuenta en Renovacell.' }
+    }
+    case 'pago_rechazado': {
+      const monto = dinero(d.monto); const motivo = String(d.motivo ?? '').trim()
+      return { asunto: `No pudimos confirmar tu pago · ${ref}`, titulo: 'No pudimos confirmar tu pago', parrafos: [
+        'Revisamos el aviso de transferencia que nos enviaste y no pudimos confirmar que el dinero llegara.',
+        'Revisa tu comprobante y vuelve a avisarnos desde «Mis pedidos», o responde a este correo y lo vemos contigo.',
+      ], datos: [...fila('Pedido', folio), ...fila('Monto avisado', monto), ...fila('Motivo', motivo)], boton: { label: 'Ver mi pedido', href: URL_SISTEMA } }
     }
     case 'link_pago': {   // el link lo pegó su vendedor (BanBajío); solo https (lo exige la base)
       const url = String(d.url ?? '').trim(); const monto = dinero(d.monto)

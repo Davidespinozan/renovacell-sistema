@@ -49,7 +49,8 @@ Deno.serve(conCors(async (req) => {
     const caller = createClient(url, anon, { global: { headers: { Authorization: authHeader } } })
     const q = await resolverQuien(caller, admin)
     if (!q.ok) return json(q.status, q.body)
-    if (q.quien.role === 'doctor' || q.quien.role === '') return json(403, { error: 'no_autorizado' })
+    // El doctor también (16 dic 2026): el RLS de orders ya le deja ver solo sus pedidos (nota de venta y «Pedir factura» del portal).
+    if (q.quien.role === '') return json(403, { error: 'no_autorizado' })
     const v = await limitarTodas(admin, [{ scope: 'autofactura_enlaces_uid', sujeto: sujetoUid(q.quien.uid) }])
     if (!v.permitido) return respuestaLimite(v)
     const ids = [...new Set((Array.isArray(b.pedidos) ? b.pedidos : []).filter((x): x is string => typeof x === 'string' && UUID.test(x)))].slice(0, 50)

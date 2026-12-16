@@ -8,6 +8,7 @@ import { money, fmtDate } from '../../lib/format'
 import { statusView, seSurteSinPago } from './orderStatus'
 import { esRecoge } from '../../data/ops/seguimiento'
 import { Trk } from './Trk'
+import { BotonNotaVenta } from '../../app/NotaVenta'
 import { isCancelable, type OrderWithItems } from '../../data/hooks/useOrders'
 import { trackingUrl } from '../../data/shipping/provider'
 import { creditoAbierto, creditoVencido, etiquetaLiberacion } from '../../data/ops/moneyView'
@@ -25,6 +26,7 @@ export function OrderCard({
   onReorder,
   dinero = null,
   pagoReportado = false,
+  pagoRechazado = null,
 }: {
   order: OrderWithItems
   productsById: Record<string, ProductSafe | undefined>
@@ -34,6 +36,8 @@ export function OrderCard({
   onReorder?: () => void
   dinero?: OrderMoney | null
   pagoReportado?: boolean
+  /** Su último aviso de transferencia se rechazó (16 dic 2026): se le dice por qué y puede volver a avisar. */
+  pagoRechazado?: { motivo: string | null; fecha: string } | null
 }) {
   const sv = statusView(order.status, { recoge: esRecoge(order), liberado: seSurteSinPago(order) })
   // Con libro de dinero, "por pagar" es tener SALDO: un pago parcial sigue pendiente.
@@ -84,6 +88,11 @@ export function OrderCard({
         <b>{money(order.total)}</b>
       </div>
 
+      {unpaid && !pagoReportado && pagoRechazado && (
+        <div style={{ marginTop: 12, padding: '12px 14px', borderRadius: 12, background: 'var(--danger-bg)', border: '1px solid var(--danger-line)', color: 'var(--danger)', fontSize: 13 }} data-testid="pago-rechazado">
+          <b>No pudimos confirmar tu aviso de transferencia del {fmtDate(pagoRechazado.fecha)}.</b>{pagoRechazado.motivo ? <> Motivo: {pagoRechazado.motivo}.</> : null} Revisa tu comprobante y vuelve a avisarnos, o escríbenos por el chat.
+        </div>
+      )}
       {unpaid && onPay && (pagoReportado ? (
         // Ya informó su pago: no se le vuelve a ofrecer pagar (el servidor lo rechazaría) mientras Renovacell lo revisa.
         <div style={{ marginTop: 12, padding: '12px 14px', borderRadius: 12, background: 'var(--ds-subtle)', border: '1px solid var(--line)', fontSize: 13 }} data-testid="pago-en-revision">
@@ -123,9 +132,11 @@ export function OrderCard({
         const liberado = dinero?.liberado ?? pagado
         const puedeCancelar = onCancel && isCancelable(order.status) && !liberado && !transferReportada
         const puedeReordenar = onReorder && order.items.length > 0
-        if (!puedeCancelar && !puedeReordenar && !liberado) return null
+        const conNota = order.status !== 'draft' && order.status !== 'cancelled'   // nota de venta del doctor (16 dic 2026)
+        if (!puedeCancelar && !puedeReordenar && !liberado && !conNota) return null
         return (
           <div style={{ marginTop: 10, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            {conNota && <BotonNotaVenta order={order} cliente />}
             {puedeReordenar && (
               <button className="btn ghost sm" type="button" onClick={onReorder}>
                 <Icon name="cart" /> Volver a pedir
@@ -138,7 +149,7 @@ export function OrderCard({
               <span style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--ink-3)' }} data-testid="pedido-cancelar-asesor">Este pedido lo levantó tu asesor: para cancelarlo, pídeselo a él.</span>
             )}
             {onCancel && isCancelable(order.status) && (liberado || transferReportada) && (
-              <span style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--ink-3)' }}>Este pedido ya está en preparación o tiene un pago en revisión: para cancelarlo, contacta a Renovacell.</span>
+              <span style={{ marginLeft: 'auto', fontSize: 11, color: 'var(--ink-3)' }}>{transferReportada && !liberado ? 'Este pedido tiene un pago en revisión' : 'Este pedido ya está en preparación'}: para cancelarlo, escríbenos por el chat o a tu asesor.</span>
             )}
           </div>
         )

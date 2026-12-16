@@ -467,6 +467,7 @@ export function CheckoutCanonico({ base, servidor, local, previas = [], onPay, o
                   <div>
                     <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>Total{ops && intencion === 'domicilio' && !esDomicilioSel ? ' · envío por definir' : ''}</div>
                     <b data-testid="checkout-total" style={{ fontSize: 22, fontVariantNumeric: 'tabular-nums', opacity: obsoleto ? 0.5 : 1 }}>{cargandoInicial ? 'Calculando…' : totalConEnvio != null ? money(totalConEnvio) : motor.revisando ? 'Calculando…' : '—'}</b>
+                    <div style={{ fontSize: 11, color: 'var(--ink-3)' }} data-testid="checkout-iva">Precio final · incluye IVA cuando aplica</div>
                   </div>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginLeft: 'auto', alignItems: 'center' }}>
                 {falta && <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--warn)' }} role="status" data-testid="checkout-falta">{falta}</span>}
