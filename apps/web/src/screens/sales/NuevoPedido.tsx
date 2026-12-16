@@ -18,6 +18,7 @@ import { FiscalDelExpediente } from '../../app/FiscalDelExpediente'
 import { emptyFiscalProfile, isFiscalProfileComplete, normalizeFiscalProfile, type FiscalProfile } from '../../data/ops/fiscal'
 import { useProducts, isActiveProduct } from '../../data/hooks/useProducts'
 import { useApartados, restarApartados, leerApartados } from '../../data/ops/apartados'   // APARTADO (16 dic 2026)
+import { agregarNota } from '../../data/ops/notasPedido'   // ENVÍO POR DEFINIR (16 dic 2026)
 import { useLots } from '../../data/hooks/useLots'
 import { useOrders } from '../../data/hooks/useOrders'
 import { useReglasPrecio } from '../../data/hooks/useReglasPrecio'   // PROMO-1 · volumen + promociones vigentes
@@ -66,6 +67,8 @@ const huellaDe = (s: Solicitud) => JSON.stringify([
 
 // Levantar pedido "a nombre de" un DOCTOR (portal/legacy) o un CUSTOMER comercial (sin Auth).
 // Exactamente uno de doctor|customer. Customer-only ⇒ doctor_id NULL + customer_id + snapshot.
+export const TEXTO_POR_DEFINIR = 'Envío por definir: el vendedor confirma fecha, domicilio y quién recibe antes de que salga. No mandar todavía.'
+
 export function NuevoPedido({ doctor, customer, placedBy, onClose, initialCart, onCreado, acoplado = false, oculto = false, borradorDe }: {
   /** COTIZACIÓN → PEDIDO (5 dic 2026, Roberto): id de la cotización; los cambios se guardan como borrador de esa cotización
    *  para que al cerrar y volver a abrir no regrese a lo original. */
@@ -279,6 +282,10 @@ export function NuevoPedido({ doctor, customer, placedBy, onClose, initialCart, 
   // SI FALTA ALGO (16 dic 2026, David): el vendedor decide si se manda lo que hay ya y lo demás después, o todo junto.
   // Solo tiene sentido si algo SÍ se puede mandar ya (otra línea con existencia o parte de la misma).
   const [siFalta, setSiFalta] = useState<'parcial' | 'completo' | null>(null)
+  // ENVÍO POR DEFINIR (16 dic 2026, Toño): se vende y se aparta ya, pero no sale hasta que el vendedor confirme fecha,
+  // domicilio y quién recibe (mercancía que viene en camino, o el doctor quiere agregar más antes del envío).
+  const [porDefinir, setPorDefinir] = useState(false)
+  const [avisoPorDefinir, setAvisoPorDefinir] = useState<string | null>(null)
   const hayAlgoYa = faltasExistencia.some((x) => x.hay > 0) || faltasExistencia.length < lines.length
   const aceptarFaltas = (v: 'parcial' | 'completo' | null) => { setSiFalta(v); setFaltasAceptadas(firmaFaltas) }
   const dejarSoloExistencia = () => setCart((c) => {
@@ -324,6 +331,11 @@ export function NuevoPedido({ doctor, customer, placedBy, onClose, initialCart, 
         }
         const e = (r.order.shipping_meta as { entrega?: { texto?: string; flete?: number; tipo?: string; paqueteria?: string | null; salida?: string; llega_desde?: string; llega_hasta?: string; recoge?: { lugar: string; horario: string }; horario?: { fecha: string; inicio: string; fin: string } | null } } | null)?.entrega
         if (e?.texto && e.tipo && e.salida && e.llega_desde && e.llega_hasta) setPromesa({ texto: resumenPaqueteria({ tipo: e.tipo as 'foraneo', paqueteria: (e.paqueteria ?? null) as 'dhl' | null, llega_desde: e.llega_desde, llega_hasta: e.llega_hasta }, opsEntrega?.corte.hoy) ?? e.texto, flete: Number(e.flete ?? 0), promesa: promesaDe({ tipo: e.tipo as 'recoge', salida: e.salida, llega_desde: e.llega_desde, llega_hasta: e.llega_hasta, recoge: e.recoge, horario: e.horario ?? null }, opsEntrega?.corte.hoy) })   // ENT-H · con horario si es entrega local
+        if (porDefinir) {
+          const n = await agregarNota(r.order.id, TEXTO_POR_DEFINIR, true)
+          setAvisoPorDefinir(n.ok ? null : 'El pedido SÍ se creó, pero no quedó el aviso «No darle salida». Agrégalo desde la ventana del pedido (Notas).')
+          if (!n.ok) void avisar('El pedido SÍ se creó, pero no quedó el aviso «No darle salida» para Almacén. Agrégalo desde la ventana del pedido (Notas).')
+        }
         borrarBorrador(claveBorrador)
         setFolio(r.order.external_ref ?? it.op.folio); onCreado?.({ id: r.order.id, external_ref: r.order.external_ref ?? null }); return
       }
@@ -393,6 +405,7 @@ export function NuevoPedido({ doctor, customer, placedBy, onClose, initialCart, 
               <p data-testid="np-cobro">El pedido <b>{folio}</b> para <b>{target.name}</b> {descPendienteHecho ? <>quedó con el <b>descuento esperando la aprobación de Dirección</b>. Cuando lo aprueben te llega aviso y lo cobras en «Cobrar pedidos» con el total ya rebajado.</> : cobroHecho ? resultadoCobro(cobroHecho, cobroHecho.vence).texto : <>quedó <b>pendiente de pago</b>: cóbralo en «Cobrar pedidos».</>}</p>
               {promesa && <p data-testid="np-promesa" style={{ fontSize: 13.5 }}><b>{promesa.texto}</b>{promesa.flete > 0 ? ` · flete ${money(promesa.flete)}` : ' · sin flete'}<br />{promesa.promesa}</p>}
               {extras.length > 0 && <p data-testid="np-extras-ok" style={{ fontSize: 13.5 }}>Más <b>{extras.length === 1 ? '1 envío extra' : `${extras.length} envíos extra`}</b> ({money(costoExtras)}): Almacén saca una guía para cada uno y al cliente le llega su número de rastreo.</p>}
+              {porDefinir && <p data-testid="np-por-definir-ok" style={{ fontSize: 13.5, color: avisoPorDefinir ? 'var(--warn)' : undefined }}>{avisoPorDefinir ?? <><b>Envío por definir:</b> el producto ya quedó apartado y Almacén lo ve con «No darle salida». Cuando el cliente confirme, ajusta la entrega y en Notas presiona «Ya se puede dar salida».</>}</p>}
               {repetido && <p className="ms" data-testid="np-repetido" style={{ color: 'var(--ink-3)' }}>Ya había quedado registrado en el envío anterior; no se creó otro.</p>}
               {avisoFactura && <p className="ms" data-testid="np-factura-expediente" style={{ color: avisoFactura.ok ? 'var(--green-deep)' : 'var(--warn)' }}>{avisoFactura.texto}</p>}
               <button className="btn" type="button" style={{ marginTop: 16 }} onClick={onClose}>Listo</button>
@@ -472,6 +485,10 @@ export function NuevoPedido({ doctor, customer, placedBy, onClose, initialCart, 
               <div className="cototal" style={{ marginTop: 14 }}><span>Total</span><b data-testid="np-total">{money(total + flete + costoExtras)}</b></div>
               </div>
               <div hidden={paso !== 2} data-testid="np-paso-2">
+              <label className="sysnote" style={{ display: 'flex', gap: 8, alignItems: 'flex-start', marginTop: 10, cursor: 'pointer' }} data-testid="np-por-definir">
+                <input type="checkbox" checked={porDefinir} onChange={(e) => setPorDefinir(e.target.checked)} data-testid="np-por-definir-check" style={{ marginTop: 3 }} />
+                <span><b>Envío por definir</b><br /><span style={{ fontSize: 12.5, color: 'var(--ink-2)' }}>Se vende y se aparta el producto ya, pero Almacén no lo manda hasta que tú confirmes fecha, domicilio y quién recibe. Elige abajo la entrega más probable; después la cambias con «Cambiar entrega u horario» y en Notas presionas «Ya se puede dar salida».</span></span>
+              </label>
 
               {/* AUTOBÚS SOLO CIUDAD · con autobús el domicilio se oculta (sigue montado: no se pierde lo elegido) y abajo va la terminal */}
               <div hidden={!!paqBus} data-testid="np-domicilio">

@@ -51,7 +51,9 @@ vi.mock('../../app/FiscalFields', () => ({
   FiscalFields: ({ onChange }: { onChange: (f: unknown) => void }) => <button type="button" data-testid="form-fiscal" onClick={() => onChange(h.captura)}>llenar fiscal</button>,
   FiscalSummary: ({ value }: { value: FiscalProfile }) => <div data-testid="resumen-fiscal">{value.rfc} {value.razon_social}</div>,
 }))
-import { NuevoPedido } from './NuevoPedido'
+const notas = vi.hoisted(() => ({ v: [] as unknown[][] }))
+vi.mock('../../data/ops/notasPedido', () => ({ agregarNota: async (...a: unknown[]) => { notas.v.push(a); return { ok: true, data: {} } } }))
+import { NuevoPedido, TEXTO_POR_DEFINIR } from './NuevoPedido'
 
 const CLIENTE = { id: '11111111-1111-4111-8111-111111111111', name: 'Ana Prueba', phone: null }
 // 27 nov 2026 · La regla, precisa: Ventas NO lee la tabla de clientes ni recibe datos fiscales completos. Lo único que
@@ -60,7 +62,7 @@ const CLIENTE = { id: '11111111-1111-4111-8111-111111111111', name: 'Ana Prueba'
 // lista_precios_de (14 dic 2026) solo dice qué lista de precios tiene el cliente: no es dato fiscal.
 const soloExpediente = () => h.rpcs.filter((x) => x !== 'cliente_perfiles_fiscales' && x !== 'lista_precios_de')
 const CON_EXPEDIENTE = { customer_id: CLIENTE.id, puede_editar: false, perfiles: [{ id: 'PF-1', alias: 'Consultorio', rfc: 'GAP*******5K2', es_predeterminado: true }] }
-const exito = (extra: object = {}) => ({ ok: true, order: { external_ref: 'S1001' }, ...extra })
+const exito = (extra: object = {}) => ({ ok: true, order: { id: 'O-1', external_ref: 'S1001' }, ...extra })
 const montar = (props: Partial<React.ComponentProps<typeof NuevoPedido>> = {}) => render(<NuevoPedido customer={CLIENTE} placedBy="Lucía (Ventas)" onClose={() => {}} {...props} />)
 // PEDIDO POR PASOS (27 nov 2026) · productos, entrega y pago van en tres pantallas (las tres siguen montadas). Los
 // helpers avanzan como la persona: «Continuar» hasta el botón final. Si un paso no deja avanzar, el botón apagado ES
@@ -68,12 +70,28 @@ const montar = (props: Partial<React.ComponentProps<typeof NuevoPedido>> = {}) =
 const alFinal = () => { for (let i = 0; i < 2; i++) { const c = screen.queryByTestId('np-continuar') as HTMLButtonElement | null; if (c && !c.disabled) fireEvent.click(c) } }
 const boton = () => { alFinal(); return (screen.queryByRole('button', { name: /crear pedido|creando|guardando|reintentar envío/i }) ?? screen.getByTestId('np-continuar')) as HTMLButtonElement }
 const armar = () => { fireEvent.click(screen.getAllByRole('button', { hidden: true }).filter((b) => b.className === 'btn sm')[0]); fireEvent.click(screen.getByText('poner domicilio')) }
-const pedirFactura = () => fireEvent.click(screen.getAllByRole('checkbox', { hidden: true }).find((c) => !c.closest('[data-testid="np-entrega-preferida"]'))!)
+const pedirFactura = () => fireEvent.click(screen.getAllByRole('checkbox', { hidden: true }).find((c) => !c.closest('[data-testid="np-entrega-preferida"]') && !c.closest('[data-testid="np-por-definir"]'))!)
 const alerta = vi.fn()
 
 beforeEach(() => {
   cleanup(); h.ancho = false; h.role = 'pos'; h.tablas = []; h.rpcs = []; h.expediente = null; h.errorSolicitud = null; h.upserts = []; h.pedidos = []; h.respuestaPedido = exito(); h.cola = []; h.diferido = null; h.respuestaUpsert = { ok: true }
   h.maestro = MAESTRO; h.captura = CAPTURA; alerta.mockReset(); window.alert = alerta
+})
+
+describe('Envío por definir (16 dic 2026, Toño)', () => {
+  it('sin marcar no deja nota; marcado, el pedido sale con «No darle salida» para Almacén', async () => {
+    notas.v = []
+    montar(); armar(); fireEvent.click(boton())
+    await waitFor(() => expect(screen.getByText('Pedido creado')).toBeTruthy())
+    expect(notas.v).toEqual([])
+    cleanup(); h.pedidos = []
+    montar(); armar()
+    fireEvent.click(screen.getByTestId('np-por-definir-check'))
+    fireEvent.click(boton())
+    await waitFor(() => expect(screen.getByTestId('np-por-definir-ok')).toBeTruthy())
+    expect(h.pedidos).toHaveLength(1)
+    expect(notas.v).toEqual([['O-1', TEXTO_POR_DEFINIR, true]])
+  })
 })
 
 describe('SEC-C4-B5 · Ventas · pedido sin factura', () => {
