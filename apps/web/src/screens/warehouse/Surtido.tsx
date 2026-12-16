@@ -204,7 +204,7 @@ export function Surtido() {
                       {reenvioDeCambio(o) && <VerHistoriaCambio orderId={o.id} />}
                     </div>
                   </div>
-                  <EntregaPill e={entregaDelPedido(o.shipping_meta)} pedidoEl={o.created_at} />
+                  <EntregaPill e={entregaDelPedido(o.shipping_meta)} pedidoEl={o.created_at} porDefinir={!!notas[o.id]?.porDefinir} />
                   <div className="hoy-detalle-dos">
                   {/* 15 dic 2026 (David): las notas van abajo, junto a los productos (al lado de la dirección o los paquetes), para ver todo el pedido de una. */}
                   <div className="hoy-detalle-col">

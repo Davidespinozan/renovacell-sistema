@@ -81,7 +81,9 @@ export function useCambiosNotas(): number {
   return n
 }
 
-export interface ResumenNotas { notas: number; esperar: boolean; ultima: string }
+export interface ResumenNotas { notas: number; esperar: boolean; ultima: string
+  /** Tiene abierta la nota de «Envío por definir» (16 dic 2026): las fechas del pedido dicen «Por definir». */
+  porDefinir?: boolean }
 /** Por pedido: cuántas notas abiertas tiene y si alguna pide no darle salida. Se refresca cada minuto y al cambiar. */
 export function useNotasAbiertas(): Record<string, ResumenNotas> {
   const cambio = useCambiosNotas()
@@ -102,9 +104,11 @@ export function resumirNotas(lista: NotaPedido[]): Record<string, ResumenNotas> 
     if (n.resuelta_at) continue
     const r = (m[n.order_id] ??= { notas: 0, esperar: false, ultima: '' })
     r.notas += 1; r.esperar ||= n.esperar; r.ultima = n.texto
+    if (n.esperar && esNotaPorDefinir(n.texto)) r.porDefinir = true
   }
   return m
 }
 
 /** ENVÍO POR DEFINIR (16 dic 2026, Toño) · la nota que detiene el pedido hasta que el vendedor confirme la entrega. */
 export const TEXTO_POR_DEFINIR = 'Envío por definir: el vendedor confirma fecha, domicilio y quién recibe antes de que salga. No mandar todavía.'
+export const esNotaPorDefinir = (texto: string): boolean => /^\s*env[ií]o por definir/i.test(texto)

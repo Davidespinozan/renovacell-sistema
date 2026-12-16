@@ -44,6 +44,7 @@ import { NOMBRE_PAQUETERIA, esAutobusConChofer, fechasDelPedido, medioDePreparar
 import { envioDeChofer } from '../../data/ops/autobusCentral'   // AUTOBÚS CON HORARIO · el chofer lo lleva a la central
 import { useCorteEntrega } from '../../data/hooks/useCorteEntrega'
 import { sinServiciosExcluidos } from '../../../../../supabase/functions/_shared/cotizarEnvio'   // PAQ-SIMPLE · la MISMA lista de servicios prohibidos que el servidor
+import { useNotasAbiertas } from '../../data/ops/notasPedido'
 import { leerGuiaPdf, nombreEnGuia, type GuiaLeida } from '../../lib/leerGuiaPdf'   // 4 dic · subir la guía en PDF y que la detecte
 import { imprimirPdf } from '../../lib/imprimirPdf'   // 7 dic · al subirla sale para imprimir
 import { AnularGuia, CORREGIR_GUIA_EMPACADO } from './Guias'
@@ -96,7 +97,9 @@ const hoyLocal = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Maz
 
 /** FECHAS DEL PEDIDO (15 dic 2026, David: «todo aplastado y con la misma jerarquía»). Franja con cada dato en su
  *  casilla: el nombre pequeño arriba y la fecha grande abajo. Lo atrasado se ve en rojo de un vistazo. */
-export function EntregaPill({ e, sinSalida, pedidoEl }: { e: EntregaPedido | null
+export function EntregaPill({ e, sinSalida, pedidoEl, porDefinir }: { e: EntregaPedido | null
+  /** ENVÍO POR DEFINIR (16 dic 2026, Toño): mientras no se confirme, sale y llega dicen «Por definir». */
+  porDefinir?: boolean
   /** La fila del día ya dice cuándo sale en el encabezado del grupo: dentro de la tarjeta no se repite. */
   sinSalida?: boolean
   /** Fecha en que se hizo el pedido (created_at). */
@@ -106,6 +109,14 @@ export function EntregaPill({ e, sinSalida, pedidoEl }: { e: EntregaPedido | nul
   const f = fechasDelPedido(e, hoyLocal(), corte)
   if (!f) return null
   const recoge = e.tipo === 'recoge' || e.tipo === 'mostrador'
+  if (porDefinir) return (
+    <div className="ped-fechas" data-testid="cola-entrega">
+      {!sinSalida && <div className="ped-fecha ped-fecha--sale"><span className="ped-fecha-et">Sale</span><b className="ped-fecha-val" data-testid="pedido-por-definir">Por definir</b><span className="ped-fecha-hora">el vendedor confirma</span></div>}
+      {f.medio && <div className="ped-fecha"><span className="ped-fecha-et">{recoge ? 'Entrega' : 'Se va por'}</span><b className="ped-fecha-val">{f.medio}</b></div>}
+      <div className="ped-fecha"><span className="ped-fecha-et">{recoge ? 'Para recoger' : 'Llega al cliente'}</span><b className="ped-fecha-val">Por definir</b></div>
+      {pedidoEl && <div className="ped-fecha"><span className="ped-fecha-et">Lo pidieron</span><b className="ped-fecha-val">{fmtDate(pedidoEl)}</b></div>}
+    </div>
+  )
   return (
     <div className={'ped-fechas' + (f.estado?.tono === 'dang' ? ' ped-fechas--tarde' : '')} data-testid="cola-entrega">
       {f.sale && !sinSalida && (
@@ -133,6 +144,7 @@ const labelStyle: React.CSSProperties = {
 
 export function Cola() {
   const { data: orders } = useAllOrders()
+  const notasPD = useNotasAbiertas()   // ENVÍO POR DEFINIR (16 dic 2026): las fechas dicen «Por definir»
   const { data: products } = useProducts()
   const { data: shipments = [], dispatchShipment } = useShipments()
   const [active, setActive] = useState<OrderWithItems | null>(null)
@@ -213,7 +225,7 @@ export function Cola() {
                 {o.status === 'shipped' ? <span className="pill p-green"><span className="d" /> Principal enviado</span> : <span className="pill p-ok">Preparado</span>}
               </div>
             </div>
-            <EntregaPill e={entregaDe(o)} pedidoEl={o.created_at} />
+            <EntregaPill e={entregaDe(o)} pedidoEl={o.created_at} porDefinir={!!notasPD[o.id]?.porDefinir} />
             <PaquetesDelPedido o={o} />
             <div>
               <h4>{extrasDe(o).length ? 'Productos (todo el pedido)' : 'Productos'}</h4>

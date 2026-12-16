@@ -233,7 +233,7 @@ export function HoyAlmacen({ encabezado }: { encabezado?: (kpis: React.ReactNode
           <div className="hoy-detalle-nombre">{nombreDe(o)}</div>
           <div className="hoy-detalle-sub"><span className="mono">{o.external_ref}</span><span className={'pill ' + paso.pill}>{o.__accion.tipo === 'despacho' ? `Con ${driverName(envio?.driver_id ?? null)} · falta darle salida` : paso.texto}</span></div>
         </div>
-        <EntregaPill e={ent} pedidoEl={o.created_at} />
+        <EntregaPill e={ent} pedidoEl={o.created_at} porDefinir={!!notas[o.id]?.porDefinir} />
         <div className="hoy-detalle-dos">
         {/* 15 dic 2026 (David): las notas van abajo, junto a los productos (al lado de la dirección o los paquetes), para ver todo el pedido de una. */}
         <div className="hoy-detalle-col">
