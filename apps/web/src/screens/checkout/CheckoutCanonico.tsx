@@ -287,10 +287,10 @@ export function CheckoutCanonico({ base, servidor, local, previas = [], onPay, o
           <div className="mbody">
             <div className="success" data-testid="checkout-exito">
               <div className="ck"><Icon name="check" /></div>
-              <h3>Pedido creado</h3>
+              <h3>Pedido registrado · falta pagar</h3>
               <p>
-                Tu pedido <b>{order.external_ref ?? 'nuevo'}</b> quedó registrado. Págalo ahora para que
-                entre a preparación, o más tarde desde <b>Mis pedidos</b>.
+                Tu pedido <b>{order.external_ref ?? 'nuevo'}</b> por <b>{money(order.total ?? total ?? 0)}</b> quedó registrado.
+                Entra a preparación en cuanto se confirme tu pago.{invoice ? ' Pediste factura: te llega a tu correo al timbrarse.' : ''}
               </p>
               {order.entrega && (
                 <p data-testid="checkout-promesa" style={{ fontSize: 13.5 }}>
@@ -300,10 +300,10 @@ export function CheckoutCanonico({ base, servidor, local, previas = [], onPay, o
               )}
               {aviso && <p role="alert" style={{ color: 'var(--warn)', fontSize: 13 }}>{aviso}</p>}
               <div style={{ display: 'flex', gap: 10, marginTop: 18, justifyContent: 'center', flexWrap: 'wrap' }}>
-                <button className="btn ghost" type="button" onClick={onClose}>Pagar después</button>
-                <button className="btn" type="button" onClick={() => setPayNow(true)}>
+                <button className="btn" type="button" onClick={() => setPayNow(true)} data-testid="checkout-pagar-ahora">
                   <Icon name="receipt" /> Pagar ahora
                 </button>
+                <button className="btn ghost" type="button" onClick={onClose}>Pagar después en Mis pedidos</button>
               </div>
             </div>
           </div>
@@ -473,7 +473,7 @@ export function CheckoutCanonico({ base, servidor, local, previas = [], onPay, o
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginLeft: 'auto', alignItems: 'center' }}>
                 {falta && <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--warn)' }} role="status" data-testid="checkout-falta">{falta}</span>}
                 <button className="btn ghost" type="button" onClick={onClose}>Cancelar</button>
-                <button className="btn" type="button" onClick={confirm} disabled={bloqueado} aria-busy={creando} style={bloqueado ? { opacity: 0.5, cursor: 'not-allowed' } : undefined} data-testid="checkout-crear"><Icon name="check" /> {creando ? 'Creando pedido…' : 'Crear pedido'}</button>
+                <button className="btn" type="button" onClick={confirm} disabled={bloqueado} aria-busy={creando} style={bloqueado ? { opacity: 0.5, cursor: 'not-allowed' } : undefined} data-testid="checkout-crear"><Icon name="check" /> {creando ? 'Confirmando…' : 'Confirmar pedido'}</button>
               </div>
                 </div>
               </div>

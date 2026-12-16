@@ -75,6 +75,7 @@ export function Catalogo({ verified = true }: { verified?: boolean }) {
     setCartLocal((c) => { if (n <= 0) { const { [id]: _d, ...rest } = c; return rest } return { ...c, [id]: n } })
   }
   const [checkout, setCheckout] = useState(false)
+  const [verCarrito, setVerCarrito] = useState(false)   // carrito deslizable en celular (16 dic 2026)
   const revisarAlCargar = useRef(tomarRevisarPedido())   // UX MODERNO · "Ver pedido" desde el Inicio: se abre en cuanto carga el carrito
   const [reorderNote, setReorderNote] = useState<string | null>(null)
 
@@ -177,7 +178,13 @@ export function Catalogo({ verified = true }: { verified?: boolean }) {
     const st = stockInfoFor(stockMap, e.product.id)
     return st.tracked && st.qty > 0
   }
-  const disponibles = visibles.filter(hayExistencia)
+  // ORDENAR (16 dic 2026, fase 4): más pedidos primero (como antes), precio o nombre.
+  const [orden, setOrden] = useState<'relevancia' | 'precio_asc' | 'precio_desc' | 'nombre'>('relevancia')
+  const precioDe = (e: CatalogEntry) => priceOf(e.product) ?? Number.POSITIVE_INFINITY
+  const ordenar = (xs: CatalogEntry[]) => orden === 'relevancia' ? xs : [...xs].sort((a, b) =>
+    orden === 'nombre' ? a.product.name.localeCompare(b.product.name, 'es')
+    : orden === 'precio_asc' ? precioDe(a) - precioDe(b) : (priceOf(b.product) ?? -1) - (priceOf(a.product) ?? -1))
+  const disponibles = ordenar(visibles.filter(hayExistencia))
   const agotados = visibles.filter((e) => !hayExistencia(e))
   const tarjeta = (e: CatalogEntry) => e.kind === 'family' ? (
     <FamilyCard key={e.product.id} entry={e} cart={cart} priceOf={priceOf} onOpen={() => setOpenFamily(e.product)} />
@@ -266,6 +273,14 @@ export function Catalogo({ verified = true }: { verified?: boolean }) {
               <Icon name="megaphone" /> Promociones
             </button>
           )}
+          {verified && (
+            <select className="input" style={{ width: 'auto', minHeight: 36 }} value={orden} onChange={(e) => setOrden(e.target.value as typeof orden)} aria-label="Ordenar productos" data-testid="catalogo-orden">
+              <option value="relevancia">Más pedidos</option>
+              <option value="precio_asc">Precio: menor a mayor</option>
+              <option value="precio_desc">Precio: mayor a menor</option>
+              <option value="nombre">Nombre (A–Z)</option>
+            </select>
+          )}
           <label className="dcat-buscar">
             <Icon name="search" />
             <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar producto" aria-label="Buscar producto" data-testid="catalogo-buscar" />
@@ -318,8 +333,18 @@ export function Catalogo({ verified = true }: { verified?: boolean }) {
         totalEstimado={lines.length ? total : null}
         bloqueada={checkout || !!openFamily || (hasSupabase && (!canon.cart || canon.cart.estado !== 'active'))}
         onRevisar={() => setCheckout(true)}
+        onVerCarrito={() => setVerCarrito(true)}
         envio={envio?.titulo ?? null}
       />}
+      {verified && verCarrito && !checkout && (
+        <div className="overlay carrito-hoja" onClick={() => setVerCarrito(false)} data-testid="carrito-hoja">
+          <div className="carrito-hoja-panel" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Tu pedido">
+            <button type="button" className="btn ghost sm" style={{ float: 'right' }} onClick={() => setVerCarrito(false)} aria-label="Cerrar carrito"><Icon name="x" /></button>
+            <CartPanel lines={lines} total={total} savings={savings} envio={envio} priceOf={priceOf} onInc={add} onDec={dec} onClear={clear} onReview={() => { setVerCarrito(false); setCheckout(true) }}
+              reglas={volRules} onAgregar={(id, n) => setQty(id, (cart[id] ?? 0) + n)} disponible={(id) => { const i = stockInfoFor(stockMap, id); return i.tracked ? i.qty : 0 }} />
+          </div>
+        </div>
+      )}
 
       {checkout && (
         <CheckoutCanonico
@@ -568,7 +593,7 @@ function LineRow({ l, price, onInc, onDec }: { l: CartLine; price: number | null
       <div>
         <div>{l.product.name}</div>
         {/* CAJAS-MEDIOS · precio por caja y cantidad en cajas con medios */}
-        <div className="tl">{money(price == null ? price : precioVista(l.product, price))}{esMediaCaja(l.product) ? ' c/caja' : ''}</div>
+        <div className="tl">{money(price == null ? price : precioVista(l.product, price))}{esMediaCaja(l.product) ? ' c/caja' : ' c/u'}{price != null && <> · <b>{money(price * l.qty)}</b></>}</div>
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <button className="btn ghost sm" type="button" aria-label="Quitar uno" onClick={onDec}><Icon name="minus" /></button>
