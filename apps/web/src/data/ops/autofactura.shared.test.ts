@@ -136,7 +136,8 @@ describe('la Edge y la base', () => {
   })
   it('los enlaces solo salen de pedidos que la sesión de quien pregunta ya puede leer', () => {
     expect(edge).toContain("caller.from('orders').select('id, created_at').in('id', ids)")
-    expect(edge).toContain("q.quien.role === 'doctor'")
+    // 16 dic 2026: el doctor también pide sus enlaces (nota de venta y «Pedir factura» del portal); el RLS lo limita a lo suyo.
+    expect(edge).toContain("if (q.quien.role === '') return json(403")
   })
   it('la migración solo agrega al servidor como solicitante; la regla del mes y la global siguen', () => {
     expect(mig).toContain("= 'service_role' then v_role := 'cliente_qr'")

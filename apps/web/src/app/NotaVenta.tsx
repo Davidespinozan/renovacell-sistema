@@ -109,7 +109,8 @@ export function textoNotaVenta(order: OrderWithItems, renglon: (it: OrderWithIte
 }
 
 // Botón que abre la nota de venta para verla, imprimirla (o guardarla en PDF) y mandarla por WhatsApp.
-export function BotonNotaVenta({ order, className = 'btn ghost sm', telefono }: { order: OrderWithItems; className?: string; telefono?: string | null }) {
+/** cliente: el portal del doctor (16 dic 2026) — solo ver e imprimir/guardar PDF; los envíos por WhatsApp/correo son del equipo. */
+export function BotonNotaVenta({ order, className = 'btn ghost sm', telefono, cliente = false }: { order: OrderWithItems; className?: string; telefono?: string | null; cliente?: boolean }) {
   const [abierta, setAbierta] = useState(false)
   const [imprimiendo, setImprimiendo] = useState(false)
   const enlace = useEnlaceFactura(abierta ? order.id : null)
@@ -163,9 +164,9 @@ export function BotonNotaVenta({ order, className = 'btn ghost sm', telefono }: 
             {envio && <div className={'pc-msg' + (envio.ok ? ' ok' : '')} role={envio.ok ? 'status' : 'alert'} data-testid="nota-venta-envio" style={{ margin: '0 16px 8px' }}>{envio.texto}</div>}
             <div className="nv-acciones">
               <button type="button" className="btn ghost" onClick={() => setAbierta(false)}>Cerrar</button>
-              {order.customer_id && <button type="button" className="btn ghost" disabled={enviando} onClick={() => void porDentro()} data-testid="nota-venta-whatsapp-dentro"><Icon name="chat" /> {enviando ? 'Enviando…' : 'Enviar por WhatsApp de Renovacell'}</button>}
-              <button type="button" className="btn ghost" onClick={whatsapp} data-testid="nota-venta-whatsapp"><Icon name="chat" /> Abrir en mi WhatsApp</button>
-              {order.customer_id && <button type="button" className="btn ghost" disabled={enviando} onClick={() => void porCorreo()} data-testid="nota-venta-correo"><Icon name="mail" /> Enviar por correo</button>}
+              {!cliente && order.customer_id && <button type="button" className="btn ghost" disabled={enviando} onClick={() => void porDentro()} data-testid="nota-venta-whatsapp-dentro"><Icon name="chat" /> {enviando ? 'Enviando…' : 'Enviar por WhatsApp de Renovacell'}</button>}
+              {!cliente && <button type="button" className="btn ghost" onClick={whatsapp} data-testid="nota-venta-whatsapp"><Icon name="chat" /> Abrir en mi WhatsApp</button>}
+              {!cliente && order.customer_id && <button type="button" className="btn ghost" disabled={enviando} onClick={() => void porCorreo()} data-testid="nota-venta-correo"><Icon name="mail" /> Enviar por correo</button>}
               <button type="button" className="btn" disabled={imprimiendo} onClick={() => setImprimiendo(true)} data-testid="nota-venta-imprimir"><Icon name="download" /> Imprimir o guardar PDF</button>
             </div>
           </div>

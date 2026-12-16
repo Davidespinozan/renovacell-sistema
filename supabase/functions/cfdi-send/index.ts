@@ -45,12 +45,18 @@ Deno.serve(conCors(async (req) => {
   if (!q.ok) return json(q.status, q.body)
   const who = { user: { id: q.quien.uid } }
   // VENDEDORES FACTURAN (2 dic 2026): Ventas también, pero solo en los pedidos que vendió (se revisa abajo con cfdi_puedo).
-  if (!tieneRol(q.quien, ['admin', 'billing', 'pos'])) return json(403, { error: 'No tienes permiso para enviar facturas.' })
+  // PORTAL DOCTOR (16 dic 2026): el doctor se reenvía SU factura, solo al correo de facturación guardado (sin correo libre).
+  if (!tieneRol(q.quien, ['admin', 'billing', 'pos', 'doctor'])) return json(403, { error: 'No tienes permiso para enviar facturas.' })
 
   let payload: { order_id?: string; doc_id?: string; email?: unknown }
   try { payload = await req.json() } catch { return json(400, { error: 'JSON inválido.' }) }
   if (!payload.order_id) return json(400, { error: 'Falta order_id.' })
-  if (!tieneRol(q.quien, ['admin', 'billing'])) {
+  const esDoctor = tieneRol(q.quien, ['doctor'])
+  if (esDoctor) {
+    const { data: suyo } = await caller.rpc('_doctor_ve_pedido', { p_order: payload.order_id })
+    if (suyo !== true) return json(403, { error: 'Esa factura no es de tus pedidos.' })
+    payload.email = undefined
+  } else if (!tieneRol(q.quien, ['admin', 'billing'])) {
     const { data: puede } = await caller.rpc('cfdi_puedo', { p_order: payload.order_id, p_doc: payload.doc_id ?? null })
     if (puede !== true) return json(403, { error: 'Solo puedes enviar facturas de los pedidos que tú vendiste.' })
   }

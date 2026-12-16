@@ -1,6 +1,8 @@
 // Mis pedidos: pedidos ACTIVOS del doctor (no entregados/cancelados) con su
 // estatus y seguimiento. Solo ve SUS pedidos (lo garantiza el store/RLS).
 import { Vacio, Cargando } from '../../app/EmptyState'
+import { PagoVarios } from './PagoVarios'
+import { money } from '../../lib/format'
 import React, { useMemo, useState } from 'react'
 import { useOrders } from '../../data/hooks/useOrders'
 import { useOrderMoney, usePaymentClaims } from '../../data/hooks/useMoney'
@@ -9,20 +11,29 @@ import { useRole } from '../../auth/RoleContext'
 import { currentUserId } from '../../lib/supabase'
 import { seedReorder } from '../../data/store/reorderStore'
 import { OrderCard } from './OrderCard'
+import { useFacturasPedidos } from './FacturaDelPedido'
 import { PaymentModal } from './PaymentModal'
 import { CancelOrderModal } from '../../app/CancelOrderModal'
 import { isPast } from './orderStatus'
 import type { ProductSafe } from '../../data/types'
 import type { OrderWithItems } from '../../data/hooks/useOrders'
 
+/** El último aviso de pago del pedido, si fue rechazado (si después avisó otra vez o se verificó, ya no aplica). */
+export function ultimoRechazo(claims: Array<{ order_id: string; status: string; declared_at: string; resolved_at: string | null; reject_reason: string | null }>, orderId: string): { motivo: string | null; fecha: string } | null {
+  const u = claims.filter((c) => c.order_id === orderId).sort((a, b) => b.declared_at.localeCompare(a.declared_at))[0]
+  return u && u.status === 'rechazado' ? { motivo: u.reject_reason, fecha: u.declared_at } : null
+}
+
 export function MisPedidos() {
   const { data: orders, loading, payOrder } = useOrders()
   const { byOrder } = useOrderMoney()
   const { data: claims } = usePaymentClaims()
   const { data: products } = useProducts()
+  const facturas = useFacturasPedidos()
   const { setScreen } = useRole()
   const [paying, setPaying] = useState<OrderWithItems | null>(null)
   const [cancelling, setCancelling] = useState<OrderWithItems | null>(null)
+  const [varios, setVarios] = useState(false)
 
   const reorder = (o: OrderWithItems) => {
     seedReorder(o.items.map((it) => ({ product_id: it.product_id ?? '', qty: it.qty })))
@@ -36,10 +47,22 @@ export function MisPedidos() {
   }, [products])
 
   const active = orders.filter((o) => !isPast(o.status))
+  // ESTADO DE CUENTA (16 dic 2026): lo que debe hoy, sin contar los pedidos con un aviso de pago en revisión.
+  const porPagar = active
+    .filter((o) => o.status !== 'draft' && o.status !== 'cancelled' && (byOrder[o.id]?.saldo ?? 0) > 0.009 && !claims.some((c) => c.order_id === o.id && c.status === 'reportado'))
+    .map((o) => ({ id: o.id, folio: o.external_ref ?? o.id.slice(0, 8), saldo: byOrder[o.id]!.saldo }))
+  const debe = porPagar.reduce((s, p) => s + p.saldo, 0)
 
   return (
     <div className="grid" style={{ gap: 16 }}>
       <div className="eyebrow crumb">Portal del Doctor · Mis pedidos</div>
+      {!loading && porPagar.length > 0 && (
+        <div className="sysnote" style={{ background: 'var(--warn-bg)', borderColor: 'var(--ds-warning-line)', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }} data-testid="estado-cuenta">
+          <span style={{ flex: 1 }}>Tienes <b>{money(debe)}</b> por pagar en {porPagar.length === 1 ? '1 pedido' : `${porPagar.length} pedidos`}.</span>
+          {porPagar.length > 1 && <button type="button" className="btn sm" onClick={() => setVarios(true)} data-testid="estado-cuenta-varios">Pagar varios con una transferencia</button>}
+        </div>
+      )}
+      {varios && <PagoVarios pedidos={porPagar} onClose={() => setVarios(false)} />}
       {loading ? (
         <Cargando etiqueta="Cargando tus pedidos…" />
       ) : active.length === 0 ? (
@@ -56,6 +79,8 @@ export function MisPedidos() {
             onReorder={() => reorder(o)}
             dinero={byOrder[o.id] ?? null}
             pagoReportado={claims.some((c) => c.order_id === o.id && c.status === 'reportado')}
+            pagoRechazado={ultimoRechazo(claims, o.id)}
+            factura={facturas[o.id]}
           />
         ))
       )}
