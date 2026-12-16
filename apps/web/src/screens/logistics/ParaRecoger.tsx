@@ -15,6 +15,8 @@ import { cantidadVista } from '../../lib/cajas'
 import { nombreSugerido } from '../../data/ops/rutaChofer'   // el nombre del cliente se toca en vez de escribirse
 
 /** Listos para recoger: despachados como «recoge en sucursal», sin envío de paquetería ni chofer. */
+import { cantidadQueSale } from '../../data/ops/seguimiento'
+import { AvisoParcial } from '../../app/AvisoParcial'
 export function paraRecoger(orders: OrderWithItems[], tieneEnvio: (id: string) => boolean): OrderWithItems[] {
   return orders.filter((o) => o.status === 'shipped' && esRecoge(o) && !tieneEnvio(o.id))
 }
@@ -58,9 +60,11 @@ export function FilaRecoger({ o, nombreProducto, producto }: { o: OrderWithItems
         <span className="pill p-ok">Listo para recoger</span>
         <span style={{ marginLeft: 'auto', fontSize: 11.5, color: 'var(--ink-3)' }}>{fmtDate(o.created_at)}</span>
       </div>
-      {o.items.map((it) => (
-        <div key={it.id} className="coitem"><span>{nombreProducto(it.product_id ?? '')} <span style={{ color: 'var(--ink-3)' }}>×{cantidadVista(producto(it.product_id ?? ''), it.qty)}</span></span></div>
+      {/* 16 dic 2026 (Alberto, S785865-2): solo lo que de verdad está listo; lo que faltaba va en el otro folio. */}
+      {o.items.filter((it) => cantidadQueSale(o, it) > 0).map((it) => (
+        <div key={it.id} className="coitem"><span>{nombreProducto(it.product_id ?? '')} <span style={{ color: 'var(--ink-3)' }}>×{cantidadVista(producto(it.product_id ?? ''), cantidadQueSale(o, it))}</span></span></div>
       ))}
+      <AvisoParcial o={o} nombre={nombreProducto} />
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 10 }}>
         {abierto ? (
           <>

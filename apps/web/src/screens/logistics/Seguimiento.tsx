@@ -34,6 +34,7 @@ import { capitalizarNombre } from '../../lib/nombres'
 import { orderAddress } from '../../data/ops/shippingAddress'
 import { esEnvioACentral } from '../../data/ops/autobusCentral'   // AUTOBÚS CON HORARIO · el chofer lo lleva a la central
 import { GuiaCentral } from '../driver/DejarEnCentral'
+import { cantidadQueSale } from '../../data/ops/seguimiento'
 import { BotonDeshacerEntrega } from '../packing/DeshacerEntrega'   // DESHACER ENTREGA (5 dic)
 import { deshacible } from '../../data/ops/deshacerEntrega'
 import { BotonCobertura } from '../../app/CoberturaCP'
@@ -189,7 +190,7 @@ export function Seguimiento({ embebido = false, soloEtapas }: { embebido?: boole
             return {
               folio: r.order.external_ref, viaja: r.medio ? ETIQUETA_MEDIO[r.medio] : '', estatus: r.statusLabel, detenido: r.stuck ? 'Sí' : 'No', motivo: r.reason || (r.salida ?? ''),
               cliente: client?.name ?? '', metodo: method,
-              productos: r.order.items.map((it) => prodName[it.product_id ?? ''] ?? 'Producto').join(', '),
+              productos: r.order.items.filter((it) => cantidadQueSale(r.order, it) > 0).map((it) => prodName[it.product_id ?? ''] ?? 'Producto').join(', '),   // 16 dic: sin lo que pasó al complemento
               estimada: r.shipment?.estimated_delivery_at ?? '',
             }
           })}

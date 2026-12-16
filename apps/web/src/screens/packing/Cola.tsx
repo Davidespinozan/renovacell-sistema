@@ -310,6 +310,7 @@ export function AsignarModal({ order, onClose, paquete = 0, guiaCliente = false,
   const puedeGuia = sesion?.role !== 'packing'
   const entregaPedido = useMemo(() => entregaDe(order), [order])
   const sugerido = metodoSugerido(entregaPedido)
+  const puedeRecoger = !entregaPedido || entregaPedido.tipo === 'recoge' || entregaPedido.tipo === 'mostrador' || !!entregaPedido.lleva_asesor
   const [method, setMethod] = useState<Method>(paquete > 0 ? 'paqueteria' : sugerido)   // ENT-3 · lo que se vendió manda; Empaque puede cambiarlo a sabiendas
   // PAQ-SIMPLE (23 nov 2026) · con qué se genera la guía: la paquetería que se vendió (DHL o Estafeta) viene preseleccionada;
   // Almacén puede cambiarla. T1 cotiza varias paqueterías a la vez. Estafeta, por ahora, es guía MANUAL (sin API).
@@ -588,16 +589,19 @@ export function AsignarModal({ order, onClose, paquete = 0, guiaCliente = false,
                     {method !== sugerido && <span style={{ color: 'var(--warn)' }}> Estás eligiendo otro método: el cliente espera lo prometido.</span>}</span>
                 </div>
               )}
-              {paquete === 0 && <div className="seg" style={{ marginBottom: 16 }}>
+              {paquete === 0 && <div className="seg" style={{ marginBottom: 16 }} data-testid="metodos-salida">
                 <button type="button" className={method === 'paqueteria' ? 'active' : undefined} onClick={() => setMethod('paqueteria')}>
                   <Icon name="truck" /> Paquetería
                 </button>
                 <button type="button" className={method === 'chofer' ? 'active' : undefined} onClick={() => setMethod('chofer')}>
                   <Icon name="usercheck" /> Chofer propio
                 </button>
-                <button type="button" className={method === 'recoge' ? 'active' : undefined} onClick={() => setMethod('recoge')} data-testid="metodo-recoge">
+                {/* 16 dic 2026 (Alberto, S785865-2): «Recoge en sucursal» solo si así se vendió (o lo lleva un asesor). En un
+                    pedido de paquetería o chofer marcaba «listo para recoger» sin cambiar la entrega de la venta: Inicio lo
+                    ponía en «Para recoger» y Pedidos en Estafeta. Si el cliente sí pasa, primero «Cambiar entrega u horario». */}
+                {puedeRecoger && <button type="button" className={method === 'recoge' ? 'active' : undefined} onClick={() => setMethod('recoge')} data-testid="metodo-recoge">
                   <Icon name="pkg" /> Recoge en sucursal
-                </button>
+                </button>}
               </div>}
 
               {method === 'recoge' ? (

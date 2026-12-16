@@ -188,7 +188,7 @@ export function HoyAlmacen({ encabezado }: { encabezado?: (kpis: React.ReactNode
   const otro = elegido && /^[ec]:/.test(elegido) ? orders.find((o) => o.id === elegido.slice(2)) ?? null : null
   const porRecoger = elegido && elegido.startsWith('r:') ? recoger.find((o) => 'r:' + o.id === elegido) ?? null : null
   const nombreDe = (o: OrderWithItems) => capitalizarNombre(((o.shipping_meta ?? {}) as { customer?: { name?: string } | null }).customer?.name) || 'Cliente'
-  const cajasDe = (o: OrderWithItems) => o.items.reduce((n, it) => n + (Number(numeroVista(byId[it.product_id ?? ''], it.qty)) || 0), 0)
+  const cajasDe = (o: OrderWithItems) => o.items.reduce((n, it) => n + (Number(numeroVista(byId[it.product_id ?? ''], Math.max(0, cantidadQueSale(o, it)))) || 0), 0)   // 16 dic: sin lo que pasó al complemento (S785865-2)
   const cajasTexto = (o: OrderWithItems) => { const n = cajasDe(o); return `${n} caja${n === 1 ? '' : 's'}` }
   const lugarDe = (o: OrderWithItems) => {
     const ent = entregaDe(o)
