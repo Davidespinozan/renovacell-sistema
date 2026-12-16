@@ -42,6 +42,7 @@ import { usePricing } from '../../data/hooks/usePricing'
 import { useStock } from '../../data/hooks/useStock'
 import { stockInfoFor } from '../../data/ops/stock'
 import { isPortalProduct } from '../../data/hooks/useProducts'
+import { esRegaloSuelto } from '../../data/ops/productVariants'
 import { money } from '../../lib/format'
 import { cantidadVista, esMediaCaja, numeroVista, precioVista } from '../../lib/cajas'
 import { flyersVigentes as flyersPorDefecto, type Flyer } from '../../data/ops/flyers'   // PROMO-9 · flyers del portal
@@ -165,11 +166,11 @@ export function HomeDoctor({ cliente = porDefecto.chat, clienteCarrito = porDefe
       detalle={verified ? 'Elige del catálogo y te lo enviamos a tu consultorio.' : 'Conoce el catálogo; los precios se habilitan al verificar tu cuenta.'} onClick={() => setScreen('catalogo')} />)
   // Productos con existencia del catálogo real (los primeros 6): foto, nombre y su precio si ya está verificado.
   const destacados = useMemo(() => products
-    .filter((p) => isPortalProduct(p) && !p.parent_product_id && p.image_url && stockInfoFor(stockMap, p.id).qty > 0)
+    .filter((p) => isPortalProduct(p) && !esRegaloSuelto(p) && !p.parent_product_id && p.image_url && stockInfoFor(stockMap, p.id).qty > 0)
     .slice(0, 24), [products, stockMap])
   // CALIDAD VISUAL · accesos por línea (siempre hay algo útil y con presencia de marca, aunque no haya promociones)
   const porLinea = useMemo(() => {
-    const vis = products.filter((p) => isPortalProduct(p) && !p.parent_product_id)
+    const vis = products.filter((p) => isPortalProduct(p) && !esRegaloSuelto(p) && !p.parent_product_id)
     return { prof: vis.filter((p) => p.line === 'prof').length, cosm: vis.filter((p) => p.line !== 'prof').length }
   }, [products])
   // (futuro) lanzamientos / contenido personalizado / envío activo / seguimiento posventa.
@@ -191,7 +192,7 @@ export function HomeDoctor({ cliente = porDefecto.chat, clienteCarrito = porDefe
   const deSiempre = useMemo(() => {
     const veces = new Map<string, number>()
     for (const o of orders) { if (o.status === 'cancelled') continue; for (const it of o.items) if (it.product_id) veces.set(it.product_id, (veces.get(it.product_id) ?? 0) + 1) }
-    return products.filter((p) => veces.has(p.id) && isPortalProduct(p) && p.image_url).sort((a, b) => (veces.get(b.id) ?? 0) - (veces.get(a.id) ?? 0)).slice(0, 10)
+    return products.filter((p) => veces.has(p.id) && isPortalProduct(p) && !esRegaloSuelto(p) && p.image_url).sort((a, b) => (veces.get(b.id) ?? 0) - (veces.get(a.id) ?? 0)).slice(0, 10)
   }, [orders, products])
   const [q, setQ] = useState('')
   const buscar = (e: React.FormEvent) => { e.preventDefault(); pedirBusqueda(q); setScreen('catalogo') }

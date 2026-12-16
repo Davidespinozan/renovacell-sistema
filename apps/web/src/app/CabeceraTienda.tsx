@@ -10,6 +10,7 @@ import { confirmar } from './dialogos'
 import { pedirPestana } from './Pestanas'
 import { useRole } from '../auth/RoleContext'
 import { useProducts, isPortalProduct } from '../data/hooks/useProducts'
+import { esRegaloSuelto } from '../data/ops/productVariants'
 import { useCategoriasTienda } from '../data/hooks/useCategoriasTienda'
 import { usePricing } from '../data/hooks/usePricing'
 import { usePiezasCarrito, useTotalCarrito } from '../data/store/carritoConteo'
@@ -50,7 +51,7 @@ export function CabeceraTienda() {
   const sugeridos = useMemo(() => {
     const palabras = plano(q.trim()).split(/\s+/).filter(Boolean)
     if (!palabras.length || q.trim().length < 2) return []
-    return products.filter((p) => isPortalProduct(p) && !p.parent_product_id && palabras.every((w) => plano(`${p.name} ${p.category ?? ''}`).includes(w))).slice(0, 6)
+    return products.filter((p) => isPortalProduct(p) && !esRegaloSuelto(p) && !p.parent_product_id && palabras.every((w) => plano(`${p.name} ${p.category ?? ''}`).includes(w))).slice(0, 6)
   }, [q, products])
 
   const irCatalogo = (i: Parameters<typeof pedirCatalogo>[0]) => { pedirCatalogo(i); setScreen('catalogo'); setAbierto(false) }

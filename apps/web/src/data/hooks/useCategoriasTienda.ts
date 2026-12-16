@@ -2,6 +2,7 @@
 // representa (las de más productos primero). Las usan la cabecera de la tienda y la portada del doctor.
 import { useMemo } from 'react'
 import { useProducts, isPortalProduct } from './useProducts'
+import { esRegaloSuelto } from '../ops/productVariants'
 
 export interface CategoriaTienda { nombre: string; n: number; foto: string | null }
 export function useCategoriasTienda(): CategoriaTienda[] {
@@ -9,7 +10,7 @@ export function useCategoriasTienda(): CategoriaTienda[] {
   return useMemo(() => {
     const m = new Map<string, { n: number; foto: string | null }>()
     for (const p of products) {
-      if (!isPortalProduct(p) || p.parent_product_id || !p.category?.trim()) continue
+      if (!isPortalProduct(p) || esRegaloSuelto(p) || p.parent_product_id || !p.category?.trim()) continue
       const c = m.get(p.category) ?? { n: 0, foto: null }
       c.n += 1; if (!c.foto && p.image_url) c.foto = p.image_url
       m.set(p.category, c)

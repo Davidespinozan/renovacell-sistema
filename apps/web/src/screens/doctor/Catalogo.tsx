@@ -11,7 +11,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../../app/icons'
 import { money } from '../../lib/format'
 import { useProducts, isActiveProduct, isPortalProduct } from '../../data/hooks/useProducts'
-import { catalogEntries, isSellableVariant, type CatalogEntry } from '../../data/ops/productVariants'
+import { catalogEntries, esRegaloSuelto, isSellableVariant, type CatalogEntry } from '../../data/ops/productVariants'
 import { useOrders } from '../../data/hooks/useOrders'
 import { usePricing } from '../../data/hooks/usePricing'
 import { useReglasPrecio } from '../../data/hooks/useReglasPrecio'   // PROMO-1 · volumen + promociones vigentes
@@ -98,6 +98,7 @@ export function Catalogo({ verified = true }: { verified?: boolean }) {
     seed.forEach(({ product_id, qty }) => {
       const prod = products.find((p) => p.id === product_id)
       if (!prod || !isActiveProduct(prod) || prod.price == null) { dropped += 1; return }
+      if (esRegaloSuelto(prod)) return // el regalo lo agrega el equipo; no cuenta como producto que ya no está
       const info = stockInfoFor(stockMap, product_id)
       const max = info.tracked ? info.qty : 0
       const q = Math.min(qty, max)
@@ -139,7 +140,7 @@ export function Catalogo({ verified = true }: { verified?: boolean }) {
   const entries = useMemo(
     () => catalogEntries(
       products,
-      (p) => isPortalProduct(p) && (filter === 'all' ? true : p.line === filter),
+      (p) => isPortalProduct(p) && !esRegaloSuelto(p) && (filter === 'all' ? true : p.line === filter), // los regalos en $0 no se ofrecen
       (v) => isPortalProduct(v), // variantes visibles (incl. sin precio → "No disponible")
     ),
     [products, filter],
