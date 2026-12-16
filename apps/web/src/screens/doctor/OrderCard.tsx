@@ -10,6 +10,7 @@ import { esRecoge } from '../../data/ops/seguimiento'
 import { Trk } from './Trk'
 import { BotonNotaVenta } from '../../app/NotaVenta'
 import { FacturaDelPedido, type FacturaPedidoInfo } from './FacturaDelPedido'
+import { LineaTiempoPedido } from './LineaTiempoPedido'
 import { isCancelable, type OrderWithItems } from '../../data/hooks/useOrders'
 import { trackingUrl } from '../../data/shipping/provider'
 import { creditoAbierto, creditoVencido, etiquetaLiberacion } from '../../data/ops/moneyView'
@@ -125,6 +126,7 @@ export function OrderCard({
       <RastreoCliente order={order} />
 
       <FacturaDelPedido info={factura} />
+      {order.status !== 'draft' && <LineaTiempoPedido orderId={order.id} />}
       {(() => {
         // El doctor solo auto-cancela pedidos NO pagados: un pedido ya pagado que se
         // cancela dejaría el dinero en el limbo (no hay reembolso en autoservicio). Los
