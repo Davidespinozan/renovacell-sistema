@@ -61,7 +61,7 @@ export function MisPagosFacturas({ leer = leerPorDefecto, descargar = downloadCf
     <div className="t-pagos" data-testid="mis-pagos-facturas">
       <div className="t-pagos-cifras">
         <div className="card t-cifra"><span>Pagado en total</span><b>{money(pagado)}</b><small>{d.pagos.length === 1 ? '1 movimiento' : `${d.pagos.length} movimientos`}</small></div>
-        <div className="card t-cifra"><span>Facturas vigentes</span><b>{vigentes.length}</b><small>{vigentes.length ? `por ${money(vigentes.reduce((t, f) => t + f.total, 0))}` : 'Pídela desde tu pedido'}</small></div>
+        <div className="card t-cifra"><span>Facturas vigentes</span><b>{vigentes.length}</b><small>{vigentes.length ? `por ${money(vigentes.reduce((t, f) => t + f.total, 0))}` : 'Genérala desde tu pedido'}</small></div>
         <div className="card t-cifra t-cifra--nota">
           <span>Tus datos de factura</span>
           <small>Aquí ves cada pago que has hecho y tus facturas. Descarga el PDF o el XML cuando lo necesites.</small>

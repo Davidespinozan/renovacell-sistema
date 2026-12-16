@@ -89,6 +89,11 @@ export const LIMITES: Record<string, Regla> = {
   autofactura_solicitar_global:  { limite: 600, ventanaSegs: 3600 },
   autofactura_descargar:         { limite: 20,  ventanaSegs: 3600 },
   autofactura_descargar_global:  { limite: 1000, ventanaSegs: 3600 },
+  // AUTOFACTURA · el cliente se timbra su factura (16 dic 2026): cada compra sale a Facturama pocas veces al día, y hay
+  // un techo por hora para todo el sitio. Se cuenta JUSTO antes de reclamar folio (lo que no llega a Facturama no gasta).
+  autofactura_timbrar:           { limite: 12,  ventanaSegs: 3600 },
+  autofactura_timbrar_pedido:    { limite: 5,   ventanaSegs: 86400 },
+  autofactura_timbrar_global:    { limite: 120, ventanaSegs: 3600 },
   // VERIF-VENDEDOR: enlaces temporales a la evidencia (solo personal autorizado).
   verificacion_evidencia_uid:  { limite: 120, ventanaSegs: 3600 },
   // chat (CC-2): abrir es barato; enviar cuesta (y puede llamar a la IA); solicitar asesor es raro.

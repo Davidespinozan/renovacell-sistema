@@ -78,7 +78,7 @@ export function estadoAutofactura(x: {
 }
 
 export const MENSAJE_ESTADO: Record<EstadoAutofactura, string> = {
-  disponible: 'Captura tus datos fiscales para pedir tu factura.',
+  disponible: 'Captura tus datos fiscales para generar tu factura.',
   solicitada: 'Ya recibimos tus datos. Te enviaremos la factura a tu correo.',
   en_proceso: 'Tu factura se está emitiendo. Te la enviaremos a tu correo.',
   facturada: 'Tu factura ya fue emitida y se envió a tu correo. También puedes descargarla aquí.',
@@ -102,6 +102,8 @@ export function faltaEnReceptor(r: Receptor): string | null {
   if (!r.rfc) return 'Escribe tu RFC.'
   if (r.rfc.length !== 12 && r.rfc.length !== 13) return 'El RFC debe tener 12 letras y números (empresa) o 13 (persona).'
   if (!/^[A-ZÑ&]{3,4}[0-9]{6}[A-Z0-9]{3}$/.test(r.rfc)) return 'Ese RFC no tiene el formato correcto.'
+  // El cliente factura A SU NOMBRE. El RFC genérico (público en general o extranjero) lo usa solo el equipo.
+  if (/^X[AE]XX010101000$/.test(r.rfc)) return 'Ese es el RFC genérico de público en general. Escribe tu propio RFC para facturar a tu nombre.'
   if (!r.razon_social) return 'Escribe tu nombre o razón social, tal como aparece en tu constancia fiscal.'
   if (!r.regimen) return 'Elige tu régimen fiscal.'
   if (!/^[0-9]{5}$/.test(r.cp)) return 'El código postal fiscal debe tener 5 números.'

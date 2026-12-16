@@ -163,7 +163,7 @@ export function OrderCard({
               </details>
             )}
 
-            <FacturaDelPedido info={factura} />
+            <FacturaDelPedido info={factura} pagado={order.payment_status === 'paid'} folioPedido={order.external_ref} />
 
             {(conNota || (puedeReordenar && !compacta) || puedeCancelar) && (
               <div className="t-ped-acc">

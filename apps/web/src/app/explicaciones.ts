@@ -36,7 +36,7 @@ export const EXPLICACIONES = {
       ['Por cobrar', 'Pedidos vendidos que todavía no se pagan. No tiene que ver con si ya se facturaron.'],
       ['Factura global', 'Factura a «público en general» con las ventas del mes que nadie facturó a su nombre. Ustedes marcan cuáles entran. Está en la pestaña «Factura global».'],
     ],
-    nota: 'Para timbrar, cada producto del pedido tiene que estar validado en la pestaña «Revisión fiscal»; si falta alguno, el pedido te dice cuál. El cliente puede pedir su factura hasta el último día del mes en que pagó (si paga después, cuenta el mes del pago).',
+    nota: 'Para timbrar, cada producto del pedido tiene que estar validado en la pestaña «Revisión fiscal»; si falta alguno, el pedido te dice cuál. El cliente también puede generarse su factura él mismo (desde el QR de su nota o desde su portal): si el pedido está pagado sale en ese momento y aquí aparece ya timbrada. Tiene hasta el último día del mes en que pagó (si paga después, cuenta el mes del pago).',
   },
   revision_fiscal: {
     titulo: 'Revisión fiscal',
