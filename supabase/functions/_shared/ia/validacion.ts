@@ -100,7 +100,7 @@ export function respuestaSegura(motivo: string, ctx: { limiteClinico: boolean; e
   if (motivo === 'stock_sin_evidencia') return 'La disponibilidad la consulto en el sistema para cuentas verificadas; si me confirmas el producto lo reviso.'
   if (motivo === 'producto_no_autorizado') return 'Déjame revisarlo bien en el catálogo para no darte un dato equivocado. ¿Me confirmas el producto y la presentación que buscas?'
   if (motivo === 'carrito_mutacion_sin_evidencia') return 'No pude confirmar el cambio en tu carrito. ¿Me repites qué producto y cuántas piezas quieres?'
-  if (motivo === 'pedido_sin_evidencia') return 'Yo no creo pedidos: cuando quieras, confirma el tuyo con el botón "Confirmar pedido" de tu carrito y ahí verás el total actual.'
+  if (motivo === 'pedido_sin_evidencia') return 'Yo no creo pedidos: cuando quieras, abre "Revisar pedido" en tu carrito y oprime "Continuar al pago"; ahí verás el total actual.'
   if (motivo === 'promesa_humano_sin_evidencia') return 'Tu solicitud de asesor quedó registrada y te avisaremos aquí cuando se una. Mientras tanto, sigo ayudándote con lo que necesites.'
   if (motivo === 'carrito_lectura_sin_evidencia') return 'Déjame revisar tu carrito antes de confirmarte su contenido. ¿Quieres que lo muestre?'
   if (motivo === 'clinico_sin_evidencia') return MENSAJE_CLINICO_SIN_FICHA

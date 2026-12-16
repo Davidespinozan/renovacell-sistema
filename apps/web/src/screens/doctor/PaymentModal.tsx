@@ -41,13 +41,19 @@ const input: React.CSSProperties = { width: '100%', padding: '10px 12px', border
 const label: React.CSSProperties = { display: 'block', fontSize: 11, fontWeight: 700, letterSpacing: '.04em', textTransform: 'uppercase', color: 'var(--ink-3)', marginTop: 14 }
 
 export function PaymentModal({
-  folio, amount, orderId, onPaid, onClose,
+  folio, amount, orderId, onPaid, onClose, metodoInicial, onDespues, antes,
 }: {
   folio: string
   amount: number
   orderId?: string
   onPaid: (r: PayResult) => void
   onClose: () => void
+  /** CHECKOUT (16 dic 2026) · el método que el doctor eligió en «¿Cómo quieres pagar?» antes de registrar su pedido. */
+  metodoInicial?: PayMethod
+  /** Viene del checkout: salir sin pagar NO cancela nada (el pedido ya quedó registrado). El botón dice «Pagar después». */
+  onDespues?: () => void
+  /** Aviso que va arriba del formulario (p. ej. «Pedido S… registrado»). */
+  antes?: React.ReactNode
 }) {
   const { data: bankAll } = useBankAccounts()
   // op_id estable de ESTA intención: reintentar no crea dos comprobantes en cola.
@@ -56,7 +62,7 @@ export function PaymentModal({
   const banks = bankAll.filter((b) => b.active).sort((a, b) => Number(b.is_default) - Number(a.is_default) || a.display_order - b.display_order)
   // PAGOS EN LÍNEA · con el interruptor de Dirección apagado no se ofrece "Tarjeta": solo transferencia (y en sucursal).
   const tarjetaEnLinea = useTarjetaEnLinea()
-  const [method, setMethod] = useState<PayMethod>(tarjetaEnLinea ? 'tarjeta' : 'transferencia')
+  const [method, setMethod] = useState<PayMethod>(metodoInicial && (metodoInicial !== 'tarjeta' || tarjetaEnLinea) ? metodoInicial : tarjetaEnLinea ? 'tarjeta' : 'transferencia')
   useEffect(() => { if (!tarjetaEnLinea && method === 'tarjeta') setMethod('transferencia') }, [tarjetaEnLinea, method])
   const [card, setCard] = useState({ number: '', name: '', exp: '', cvc: '' })
   const [busy, setBusy] = useState(false)
@@ -77,6 +83,8 @@ export function PaymentModal({
   const [fasePago, setFasePago] = useState<FasePago | null>(null)   // CS-1A.5: solo 'confirmado' = posted (asiento registrado)
 
   const cardOk = method !== 'tarjeta' || (card.number.replace(/\D/g, '').length >= 15 && card.name.trim().length > 2)
+  // Salir sin haber pagado: desde el checkout es «Pagar después» (el pedido sigue registrado); con el pago ya confirmado, cerrar.
+  const salir = () => { (fasePago === 'confirmado' || !onDespues ? onClose : onDespues)() }
 
   const pay = async () => {
     setBusy(true); setError(null)
@@ -132,7 +140,7 @@ export function PaymentModal({
   }
 
   return (
-    <div className="overlay" onClick={busy ? undefined : onClose}>
+    <div className="overlay" onClick={busy ? undefined : salir}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         {done ? (
           <div className="mbody">
@@ -166,9 +174,10 @@ export function PaymentModal({
                 <h3>Pagar pedido {folio}</h3>
                 <div className="ms">Pago seguro · {money(amount)}</div>
               </div>
-              <button className="mclose" type="button" onClick={onClose} disabled={busy}><Icon name="x" /></button>
+              <button className="mclose" type="button" onClick={salir} disabled={busy} aria-label={onDespues ? 'Pagar después' : 'Cerrar'}><Icon name="x" /></button>
             </div>
             <div className="mbody">
+              {antes}
               {!tarjetaEnLinea && (
                 <div className="ms" style={{ color: 'var(--ink-3)', margin: '2px 0 8px' }} data-testid="pago-sin-tarjeta">
                   Por ahora el pago es por <b>transferencia</b>, o en efectivo o con tarjeta en sucursal. El pago con tarjeta en línea estará disponible pronto.
@@ -269,7 +278,7 @@ export function PaymentModal({
                 {method === 'tarjeta' && microformActivo && (fasePago === 'rechazado' || fase3ds === 'rechazada') && (
                   <button className="btn" type="button" onClick={() => { setTokenTarjeta(null); setRecuperar(null); setFase3ds(null); setFasePago(null) }} data-testid="pm-otra-tarjeta">Intentar con otra tarjeta</button>
                 )}
-                <button className="btn ghost" type="button" onClick={onClose} disabled={busy}>{fasePago === 'confirmado' ? 'Cerrar' : 'Cancelar'}</button>
+                <button className="btn ghost" type="button" onClick={salir} disabled={busy} data-testid={onDespues ? 'pago-despues' : undefined}>{fasePago === 'confirmado' ? 'Cerrar' : onDespues ? 'Pagar después' : 'Cancelar'}</button>
                 {method === 'tarjeta' && microformActivo ? null : (
                   <button className="btn" type="button" onClick={pay} disabled={busy || !cardOk} style={(busy || !cardOk) ? { opacity: 0.55, cursor: 'not-allowed' } : undefined}>
                     <Icon name="check" /> {busy ? 'Procesando…' : method === 'transferencia' ? 'Ya realicé la transferencia' : `Pagar ${money(amount)}`}

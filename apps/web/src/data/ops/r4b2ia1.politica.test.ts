@@ -39,7 +39,8 @@ describe('portal: idéntico a su línea base (antes de R4-B2-IA1)', () => {
     // re-anclada (2 nov 2026, V7 con búsqueda de respaldo cuando las recomendaciones vienen vacías)
     // re-anclada (TANDA 1 · 4, 23 nov 2026): «breve (2 o 3 líneas, una sola pregunta)» también en el portal
     // re-anclada (TANDA 2 · 3, 23 nov 2026): «NUNCA DESECHES» ya no autoriza afirmar sin evidencia (con/sin existencia, no aparece)
-    expect(h.digest('hex')).toBe('cf60196e07a658c0066810465c43b25d')
+    // re-anclada (16 dic 2026): el botón del checkout ya no es «Confirmar pedido» sino «Continuar al pago» (regla 3c y tarea CHECKOUT)
+    expect(h.digest('hex')).toBe('1bd9dd7e8648098f3012f314041d5863')
     expect(createHash('md5').update(politica.MENSAJE_SIN_RESPUESTA + '|' + politica.MENSAJE_LIMITE_CLINICO).digest('hex')).toBe('a80fa072fa6a2330676fe4a1716d30d1')
   })
 })
@@ -87,7 +88,7 @@ describe('canal: tarea, contexto y mensajes', () => {
     const s = sys('PRICE'); expect(s).toContain('no le das cifras'); expect(s).toContain('solicitar_verificacion'); expect(s).toContain('No lo mandes al portal salvo que lo prefiera')
   })
   it('compra: confirma que lo manejamos, lo verifica aquí, sigue atendiendo (su asesor ya está enterado); nunca confirma pedidos', () => {
-    const s = sys('CHECKOUT'); expect(s).toContain('confírmale que SÍ lo manejamos'); expect(s).toContain('solicitar_verificacion'); expect(s).toContain('Su asesor ya está enterado'); expect(s).toContain('Nunca digas que registraste'); expect(politica.tareaCanal('CHECKOUT', false)).not.toContain('Confirmar pedido')
+    const s = sys('CHECKOUT'); expect(s).toContain('confírmale que SÍ lo manejamos'); expect(s).toContain('solicitar_verificacion'); expect(s).toContain('Su asesor ya está enterado'); expect(s).toContain('Nunca digas que registraste'); expect(politica.tareaCanal('CHECKOUT', false)).not.toMatch(/Confirmar pedido|Continuar al pago|Revisar pedido/)
   })
   it('pedido/reclamación: no inventa estado y transfiere; clínico: límite y asesor COMERCIAL (no clínico)', () => {
     expect(sys('ORDER_STATUS')).toContain('no inventes estados'); expect(sys('ORDER_STATUS')).toContain('solicitar_asesor')
@@ -225,7 +226,7 @@ describe('validación de canal: textos seguros honestos', () => {
   // TANDA 1 · 6 (23 nov 2026): ya no remiten al portal ni espantan («Por este medio no…»): avanzan la venta con UNA pregunta.
   it('precio, existencias, pedido y carrito: naturales, sin cifras, una pregunta; nunca "lo reviso" ni botones del carrito', () => {
     for (const m of ['precio_sin_evidencia', 'stock_sin_evidencia', 'pedido_sin_evidencia', 'carrito_mutacion_sin_evidencia', 'carrito_lectura_sin_evidencia']) {
-      const t = validacion.respuestaSeguraCanal(m, ctx); expect(t, m).not.toMatch(/lo reviso|Confirmar pedido|tu carrito|Por este medio no|\$\s?\d/); expect((t.match(/\?/g) ?? []).length, m).toBe(1); expect(t.length, m).toBeLessThanOrEqual(280)
+      const t = validacion.respuestaSeguraCanal(m, ctx); expect(t, m).not.toMatch(/lo reviso|Confirmar pedido|Continuar al pago|tu carrito|Por este medio no|\$\s?\d/); expect((t.match(/\?/g) ?? []).length, m).toBe(1); expect(t.length, m).toBeLessThanOrEqual(280)
     }
   })
   it('el portal conserva sus textos', () => {

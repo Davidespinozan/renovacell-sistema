@@ -11,6 +11,7 @@ import { claveEntrega, vistaDe, useCheckoutCanonico } from './checkoutMotor'
 import { Catalogo } from '../doctor/Catalogo'
 import type { ClienteCarrito, RevisionCheckout, ResultadoCheckout } from '../../data/ops/carrito'
 import type { ShippingAddress } from '../../data/ops/shippingAddress'
+import { _fijarPagosEnLinea } from '../../data/ops/pagosEnLinea'
 
 vi.mock('../../app/DeliveryLocationPicker', () => ({
   DeliveryLocationPicker: ({ legacyBase, onChange }: { legacyBase: ShippingAddress | null; onChange: (c: unknown) => void }) => (
@@ -306,5 +307,65 @@ describe('MC-1 · motor (hook) sin la interfaz', () => {
     const f = falso([ok(lista())])
     renderHook(() => useCheckoutCanonico(null)); await espera(10)
     expect(f.rev).toHaveLength(0)
+  })
+})
+
+// «¿CÓMO QUIERES PAGAR?» (16 dic 2026, David): el botón ya no dice «Confirmar pedido» (sonaba a compra terminada cuando
+// faltaba pagar). Se elige el pago antes; «Continuar al pago» registra el pedido y abre el pago; salir de ahí no cancela nada.
+describe('checkout · elegir cómo pagar y continuar al pago', () => {
+  const crear = async () => {
+    await esperarRevisionInicial()
+    fireEvent.click(screen.getByText('dir-existente'))
+    fireEvent.click(screen.getByTestId('checkout-crear'))
+    return screen.findByTestId('checkout-exito')
+  }
+  it('sin tarjeta en línea: solo «Transferencia bancaria», el botón dice «Continuar al pago» y avisa qué sigue', async () => {
+    _fijarPagosEnLinea(false)
+    montar(falso([ok(lista())]))
+    await esperarRevisionInicial()
+    expect(screen.getByTestId('checkout-crear')).toHaveTextContent('Continuar al pago')
+    expect(screen.queryByText(/Confirmar pedido/)).toBeNull()
+    expect(screen.getByTestId('pago-transferencia')).toHaveTextContent('Transferencia bancaria')
+    expect(screen.getByTestId('pago-transferencia').querySelector('input')).toBeChecked()
+    expect(screen.queryByTestId('pago-tarjeta')).toBeNull()   // no se promete una tarjeta que aún no está abierta
+    expect(screen.getByTestId('pago-otras')).toHaveTextContent(/link de pago.*sucursal/)
+    expect(screen.getByTestId('checkout-que-sigue')).toHaveTextContent('Al continuar registramos tu pedido y pasas a pagarlo.')
+  })
+  it('al continuar se registra UN pedido y abre de una vez el pago, con la constancia del pedido arriba', async () => {
+    _fijarPagosEnLinea(false)
+    const f = falso([ok(lista())])
+    montar(f)
+    expect(await crear()).toHaveTextContent('Pedido S100002 registrado')
+    expect(screen.getByTestId('checkout-exito')).toHaveTextContent('Solo falta tu pago para que entre a preparación.')
+    expect(screen.getByText('Pagar pedido S100002')).toBeInTheDocument()            // ya está en la ventana de pago
+    expect(screen.getByText('Ya realicé la transferencia')).toBeInTheDocument()
+    expect(screen.queryByTestId('checkout-pagar-ahora')).toBeNull()                  // sin pantalla intermedia
+    expect(f.conf).toHaveLength(1)
+  })
+  it('«Pagar después» no cancela nada: queda «Pedido registrado · falta pagar» y «Pagar ahora» vuelve al pago', async () => {
+    _fijarPagosEnLinea(false)
+    const f = falso([ok(lista())])
+    montar(f)
+    await crear()
+    expect(screen.queryByText('Cancelar')).toBeNull()   // «Cancelar» aquí se leería como cancelar el pedido
+    fireEvent.click(screen.getByTestId('pago-despues'))
+    expect(screen.getByTestId('checkout-exito')).toHaveTextContent('Pedido registrado · falta pagar')
+    expect(screen.getByTestId('checkout-exito')).toHaveTextContent('S100002')
+    fireEvent.click(screen.getByTestId('checkout-pagar-ahora'))
+    expect(screen.getByText('Pagar pedido S100002')).toBeInTheDocument()
+    expect(f.conf).toHaveLength(1)   // sigue siendo el mismo pedido
+  })
+  it('con tarjeta en línea abierta se ofrecen las dos; la elegida es la que abre el pago', async () => {
+    _fijarPagosEnLinea(true)
+    try {
+      montar(falso([ok(lista())]))
+      await esperarRevisionInicial()
+      expect(screen.getByTestId('pago-tarjeta').querySelector('input')).toBeChecked()   // tarjeta primero cuando existe
+      expect(screen.queryByTestId('pago-otras')).toBeNull()
+      fireEvent.click(screen.getByTestId('pago-transferencia'))
+      expect(screen.getByTestId('pago-transferencia').querySelector('input')).toBeChecked()
+      await crear()
+      expect(screen.getByText('Ya realicé la transferencia')).toBeInTheDocument()       // abrió en transferencia, no en tarjeta
+    } finally { _fijarPagosEnLinea(false) }
   })
 })

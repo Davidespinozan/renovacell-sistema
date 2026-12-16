@@ -15,7 +15,7 @@ vi.mock('../../data/hooks/useDoctorLocations', () => {
   return { useDoctorLocations: () => ({ data: DATA, loading: false, reload: async () => {}, createDoctorLocation: async () => ({ ok: true, id: 'L2' }), setDefaultDoctorLocation: async () => ({ ok: true }) }) }
 })
 vi.mock('../../data/mock/profiles', () => ({ clientOf: () => ({ address: '—', city: '—', phone: '' }) }))
-vi.mock('../doctor/PaymentModal', () => ({ PaymentModal: () => <div data-testid="pago" /> }))
+vi.mock('../doctor/PaymentModal', () => ({ PaymentModal: ({ antes }: { antes?: React.ReactNode }) => <div data-testid="pago">{antes}</div> }))
 beforeEach(cleanup)
 
 const OPS: OpcionesEntrega = {

@@ -85,7 +85,7 @@ describe('Edge cart + IA + frontend', () => {
     expect(p).toMatch(/<CheckoutCanonico[\s\S]*servidor=\{\{/)
     expect(p).not.toMatch(/confirmarCheckout|revisarCheckout|startStripeCheckout/)   // sin un segundo motor en el panel
     expect(p).not.toMatch(/crear_pedido|createOrder|supabase\./)
-    expect(codigo(checkoutSrc)).toMatch(/if \(order && payNow\)/)   // el pago (tarjeta/transferencia) solo tras "Pagar ahora"
+    expect(codigo(checkoutSrc)).toMatch(/if \(order && payNow\)/)   // el pago (tarjeta/transferencia) solo con el pedido ya registrado («Continuar al pago» o «Pagar ahora»)
     expect(codigo(motorSrc)).toMatch(/let op = claves\.current\.get\(intento\)/)
     expect(codigo(opsSrc)).toMatch(/confirmarCheckout\(review_id: string, expected_cart_rev: number, operation_id = nuevaOperacion\(\), factura = false, perfil_fiscal_id: string \| null = null\)/)
   })

@@ -493,3 +493,12 @@
 }
 .t-catalogo .dcat-grid{align-items:stretch}
 .t-catalogo .dcat-grid > .dcat-card{height:100%;box-sizing:border-box}
+
+/* CHECKOUT (16 dic 2026) · constancia del pedido recién registrado, arriba del paso de pago */
+.t-reg{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;margin:0 0 14px;border-radius:var(--ds-r);background:var(--ds-success-bg);border:1px solid var(--ds-success-line);text-align:left}
+.t-reg-ic{flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--ds-success);color:var(--ds-surface)}
+.t-reg-ic svg{width:14px;height:14px}
+.t-reg-tx{display:grid;gap:3px;min-width:0;font-size:var(--ds-fs-sm);line-height:1.45;color:var(--ds-text-2)}
+.t-reg-tx > b{font-size:var(--ds-fs-md);color:var(--ds-ink)}
+.t-reg-tx [data-testid="checkout-promesa"] b{color:var(--ds-ink)}
+.t-reg-aviso{color:var(--ds-warning);font-weight:600}

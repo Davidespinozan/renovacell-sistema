@@ -78,9 +78,9 @@ export const HERRAMIENTAS: readonly DefinicionHerramienta[] = [
   { name: 'declinar_asesor', autoridad: 'cualquiera', mutante: true, description: 'Registra que el usuario NO quiere que un asesor humano lo atienda en esta compra (solo cuando lo diga de forma inequívoca). Tú sigues atendiéndolo.',
     input_schema: { type: 'object', properties: {}, additionalProperties: false } },
   // CC-6 · preparar checkout = LECTURA: total actual, disponibilidad y lo que falta. NO existe herramienta para confirmar:
-  // el pedido se crea solo cuando el usuario pulsa "Confirmar pedido" en su carrito (prueba explícita que el modelo no puede fabricar).
+  // el pedido se crea solo cuando el usuario pulsa "Continuar al pago" en su carrito (antes "Confirmar pedido") (prueba explícita que el modelo no puede fabricar).
   { name: 'enlace_portal', autoridad: 'cualquiera', mutante: false, description: 'Enlace público oficial para registrarse o entrar al portal de Renovacell. Úsalo cuando el usuario quiera ver precios, comprar, consultar pedidos, usar un carrito o verificar su cuenta y no tenga sesión en el portal. No lleva datos del usuario.', input_schema: { type: 'object', properties: {}, additionalProperties: false } },
-  { name: 'preparar_checkout', autoridad: 'cualquiera', mutante: false, description: 'Revisa si el carrito está listo para convertirse en pedido: total actual (si está autorizado), disponibilidad y problemas (cuenta, verificación, dirección). No crea el pedido: el usuario lo confirma con el botón "Confirmar pedido" de su carrito.',
+  { name: 'preparar_checkout', autoridad: 'cualquiera', mutante: false, description: 'Revisa si el carrito está listo para convertirse en pedido: total actual (si está autorizado), disponibilidad y problemas (cuenta, verificación, dirección). No crea el pedido: el usuario lo confirma en su carrito con "Revisar pedido" y luego "Continuar al pago".',
     input_schema: { type: 'object', properties: {}, additionalProperties: false } },
 ]
 export const NOMBRES = new Set<string>(HERRAMIENTAS.map((h) => h.name))

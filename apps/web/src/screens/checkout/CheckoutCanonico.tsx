@@ -1,17 +1,20 @@
 // MC-1 · Modal del checkout CANÓNICO compartido: revisar productos e importes (del servidor) → dirección de
-// entrega (guardada, nueva o de legado, sin pasar por Perfil) → factura opcional → crear pedido → pagar ahora
-// o después. Hoy lo abre Catálogo; MC-2 lo abrirá desde el Chat (el mismo componente, no un segundo checkout).
+// entrega (guardada, nueva o de legado, sin pasar por Perfil) → cómo paga → factura opcional → «Continuar al pago»
+// (registra el pedido y abre el pago con el método elegido; si sale sin pagar, queda «Pedido registrado · falta pagar»). Hoy lo abre Catálogo; MC-2 lo abrirá desde el Chat (el mismo componente, no un segundo checkout).
 // Sin servidor (modo demo) usa el motor local que le pase quien monta.
 // MC-2 · Se monta en un portal sobre <body>: encima de cualquier superficie (también del cajón del chat, que sigue
 // montado debajo). Escape, el fondo y la X cierran SOLO el checkout; el foco queda atrapado en el diálogo y vuelve
 // a quien lo abrió; el scroll del fondo se bloquea y se restaura tal como estaba.
 import React, { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { ArrowRight } from 'lucide-react'
 import { Icon } from '../../app/icons'
 import { money } from '../../lib/format'
 import { useProducts } from '../../data/hooks/useProducts'
 import { aVista, cantidadVista, esMediaCaja, precioVista } from '../../lib/cajas'
 import { PaymentModal } from '../doctor/PaymentModal'
+import type { PayMethod } from '../../data/payments/provider'
+import { useTarjetaEnLinea } from '../../data/ops/pagosEnLinea'   // la tarjeta en línea solo se ofrece si Dirección la tiene encendida
 import { DeliveryLocationPicker } from '../../app/DeliveryLocationPicker'
 import { FiscalFields } from '../../app/FiscalFields'
 import { PerfilesFiscalesEditor } from '../../app/Cliente360Editores'
@@ -104,17 +107,17 @@ const FILA: React.CSSProperties = { display: 'flex', justifyContent: 'space-betw
 let memoria: { intencion: Intencion | null; locationId: string | null } = { intencion: null, locationId: null }
 export function olvidarEleccionCheckout() { memoria = { intencion: null, locationId: null } }
 
-function TarjetaIntencion({ id, testid, on, onElegir, titulo, precio, linea, extra }: { id: Intencion; testid: string; on: boolean; onElegir: (i: Intencion) => void; titulo: string; precio: string; linea: string; extra?: string }) {
+function TarjetaIntencion<T extends string = Intencion>({ id, testid, on, onElegir, titulo, precio, linea, extra, grupo = 'intencion' }: { id: T; testid: string; on: boolean; onElegir: (i: T) => void; titulo: string; precio: string; linea: string; extra?: string; grupo?: string }) {
   return (
     <label data-testid={testid} style={{ display: 'block', padding: '12px 14px', borderRadius: 12, cursor: 'pointer', border: on ? '1.5px solid var(--green-deep)' : '1px solid var(--line)', background: on ? 'var(--ok-bg, #EAF4EC)' : '#fff' }}
       onClick={() => { if (!on) onElegir(id) }}>
       <span style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 24 }}>
-        <input type="radio" name="intencion" checked={on} onChange={() => onElegir(id)} style={{ accentColor: 'var(--green-deep)', width: 18, height: 18, margin: 0, flex: 'none' }} />
+        <input type="radio" name={grupo} checked={on} onChange={() => onElegir(id)} style={{ accentColor: 'var(--green-deep)', width: 18, height: 18, margin: 0, flex: 'none' }} />
         <b style={{ flex: 1, fontSize: 14, fontWeight: 600 }}>{titulo}</b>
-        {precio && <span className="mono" data-testid={`intencion-${id}-chip`} style={{ fontSize: 13.5, fontWeight: 600, whiteSpace: 'nowrap', color: precio === 'Gratis' ? 'var(--green-deep)' : 'var(--ink)' }}>{precio}</span>}
+        {precio && <span className="mono" data-testid={`${grupo}-${id}-chip`} style={{ fontSize: 13.5, fontWeight: 600, whiteSpace: 'nowrap', color: precio === 'Gratis' ? 'var(--green-deep)' : 'var(--ink)' }}>{precio}</span>}
       </span>
-      {linea && <span data-testid={`intencion-${id}-texto`} style={{ display: 'block', ...NOTA, marginTop: 3, paddingLeft: 28 }}>{linea}</span>}
-      {extra && <span data-testid={`intencion-${id}-extra`} style={{ display: 'block', ...NOTA, marginTop: 2, paddingLeft: 28 }}>{extra}</span>}
+      {linea && <span data-testid={`${grupo}-${id}-texto`} style={{ display: 'block', ...NOTA, marginTop: 3, paddingLeft: 28 }}>{linea}</span>}
+      {extra && <span data-testid={`${grupo}-${id}-extra`} style={{ display: 'block', ...NOTA, marginTop: 2, paddingLeft: 28 }}>{extra}</span>}
     </label>
   )
 }
@@ -129,6 +132,11 @@ export function CheckoutCanonico({ base, servidor, local, previas = [], onPay, o
   const [order, setOrder] = useState<PedidoMin | null>(null)
   const [aviso, setAviso] = useState<string | null>(null)
   const [payNow, setPayNow] = useState(false)
+  // «¿CÓMO QUIERES PAGAR?» (16 dic 2026): se elige ANTES de registrar el pedido y el botón dice lo que sigue («Continuar
+  // al pago»). El pedido se registra igual que antes; lo nuevo es que de ahí pasa directo a pagar con ese método.
+  const tarjetaEnLinea = useTarjetaEnLinea()
+  const [metodoElegido, setMetodoElegido] = useState<PayMethod | null>(null)
+  const metodo: PayMethod = metodoElegido && (metodoElegido !== 'tarjeta' || tarjetaEnLinea) ? metodoElegido : tarjetaEnLinea ? 'tarjeta' : 'transferencia'
   // Sin servidor: perfil fiscal local de demo.
   const [fiscal, setFiscal] = useState<FiscalProfile>(emptyFiscalProfile())
   const [showFiscalErr, setShowFiscalErr] = useState(false)
@@ -251,18 +259,38 @@ export function CheckoutCanonico({ base, servidor, local, previas = [], onPay, o
     // haría que el doctor pierda su selección por un pedido que no existe.
     if (!r.ok) { setErrorPedido(r.error); return }
     setOrder(r.order); setAviso(r.aviso ?? null)
+    setPayNow(true)             // del pedido registrado pasa directo a pagarlo (puede salir con «Pagar después»)
     olvidarEleccionCheckout()   // CX-V2-C · la siguiente compra empieza de cero
     pedirAvisos('pedido')       // PUSH SIEMPRE · tras su pedido, el doctor activa avisos (al equipo no se le abre)
     onDone?.() // solo con el pedido confirmado
   }
 
-  // Paso de pago en línea (al elegir "Pagar ahora").
+  // Paso de pago: llega aquí al «Continuar al pago» (pedido recién registrado) o con «Pagar ahora» si antes salió sin pagar.
+  // Arriba va la constancia del pedido (folio, entrega prometida y avisos del servidor): es lo que antes era una pantalla aparte.
   if (order && payNow) {
     return (
       <PaymentModal
         folio={order.external_ref ?? order.id}
         amount={order.total ?? total ?? 0}
         orderId={order.id}
+        metodoInicial={metodo}
+        onDespues={() => setPayNow(false)}
+        antes={(
+          <div className="t-reg" data-testid="checkout-exito" role="status">
+            <span className="t-reg-ic" aria-hidden="true"><Icon name="check" /></span>
+            <div className="t-reg-tx">
+              <b>Pedido {order.external_ref ?? 'nuevo'} registrado</b>
+              <span>Solo falta tu pago para que entre a preparación.{invoice ? ' Pediste factura: te llega a tu correo al timbrarse.' : ''}</span>
+              {order.entrega && (
+                <span data-testid="checkout-promesa">
+                  <b>{resumenPaqueteria(order.entrega, hoy) ?? order.entrega.texto}</b>{order.entrega.flete > 0 ? ` · envío ${money(order.entrega.flete)}` : ' · sin costo de envío'}<br />
+                  {promesaDe(order.entrega, hoy)}
+                </span>
+              )}
+              {aviso && <span role="alert" className="t-reg-aviso">{aviso}</span>}
+            </div>
+          </div>
+        )}
         onPaid={(r) => onPay(order.id, { method: r.method, id: r.id })}
         onClose={onClose}
       />
@@ -431,6 +459,20 @@ export function CheckoutCanonico({ base, servidor, local, previas = [], onPay, o
                 </div>
               )}
 
+              {/* 3) ¿Cómo quieres pagar? Se elige aquí; el cobro se hace en el paso siguiente, ya con el pedido registrado. */}
+              <div data-testid="checkout-pago-metodo" style={{ marginTop: 20 }}>
+                <div style={SECCION}>¿Cómo quieres pagar?</div>
+                <div role="radiogroup" aria-label="Cómo quieres pagar" style={{ display: 'grid', gap: 8 }}>
+                  {tarjetaEnLinea && (
+                    <TarjetaIntencion<PayMethod> grupo="pago" id="tarjeta" testid="pago-tarjeta" on={metodo === 'tarjeta'} onElegir={setMetodoElegido}
+                      titulo="Tarjeta de crédito o débito" precio="" linea="Pago seguro en línea; tu pedido entra a preparación al aprobarse." />
+                  )}
+                  <TarjetaIntencion<PayMethod> grupo="pago" id="transferencia" testid="pago-transferencia" on={metodo === 'transferencia'} onElegir={setMetodoElegido}
+                    titulo="Transferencia bancaria" precio="" linea="En el siguiente paso te damos los datos de la cuenta y puedes adjuntar tu comprobante." />
+                </div>
+                {!tarjetaEnLinea && <div style={{ ...NOTA, marginTop: 6 }} data-testid="pago-otras">¿Prefieres tarjeta? En el siguiente paso puedes pedir un link de pago, o pagar en sucursal.</div>}
+              </div>
+
               <label style={{ display: 'flex', alignItems: 'center', gap: 9, marginTop: 16, fontSize: 13.5, cursor: 'pointer' }}>
                 <input type="checkbox" checked={invoice} onChange={(e) => setInvoice(e.target.checked)} data-testid="checkout-factura" /> Solicitar factura (CFDI)
               </label>
@@ -469,11 +511,12 @@ export function CheckoutCanonico({ base, servidor, local, previas = [], onPay, o
                     <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>Total{ops && intencion === 'domicilio' && !esDomicilioSel ? ' · envío por definir' : ''}</div>
                     <b data-testid="checkout-total" style={{ fontSize: 22, fontVariantNumeric: 'tabular-nums', opacity: obsoleto ? 0.5 : 1 }}>{cargandoInicial ? 'Calculando…' : totalConEnvio != null ? money(totalConEnvio) : motor.revisando ? 'Calculando…' : '—'}</b>
                     <div style={{ fontSize: 11, color: 'var(--ink-3)' }} data-testid="checkout-iva">Precio final · incluye IVA cuando aplica</div>
+                    <div style={{ fontSize: 11, color: 'var(--ink-3)' }} data-testid="checkout-que-sigue">Al continuar registramos tu pedido y pasas a pagarlo.</div>
                   </div>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginLeft: 'auto', alignItems: 'center' }}>
                 {falta && <span style={{ fontSize: 12.5, fontWeight: 600, color: 'var(--warn)' }} role="status" data-testid="checkout-falta">{falta}</span>}
                 <button className="btn ghost" type="button" onClick={onClose}>Cancelar</button>
-                <button className="btn" type="button" onClick={confirm} disabled={bloqueado} aria-busy={creando} style={bloqueado ? { opacity: 0.5, cursor: 'not-allowed' } : undefined} data-testid="checkout-crear"><Icon name="check" /> {creando ? 'Confirmando…' : 'Confirmar pedido'}</button>
+                <button className="btn" type="button" onClick={confirm} disabled={bloqueado} aria-busy={creando} style={bloqueado ? { opacity: 0.5, cursor: 'not-allowed' } : undefined} data-testid="checkout-crear">{creando ? 'Registrando tu pedido…' : <>Continuar al pago <ArrowRight size={16} aria-hidden="true" /></>}</button>
               </div>
                 </div>
               </div>

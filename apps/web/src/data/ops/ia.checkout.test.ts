@@ -39,7 +39,7 @@ const entrada = (texto: string, actor: 'visitor' | 'doctor' = 'doctor') => ({ co
 describe('checkout por la IA (CC-6)', () => {
   it('"quiero confirmar el pedido" → CHECKOUT → preparar_checkout (lectura) → total fundamentado + invitación al botón; sin crear nada', async () => {
     const db = baseFalsa({ actor: 'doctor' })
-    const d = deps(db, [respuestaHerramientas([{ name: 'preparar_checkout', input: {} }]), respuestaTexto('Tu pedido quedaría en $2,000 MXN (Hyalux Deep 1 ml × 2) y está listo. Confírmalo con el botón "Confirmar pedido" de tu carrito.')])
+    const d = deps(db, [respuestaHerramientas([{ name: 'preparar_checkout', input: {} }]), respuestaTexto('Tu pedido quedaría en $2,000 MXN (Hyalux Deep 1 ml × 2) y está listo. Confírmalo en tu carrito: "Revisar pedido" y luego "Continuar al pago".')])
     const r = await ejecutarTurno(entrada('quiero confirmar el pedido'), d)
     expect(r).toMatchObject({ estado: 'respondio', intencion: 'CHECKOUT' }); expect(r.evidencia).toEqual(expect.arrayContaining(['CHECKOUT_REVIEW_EVIDENCE', 'PRICE_EVIDENCE']))
     expect(db.llamadas.map((l) => l.fn)).not.toContain('cc_checkout_confirmar'); expect(d.proveedor.solicitudes[0].tools.map((t) => t.name)).not.toContain('confirmar_checkout')

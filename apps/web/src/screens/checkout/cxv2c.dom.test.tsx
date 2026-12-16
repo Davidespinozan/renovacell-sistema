@@ -13,7 +13,7 @@ vi.mock('../../lib/supabase', () => ({ hasSupabase: true, currentUserId: () => '
 const h = vi.hoisted(() => ({ ubicaciones: [] as unknown[], predeterminar: [] as string[] }))
 vi.mock('../../data/hooks/useDoctorLocations', () => ({ useDoctorLocations: () => ({ data: h.ubicaciones, loading: false, reload: async () => {}, createDoctorLocation: async () => ({ ok: true, id: 'L9' }), setDefaultDoctorLocation: async (id: string) => { h.predeterminar.push(id); return { ok: true } } }) }))
 vi.mock('../../data/mock/profiles', () => ({ clientOf: () => ({ address: '—', city: '—', phone: '' }) }))
-vi.mock('../doctor/PaymentModal', () => ({ PaymentModal: () => <div data-testid="pago" /> }))
+vi.mock('../doctor/PaymentModal', () => ({ PaymentModal: ({ antes }: { antes?: React.ReactNode }) => <div data-testid="pago">{antes}</div> }))
 
 const loc = (id: string, name: string, cp: string, city: string, extra: Record<string, unknown> = {}) => ({ id, doctor_id: 'D1', name, line1: `Calle ${name} 100`, postal_code: cp, city, state: 'Sinaloa', contact_phone: '6671234567', is_default: false, active: true, ...extra })
 const L1 = loc('L1', 'Consultorio', '80020', 'Culiacán', { is_default: true })
