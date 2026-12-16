@@ -11,6 +11,7 @@ import { useRole } from '../../auth/RoleContext'
 import { currentUserId } from '../../lib/supabase'
 import { seedReorder } from '../../data/store/reorderStore'
 import { OrderCard } from './OrderCard'
+import { useFacturasPedidos } from './FacturaDelPedido'
 import { PaymentModal } from './PaymentModal'
 import { CancelOrderModal } from '../../app/CancelOrderModal'
 import { isPast } from './orderStatus'
@@ -28,6 +29,7 @@ export function MisPedidos() {
   const { byOrder } = useOrderMoney()
   const { data: claims } = usePaymentClaims()
   const { data: products } = useProducts()
+  const facturas = useFacturasPedidos()
   const { setScreen } = useRole()
   const [paying, setPaying] = useState<OrderWithItems | null>(null)
   const [cancelling, setCancelling] = useState<OrderWithItems | null>(null)
@@ -78,6 +80,7 @@ export function MisPedidos() {
             dinero={byOrder[o.id] ?? null}
             pagoReportado={claims.some((c) => c.order_id === o.id && c.status === 'reportado')}
             pagoRechazado={ultimoRechazo(claims, o.id)}
+            factura={facturas[o.id]}
           />
         ))
       )}

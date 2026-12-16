@@ -6,6 +6,7 @@ import { useProducts } from '../../data/hooks/useProducts'
 import { useRole } from '../../auth/RoleContext'
 import { seedReorder } from '../../data/store/reorderStore'
 import { OrderCard } from './OrderCard'
+import { useFacturasPedidos } from './FacturaDelPedido'
 import { useOrderMoney } from '../../data/hooks/useMoney'
 import { isPast } from './orderStatus'
 import type { ProductSafe } from '../../data/types'
@@ -15,6 +16,7 @@ export function Historial() {
   const { data: orders, loading } = useOrders()
   const { byOrder } = useOrderMoney()
   const { data: products } = useProducts()
+  const facturas = useFacturasPedidos()
   const { setScreen } = useRole()
 
   const reorder = (o: OrderWithItems) => {
@@ -38,7 +40,7 @@ export function Historial() {
       ) : past.length === 0 ? (
         <Vacio icono="clock" titulo="Aún no hay pedidos en tu historial." pista="Aquí verás los pedidos ya entregados o cerrados." />
       ) : (
-        past.map((o) => <OrderCard key={o.id} order={o} productsById={byId} showTracking={false} dinero={byOrder[o.id] ?? null} onReorder={() => reorder(o)} />)
+        past.map((o) => <OrderCard key={o.id} order={o} productsById={byId} showTracking={false} dinero={byOrder[o.id] ?? null} onReorder={() => reorder(o)} factura={facturas[o.id]} />)
       )}
     </div>
   )

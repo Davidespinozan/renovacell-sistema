@@ -434,6 +434,7 @@ export function CheckoutCanonico({ base, servidor, local, previas = [], onPay, o
               <label style={{ display: 'flex', alignItems: 'center', gap: 9, marginTop: 16, fontSize: 13.5, cursor: 'pointer' }}>
                 <input type="checkbox" checked={invoice} onChange={(e) => setInvoice(e.target.checked)} data-testid="checkout-factura" /> Solicitar factura (CFDI)
               </label>
+              {!invoice && <div className="ms" style={{ color: 'var(--ink-3)', fontSize: 12, marginTop: 4 }} data-testid="checkout-factura-plazo">Si no la pides ahora, puedes pedirla desde «Mis pedidos» hasta el último día de este mes.</div>}
 
               {invoice && (
                 <div style={{ marginTop: 12, padding: 12, border: '1px solid var(--line)', borderRadius: 12, background: 'var(--surface-2, #fafafa)' }}>

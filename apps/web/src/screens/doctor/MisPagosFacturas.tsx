@@ -69,6 +69,7 @@ export function MisPagosFacturas({ leer = leerPorDefecto, descargar = downloadCf
                 <div style={{ flex: '1 1 200px', minWidth: 0 }}>
                   <div><b className="mono">{f.folio ?? 'Factura'}</b> · pedido <span className="mono">{f.pedido ?? '—'}</span> · {money(f.total)}</div>
                   <div className="ms" style={{ color: f.estado === 'vigente' ? 'var(--ink-3)' : 'var(--danger)' }}>{fmtDate(f.fecha)} · {ESTADO_FACTURA[f.estado]}</div>
+                  {f.uuid && <div className="ms mono" style={{ color: 'var(--ink-3)', fontSize: 11, wordBreak: 'break-all' }} data-testid="mpf-uuid">Folio fiscal: {f.uuid}</div>}
                 </div>
                 <div style={{ display: 'flex', gap: 6 }}>
                   <button type="button" className="btn ghost sm" disabled={!!bajando} onClick={() => void bajar(f, 'pdf')} data-testid="mpf-pdf">{bajando === `${f.id}-pdf` ? 'Bajando…' : 'PDF'}</button>

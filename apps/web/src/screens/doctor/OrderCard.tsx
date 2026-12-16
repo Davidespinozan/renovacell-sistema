@@ -9,6 +9,7 @@ import { statusView, seSurteSinPago } from './orderStatus'
 import { esRecoge } from '../../data/ops/seguimiento'
 import { Trk } from './Trk'
 import { BotonNotaVenta } from '../../app/NotaVenta'
+import { FacturaDelPedido, type FacturaPedidoInfo } from './FacturaDelPedido'
 import { isCancelable, type OrderWithItems } from '../../data/hooks/useOrders'
 import { trackingUrl } from '../../data/shipping/provider'
 import { creditoAbierto, creditoVencido, etiquetaLiberacion } from '../../data/ops/moneyView'
@@ -27,6 +28,7 @@ export function OrderCard({
   dinero = null,
   pagoReportado = false,
   pagoRechazado = null,
+  factura,
 }: {
   order: OrderWithItems
   productsById: Record<string, ProductSafe | undefined>
@@ -38,6 +40,8 @@ export function OrderCard({
   pagoReportado?: boolean
   /** Su último aviso de transferencia se rechazó (16 dic 2026): se le dice por qué y puede volver a avisar. */
   pagoRechazado?: { motivo: string | null; fecha: string } | null
+  /** En qué va su factura (16 dic 2026, fase 2). */
+  factura?: FacturaPedidoInfo
 }) {
   const sv = statusView(order.status, { recoge: esRecoge(order), liberado: seSurteSinPago(order) })
   // Con libro de dinero, "por pagar" es tener SALDO: un pago parcial sigue pendiente.
@@ -120,6 +124,7 @@ export function OrderCard({
       <ShippingLine meta={order.shipping_meta} />
       <RastreoCliente order={order} />
 
+      <FacturaDelPedido info={factura} />
       {(() => {
         // El doctor solo auto-cancela pedidos NO pagados: un pedido ya pagado que se
         // cancela dejaría el dinero en el limbo (no hay reembolso en autoservicio). Los
