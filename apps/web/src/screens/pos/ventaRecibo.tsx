@@ -27,7 +27,7 @@ function reciboTexto(order: OrderWithItems, productName: Record<string, string>,
   })
   L.push('', `*Total: ${money(order.total)}*`, `Son: ${montoEnLetras(order.total ?? 0)}`, `Pago: ${textoMetodoPago(order.payment_method) || 'Efectivo'}`)
   if (pago) L.push(`Recibí: ${money(pago.recibido)} · Cambio: ${money(pago.cambio)}`)
-  if (enlace) L.push('', `¿Necesitas factura? Pídela aquí hasta el ${fechaLarga(enlace.limite)}:`, enlace.url)
+  if (enlace) L.push('', `¿Necesitas factura? Genérala tú mismo aquí hasta el ${fechaLarga(enlace.limite)}:`, enlace.url)
   L.push('', 'No es un comprobante fiscal (CFDI).')
   return L.join('\n')
 }

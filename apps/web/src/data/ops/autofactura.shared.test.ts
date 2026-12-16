@@ -105,6 +105,15 @@ describe('datos fiscales que escribe el cliente', () => {
   })
 })
 
+describe('el cliente factura a su nombre', () => {
+  it('el RFC genérico (público en general o extranjero) no pasa: ese lo usa solo el equipo', () => {
+    const r = { rfc: 'XAXX010101000', razon_social: 'X', regimen: '616', cp: '80020', uso_cfdi: 'S01', email_facturacion: 'a@b.mx' }
+    expect(faltaEnReceptor(r)).toContain('RFC genérico')
+    expect(faltaEnReceptor({ ...r, rfc: 'XEXX010101000' })).toContain('RFC genérico')
+    expect(faltaEnReceptor({ ...r, rfc: 'GODE561231GR8' })).toBeNull()
+  })
+})
+
 describe('descargar la factura ya timbrada', () => {
   it('el RFC debe ser el de la factura (sin importar espacios ni mayúsculas); vacío o parecido no pasa', () => {
     expect(rfcIgual('gode561231gr8', 'GODE561231GR8')).toBe(true)
@@ -126,9 +135,11 @@ describe('descargar la factura ya timbrada', () => {
 })
 
 describe('la Edge y la base', () => {
-  it('lo público pasa por el límite ANTES de validar la llave, y nunca timbra', () => {
+  it('lo público pasa por el límite ANTES de validar la llave, y la Edge no timbra por su cuenta', () => {
     expect(edge.indexOf("scope: 'autofactura_ver'")).toBeLessThan(edge.indexOf('llaveValida(pedido'))
-    // Nunca timbra ni reserva folio: lo único que le pide a Facturama es LEER una factura ya timbrada (sin método POST).
+    // 16 dic 2026: el cliente ya se timbra su factura, pero SOLO por el camino seguro compartido (`autotimbrar`, ver
+    // autotimbrado.test.ts). Aquí dentro no se arma comprobante ni se reserva folio: lo único que esta función le pide
+    // directo a Facturama es LEER una factura ya timbrada (sin método POST).
     expect(edge).not.toMatch(/timbrarEnPAC|reclamar_cfdi|adoptar_cfdi|\/3\/cfdis/i)
     expect((edge.match(/fetch\(/g) ?? []).length).toBe(1)
     expect(edge).not.toMatch(/method:\s*'POST'/)

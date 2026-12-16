@@ -1,13 +1,16 @@
-// AUTOFACTURA · Página pública /factura#<pedido>.<llave>: el cliente escanea el QR de su recibo, ve su compra y pide su
+// AUTOFACTURA · Página pública /factura#<pedido>.<llave>: el cliente escanea el QR de su recibo, ve su compra y GENERA su
 // factura con sus datos fiscales. No pide sesión: la llave del recibo es la prueba de que tiene esa compra.
-// La regla (pedirla dentro del mes de la venta; después va en la global a público en general) la impone el servidor;
-// aquí se explica con la fecha exacta. Esta página no timbra: deja la factura pedida para Renovacell.
+// La regla (dentro del mes de la venta; después va en la global a público en general) la impone el servidor; aquí se
+// explica con la fecha exacta.
+// EL CLIENTE SE LA TIMBRA (16 dic 2026, dueño: «no nomás pedir factura, se tiene que poder autofacturar»): con la compra
+// pagada y los datos completos, la factura sale en ese momento y se descarga aquí. Si falta el pago queda pedida y se
+// genera sola al registrarse; si el SAT rechaza los datos, se le dice y los corrige aquí mismo.
 import React, { useEffect, useState } from 'react'
 import { BrandLogo } from '../app/BrandLogo'
 import { money } from '../lib/format'
 import { REGIMENES_OPTIONS } from '../data/sat/regimenesFiscales'
 import { USOS_CFDI_OPTIONS } from '../data/sat/usosCfdi'
-import { descargarFactura as descargarPorDefecto, guardarArchivo, pedirFactura as pedirPorDefecto, verFactura as verPorDefecto, type VistaFactura } from '../data/ops/autofactura'
+import { descargarFactura as descargarPorDefecto, generarFactura as generarPorDefecto, guardarArchivo, pedirFactura as pedirPorDefecto, verFactura as verPorDefecto, type TarjetaFactura, type VistaFactura } from '../data/ops/autofactura'
 import { faltaEnReceptor, fechaLarga, leerEnlace, limpiarReceptor, type Receptor } from '../../../../supabase/functions/_shared/autofactura'
 
 const fragmento = (): string => (typeof window !== 'undefined' ? window.location.hash : '')
@@ -18,8 +21,11 @@ const VACIO: Receptor = { rfc: '', razon_social: '', regimen: '', cp: '', uso_cf
 
 type Estado = { fase: 'cargando' } | { fase: 'invalido'; mensaje: string } | { fase: 'vista'; v: VistaFactura }
 
-export function FacturaCliente({ ver = verPorDefecto, pedir = pedirPorDefecto, descargar = descargarPorDefecto, guardar = guardarArchivo, enlace = fragmento() }: {
-  ver?: typeof verPorDefecto; pedir?: typeof pedirPorDefecto; descargar?: typeof descargarPorDefecto; guardar?: typeof guardarArchivo; enlace?: string
+/** Lo que contestó el SAT al rechazar los datos, junto al consejo de qué revisar. */
+const textoRechazo = (v: VistaFactura): string => v.mensaje + (v.motivo ? ` Respuesta del SAT: ${v.motivo}` : '')
+
+export function FacturaCliente({ ver = verPorDefecto, pedir = pedirPorDefecto, generar = generarPorDefecto, descargar = descargarPorDefecto, guardar = guardarArchivo, enlace = fragmento() }: {
+  ver?: typeof verPorDefecto; pedir?: typeof pedirPorDefecto; generar?: typeof generarPorDefecto; descargar?: typeof descargarPorDefecto; guardar?: typeof guardarArchivo; enlace?: string
 }) {
   const datos = leerEnlace(enlace)
   const [estado, setEstado] = useState<Estado>({ fase: 'cargando' })
@@ -67,11 +73,32 @@ export function FacturaCliente({ ver = verPorDefecto, pedir = pedirPorDefecto, d
     const r = await pedir(datos.pedido, datos.llave, limpio)
     setEnviando(false)
     if (!r.ok) { setError(r.mensaje); return }
-    setEstado({ fase: 'vista', v: r.data }); setCorrigiendo(false); setRecien(true)
+    aplicar(r.data, limpio.rfc)
+  }
+  // Lo que contestó el servidor tras pedirla o generarla. Timbrada: el RFC ya se sabe, así que se descarga sin volver a
+  // escribirlo. Rechazada por el SAT: el formulario se queda abierto con lo escrito y el motivo a la vista.
+  const aplicar = (nueva: VistaFactura, rfc?: string) => {
+    setEstado({ fase: 'vista', v: nueva }); setCorrigiendo(false); setRecien(true)
+    if (nueva.estado === 'facturada' && rfc) setRfcDescarga(rfc)
+    if (nueva.timbrado === 'fallido') setError(textoRechazo(nueva))
+  }
+  // GENERAR la que ya estaba pedida (esperaba el pago, o falta decir si la tarjeta fue de crédito o débito).
+  const [generando, setGenerando] = useState(false)
+  const generarAhora = async (tarjeta?: TarjetaFactura) => {
+    if (generando || !datos) return
+    setGenerando(true); setError(null)
+    const r = tarjeta ? await generar(datos.pedido, datos.llave, tarjeta) : await generar(datos.pedido, datos.llave)
+    setGenerando(false)
+    if (!r.ok) { setError(r.mensaje); return }
+    aplicar(r.data, v?.receptor?.rfc)
   }
 
   const v = estado.fase === 'vista' ? estado.v : null
   const conFormulario = !!v && (v.estado === 'disponible' || (v.estado === 'solicitada' && corrigiendo))
+  const auto = !!v?.auto                                   // aquí el cliente se la timbra él mismo
+  const pideTarjeta = v?.timbrado === 'requiere_tarjeta'
+  // Pedida, pagada y sin nada que la detenga del lado del equipo: se puede generar con un toque.
+  const puedeGenerar = !!v && v.estado === 'solicitada' && auto && v.pagado && !pideTarjeta && v.timbrado !== 'equipo' && v.timbrado !== 'limite'
   return (
     <div className="rc-contacto" data-testid="factura-cliente">
       <div className="rc-pre rc-chat--wa">
@@ -94,19 +121,33 @@ export function FacturaCliente({ ver = verPorDefecto, pedir = pedirPorDefecto, d
                 <div><dt>Total</dt><dd>{money(v.total)}</dd></div>
               </dl>
 
-              {v.estado === 'disponible' && <p className="fc-plazo" data-testid="factura-plazo">Puedes pedirla hasta el <b>{fechaLarga(v.limite)}</b>. Después, tu compra entra en la factura global del mes y ya no puede facturarse a tu nombre.</p>}
+              {v.estado === 'disponible' && <p className="fc-plazo" data-testid="factura-plazo">Puedes {auto ? 'generarla' : 'pedirla'} hasta el <b>{fechaLarga(v.limite)}</b>. Después, tu compra entra en la factura global del mes y ya no puede facturarse a tu nombre.</p>}
+              {v.estado === 'disponible' && auto && !v.pagado && <p className="fc-plazo" data-testid="factura-sin-pago">Tu compra todavía no tiene el pago registrado. Deja tus datos: tu factura se genera sola en cuanto se registre y te llega a tu correo.</p>}
 
               {v.estado === 'solicitada' && !corrigiendo && (
                 <div className="fc-aviso fc-aviso--ok" role="status" data-testid="factura-solicitada">
                   <b>{recien ? '¡Listo! Recibimos tus datos.' : 'Ya recibimos tus datos.'}</b>
-                  <span>Te enviaremos tu factura{v.receptor?.correo ? <> al correo <b>{v.receptor.correo}</b></> : ' a tu correo'}.{!v.pagado ? ' Se emite cuando se registre el pago de tu compra.' : ''}</span>
+                  {pideTarjeta
+                    ? <span data-testid="factura-tarjeta-pregunta">Tu compra se pagó con tarjeta. Para generar tu factura, dinos si fue de crédito o de débito.</span>
+                    : v.timbrado === 'equipo' || v.timbrado === 'limite' || v.timbrado === 'incierto' || v.timbrado === 'ocupado'
+                    ? <span>{v.mensaje}</span>
+                    : <span>Te enviaremos tu factura{v.receptor?.correo ? <> al correo <b>{v.receptor.correo}</b></> : ' a tu correo'}.{!v.pagado ? (auto ? ' Se genera sola cuando se registre el pago de tu compra.' : ' Se emite cuando se registre el pago de tu compra.') : ''}</span>}
                   {v.receptor && <span className="fc-dato">RFC {v.receptor.rfc} · {v.receptor.razon_social}</span>}
-                  <button type="button" className="fc-enlace" onClick={() => setCorrigiendo(true)} data-testid="factura-corregir">Corregir mis datos</button>
+                  {pideTarjeta && (
+                    <div className="fc-botones">
+                      <button type="button" className="rc-pre-enviar" disabled={generando} onClick={() => void generarAhora('credito')} data-testid="factura-credito">{generando ? 'Generando…' : 'Crédito'}</button>
+                      <button type="button" className="rc-pre-enviar fc-secundario" disabled={generando} onClick={() => void generarAhora('debito')} data-testid="factura-debito">{generando ? 'Generando…' : 'Débito'}</button>
+                    </div>
+                  )}
+                  {puedeGenerar && <button type="button" className="rc-pre-enviar" disabled={generando} onClick={() => void generarAhora()} data-testid="factura-generar">{generando ? 'Generando tu factura…' : 'Generar mi factura ahora'}</button>}
+                  {error && <div role="alert" className="rc-error rc-error--inline" data-testid="factura-error">{error}</div>}
+                  <button type="button" className="fc-enlace" onClick={() => { setCorrigiendo(true); setError(null) }} data-testid="factura-corregir">Corregir mis datos</button>
                 </div>
               )}
 
               {v.estado !== 'disponible' && v.estado !== 'solicitada' && (
                 <div className={'fc-aviso' + (v.estado === 'facturada' || v.estado === 'en_proceso' ? ' fc-aviso--ok' : '')} role="status" data-testid={`factura-${v.estado}`}>
+                  {v.estado === 'facturada' && v.factura?.folio && <b data-testid="factura-folio">{v.timbrado === 'timbrado' ? '¡Listo! ' : ''}Factura {v.factura.folio}</b>}
                   <span>{v.mensaje}</span>
                   {(v.estado === 'fuera_de_mes' || v.estado === 'en_global') && <span className="fc-dato">El plazo era hasta el {fechaLarga(v.limite)}.</span>}
                 </div>
@@ -146,8 +187,8 @@ export function FacturaCliente({ ver = verPorDefecto, pedir = pedirPorDefecto, d
                   <div className="rc-campo"><label htmlFor="fc-correo">Correo donde quieres recibirla</label>
                     <input id="fc-correo" type="email" autoComplete="email" value={f.email_facturacion} maxLength={200} placeholder="tu@correo.mx" onChange={(e) => set({ email_facturacion: e.target.value.trim() })} /></div>
                   {error && <div role="alert" className="rc-error rc-error--inline" data-testid="factura-error">{error}</div>}
-                  <button type="submit" className="rc-pre-enviar" disabled={enviando} data-testid="factura-pedir">{enviando ? 'Enviando…' : v.estado === 'solicitada' ? 'Guardar mis datos' : 'Pedir mi factura'}</button>
-                  <p className="rc-pre-nota">Tus datos se usan solo para emitir esta factura.</p>
+                  <button type="submit" className="rc-pre-enviar" disabled={enviando} data-testid="factura-pedir">{enviando ? (auto && v.pagado ? 'Generando tu factura…' : 'Enviando…') : v.estado === 'solicitada' ? 'Guardar mis datos' : auto ? 'Generar mi factura' : 'Pedir mi factura'}</button>
+                  <p className="rc-pre-nota">{auto ? 'Escríbelos igual que en tu constancia de situación fiscal: el SAT los valida al momento. ' : ''}Tus datos se usan solo para emitir esta factura.</p>
                 </form>
               )}
             </div>

@@ -19,6 +19,7 @@ import { DeliveryLocationPicker } from '../../app/DeliveryLocationPicker'
 import { FiscalFields } from '../../app/FiscalFields'
 import { PerfilesFiscalesEditor } from '../../app/Cliente360Editores'
 import { cliente360 as clienteFiscalPorDefecto, type PerfilFiscal } from '../../data/ops/customer360'
+import { dejarFacturaPedida } from '../../data/ops/autofactura'
 import { emptyFiscalProfile, isFiscalProfileComplete, type FiscalProfile } from '../../data/ops/fiscal'
 import type { ShippingAddress } from '../../data/ops/shippingAddress'
 import { clientOf } from '../../data/mock/profiles'
@@ -94,6 +95,8 @@ export interface PropsCheckout {
   onDone?: () => void
   onClose: () => void
   clienteFiscal?: typeof clienteFiscalPorDefecto
+  /** Deja la factura pedida al registrar el pedido (se genera sola al confirmarse el pago). */
+  dejarFactura?: typeof dejarFacturaPedida
 }
 
 // CX-V2-B · estilos de la jerarquía (tokens del sistema; sin clases nuevas)
@@ -122,7 +125,7 @@ function TarjetaIntencion<T extends string = Intencion>({ id, testid, on, onEleg
   )
 }
 
-export function CheckoutCanonico({ base, servidor, local, previas = [], onPay, onDone, onClose, clienteFiscal = clienteFiscalPorDefecto }: PropsCheckout) {
+export function CheckoutCanonico({ base, servidor, local, previas = [], onPay, onDone, onClose, clienteFiscal = clienteFiscalPorDefecto, dejarFactura = dejarFacturaPedida }: PropsCheckout) {
   const conServidor = !!servidor
   const motor = useCheckoutCanonico(servidor)
   const [invoice, setInvoice] = useState(false)
@@ -259,6 +262,9 @@ export function CheckoutCanonico({ base, servidor, local, previas = [], onPay, o
     // haría que el doctor pierda su selección por un pedido que no existe.
     if (!r.ok) { setErrorPedido(r.error); return }
     setOrder(r.order); setAviso(r.aviso ?? null)
+    // FACTURA PEDIDA AL COMPRAR (16 dic 2026): queda pedida a nombre de los datos elegidos y se genera sola en cuanto se
+    // confirme el pago. Mejor esfuerzo: si no se pudo, el doctor la genera después desde «Mis pedidos».
+    if (invoice && conServidor) { const pf = perfiles?.find((p) => p.id === perfilSel); if (pf) void dejarFactura(r.order.id, pf) }
     setPayNow(true)             // del pedido registrado pasa directo a pagarlo (puede salir con «Pagar después»)
     olvidarEleccionCheckout()   // CX-V2-C · la siguiente compra empieza de cero
     pedirAvisos('pedido')       // PUSH SIEMPRE · tras su pedido, el doctor activa avisos (al equipo no se le abre)
@@ -280,7 +286,7 @@ export function CheckoutCanonico({ base, servidor, local, previas = [], onPay, o
             <span className="t-reg-ic" aria-hidden="true"><Icon name="check" /></span>
             <div className="t-reg-tx">
               <b>Pedido {order.external_ref ?? 'nuevo'} registrado</b>
-              <span>Solo falta tu pago para que entre a preparación.{invoice ? ' Pediste factura: te llega a tu correo al timbrarse.' : ''}</span>
+              <span>Solo falta tu pago para que entre a preparación.{invoice ? ' Pediste factura: se genera sola al confirmarse tu pago y te llega a tu correo.' : ''}</span>
               {order.entrega && (
                 <span data-testid="checkout-promesa">
                   <b>{resumenPaqueteria(order.entrega, hoy) ?? order.entrega.texto}</b>{order.entrega.flete > 0 ? ` · envío ${money(order.entrega.flete)}` : ' · sin costo de envío'}<br />
@@ -318,7 +324,7 @@ export function CheckoutCanonico({ base, servidor, local, previas = [], onPay, o
               <h3>Pedido registrado · falta pagar</h3>
               <p>
                 Tu pedido <b>{order.external_ref ?? 'nuevo'}</b> por <b>{money(order.total ?? total ?? 0)}</b> quedó registrado.
-                Entra a preparación en cuanto se confirme tu pago.{invoice ? ' Pediste factura: te llega a tu correo al timbrarse.' : ''}
+                Entra a preparación en cuanto se confirme tu pago.{invoice ? ' Pediste factura: se genera sola al confirmarse tu pago y te llega a tu correo.' : ''}
               </p>
               {order.entrega && (
                 <p data-testid="checkout-promesa" style={{ fontSize: 13.5 }}>
@@ -476,7 +482,7 @@ export function CheckoutCanonico({ base, servidor, local, previas = [], onPay, o
               <label style={{ display: 'flex', alignItems: 'center', gap: 9, marginTop: 16, fontSize: 13.5, cursor: 'pointer' }}>
                 <input type="checkbox" checked={invoice} onChange={(e) => setInvoice(e.target.checked)} data-testid="checkout-factura" /> Solicitar factura (CFDI)
               </label>
-              {!invoice && <div className="ms" style={{ color: 'var(--ink-3)', fontSize: 12, marginTop: 4 }} data-testid="checkout-factura-plazo">Si no la pides ahora, puedes pedirla desde «Mis pedidos» hasta el último día de este mes.</div>}
+              {!invoice && <div className="ms" style={{ color: 'var(--ink-3)', fontSize: 12, marginTop: 4 }} data-testid="checkout-factura-plazo">Si no la pides ahora, puedes generarla tú mismo desde «Mis pedidos» hasta el último día de este mes.</div>}
 
               {invoice && (
                 <div style={{ marginTop: 12, padding: 12, border: '1px solid var(--line)', borderRadius: 12, background: 'var(--surface-2, #fafafa)' }}>

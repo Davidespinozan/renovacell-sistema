@@ -23,15 +23,15 @@ import { enviarCorreoCliente } from '../data/ops/correoCliente'
 
 export const LEMA_MARCA = 'Tecnologías Antiedad'
 
-/** El bloque del QR para pedir la factura. Va igual en la nota de venta, en la remisión y en el ticket. */
+/** El bloque del QR para que el cliente genere su factura. Va igual en la nota de venta, en la remisión y en el ticket. */
 export function QRFactura({ enlace, compacto = false }: { enlace: EnlaceFactura | null; compacto?: boolean }) {
   if (!enlace) return null
   return (
     <div className={'qr-factura' + (compacto ? ' qr-factura--compacto' : '')} data-testid="qr-factura">
-      <CodigoQR texto={enlace.url} lado={compacto ? 96 : 112} etiqueta="Código para pedir tu factura" />
+      <CodigoQR texto={enlace.url} lado={compacto ? 96 : 112} etiqueta="Código para generar tu factura" />
       <div className="qr-factura-tx">
         <b>¿Necesitas factura?</b>
-        <span>Escanea este código con la cámara de tu celular y captura tus datos fiscales.</span>
+        <span>Escanea este código con la cámara de tu celular, captura tus datos fiscales y genérala tú mismo.</span>
         <span data-testid="qr-factura-limite">Tienes hasta el <b>{fechaLarga(enlace.limite)}</b>. Después, tu compra entra en la factura global del mes.</span>
       </div>
     </div>
@@ -103,7 +103,7 @@ export function textoNotaVenta(order: OrderWithItems, renglon: (it: OrderWithIte
   // Con factura ya emitida y vigente, el mismo enlace sirve para bajarla; con una cancelación en curso no se ofrece nada.
   const cancelacion = estadoCancelacion(order)
   if (enlace && cfdiTimbradoReal(order)) { if (cancelacion === null || cancelacion === 'rechazada') L.push('', 'Tu factura ya está lista. Descárgala aquí en PDF y XML (te pedirá tu RFC):', enlace.url) }
-  else if (enlace) L.push('', `¿Necesitas factura? Pídela aquí hasta el ${fechaLarga(enlace.limite)}:`, enlace.url)
+  else if (enlace) L.push('', `¿Necesitas factura? Genérala tú mismo aquí hasta el ${fechaLarga(enlace.limite)}:`, enlace.url)
   L.push('', 'Este mensaje no es un comprobante fiscal.')
   return L.join('\n')
 }

@@ -20,7 +20,7 @@ export function AutoservicioCliente({ cliente = clientePorDefecto }: { cliente?:
       </div>
       <div style={{ marginTop: 18, paddingTop: 14, borderTop: '1px solid var(--line)' }} data-testid="autoservicio-fiscal">
         <div style={titulo}>Datos fiscales (para tus facturas CFDI)</div>
-        <div style={{ fontSize: 12, color: 'var(--ink-3)', margin: '4px 0 8px' }}>Puedes tener varios (por ejemplo, persona física y tu clínica). Al pedir factura eliges cuál usar; cambiarlos después no modifica pedidos ya hechos.</div>
+        <div style={{ fontSize: 12, color: 'var(--ink-3)', margin: '4px 0 8px' }}>Puedes tener varios (por ejemplo, persona física y tu clínica). Al facturar eliges cuál usar; cambiarlos después no modifica pedidos ya hechos.</div>
         <PerfilesFiscalesEditor customerId={null} perfiles={data.facturacion} editable={data.permisos.fiscal} cliente={cliente} onCambio={recargar} />
       </div>
     </>
