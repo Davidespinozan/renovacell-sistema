@@ -23,15 +23,15 @@ export function textosAviso(p: { nombre: string; total: number; pagado: boolean 
  *  y por correo (por el que tenga registrado) y aquí solo se muestra el mensaje que le llegará. */
 export const AVISO_SIEMPRE: MedioAviso = 'ambos'
 
-export function AvisoCliente({ nombre, total, pagado }: {
+export function AvisoCliente(_: {
   nombre: string; total: number; pagado: boolean; value?: MedioAviso; onChange?: (m: MedioAviso) => void; mostrador?: boolean
 }) {
-  const textos = textosAviso({ nombre, total, pagado })
+  // 16 dic 2026 (Toño: «que no avise nada hasta que salga la entrega con su guía»): al capturar o cobrar ya no sale
+  // «Recibimos su pedido» ni «Confirmamos el pago». Aquí solo se dice cuándo le llega el primer mensaje.
   return (
     <div style={{ marginTop: 12, padding: 12, border: '1px solid var(--line)', borderRadius: 12 }} data-testid="aviso-cliente">
-      <div style={{ fontSize: 10.5, letterSpacing: '.1em', textTransform: 'uppercase', color: 'var(--ink-3)', fontWeight: 700 }}>Le llegará al cliente por WhatsApp y correo</div>
-      {textos.map((t) => <div key={t} style={{ marginTop: 6, padding: '8px 10px', background: 'var(--ok-bg, #EAF4EC)', borderRadius: 10, fontSize: 12.5, lineHeight: 1.45 }} data-testid="aviso-vista">{t}</div>)}
-      <div style={{ fontSize: 11.5, color: 'var(--ink-3)', marginTop: 6 }}>{!pagado ? 'Y cuando se registre su pago, «Confirmamos el pago de su pedido». ' : ''}Si no tiene WhatsApp o correo registrado, por ese medio no sale.</div>
+      <div style={{ fontSize: 10.5, letterSpacing: '.1em', textTransform: 'uppercase', color: 'var(--ink-3)', fontWeight: 700 }}>Aviso al cliente</div>
+      <div style={{ marginTop: 6, fontSize: 12.5, lineHeight: 1.45 }} data-testid="aviso-vista">Ahora no se le manda nada. Su primer mensaje (WhatsApp y correo) le llega cuando el pedido salga a entrega, con su guía si va por paquetería.</div>
     </div>
   )
 }
