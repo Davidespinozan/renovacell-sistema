@@ -26,6 +26,7 @@ import { isPosOrder } from '../../data/metrics'
 import { useKpiVentas, useKpiPorCobrar } from '../../data/hooks/useKpis'
 import { todoElHistorico, diaNegocio, diasEntre, hoyNegocio } from '../../data/periodo'
 import { cifra } from '../../app/Kpi'
+import { PagosDelPedido } from '../../app/PagosDelPedido'
 import { tieneCfdi, cfdiTimbradoReal, estadoCancelacion } from '../../data/ops/cfdi'
 import { estadoFiscalPedido, mensajeEstadoFiscal, SIN_SOLICITUD, type EstadoFiscalPedido } from '../../data/ops/fiscalIntent'
 import { useRoleOpcional } from '../../auth/RoleContext'
@@ -349,7 +350,8 @@ export function BillDetail({ order, productsById, clientName, clientEmail = '', 
   claim?: PaymentClaim | null
   onClose: () => void
 }) {
-  const esVentas = useRoleOpcional()?.role === 'pos'   // VENDEDORES FACTURAN: validar pagos informados sigue en Dirección/Facturación
+  const rolFactura = useRoleOpcional()?.role
+  const esVentas = rolFactura === 'pos'   // VENDEDORES FACTURAN: validar pagos informados sigue en Dirección/Facturación
   const cob = cobroTag(order, dinero); const cf = cfdiTag(order)
   const uuid = cfdiUuid(order)
   // Facturable solo si el dinero ENTRÓ. Un crédito autorizado libera el surtido, no el CFDI.
@@ -636,6 +638,16 @@ export function BillDetail({ order, productsById, clientName, clientEmail = '', 
                   </button>
                 </div>
               </div>
+            </section>
+          )}
+
+          {/* 16 dic 2026 (Roberto: «una forma de ver el método de pago antes de facturar»): los pagos del pedido con su
+              forma, aquí mismo, antes de timbrar. La factura sale con la forma del pago más grande; si está mal, se corrige. */}
+          {!emitida && (
+            <section className="vd2-sec" data-testid="fact-como-pago">
+              <h4>Cómo pagó</h4>
+              <div className="ms" style={{ marginBottom: 8 }}>La factura sale con la forma de pago del cobro más grande. Si está mal, usa «Corregir forma» antes de timbrar. Si no aparece ningún pago, el pedido aún no tiene cobros registrados.</div>
+              <PagosDelPedido orderId={order.id} recargar={Number(dinero?.cobrado_neto ?? 0)} puedeCorregir={rolFactura === 'admin' || rolFactura === 'pos'} />
             </section>
           )}
 

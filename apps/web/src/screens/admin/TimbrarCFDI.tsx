@@ -8,6 +8,9 @@ import { cfdiTimbrado as clientePorDefecto, FORMAS_TARJETA, type ClienteCfdiTimb
 import { useRoleOpcional } from '../../auth/RoleContext'
 import { money } from '../../lib/format'
 
+/** 16 dic 2026 (Roberto): la forma de pago con su nombre, no solo el código del SAT. */
+const NOMBRE_FORMA: Record<string, string> = { '01': 'Efectivo (01)', '02': 'Cheque (02)', '03': 'Transferencia (03)', '04': 'Tarjeta de crédito (04)', '28': 'Tarjeta de débito (28)', '99': 'Por definir (99)' }
+
 export function TimbrarCFDI({ docId, modo, onCambio, cliente = clientePorDefecto }: { docId: string; modo: 'timbrar' | 'conciliar'; onCambio: () => void; cliente?: ClienteCfdiTimbrado }) {
   const rol = useRoleOpcional()
   const [prev, setPrev] = useState<RespuestaCfdi | null>(null)
@@ -55,7 +58,7 @@ export function TimbrarCFDI({ docId, modo, onCambio, cliente = clientePorDefecto
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 8, maxWidth: 460 }} data-testid="cfdi-timbrar">
       {prev.listo && prev.resumen ? (
         <div className="ms" style={{ textAlign: 'right' }} data-testid="cfdi-resumen">
-          {prev.resumen.conceptos} concepto(s) · subtotal {money(prev.resumen.subtotal)} · IVA {money(prev.resumen.iva)} · <b>total {money(prev.resumen.total)}</b> · forma de pago {prev.resumen.forma_pago}
+          {prev.resumen.conceptos} concepto(s) · subtotal {money(prev.resumen.subtotal)} · IVA {money(prev.resumen.iva)} · <b>total {money(prev.resumen.total)}</b> · forma de pago <b data-testid="cfdi-forma-nombre">{NOMBRE_FORMA[prev.resumen.forma_pago] ?? prev.resumen.forma_pago}</b>
           <div><span className={`pill ${prev.entorno === 'produccion' ? 'p-warn' : 'p-neu'}`}>{prev.entorno === 'produccion' ? 'PRODUCCIÓN · factura real' : prev.entorno === 'sandbox' ? 'PRUEBAS · no vale ante el SAT' : 'Facturama sin conectar'}</span></div>
         </div>
       ) : (
