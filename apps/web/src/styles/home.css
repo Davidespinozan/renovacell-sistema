@@ -473,3 +473,11 @@ div.pd-kpi{cursor:default}div.pd-kpi:hover{transform:none;border-color:var(--lin
 .rh-hello-ladocol .pd-kpi-p{display:block}
 .rh-hello-ladocol .pd-kpi-sub{display:block;text-align:left;overflow:hidden}
 .rh-hello-ladocol .pd-kpi-p .pd-kpi-sub{display:inline}
+
+/* 16 dic 2026 (David: «Vendido este mes no cabe en una sola línea»): la cifra nunca se parte en dos renglones; se
+   achica según el ancho de su recuadro (container query) hasta su tamaño normal. */
+.pd-kpi{container-type:inline-size}
+.pd-kpi-v{white-space:nowrap;overflow-wrap:normal;font-size:min(30px,15cqi)}
+.rh-hello-ladocol .pd-kpi-v{font-size:min(22px,15cqi)}
+.rh--almacen .pd-kpis .pd-kpi-v{font-size:min(22px,15cqi)}
+@media (max-width:640px){.pd-kpi-v{font-size:min(21px,15cqi)}}
