@@ -19,20 +19,29 @@ import type { Shipment } from '../data/types'
 
 interface Paquete { n: number; extra?: EnvioExtra; address: Record<string, string | undefined> | null; recibeGuardado: string; paqueteria: string; lugar: string; domicilio: string; refs: string | null; nombre: string; tel: string | null; lineas: Array<{ product_id: string; qty: number; nombre?: string | null }> }
 
+/** El paquete principal (n = 1) con su domicilio y quién recibe. 16 dic 2026 (Roberto: «edité la dirección de entrega
+ *  pero no me deja cambiarla»): también lo usa «Cambiar quién recibe o domicilio» en pedidos de un solo paquete. */
+export function paquetePrincipal(o: OrderWithItems): Paquete {
+  const e = entregaDelPedido(o.shipping_meta)
+  const dir = orderAddress(o.shipping_meta, null)
+  const cliente = capitalizarNombre(clienteDePedido(o).name) || clienteDePedido(o).name || 'Cliente'
+  const paqPrincipal = (e?.paqueteria && NOMBRE_PAQUETERIA[e.paqueteria]) || e?.texto || 'Paquetería'
+  return { n: 1, address: (dir as Record<string, string | undefined> | null) ?? null, recibeGuardado: (dir?.contact ?? '').trim(), paqueteria: paqPrincipal, lugar: dir ? [dir.city, dir.state].filter(Boolean).join(', ') : '', domicilio: dir ? formatAddress(dir) : '', refs: dir?.refs ?? null,
+    nombre: capitalizarNombre(dir?.contact ?? '') || cliente, tel: dir?.phone ?? null,
+    lineas: (o.items ?? []).filter((it) => it.product_id && Number(it.qty) > 0).map((it) => ({ product_id: it.product_id as string, qty: Number(it.qty) })) }
+}
+
 export function paquetesDelPedido(o: OrderWithItems): Paquete[] {
   const extras = extrasDe(o)
   if (!extras.length) return []
   const e = entregaDelPedido(o.shipping_meta)
-  const dir = orderAddress(o.shipping_meta, null)
   const cliente = capitalizarNombre(clienteDePedido(o).name) || clienteDePedido(o).name || 'Cliente'
   const resto = new Map<string, number>()
   for (const it of o.items ?? []) if (it.product_id) resto.set(it.product_id, (resto.get(it.product_id) ?? 0) + Number(it.qty))
   for (const x of extras) for (const l of x.lineas) resto.set(l.product_id, (resto.get(l.product_id) ?? 0) - Number(l.qty))
   const paqPrincipal = (e?.paqueteria && NOMBRE_PAQUETERIA[e.paqueteria]) || e?.texto || 'Paquetería'
   return [
-    { n: 1, address: (dir as Record<string, string | undefined> | null) ?? null, recibeGuardado: (dir?.contact ?? '').trim(), paqueteria: paqPrincipal, lugar: dir ? [dir.city, dir.state].filter(Boolean).join(', ') : '', domicilio: dir ? formatAddress(dir) : '', refs: dir?.refs ?? null,
-      nombre: capitalizarNombre(dir?.contact ?? '') || cliente, tel: dir?.phone ?? null,
-      lineas: [...resto.entries()].filter(([, q]) => q > 0).map(([product_id, qty]) => ({ product_id, qty })) },
+    { ...paquetePrincipal(o), lineas: [...resto.entries()].filter(([, q]) => q > 0).map(([product_id, qty]) => ({ product_id, qty })) },
     ...extras.map((x, i) => ({ n: i + 2, extra: x, address: x.address as unknown as Record<string, string | undefined>, recibeGuardado: (x.contacto ?? '').trim(), paqueteria: (nombrePaqueteriaExtra(x.paqueteria) ?? paqPrincipal) + (x.guia_cliente ? ' · guía del cliente' : ''), lugar: lugarDe(x.address), domicilio: formatAddress(x.address),
       refs: x.address.refs ?? null, nombre: capitalizarNombre(x.contacto ?? '') || cliente, tel: x.address.phone ?? null, lineas: x.lineas.filter((l) => l.qty > 0) })),
   ]
@@ -114,13 +123,13 @@ export function ModalCambiarPaquete({ o, p, total, cambiar = cambiarPaquete, onC
     const r = await cambiar(o.id, p.n - 1, recibe.trim(), tel.trim() || null, address, motivo.trim())
     setBusy(false)
     if (!r.ok) { setErr(r.error); return }
-    onHecho(`${o.external_ref ?? 'Pedido'} · paquete ${p.n}: ahora recibe ${recibe.trim()}${cambioDir ? ' en el domicilio nuevo' : ''}. Almacén lo ve en el pedido.`)
+    onHecho(`${o.external_ref ?? 'Pedido'}${total > 1 ? ` · paquete ${p.n}` : ''}: ahora recibe ${recibe.trim()}${cambioDir ? ' en el domicilio nuevo' : ''}. Almacén lo ve en el pedido.`)
   }
   return (
     <div className="overlay" onClick={busy ? undefined : onClose} style={{ zIndex: 60 }}>
       <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 520 }} data-testid="cambiar-paquete">
         <div className="mhead">
-          <div><h3>Paquete {p.n} de {total}</h3><div className="ms">{o.external_ref ?? ''} · {p.paqueteria}{p.lugar ? ` · ${p.lugar}` : ''}</div></div>
+          <div><h3>{total > 1 ? `Paquete ${p.n} de ${total}` : 'Cambiar quién recibe o domicilio'}</h3><div className="ms">{o.external_ref ?? ''} · {p.paqueteria}{p.lugar ? ` · ${p.lugar}` : ''}</div></div>
           <button className="mclose" type="button" onClick={onClose} disabled={busy} aria-label="Cerrar"><Icon name="x" /></button>
         </div>
         <div className="mbody">

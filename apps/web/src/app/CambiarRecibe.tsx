@@ -9,6 +9,9 @@ import { reloadOrders } from '../data/store/ordersStore'
 import { entregaCambiable } from '../data/ops/cambiarEntrega'
 import type { OrderWithItems } from '../data/hooks/useOrders'
 import { clienteDePedido } from '../data/mock/profiles'
+import { entregaDelPedido } from '../data/ops/entrega'
+import { extrasDe } from '../data/ops/enviosExtra'
+import { ModalCambiarPaquete, paquetePrincipal, cambiarPaquete, type CambiarPaqueteFn } from './PaquetesDelPedido'
 
 type Dir = { contact?: string | null; recibe?: string | null; phone?: string | null; tipo?: string | null; line1?: string | null }
 export type CambiarRecibeFn = (orderId: string, recibe: string, telefono: string | null, motivo: string) => Promise<{ ok: true; folio: string | null } | { ok: false; error: string }>
@@ -30,16 +33,29 @@ export function recibeCambiable(o: Pick<OrderWithItems, 'status' | 'shipping_met
   return entregaCambiable(o) && !!d && (d.tipo === 'terminal' || !!(d.line1 ?? '').trim())
 }
 
-export function BotonCambiarRecibe({ order, className = 'btn ghost sm', cambiar = cambiarRecibe }: { order: OrderWithItems; className?: string; cambiar?: CambiarRecibeFn }) {
+/** Paquetería, un solo paquete, domicilio normal (no terminal de autobús): ahí se puede cambiar también el domicilio. */
+export function domicilioCambiable(o: Pick<OrderWithItems, 'status' | 'shipping_meta'>): boolean {
+  const d = dirDe(o)
+  return recibeCambiable(o) && d?.tipo !== 'terminal' && entregaDelPedido(o.shipping_meta)?.tipo === 'foraneo' && extrasDe(o as OrderWithItems).length === 0
+}
+
+export function BotonCambiarRecibe({ order, className = 'btn ghost sm', cambiar = cambiarRecibe, cambiarDomicilio = cambiarPaquete }: { order: OrderWithItems; className?: string; cambiar?: CambiarRecibeFn; cambiarDomicilio?: CambiarPaqueteFn }) {
   const [abierto, setAbierto] = useState(false)
   const [hecho, setHecho] = useState<string | null>(null)
   if (!recibeCambiable(order)) return null
+  // 16 dic 2026 (Roberto: «edité la dirección de entrega pero no me deja cambiarla»): en paquetería de un solo paquete
+  // también se cambia el DOMICILIO (o se marca Ocurre DHL) aquí, mientras no tenga guía. Con varios paquetes, cada
+  // tarjeta trae su propio botón.
+  const conDomicilio = domicilioCambiable(order)
   return (
     <>
-      <button className={className} type="button" onClick={() => { setHecho(null); setAbierto(true) }} data-testid="cambiar-recibe-abrir"><Icon name="usercheck" style={{ width: 13, height: 13 }} /> Cambiar quién recibe</button>
+      <button className={className} type="button" onClick={() => { setHecho(null); setAbierto(true) }} data-testid="cambiar-recibe-abrir"><Icon name="usercheck" style={{ width: 13, height: 13 }} /> {conDomicilio ? 'Cambiar quién recibe o domicilio' : 'Cambiar quién recibe'}</button>
       {hecho && <div className="sysnote" role="status" style={{ marginTop: 8, background: 'var(--ok-bg)', color: 'var(--green-deep)' }} data-testid="cambiar-recibe-hecho"><span>{hecho}</span></div>}
-      {abierto && createPortal(<ModalCambiarRecibe order={order} cambiar={cambiar} onClose={() => setAbierto(false)}
-        onHecho={(t) => { setAbierto(false); setHecho(t); reloadOrders() }} />, document.body)}
+      {abierto && createPortal(conDomicilio
+        ? <ModalCambiarPaquete o={order} p={paquetePrincipal(order)} total={1} cambiar={cambiarDomicilio} onClose={() => setAbierto(false)}
+            onHecho={(t) => { setAbierto(false); setHecho(t); reloadOrders() }} />
+        : <ModalCambiarRecibe order={order} cambiar={cambiar} onClose={() => setAbierto(false)}
+            onHecho={(t) => { setAbierto(false); setHecho(t); reloadOrders() }} />, document.body)}
     </>
   )
 }
