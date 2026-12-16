@@ -53,6 +53,7 @@ import { fmtDate, money } from '../../lib/format'
 import { diaNegocio, hoyNegocio } from '../../data/periodo'
 import { abrirMisVentas } from '../sales/MisVentas'
 import { EnviosAtorados } from './EnviosAtorados'   // 16 dic 2026 · Toño
+import { EnviosPorDefinir } from './EnviosPorDefinir'   // 16 dic 2026 · Toño
 import { BotonCotizar, CotizacionesPorCerrar } from './CotizacionesInicio'   // COTIZACIONES EN INICIO
 import { PanelDireccion, PanelDireccionPie, type DestinoPanel } from './PanelDireccion'
 import { PanelVentas } from './PanelVentas'
@@ -161,6 +162,9 @@ export function HomeVendedor() {
       </div>
       <div className="w">
       <EnviosAtorados equipo={capabilities.includes('jefe_ventas')} />
+      </div>
+      <div className="w">
+      <EnviosPorDefinir equipo={capabilities.includes('jefe_ventas')} onAbrir={() => abrirMisVentas(setScreen, 'todos')} />
       </div>
       <div className="w">
       <CotizacionesPorCerrar equipo={capabilities.includes('jefe_ventas')} />
