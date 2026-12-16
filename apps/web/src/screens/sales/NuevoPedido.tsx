@@ -273,6 +273,11 @@ export function NuevoPedido({ doctor, customer, placedBy, onClose, initialCart, 
   const firmaFaltas = faltasExistencia.map((x) => `${x.p.id}:${x.qty}`).join('|')
   const [faltasAceptadas, setFaltasAceptadas] = useState('')
   const faltasPendientes = faltasExistencia.length > 0 && faltasAceptadas !== firmaFaltas
+  // SI FALTA ALGO (16 dic 2026, David): el vendedor decide si se manda lo que hay ya y lo demás después, o todo junto.
+  // Solo tiene sentido si algo SÍ se puede mandar ya (otra línea con existencia o parte de la misma).
+  const [siFalta, setSiFalta] = useState<'parcial' | 'completo' | null>(null)
+  const hayAlgoYa = faltasExistencia.some((x) => x.hay > 0) || faltasExistencia.length < lines.length
+  const aceptarFaltas = (v: 'parcial' | 'completo' | null) => { setSiFalta(v); setFaltasAceptadas(firmaFaltas) }
   const dejarSoloExistencia = () => setCart((c) => {
     const n = { ...c }
     for (const x of faltasExistencia) { if (x.hay > 0) n[x.p.id] = x.hay; else delete n[x.p.id] }
@@ -291,6 +296,7 @@ export function NuevoPedido({ doctor, customer, placedBy, onClose, initialCart, 
     ...(hasSupabase && entrega ? { entrega: extras.length ? { ...entrega, extras: extrasParaServidor(extras) } as EleccionEntregaServidor : entrega } : {}),   // ENT-2 · la entrega viaja con el pedido (una transacción) · ENVÍOS EXTRA
     ...(hasSupabase && cobro ? { cobro: cobroParaServidor(cobro) } : {}),   // COBRO-U · y la forma de pago, en la misma transacción
     avisoCliente: { canales: canalesDe(avisoMedio) },   // AVISO AL CLIENTE (30 nov 2026)
+    siFalta: faltasExistencia.length > 0 && hayAlgoYa ? siFalta : null,   // SI FALTA ALGO (16 dic 2026)
     ...(isCustomer
       ? { customer_id: customer!.id, customer: { name: customer!.name, phone: customer!.phone ?? null }, location_id: locationId }
       : { doctor_id: doctor!.id, location_id: locationId }),
@@ -595,12 +601,18 @@ export function NuevoPedido({ doctor, customer, placedBy, onClose, initialCart, 
                     {faltasExistencia.some((x) => x.hay > 0) || faltasExistencia.length < lines.length
                       ? <button type="button" className="btn sm" onClick={dejarSoloExistencia} data-testid="np-existencia-solo">Solo lo que hay</button>
                       : null}
-                    <button type="button" className="btn ghost sm" onClick={() => setFaltasAceptadas(firmaFaltas)} data-testid="np-existencia-todo">El cliente espera: mantener todo</button>
+                    {hayAlgoYa ? (
+                      <>
+                        <button type="button" className="btn ghost sm" onClick={() => aceptarFaltas('parcial')} data-testid="np-existencia-parcial">Mandar lo que hay ya y lo demás cuando llegue</button>
+                        <button type="button" className="btn ghost sm" onClick={() => aceptarFaltas('completo')} data-testid="np-existencia-completo">Esperar y mandar todo junto</button>
+                      </>
+                    ) : <button type="button" className="btn ghost sm" onClick={() => aceptarFaltas(null)} data-testid="np-existencia-todo">El cliente espera: mantener todo</button>}
                   </div>
                 </div>
               ) : (
                 <div className="np-falta" role="status" data-testid="np-existencia-ok">
-                  Sobre pedido: {faltasExistencia.map((x) => `${numeroVista(x.p, x.faltan)} ${x.p.name}`).join(', ')} (el cliente acepta esperar).
+                  Sobre pedido: {faltasExistencia.map((x) => `${numeroVista(x.p, x.faltan)} ${x.p.name}`).join(', ')}{hayAlgoYa && siFalta === 'parcial' ? ' · se manda lo que hay ya y lo demás cuando llegue' : hayAlgoYa && siFalta === 'completo' ? ' · se espera y sale todo junto' : ' (el cliente acepta esperar)'}.
+                  {' '}<button type="button" className="linkbtn" onClick={() => setFaltasAceptadas('')} style={{ background: 'none', border: 0, padding: 0, color: 'inherit', textDecoration: 'underline', cursor: 'pointer', font: 'inherit' }} data-testid="np-existencia-cambiar">Cambiar</button>
                 </div>
               ))}
               {faltaAhora && <div className="np-falta" role="status" data-testid="np-falta">{faltaAhora}</div>}

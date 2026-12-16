@@ -15,7 +15,7 @@ import { useAllOrders, type OrderWithItems } from '../../data/hooks/useOrders'
 import { useOrderMoney } from '../../data/hooks/useMoney'
 import { useProducts } from '../../data/hooks/useProducts'
 import { useShipments } from '../../data/hooks/useShipments'
-import { isSurtible, cantidadQueSale } from '../../data/ops/seguimiento'
+import { isSurtible, cantidadQueSale, siFaltaDe } from '../../data/ops/seguimiento'
 import { AvisoParcial } from '../../app/AvisoParcial'   // ENTREGAS PARCIALES
 import { lugarCorto, orderAddress, formatAddress } from '../../data/ops/shippingAddress'
 import { recoleccionDe } from '../../data/shipping/recoleccion'
@@ -39,7 +39,7 @@ import { capitalizarNombre } from '../../lib/nombres'
 import { Hoja } from '../../app/Hoja'
 import { useAnchoMinimo } from '../../app/useAnchoMinimo'
 import { useLots } from '../../data/hooks/useLots'
-import { planSurtido, mapaEnCustodia } from '../../data/ops/surtir'
+import { planSurtido, mapaEnCustodia, canFulfill } from '../../data/ops/surtir'
 import { daysUntil } from './expiry'
 import { Seccion } from '../home/primitives'
 import { entregar } from '../../data/ops/entregar'
@@ -128,7 +128,9 @@ export function HoyAlmacen({ encabezado }: { encabezado?: (kpis: React.ReactNode
   // sus productos tiene existencia) se aparta; en cuanto entra producto vuelve solo a la fila. Si hay algo, se queda en la
   // fila para «Preparar lo que hay».
   const esperaProducto = useMemo(() => casosTodos.filter((c) => c.__accion.tipo === 'preparar' && c.items.length > 0
-    && planSurtido(c, lots, mapaEnCustodia()).every((p) => p.item.qty <= 0 || p.allocations.length === 0)), [casosTodos, lots])
+    && (planSurtido(c, lots, mapaEnCustodia()).every((p) => p.item.qty <= 0 || p.allocations.length === 0)
+      // SI FALTA ALGO (16 dic 2026): «todo junto» y no alcanza para todo → también espera aparte.
+      || (siFaltaDe(c) === 'completo' && !canFulfill(planSurtido(c, lots, mapaEnCustodia()))))), [casosTodos, lots])
   const casos = useMemo(() => { const ids = new Set(esperaProducto.map((c) => c.id)); return casosTodos.filter((c) => !ids.has(c.id)) }, [casosTodos, esperaProducto])
   const [verSinProducto, setVerSinProducto] = useState(false)
   const nPreparar = casos.filter((c) => c.__accion.tipo === 'preparar').length

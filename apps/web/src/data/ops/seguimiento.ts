@@ -38,6 +38,13 @@ const metaP = (o: { shipping_meta?: unknown }) => ((o.shipping_meta ?? {}) as Me
 export const esComplemento = (o: { shipping_meta?: unknown }): boolean => !!metaP(o).complemento_de
 export const folioOriginal = (o: { shipping_meta?: unknown }): string | null => metaP(o).complemento_folio ?? null
 export const parcialDe = (o: { shipping_meta?: unknown }) => metaP(o).parcial ?? null
+/** SI FALTA ALGO (16 dic 2026, David: «que los vendedores también decidan»): lo eligió el vendedor al levantar el pedido.
+ *  'parcial' = manda lo que haya y lo demás cuando llegue · 'completo' = espera y manda todo junto · null = Almacén decide. */
+export type SiFalta = 'parcial' | 'completo'
+export const siFaltaDe = (o: { shipping_meta?: unknown }): SiFalta | null => {
+  const v = ((o.shipping_meta ?? {}) as { si_falta?: unknown }).si_falta
+  return v === 'parcial' || v === 'completo' ? v : null
+}
 /** Piezas de un renglón que salen en ESTE pedido (lo pedido menos lo que pasó al complemento). */
 export const cantidadQueSale = (o: { shipping_meta?: unknown }, it: { id: string; qty: number }): number =>
   it.qty - (parcialDe(o)?.faltan ?? []).filter((f) => f.order_item_id === it.id).reduce((n, f) => n + Number(f.faltan || 0), 0)

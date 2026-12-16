@@ -189,6 +189,8 @@ export async function createOrder(input: {
   entrega?: EleccionEntregaServidor | null   // ENT-2 · cómo se entrega (id de la opción; el personal puede ajustar el flete con motivo)
   /** AVISO AL CLIENTE (30 nov 2026) · medios elegidos para la confirmación de este pedido ([] = no enviar). */
   avisoCliente?: { canales: string[] } | null
+  /** Si falta producto: 'parcial' manda lo que haya, 'completo' espera todo (16 dic 2026). */
+  siFalta?: 'parcial' | 'completo' | null
   /** DESCUENTOS (8 dic 2026) · petición de descuento; el servidor la valida, reprecia y decide si queda aplicada o pendiente. */
   descuento?: { tipo: string; pct: number; motivo?: string; cortesia_id?: string } | null
 }): Promise<PedidoCreado> {
@@ -209,8 +211,9 @@ export async function createOrder(input: {
     // El snapshot COMPLETO de la dirección (address) es autoritativo y viaja con el pedido; el
     // location_id es solo una referencia informativa. Editar/desactivar la ubicación/cliente después
     // NO altera este snapshot histórico. `customer` = snapshot mínimo de nombre/teléfono.
-    shipping_meta: (input.placedBy || input.shipping || input.location_id || input.customer || input.avisoCliente || input.descuento)
+    shipping_meta: (input.placedBy || input.shipping || input.location_id || input.customer || input.avisoCliente || input.descuento || input.siFalta)
       ? {
+          ...(input.siFalta ? { si_falta: input.siFalta } : {}),
           ...(input.descuento ? { descuento: input.descuento } : {}),
           ...(input.avisoCliente ? { aviso_cliente: { canales: input.avisoCliente.canales } } : {}),
           ...(input.placedBy ? { placed_by: input.placedBy } : {}),

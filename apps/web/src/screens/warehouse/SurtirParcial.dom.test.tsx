@@ -51,3 +51,18 @@ describe('Entregar menos', () => {
     await waitFor(() => expect(surtirParcial).toHaveBeenCalledWith(pedido, 'op-1', { i1: 12 }))
   })
 })
+
+// SI FALTA ALGO (16 dic 2026, David): lo que eligió el vendedor al levantar el pedido manda en Almacén.
+describe('Lo que pidió el vendedor si falta algo', () => {
+  it('«todo junto»: no ofrece mandar una parte y dice que espere', () => {
+    render(<SurtirModal order={{ ...(pedido as object), shipping_meta: { si_falta: 'completo' } } as never} productsById={{ A: { id: 'A', name: 'INNOTOX 100 UI' } as never }} onClose={() => {}} />)
+    expect(screen.queryByTestId('surtir-parcial')).toBeNull()
+    expect(screen.queryByTestId('surtir-entregar-menos')).toBeNull()
+    expect(screen.getByTestId('surtir-todo-junto').textContent).toMatch(/mandar todo junto/)
+  })
+  it('«lo que hay ya»: ofrece «Preparar lo que hay» y dice que así lo pidió', () => {
+    render(<SurtirModal order={{ ...(pedido as object), shipping_meta: { si_falta: 'parcial' } } as never} productsById={{ A: { id: 'A', name: 'INNOTOX 100 UI' } as never }} onClose={() => {}} />)
+    expect(screen.getByTestId('surtir-parcial')).toBeTruthy()
+    expect(screen.getByTestId('surtir-pide-parcial').textContent).toMatch(/mandar lo que hay ya/)
+  })
+})

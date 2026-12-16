@@ -18,7 +18,7 @@ import { esComplemento, folioOriginal } from '../../data/ops/seguimiento'   // E
 import { reenvioDeCambio } from '../../data/ops/cambios'
 import { VerHistoriaCambio } from '../../app/CambiosPedido'   // CAMBIO DE PRODUCTO (10 dic 2026)
 import { useOpId } from '../../data/hooks/useOpId'
-import { isSurtible, cantidadQueSale } from '../../data/ops/seguimiento'
+import { isSurtible, cantidadQueSale, siFaltaDe } from '../../data/ops/seguimiento'
 import { AvisoParcial } from '../../app/AvisoParcial'
 import { FiltroPaqueteria } from '../../app/FiltroPaqueteria'   // 8 dic · mismo filtro en todas las listas
 import { entregaDelPedido, esperaSalida, fechaCorta, salidaDePedido, grupoDePreparar, medioDePreparar } from '../../data/ops/entrega'
@@ -283,9 +283,12 @@ export function SurtirModal({
   const [menos, setMenos] = useState<Record<string, number> | null>(null)
   const plans = useMemo(() => (menos ? recortarPlan(planBase, menos) : planBase), [planBase, menos])
   const ok = canFulfill(plans)
-  const puedeParcial = !ok && parcialPosible(plans)
+  // SI FALTA ALGO (16 dic 2026, David): si el vendedor pidió «todo junto», no se ofrece mandar una parte.
+  const siFalta = siFaltaDe(order)
+  const todoJunto = siFalta === 'completo'
+  const puedeParcial = !ok && !todoJunto && parcialPosible(plans)
   // 10 dic (Alberto): también cuando no alcanza para todo — antes «Preparar lo que hay» no dejaba cambiar las piezas.
-  const ofrecerMenos = !menos && (canFulfill(planBase) || parcialPosible(planBase))
+  const ofrecerMenos = !menos && !todoJunto && (canFulfill(planBase) || parcialPosible(planBase))
 
   const prepararLoQueHay = async () => {
     if (busy) return
@@ -365,7 +368,16 @@ export function SurtirModal({
                 </div>
               )}
 
-              {!ok && !puedeParcial && !menos && (
+              {todoJunto && !ok && (
+                <div className="sysnote" style={{ marginTop: 12, background: 'var(--warn-bg, #fdf6d8)', borderColor: 'var(--warn-line, #f0dc95)' }} data-testid="surtir-todo-junto">
+                  <Icon name="alert" />
+                  <span>El vendedor pidió <b>esperar y mandar todo junto</b>. Prepáralo cuando llegue lo que falta.</span>
+                </div>
+              )}
+              {!todoJunto && siFalta === 'parcial' && puedeParcial && (
+                <div className="ms" style={{ marginTop: 10, color: 'var(--green-deep)' }} data-testid="surtir-pide-parcial">El vendedor pidió: <b>mandar lo que hay ya y lo demás cuando llegue</b>.</div>
+              )}
+              {!ok && !puedeParcial && !menos && !todoJunto && (
                 <div className="sysnote" style={{ background: 'var(--danger-bg)', borderColor: 'var(--danger-line)', color: 'var(--danger)', marginTop: 12 }}>
                   <Icon name="x" />
                   <span>No hay existencia de los productos de este pedido. Cuando llegue la mercancía, prepáralo.</span>
