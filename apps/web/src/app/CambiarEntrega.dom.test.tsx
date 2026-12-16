@@ -6,6 +6,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react'
 
 vi.mock('../data/store/ordersStore', () => ({ reloadOrders: vi.fn() }))
+const notas = vi.hoisted(() => ({ v: [] as unknown[][] }))
+vi.mock('../data/ops/notasPedido', () => ({ TEXTO_POR_DEFINIR: 'Envío por definir: prueba', agregarNota: async (...a: unknown[]) => { notas.v.push(a); return { ok: true, data: {} } } }))
 import { BotonCambiarEntrega } from './CambiarEntrega'
 import { entregaCambiable, cambiarEntregaPedido } from '../data/ops/cambiarEntrega'
 
@@ -82,5 +84,15 @@ describe('servidor', () => {
     const r = await cambiarEntregaPedido('o1', { opcion: 'local_chofer', horario: { fecha: '2026-12-05', inicio: '10:00' } }, 'cliente pidió otro día', rpc)
     expect(rpc).toHaveBeenCalledWith('pedido_cambiar_entrega', { p_order: 'o1', p_entrega: { opcion: 'local_chofer', horario: { fecha: '2026-12-05', inicio: '10:00' } }, p_motivo: 'cliente pidió otro día' })
     expect(r).toEqual({ ok: false, error: 'Ese horario ya está ocupado; elige otro.' })
+  })
+  it('Dejar por definir: no cambia la entrega y deja la nota «No darle salida» (16 dic, Toño)', async () => {
+    notas.v = []
+    const cambiar = vi.fn()
+    render(<BotonCambiarEntrega order={pedido()} cambiar={cambiar} selector={Selector} />)
+    fireEvent.click(screen.getByTestId('cambiar-entrega-abrir'))
+    fireEvent.click(screen.getByTestId('cambiar-entrega-por-definir-btn'))
+    await waitFor(() => expect(screen.getByTestId('cambiar-entrega-por-definir-hecho')).toBeTruthy())
+    expect(cambiar).not.toHaveBeenCalled()
+    expect(notas.v).toHaveLength(1); expect(notas.v[0][1]).toBe('Envío por definir: prueba'); expect(notas.v[0][2]).toBe(true)
   })
 })

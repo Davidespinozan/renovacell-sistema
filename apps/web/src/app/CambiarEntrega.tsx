@@ -12,6 +12,7 @@ import { reloadOrders } from '../data/store/ordersStore'
 import { destinoDeDireccion, direccionTerminal, faltantesTerminal, paqAutobus, terminalCompleta, type DestinoTerminal } from '../data/ops/terminalAutobus'   // AUTOBÚS SOLO CIUDAD
 import { DestinoTerminalForm, destinoVacio } from './DestinoTerminalForm'
 import type { OrderWithItems } from '../data/hooks/useOrders'
+import { agregarNota, TEXTO_POR_DEFINIR } from '../data/ops/notasPedido'   // ENVÍO POR DEFINIR (16 dic 2026)
 
 type Props = {
   order: OrderWithItems
@@ -75,6 +76,17 @@ export function ModalCambiarEntrega({ order, cambiar = cambiarEntregaPedido, sel
   const terminalOk = !paqBus || terminalCompleta(terminal)
   const listo = !!entrega?.opcion && (!hasSupabase || eleccionCompleta(entrega, ops)) && tipo !== 'mostrador' && terminalOk && motivo.trim().length >= 3
   const falta = !entrega?.opcion ? 'Elige cómo se entrega.' : tipo === 'mostrador' ? 'Para que lo recoja, elige «Recoger en sucursal».' : hasSupabase && !eleccionCompleta(entrega, ops) ? 'Completa la entrega (horario o motivo).' : !terminalOk ? `Falta para la terminal: ${faltantesTerminal(terminal).join(', ')}.` : motivo.trim().length < 3 ? 'Escribe por qué se cambia.' : null
+  // ENVÍO POR DEFINIR (16 dic 2026, Toño: «quisimos cambiarla y no apareció por definir»): no cambia la entrega; deja el
+  // pedido detenido («No darle salida») hasta que el vendedor confirme fecha, domicilio y quién recibe.
+  const [porDefinir, setPorDefinir] = useState<string | null>(null)
+  const dejarPorDefinir = async () => {
+    if (busy) return
+    setBusy(true); setErr(null)
+    const r = await agregarNota(order.id, motivo.trim() ? `${TEXTO_POR_DEFINIR} Motivo: ${motivo.trim()}` : TEXTO_POR_DEFINIR, true)
+    setBusy(false)
+    if (!r.ok) { setErr(r.error); return }
+    setPorDefinir(`${order.external_ref ?? 'El pedido'} quedó con envío por definir: Almacén lo ve con «No darle salida». Cuando el cliente confirme, cambia aquí la entrega y en Notas del pedido presiona «Ya se puede dar salida».`)
+  }
   const guardar = async () => {
     if (busy || !listo || !entrega) return
     setBusy(true); setErr(null)
@@ -91,6 +103,12 @@ export function ModalCambiarEntrega({ order, cambiar = cambiarEntregaPedido, sel
           <button className="mclose" type="button" aria-label="Cerrar" onClick={onClose}><Icon name="x" /></button>
         </div>
         <div className="mbody">
+          {porDefinir ? (
+            <>
+              <div className="sysnote" role="status" style={{ background: 'var(--ok-bg)', color: 'var(--green-deep)' }} data-testid="cambiar-entrega-por-definir-hecho"><span>{porDefinir}</span></div>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 16 }}><button className="btn" type="button" onClick={onClose}>Listo</button></div>
+            </>
+          ) : <>
           {actual && <div className="sysnote" style={{ marginBottom: 12 }} data-testid="cambiar-entrega-actual"><span>Ahora: <b>{actual.texto}</b>{promesaDe(actual) ? ` · ${promesaDe(actual)}` : ''}</span></div>}
           <Selector subtotal={subtotal} cp={dom?.cp ?? null} piezas={piezas} destino={{ ciudad: dom?.city, estado: dom?.state }} value={entrega} onChange={(e, o) => { setEntrega(e); setOps(o); setErr(null) }} />
           {paqBus && <div style={{ marginTop: 10 }}><DestinoTerminalForm paqueteria={paqBus} value={terminal} onChange={(t) => { setTerminal(t); setErr(null) }} cargarCiudades={cargarCiudades} testId="cambiar-entrega-terminal" /></div>}
@@ -104,6 +122,11 @@ export function ModalCambiarEntrega({ order, cambiar = cambiarEntregaPedido, sel
             <button className="btn ghost" type="button" onClick={onClose}>Cancelar</button>
             <button className="btn" type="button" disabled={busy || !listo} onClick={() => void guardar()} data-testid="cambiar-entrega-guardar">{busy ? 'Guardando…' : 'Guardar entrega'}</button>
           </div>
+          <div className="sysnote" style={{ marginTop: 16, alignItems: 'center', flexWrap: 'wrap', gap: 10 }} data-testid="cambiar-entrega-por-definir">
+            <span style={{ flex: 1, minWidth: 200 }}><b>¿Aún no se sabe?</b> Déjalo con envío por definir: no sale de Almacén hasta que confirmes fecha, domicilio y quién recibe.</span>
+            <button className="btn ghost sm" type="button" disabled={busy} onClick={() => void dejarPorDefinir()} data-testid="cambiar-entrega-por-definir-btn">Dejar por definir</button>
+          </div>
+          </>}
         </div>
       </div>
     </div>

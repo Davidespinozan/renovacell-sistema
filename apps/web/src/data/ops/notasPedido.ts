@@ -105,3 +105,6 @@ export function resumirNotas(lista: NotaPedido[]): Record<string, ResumenNotas> 
   }
   return m
 }
+
+/** ENVÍO POR DEFINIR (16 dic 2026, Toño) · la nota que detiene el pedido hasta que el vendedor confirme la entrega. */
+export const TEXTO_POR_DEFINIR = 'Envío por definir: el vendedor confirma fecha, domicilio y quién recibe antes de que salga. No mandar todavía.'

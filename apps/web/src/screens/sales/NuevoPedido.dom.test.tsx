@@ -52,7 +52,7 @@ vi.mock('../../app/FiscalFields', () => ({
   FiscalSummary: ({ value }: { value: FiscalProfile }) => <div data-testid="resumen-fiscal">{value.rfc} {value.razon_social}</div>,
 }))
 const notas = vi.hoisted(() => ({ v: [] as unknown[][] }))
-vi.mock('../../data/ops/notasPedido', () => ({ agregarNota: async (...a: unknown[]) => { notas.v.push(a); return { ok: true, data: {} } } }))
+vi.mock('../../data/ops/notasPedido', () => ({ TEXTO_POR_DEFINIR: 'Envío por definir: prueba', agregarNota: async (...a: unknown[]) => { notas.v.push(a); return { ok: true, data: {} } } }))
 import { NuevoPedido, TEXTO_POR_DEFINIR } from './NuevoPedido'
 
 const CLIENTE = { id: '11111111-1111-4111-8111-111111111111', name: 'Ana Prueba', phone: null }

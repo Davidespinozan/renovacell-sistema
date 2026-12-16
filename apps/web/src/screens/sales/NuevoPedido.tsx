@@ -18,7 +18,8 @@ import { FiscalDelExpediente } from '../../app/FiscalDelExpediente'
 import { emptyFiscalProfile, isFiscalProfileComplete, normalizeFiscalProfile, type FiscalProfile } from '../../data/ops/fiscal'
 import { useProducts, isActiveProduct } from '../../data/hooks/useProducts'
 import { useApartados, restarApartados, leerApartados } from '../../data/ops/apartados'   // APARTADO (16 dic 2026)
-import { agregarNota } from '../../data/ops/notasPedido'   // ENVÍO POR DEFINIR (16 dic 2026)
+import { agregarNota, TEXTO_POR_DEFINIR } from '../../data/ops/notasPedido'
+export { TEXTO_POR_DEFINIR }   // ENVÍO POR DEFINIR (16 dic 2026)
 import { useLots } from '../../data/hooks/useLots'
 import { useOrders } from '../../data/hooks/useOrders'
 import { useReglasPrecio } from '../../data/hooks/useReglasPrecio'   // PROMO-1 · volumen + promociones vigentes
@@ -67,8 +68,6 @@ const huellaDe = (s: Solicitud) => JSON.stringify([
 
 // Levantar pedido "a nombre de" un DOCTOR (portal/legacy) o un CUSTOMER comercial (sin Auth).
 // Exactamente uno de doctor|customer. Customer-only ⇒ doctor_id NULL + customer_id + snapshot.
-export const TEXTO_POR_DEFINIR = 'Envío por definir: el vendedor confirma fecha, domicilio y quién recibe antes de que salga. No mandar todavía.'
-
 export function NuevoPedido({ doctor, customer, placedBy, onClose, initialCart, onCreado, acoplado = false, oculto = false, borradorDe }: {
   /** COTIZACIÓN → PEDIDO (5 dic 2026, Roberto): id de la cotización; los cambios se guardan como borrador de esa cotización
    *  para que al cerrar y volver a abrir no regrese a lo original. */
