@@ -20,13 +20,14 @@ describe('Cambiar quién recibe', () => {
     const guardar = screen.getByTestId('cr-guardar') as HTMLButtonElement
     expect((screen.getByTestId('cr-recibe') as HTMLInputElement).value).toBe('Miriam Yuridia Segura Rodríguez')
     fireEvent.click(screen.getByTestId('cr-otra'))
-    expect((screen.getByTestId('cr-recibe') as HTMLInputElement).value).toBe('Miriam Yuridia Segura Rodríguez y/o ')
-    fireEvent.change(screen.getByTestId('cr-recibe'), { target: { value: 'Miriam Segura y/o Blanca Rodríguez' } })
+    fireEvent.change(screen.getByTestId('cr-recibe'), { target: { value: 'Miriam Segura' } })
+    fireEvent.change(screen.getByTestId('cr-otra-nombre'), { target: { value: 'Blanca Rodríguez' } })
+    fireEvent.change(screen.getByTestId('cr-otra-tel'), { target: { value: '6671112233' } })
     expect(guardar.disabled).toBe(true)
     fireEvent.change(screen.getByTestId('cr-motivo'), { target: { value: 'lo pidió el cliente' } })
     expect(guardar.disabled).toBe(false)
     fireEvent.click(guardar)
-    await waitFor(() => expect(cambiar).toHaveBeenCalledWith('o1', 'Miriam Segura y/o Blanca Rodríguez', '+52 656 358 1226', 'lo pidió el cliente'))
+    await waitFor(() => expect(cambiar).toHaveBeenCalledWith('o1', 'Miriam Segura y/o Blanca Rodríguez', '+52 656 358 1226 / 6671112233', 'lo pidió el cliente'))
     expect((await screen.findByTestId('cambiar-recibe-hecho')).textContent).toMatch(/Miriam Segura/)
   })
   it('paquetería de un solo paquete: también cambia el domicilio (Roberto, 16 dic)', async () => {

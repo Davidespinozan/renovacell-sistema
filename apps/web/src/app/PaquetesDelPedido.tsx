@@ -101,9 +101,30 @@ const MOTIVOS = ['Lo pidió el cliente', 'Corrección de captura']
 const chip = (on: boolean): React.CSSProperties => ({ padding: '6px 12px', borderRadius: 999, border: '1px solid ' + (on ? 'var(--green-deep, #0f5132)' : 'var(--line)'), background: on ? 'var(--ok-bg, #e8f3ec)' : 'var(--cp-surface, #fff)', color: on ? 'var(--green-deep, #0f5132)' : 'var(--ink-2)', fontWeight: on ? 700 : 500, fontSize: 12.5, cursor: 'pointer', fontFamily: 'inherit' })
 const CAMPOS: Array<[string, string, string]> = [['line1', 'Calle y número', 'Ej. Av. Tecnológico 1770 (sucursal DHL)'], ['colonia', 'Colonia', ''], ['cp', 'Código postal', '5 dígitos'], ['city', 'Ciudad o municipio', ''], ['state', 'Estado', ''], ['refs', 'Referencias', '']]
 
+/** OTRA PERSONA QUE RECIBE (16 dic 2026, Toño: «le picamos pero no está habilitado para agregar otros contactos y
+ *  teléfonos»). Antes el botón solo pegaba « y/o » al nombre y parecía que no hacía nada. Ahora abre su propio nombre y
+ *  teléfono; al guardar se juntan: «Ana y/o Luis» y «tel1 / tel2». */
+export type Otra = { nombre: string; tel: string }
+export const juntarRecibe = (recibe: string, otra: Otra | null): string => [recibe.trim(), otra?.nombre.trim()].filter(Boolean).join(' y/o ')
+export const juntarTel = (tel: string, otra: Otra | null): string => [tel.trim(), otra?.tel.trim()].filter(Boolean).join(' / ')
+export function OtraPersona({ value, onChange, prefijo }: { value: Otra | null; onChange: (v: Otra | null) => void; prefijo: string }) {
+  if (!value) return <div style={{ marginTop: 8 }}><button type="button" style={chip(false)} onClick={() => onChange({ nombre: '', tel: '' })} data-testid={`${prefijo}-otra`}>+ Agregar otra persona que puede recibir</button></div>
+  return (
+    <div style={{ marginTop: 10, padding: 10, border: '1px solid var(--line)', borderRadius: 12 }} data-testid={`${prefijo}-otra-campos`}>
+      <label className="mod-lbl" htmlFor={`${prefijo}-otra-nombre`} style={{ marginTop: 0 }}>Otra persona que puede recibir</label>
+      <input id={`${prefijo}-otra-nombre`} className="mod-input" autoFocus value={value.nombre} maxLength={100} onChange={(e) => onChange({ ...value, nombre: e.target.value })} placeholder="Nombre como en su identificación" data-testid={`${prefijo}-otra-nombre`} />
+      <label className="mod-lbl" htmlFor={`${prefijo}-otra-tel`}>Su teléfono (opcional)</label>
+      <input id={`${prefijo}-otra-tel`} className="mod-input" value={value.tel} maxLength={20} inputMode="tel" onChange={(e) => onChange({ ...value, tel: e.target.value })} data-testid={`${prefijo}-otra-tel`} />
+      <button type="button" className="btn ghost sm" style={{ marginTop: 8 }} onClick={() => onChange(null)}>Quitar</button>
+    </div>
+  )
+}
+
 export function ModalCambiarPaquete({ o, p, total, cambiar = cambiarPaquete, onClose, onHecho }: { o: OrderWithItems; p: Paquete; total: number; cambiar?: CambiarPaqueteFn; onClose: () => void; onHecho: (t: string) => void }) {
   const [recibe, setRecibe] = useState(p.recibeGuardado || p.nombre)
   const [tel, setTel] = useState(p.tel ?? '')
+  const [otra, setOtra] = useState<Otra | null>(null)
+  const recibeFinal = juntarRecibe(recibe, otra); const telFinal = juntarTel(tel, otra)
   const base = { line1: p.address?.line1 ?? '', colonia: p.address?.colonia ?? '', cp: p.address?.cp ?? '', city: p.address?.city ?? '', state: p.address?.state ?? '', refs: p.address?.refs ?? '' }
   const [dir, setDir] = useState<Record<string, string>>(base)
   const [conDomicilio, setConDomicilio] = useState(false)
@@ -113,17 +134,17 @@ export function ModalCambiarPaquete({ o, p, total, cambiar = cambiarPaquete, onC
   const ocurre = dir.refs.startsWith(OCURRE)
   const marcarOcurre = () => { setConDomicilio(true); setDir((d) => ({ ...d, refs: d.refs.startsWith(OCURRE) ? d.refs : [OCURRE, d.refs.trim()].filter(Boolean).join(' · ') })) }
   const cambioDir = conDomicilio && Object.keys(base).some((k) => (dir[k] ?? '').trim() !== (base[k as keyof typeof base] ?? '').trim())
-  const cambio = recibe.trim() !== (p.recibeGuardado || p.nombre) || tel.trim() !== (p.tel ?? '').trim() || cambioDir
+  const cambio = recibeFinal !== (p.recibeGuardado || p.nombre) || telFinal !== (p.tel ?? '').trim() || cambioDir
   const dirOk = !cambioDir || (dir.line1.trim().length >= 3 && /^\d{5}$/.test(dir.cp.trim()))
-  const listo = recibe.trim().length >= 3 && motivo.trim().length >= 5 && cambio && dirOk
+  const listo = recibe.trim().length >= 3 && motivo.trim().length >= 5 && cambio && dirOk && telFinal.length <= 40
   const guardar = async () => {
     if (!listo || busy) return
     setBusy(true); setErr('')
     const address = cambioDir ? Object.fromEntries(Object.entries(dir).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v)) : null
-    const r = await cambiar(o.id, p.n - 1, recibe.trim(), tel.trim() || null, address, motivo.trim())
+    const r = await cambiar(o.id, p.n - 1, recibeFinal, telFinal || null, address, motivo.trim())
     setBusy(false)
     if (!r.ok) { setErr(r.error); return }
-    onHecho(`${o.external_ref ?? 'Pedido'}${total > 1 ? ` · paquete ${p.n}` : ''}: ahora recibe ${recibe.trim()}${cambioDir ? ' en el domicilio nuevo' : ''}. Almacén lo ve en el pedido.`)
+    onHecho(`${o.external_ref ?? 'Pedido'}${total > 1 ? ` · paquete ${p.n}` : ''}: ahora recibe ${recibeFinal}${cambioDir ? ' en el domicilio nuevo' : ''}. Almacén lo ve en el pedido.`)
   }
   return (
     <div className="overlay" onClick={busy ? undefined : onClose} style={{ zIndex: 60 }}>
@@ -139,9 +160,9 @@ export function ModalCambiarPaquete({ o, p, total, cambiar = cambiarPaquete, onC
           </div>
           <label className="mod-lbl" htmlFor="cp-recibe">Quién recibe este paquete</label>
           <input id="cp-recibe" className="mod-input" value={recibe} maxLength={200} onChange={(e) => setRecibe(e.target.value)} data-testid="cp-recibe" />
-          <div style={{ marginTop: 8 }}><button type="button" style={chip(false)} onClick={() => setRecibe((r) => (/\by\/o\s*$/i.test(r.trim()) ? r : `${r.trim()} y/o `))}>+ Agregar otra persona (y/o)</button></div>
           <label className="mod-lbl" htmlFor="cp-tel">Teléfono de quien recibe</label>
           <input id="cp-tel" className="mod-input" value={tel} maxLength={40} inputMode="tel" onChange={(e) => setTel(e.target.value)} data-testid="cp-tel" />
+          <OtraPersona value={otra} onChange={setOtra} prefijo="cp" />
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 14 }}>
             <button type="button" style={chip(ocurre)} onClick={marcarOcurre} data-testid="cp-ocurre">Es Ocurre DHL (lo recoge en sucursal)</button>
             <button type="button" style={chip(conDomicilio)} onClick={() => setConDomicilio((v) => !v)} data-testid="cp-domicilio">Cambiar el domicilio</button>

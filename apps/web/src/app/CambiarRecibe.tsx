@@ -11,7 +11,7 @@ import type { OrderWithItems } from '../data/hooks/useOrders'
 import { clienteDePedido } from '../data/mock/profiles'
 import { entregaDelPedido } from '../data/ops/entrega'
 import { extrasDe } from '../data/ops/enviosExtra'
-import { ModalCambiarPaquete, paquetePrincipal, cambiarPaquete, type CambiarPaqueteFn } from './PaquetesDelPedido'
+import { ModalCambiarPaquete, paquetePrincipal, cambiarPaquete, OtraPersona, juntarRecibe, juntarTel, type CambiarPaqueteFn, type Otra } from './PaquetesDelPedido'
 
 type Dir = { contact?: string | null; recibe?: string | null; phone?: string | null; tipo?: string | null; line1?: string | null }
 export type CambiarRecibeFn = (orderId: string, recibe: string, telefono: string | null, motivo: string) => Promise<{ ok: true; folio: string | null } | { ok: false; error: string }>
@@ -70,19 +70,20 @@ export function ModalCambiarRecibe({ order, cambiar = cambiarRecibe, onClose, on
   const hoy = guardado || cliente
   const [recibe, setRecibe] = useState(hoy)
   const [tel, setTel] = useState(d?.phone ?? '')
+  const [otra, setOtra] = useState<Otra | null>(null)
+  const recibeFinal = juntarRecibe(recibe, otra); const telFinal = juntarTel(tel, otra)
   const [motivo, setMotivo] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
-  const cambio = recibe.trim() !== guardado || tel.trim() !== (d?.phone ?? '').trim()
-  const listo = recibe.trim().length >= 3 && motivo.trim().length >= 5 && cambio
-  const otraPersona = () => setRecibe((r) => (/\by\/o\s*$/i.test(r.trim()) ? r : `${r.trim()} y/o `))
+  const cambio = recibeFinal !== guardado || telFinal !== (d?.phone ?? '').trim()
+  const listo = recibe.trim().length >= 3 && motivo.trim().length >= 5 && cambio && telFinal.length <= 40
   const guardar = async () => {
     if (!listo || busy) return
     setBusy(true); setErr('')
-    const r = await cambiar(order.id, recibe.trim(), tel.trim() || null, motivo.trim())
+    const r = await cambiar(order.id, recibeFinal, telFinal || null, motivo.trim())
     setBusy(false)
     if (!r.ok) { setErr(r.error); return }
-    onHecho(`${r.folio ?? 'Pedido'}: ahora recibe ${recibe.trim()}. Almacén lo ve en el pedido.`)
+    onHecho(`${r.folio ?? 'Pedido'}: ahora recibe ${recibeFinal}. Almacén lo ve en el pedido.`)
   }
   return (
     <div className="overlay" onClick={busy ? undefined : onClose} style={{ zIndex: 60 }}>
@@ -98,9 +99,9 @@ export function ModalCambiarRecibe({ order, cambiar = cambiarRecibe, onClose, on
           </div>
           <label className="mod-lbl" htmlFor="cr-recibe">Quién recibe</label>
           <input id="cr-recibe" className="mod-input" value={recibe} maxLength={200} onChange={(e) => setRecibe(e.target.value)} placeholder="Nombre de quien recibe" data-testid="cr-recibe" />
-          <div style={{ marginTop: 8 }}><button type="button" style={chip(false)} onClick={otraPersona} data-testid="cr-otra">+ Agregar otra persona (y/o)</button></div>
           <label className="mod-lbl" htmlFor="cr-tel">Teléfono de quien recibe</label>
           <input id="cr-tel" className="mod-input" value={tel} maxLength={40} onChange={(e) => setTel(e.target.value)} inputMode="tel" data-testid="cr-tel" />
+          <OtraPersona value={otra} onChange={setOtra} prefijo="cr" />
           <label className="mod-lbl" htmlFor="cr-motivo">¿Por qué se cambia?</label>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
             {MOTIVOS_RAPIDOS.map((m) => <button key={m} type="button" style={chip(motivo === m)} onClick={() => setMotivo(m)}>{m}</button>)}
