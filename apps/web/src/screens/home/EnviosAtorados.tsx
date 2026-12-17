@@ -3,7 +3,8 @@
 import React from 'react'
 import { capitalizarNombre } from '../../lib/nombres'
 import { fmtDate } from '../../lib/format'
-import { rastreoUrl } from '../warehouse/HoyAlmacen'
+import { RastreoEnvio } from '../../app/RastreoEnvio'
+import { leerRastreo } from '../../data/shipping/rastreo'
 import { ETIQUETA_ATORADO, useEnviosAtorados } from '../../data/ops/enviosAtorados'
 import { ListaInicio, Seccion } from './primitives'
 
@@ -14,7 +15,7 @@ export function EnviosAtorados({ equipo = false }: { equipo?: boolean }) {
     <Seccion titulo={equipo ? 'Envíos atorados del equipo' : 'Tus envíos atorados'} nivel="atencion" conteo={lista.length} id="envios-atorados">
       <ListaInicio testid="envios-atorados">
         {lista.map((e, i) => {
-          const url = rastreoUrl({ carrier: e.paqueteria, tracking_number: e.guia })
+          const rastreo = leerRastreo(e.seguimiento)   // 16 dic 2026 (Toño): el estado de la paquetería aquí mismo
           return (
             <div key={`${e.order_id}-${e.guia ?? i}`} className="taskrow" data-testid="envio-atorado">
               <span className="taskrow-tx">
@@ -25,10 +26,12 @@ export function EnviosAtorados({ equipo = false }: { equipo?: boolean }) {
                   {equipo && e.vendedor ? ` · ${capitalizarNombre(e.vendedor)}` : ''}
                 </span>
                 <span className="taskrow-d">{e.motivo}{e.desde && e.tipo !== 'vencido' ? ` · desde ${fmtDate(e.desde)}` : ''}</span>
+                {rastreo
+                  ? <span className="rastreo-linea" style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', marginTop: 4 }} data-testid="envio-atorado-rastreo"><RastreoEnvio rastreo={rastreo} cargando={false} enLinea /></span>
+                  : e.guia ? <span className="taskrow-d" data-testid="envio-atorado-sin-rastreo">La paquetería aún no reporta movimientos de esta guía.</span> : null}
               </span>
               <span style={{ display: 'inline-flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end', alignItems: 'center' }}>
                 <span className="pill p-warn">{ETIQUETA_ATORADO[e.tipo]}</span>
-                {url && <a className="btn sm ghost" href={url} target="_blank" rel="noopener noreferrer" data-testid="envio-atorado-rastrear">Rastrear</a>}
               </span>
             </div>
           )

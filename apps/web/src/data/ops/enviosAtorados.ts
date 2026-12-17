@@ -7,6 +7,8 @@ export type TipoAtorado = 'retraso' | 'incidencia' | 'vencido' | 'sin_salir'
 export interface EnvioAtorado {
   order_id: string; folio: string | null; tipo: TipoAtorado; motivo: string; desde: string | null
   paqueteria: string | null; guia: string | null; cliente: string | null; telefono: string | null; vendedor: string | null
+  /** 16 dic 2026 (Toño): el rastreo guardado de la guía, en la forma que lee leerRastreo. */
+  seguimiento?: unknown
 }
 
 export async function leerEnviosAtorados(): Promise<{ lista: EnvioAtorado[]; error: string | null }> {

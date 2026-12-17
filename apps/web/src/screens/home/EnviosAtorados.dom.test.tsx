@@ -20,12 +20,14 @@ describe('EnviosAtorados', () => {
   })
   it('lista con motivo, guía, rastreo y vendedor solo para el equipo', () => {
     lista.v = [{ order_id: 'o1', folio: 'S000001', tipo: 'vencido', motivo: 'Ya pasó su fecha estimada (15/12) y no se ha entregado', desde: null,
-      paqueteria: 'DHL (T1)', guia: '1234567890', cliente: 'ANA RUIZ', telefono: null, vendedor: 'Pedro Prueba' }]
+      paqueteria: 'DHL (T1)', guia: '1234567890', cliente: 'ANA RUIZ', telefono: null, vendedor: 'Pedro Prueba',
+      seguimiento: { rastreo: { estado: 'en_reparto', descripcion: 'Sale a entrega', synced_at: '2026-12-16T20:00:00Z' }, eventos: [{ ocurrido_at: '2026-12-16T18:00:00Z', codigo: 'OD', descripcion: 'Sale a entrega', lugar: 'Durango' }] } }]
     render(<EnviosAtorados equipo />)
     expect(screen.getByText('Envíos atorados del equipo')).toBeTruthy()
     expect(screen.getByTestId('envio-atorado').textContent).toContain('guía 1234567890')
     expect(screen.getByTestId('envio-atorado').textContent).toContain('Pedro Prueba')
-    expect(screen.getByTestId('envio-atorado-rastrear').getAttribute('href')).toContain('dhl.com')
+    expect(screen.getByTestId('rastreo-estado').textContent).toContain('En reparto')
+    expect(screen.getByTestId('rastreo-ver-historial')).toBeTruthy()
     cleanup(); render(<EnviosAtorados />)
     expect(screen.getByText('Tus envíos atorados')).toBeTruthy()
     expect(screen.getByTestId('envio-atorado').textContent).not.toContain('Pedro Prueba')
