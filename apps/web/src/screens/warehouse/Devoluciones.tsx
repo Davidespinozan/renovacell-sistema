@@ -22,7 +22,7 @@ import { Vacio, Cargando } from '../../app/EmptyState'
 import { aInterno, aVista, cantidadVista, esMediaCaja } from '../../lib/cajas'
 import { TrazaCambios, BotonCambioProducto, alRegistrarCambio } from '../../app/CambiosPedido'
 import { cambios as clienteCambios, cambiosPorRecibir, piezasDelCambioPorLote, type CambioRegistrado } from '../../data/ops/cambios'
-import { fmtDate } from '../../lib/format'
+import { fmtDate, money } from '../../lib/format'
 
 const fld: React.CSSProperties = { width: '100%', padding: '9px 11px', border: '1px solid var(--line)', borderRadius: 14, fontFamily: 'inherit', fontSize: 14, outline: 'none', backgroundColor: 'var(--cp-surface)' }
 const errBox: React.CSSProperties = { background: 'var(--danger-bg)', borderColor: 'var(--danger-line)', color: 'var(--danger)', marginTop: 10 }
@@ -209,7 +209,10 @@ function RecibirDevolucion({ names, pedir, cambiosPendientes = [] }: { names: Re
     setBusy(false)
     if (!r.ok) { setErr(r.error); return }
     renew()
-    setDone(`Devolución de ${order.external_ref} registrada${cambio ? ' y ligada a su cambio de producto' : ''}. Decide en «Destino de devoluciones» si regresa a venta o va a merma.`)
+    // 16 dic 2026: si el pedido no estaba pagado ni facturado, el servidor le quitó al cliente lo que regresó.
+    const aj = (r.data as { ajuste?: { ajustado?: boolean; quitado?: number; total?: number } | null }).ajuste
+    const dinero = aj?.ajustado ? ` Al pedido se le quitó ${money(Number(aj.quitado ?? 0))}; ahora el total es ${money(Number(aj.total ?? 0))}.` : ''
+    setDone(`Devolución de ${order.external_ref} registrada${cambio ? ' y ligada a su cambio de producto' : ''}.${dinero} Decide en «Destino de devoluciones» si regresa a venta o va a merma.`)
     setUltimo(order); setOrder(null); setCambio(null); setRows(null); setFolio(''); setNotes('')
   }
 
