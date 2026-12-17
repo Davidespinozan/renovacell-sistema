@@ -76,7 +76,7 @@ export function CorregirFormaCobro({ entryId, monto, formaActual, onListo, onCer
   const lbl: React.CSSProperties = { display: 'block', fontSize: 11, fontWeight: 700, letterSpacing: '.04em', textTransform: 'uppercase', color: 'var(--ink-3)', marginTop: 14, marginBottom: 6 }
 
   return (
-    <div className="overlay" onClick={busy ? undefined : onCerrar} style={{ zIndex: 60 }}>
+    <div className="overlay" onClick={busy ? undefined : onCerrar} style={{ zIndex: 110 }}>
       <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 480 }} data-testid="corregir-forma-cobro">
         <div className="mhead">
           <div>

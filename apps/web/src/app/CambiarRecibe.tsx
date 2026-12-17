@@ -86,7 +86,7 @@ export function ModalCambiarRecibe({ order, cambiar = cambiarRecibe, onClose, on
     onHecho(`${r.folio ?? 'Pedido'}: ahora recibe ${recibeFinal}. Almacén lo ve en el pedido.`)
   }
   return (
-    <div className="overlay" onClick={busy ? undefined : onClose} style={{ zIndex: 60 }}>
+    <div className="overlay" onClick={busy ? undefined : onClose} style={{ zIndex: 110 }}>
       <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 480 }} data-testid="cambiar-recibe">
         <div className="mhead">
           <div><h3>Cambiar quién recibe</h3><div className="ms">{order.external_ref ?? ''}</div></div>

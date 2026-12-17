@@ -50,7 +50,7 @@ export function CorregirFactura({ docId, onListo, onCerrar, cliente = clientePor
 
   const cerrar = busy ? undefined : onCerrar
   const marco = (body: React.ReactNode) => (
-    <div className="overlay" onClick={cerrar} style={{ zIndex: 60 }}>
+    <div className="overlay" onClick={cerrar} style={{ zIndex: 110 }}>
       <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 560 }} data-testid="corregir-factura">
         <div className="mhead">
           <div>

@@ -818,7 +818,7 @@ export function BillDetail({ order, productsById, clientName, clientEmail = '', 
             </section>
           )}
           {showCancel && (
-            <div className="overlay" onClick={() => { if (!canceling) setShowCancel(false) }} style={{ zIndex: 60 }}>
+            <div className="overlay" onClick={() => { if (!canceling) setShowCancel(false) }} style={{ zIndex: 110 }}>
               <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 460 }}>
                 <div className="mhead">
                   <h3>Cancelar CFDI</h3>

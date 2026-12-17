@@ -142,7 +142,7 @@ export function VentanaFacturar({ orderId, folio, onClose, onCambio, llave = lla
   const puedeGenerar = !!v && v.estado === 'solicitada' && !cambiando && auto && v.pagado && !pideTarjeta && v.timbrado !== 'equipo' && v.timbrado !== 'limite'
   const aviso: React.CSSProperties = { padding: '12px 14px', borderRadius: 12, background: 'var(--ok-bg)', fontSize: 14, lineHeight: 1.5, display: 'grid', gap: 6 }
   return (
-    <div className="overlay" onClick={ocupado ? undefined : onClose} style={{ zIndex: 60 }}>
+    <div className="overlay" onClick={ocupado ? undefined : onClose} style={{ zIndex: 110 }}>
       <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 560 }} data-testid="ventana-facturar" role="dialog" aria-label="Facturar pedido">
         <div className="mhead">
           <div><h3>Facturar pedido</h3><div className="ms">{folio ?? v?.folio ?? ''}</div></div>

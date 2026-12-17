@@ -147,7 +147,7 @@ export function ModalCambiarPaquete({ o, p, total, cambiar = cambiarPaquete, onC
     onHecho(`${o.external_ref ?? 'Pedido'}${total > 1 ? ` · paquete ${p.n}` : ''}: ahora recibe ${recibeFinal}${cambioDir ? ' en el domicilio nuevo' : ''}. Almacén lo ve en el pedido.`)
   }
   return (
-    <div className="overlay" onClick={busy ? undefined : onClose} style={{ zIndex: 60 }}>
+    <div className="overlay" onClick={busy ? undefined : onClose} style={{ zIndex: 110 }}>
       <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 520 }} data-testid="cambiar-paquete">
         <div className="mhead">
           <div><h3>{total > 1 ? `Paquete ${p.n} de ${total}` : 'Cambiar quién recibe o domicilio'}</h3><div className="ms">{o.external_ref ?? ''} · {p.paqueteria}{p.lugar ? ` · ${p.lugar}` : ''}</div></div>
