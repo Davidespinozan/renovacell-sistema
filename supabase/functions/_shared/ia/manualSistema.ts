@@ -144,6 +144,6 @@ Los botones de un pedido están en su detalle: Ventas lo abre en «Mis ventas»;
 ## Configuración (solo Dirección)
 - «Configuración» → «Aviso para el asistente»: un aviso que la IA dice mientras dure (por ejemplo, sucursal en remodelación); manda sobre dirección y horario. Con fecha de fin opcional.
 - «Configuración» → «Regla de entrega»: corte, fletes, montos de envío gratis, C.P. locales, días de chofer y paquetería, dónde se recoge.
-- «Configuración» → «Horario y reparto»: horario de atención, alertas por espera y reparto de conversaciones sin vendedor. «Equipo» → «Carteras»: cuántos clientes tiene cada vendedor, los clientes sin vendedor y pasar la cartera completa de un vendedor a otro. «Equipo» → «Personas»: altas, roles y permisos del equipo.
+- «Configuración» → «Horario y reparto»: horario de atención, alertas por espera y reparto de conversaciones sin vendedor. «Equipo» → «Carteras»: cuántos clientes tiene cada vendedor, los clientes sin vendedor y pasar la cartera completa de un vendedor a otro. El reparto parejo de clientes sin vendedor es solo entre los vendedores de Ventas; a Dirección (el dueño) no le caen clientes al azar: solo los que se le asignan a mano. «Equipo» → «Personas»: altas, roles y permisos del equipo.
 - «Configuración» → «Bitácora»: quién hizo qué.
 `

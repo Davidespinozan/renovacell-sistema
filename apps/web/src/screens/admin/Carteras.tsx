@@ -32,7 +32,7 @@ function Pasar({ titulo, explica, cuantos, destinos, permitirReparto, onCerrar, 
         <label style={{ display: 'grid', gap: 4, fontSize: 13 }}>¿A quién?
           <select value={a} onChange={(e) => setA(e.target.value)} data-testid="cartera-pasar-a">
             {!permitirReparto && <option value="">Elige vendedor…</option>}
-            {permitirReparto && <option value="__parejo__">Repartirlos parejo entre quienes reciben clientes nuevos</option>}
+            {permitirReparto && <option value="__parejo__">Repartirlos parejo entre los vendedores de Ventas</option>}
             {destinos.map((v) => <option key={v.id} value={v.id}>{v.nombre}</option>)}
           </select>
         </label>
@@ -107,7 +107,7 @@ export function Carteras() {
       )}
       {pasando === 'sin' && res && (
         <Pasar titulo="Asignar clientes sin vendedor" cuantos={res.sin_vendedor} destinos={destinos()} permitirReparto
-          explica={`${n(res.sin_vendedor)} clientes activos no tienen vendedor. Puedes dárselos a una persona o repartirlos parejo entre quienes reciben clientes nuevos.`}
+          explica={`${n(res.sin_vendedor)} clientes activos no tienen vendedor. Puedes dárselos a una persona o repartirlos parejo entre los vendedores de Ventas que reciben clientes nuevos. A Dirección no le toca reparto: solo los clientes que se le asignan a mano.`}
           onCerrar={() => setPasando(null)}
           onConfirmar={async (a, motivo) => {
             const { data, error: e } = await rpc('cartera_asignar_sin_vendedor', { p_a: a, p_motivo: motivo })
