@@ -48,6 +48,7 @@ import { NotasDelPedido } from '../../app/NotasDelPedido'
 import { AvisosDelPedido } from '../../app/AvisosDelPedido'
 import { BotonCambiarAEnvio } from '../../app/CambiarAEnvio'   // VENTA DE MOSTRADOR → ENVÍO (3 dic 2026)
 import { BotonPonerleCliente } from '../../app/PonerleCliente'   // 15 dic · mostrador sin nombre: ponerle cliente sin recapturar
+import { BotonRegistrarDevolucion } from '../warehouse/Devoluciones'   // 16 dic · Toño: devolución desde la venta
 import { BotonCambiarRecibe } from '../../app/CambiarRecibe'   // 14 dic · Roberto: otro nombre para recoger
 import { BotonCambiarEntrega } from '../../app/CambiarEntrega'   // 3 dic · cambiar entrega/fecha/horario
 import { BotonModificarPedido } from '../../app/ModificarPedido'   // MODIFICAR PEDIDO antes de salir de Almacén (27 nov 2026)   // AVISOS AL CLIENTE, a la vista (27 nov 2026)
@@ -485,7 +486,7 @@ function SaleDetail({ order, productsById, clientName, channel, dinero = null, o
         </div>
         <div className="mbody">
           {!soloLectura
-            ? <div className="vd2-acciones" data-testid="vd2-acciones"><BotonPonerleCliente order={order} /><BotonModificarPedido order={order} /><BotonCambiarEntrega order={order} /><BotonCambiarRecibe order={order} /><BotonCambiarAEnvio order={order} /><BotonFacturar order={order} /><BotonNotaVenta order={order} /></div>
+            ? <div className="vd2-acciones" data-testid="vd2-acciones"><BotonPonerleCliente order={order} /><BotonModificarPedido order={order} /><BotonCambiarEntrega order={order} /><BotonCambiarRecibe order={order} /><BotonCambiarAEnvio order={order} /><BotonRegistrarDevolucion order={order} role={role} /><BotonFacturar order={order} /><BotonNotaVenta order={order} /></div>
             : <div className="vd2-acciones"><BotonNotaVenta order={order} /></div>}
 
           <div className="vd2-resumen" data-testid="vd2-resumen">

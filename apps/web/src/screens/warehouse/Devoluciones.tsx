@@ -285,3 +285,31 @@ function RecibirDevolucion({ names, pedir, cambiosPendientes = [] }: { names: Re
     </div>
   )
 }
+
+/** REGISTRAR DEVOLUCIÓN DESDE LA VENTA (16 dic 2026, Toño: «no me da la opción de devolución»). Dirección y Almacén la
+ *  abren desde la ventana del pedido ya enviado o entregado; es el mismo registro de «Devoluciones», con el folio puesto. */
+export function BotonRegistrarDevolucion({ order, role }: { order: Pick<OrderWithItems, 'status' | 'external_ref'>; role: string | null | undefined }) {
+  const [abierto, setAbierto] = useState(false)
+  if (!['admin', 'warehouse'].includes(role ?? '') || !['shipped', 'delivered', 'fulfilled'].includes(order.status ?? '') || !order.external_ref) return null
+  return (
+    <>
+      <button type="button" className="btn ghost sm" onClick={() => setAbierto(true)} data-testid="registrar-devolucion-abrir"><Icon name="box" style={{ width: 13, height: 13 }} /> Registrar devolución</button>
+      {abierto && <VentanaDevolucion folio={order.external_ref} onClose={() => setAbierto(false)} />}
+    </>
+  )
+}
+function VentanaDevolucion({ folio, onClose }: { folio: string; onClose: () => void }) {
+  const names = useNames()
+  const listo = names.orders.some((o) => o.external_ref === folio)
+  return (
+    <div className="overlay" onClick={onClose} style={{ zIndex: 110 }}>
+      <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 620 }} data-testid="registrar-devolucion">
+        <div className="mhead">
+          <div><h3>Registrar devolución · {folio}</h3><div className="ms">Lo que regresó el cliente. Si el pedido no está pagado ni facturado, se le quita del total.</div></div>
+          <button className="mclose" type="button" aria-label="Cerrar" onClick={onClose}><Icon name="x" /></button>
+        </div>
+        <div className="mbody">{listo ? <RecibirDevolucion names={names} pedir={{ folio, n: 1 }} /> : <Cargando />}</div>
+      </div>
+    </div>
+  )
+}
