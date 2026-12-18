@@ -22,7 +22,7 @@ const live = makeLive<ProductSafe>(async () => {
     id: (r.id ?? '') as string,
     sku: r.sku ?? '',
     name: r.name ?? '',
-    line: (r.line as 'cosm' | 'prof') ?? 'cosm',
+    line: r.line ?? 'cosm',
     category: r.category ?? '',
     description: r.description ?? '',
     price: r.price,
@@ -42,6 +42,7 @@ const live = makeLive<ProductSafe>(async () => {
 export const subscribe = live.subscribe
 export const getSnapshot = live.getSnapshot
 export const ready = live.ready
+export const recargarProductos = () => live.reload()   // 18 dic 2026: tras mover productos de línea
 
 export interface ProductInput {
   name: string
@@ -49,7 +50,7 @@ export interface ProductInput {
   // COMERCIAL: no es, ni se convierte sola en, la clave de unidad del SAT.
   unit?: string | null
   sku: string
-  line: 'cosm' | 'prof'
+  line: string   // clave de product_lines (18 dic 2026: líneas editables)
   category: string
   description: string
   price: number | null
@@ -160,7 +161,7 @@ export async function deleteProduct(id: string): Promise<{ ok: boolean; error?: 
 }
 
 // ---- MIGRACIÓN: importación masiva del catálogo (Odoo → CSV) ----
-export interface ImportRow { sku: string; name: string; line: 'cosm' | 'prof'; category: string | null; price: number | null; cost: number | null }
+export interface ImportRow { sku: string; name: string; line: string; category: string | null; price: number | null; cost: number | null }
 // `rejected` guarda la fila que NO entró + el motivo, para poder "Descargar no importados"
 // (el cliente corrige ese CSV y lo reimporta). Es distinto de `skipped` (ya existía, ok).
 export interface RejectedRow { motivo: string; fila: Record<string, unknown> }

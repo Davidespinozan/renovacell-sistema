@@ -4,6 +4,7 @@
 // lote y costos. Todas siguen el mismo camino: pegar/subir CSV → PREVISUALIZAR →
 // confirmar. Y todas son IDEMPOTENTES: volver a correr el mismo archivo no
 // duplica, así se puede migrar por partes y reintentar tras corregir.
+import { useLineas, type Linea } from '../../data/ops/lineas'
 import React, { useState } from 'react'
 import { Upload, FileUp, Check, AlertTriangle, Table, Download } from 'lucide-react'
 import { PageHead } from '../../app/PageHead'
@@ -95,6 +96,14 @@ export const splitCsv = (l: string): string[] => {
 const norm = (h: string) => h.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
 
 // Índice de cada campo según el ENCABEZADO (por sinónimos). -1 si la columna no está.
+/** Línea del archivo → clave: por nombre o clave de las líneas actuales; si no coincide, la regla de antes (cosm/prof). */
+export function lineaDeTexto(lineas: Linea[], t: string): string {
+  const n = t.trim().toLowerCase()
+  const l = lineas.find((x) => x.clave === n || x.nombre.toLowerCase() === n)
+  if (l) return l.clave
+  return n.startsWith('cosm') || n.startsWith('home') ? 'cosm' : 'prof'
+}
+
 function columnIndex(headerLine: string, def: Def): Record<string, number> {
   const head = splitCsv(headerLine).map(norm)
   const idx: Record<string, number> = {}
@@ -132,6 +141,7 @@ function parse(text: string, def: Def): Record<string, string | number>[] {
 }
 
 export function Importar({ solo }: { solo?: Tipo } = {}) {
+  const lineas = useLineas()   // 18 dic 2026: la línea del archivo se reconoce por su nombre o su clave
   // ALMACÉN (19 nov 2026) · Alberto carga el inventario él mismo: con `solo` se ve únicamente ese tipo.
   const [tipo, setTipo] = useState<Tipo>(solo ?? 'catalogo')
   const [text, setText] = useState('')
@@ -173,7 +183,7 @@ export function Importar({ solo }: { solo?: Tipo } = {}) {
     if (tipo === 'catalogo') {
       const res = await importCatalog(rows.map((x) => ({
         sku: String(x.sku ?? ''), name: String(x.name ?? ''),
-        line: String(x.line ?? '').toLowerCase().startsWith('cosm') ? 'cosm' : 'prof',
+        line: lineaDeTexto(lineas, String(x.line ?? '')),
         category: String(x.category ?? '') || null,
         price: Number(x.price) || null, cost: Number(x.cost) || null,
       })))

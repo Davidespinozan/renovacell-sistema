@@ -2,6 +2,7 @@
 // INVENTARIO V2 (28 nov 2026, dueño: «inventario aún no está al nivel de lo demás»): cifras arriba que filtran, una fila
 // compacta por producto que se abre para ver sus lotes, y el inventario migrado de Odoo («POR CAPTURAR») con su botón
 // propio «Capturar lote» en vez de «Invalid Date». Las reglas (FEFO, física vs disponible, merma, ajuste) no cambian.
+import { useLineas, nombreLinea } from '../../data/ops/lineas'   // 18 dic 2026: líneas editables
 import { useApartados } from '../../data/ops/apartados'
 import { GuiaInventario } from '../../app/GuiaInventario'
 import { Vacio } from '../../app/EmptyState'
@@ -23,7 +24,7 @@ import { cantidadVista, esMediaCaja, numeroVista } from '../../lib/cajas'
 type MermaLot = { id: string; lot_code: string; quantity: number; producto?: string; unit?: string | null }
 
 type Filtro = 'todos' | 'capturar' | 'caducar' | 'caducado' | 'agotados'
-type Linea = 'todas' | 'prof' | 'cosm'
+type Linea = string   // 'todas' o la clave de una línea (18 dic 2026: líneas editables)
 export const esPorCapturar = (l: Pick<Lot, 'lot_code' | 'expiry_date'>) => /^por capturar/i.test(l.lot_code.trim()) || !l.expiry_date
 const vendible = (l: Lot) => (daysUntil(l.expiry_date) ?? 1) >= 0
 const porCaducar = (l: Lot) => { const d = daysUntil(l.expiry_date); return l.quantity > 0 && d != null && d >= 0 && d <= 120 }
@@ -39,6 +40,7 @@ export function Existencias() {
   const [q, setQ] = useState('')
   const [filtro, setFiltro] = useState<Filtro>('todos')
   const [linea, setLinea] = useState<Linea>('todas')
+  const lineasLista = useLineas()
   const [abiertos, setAbiertos] = useState<Set<string>>(new Set())
 
   // APARTADAS (18 dic 2026, Alberto: «que en inventario diga cuántas están apartadas»): piezas en pedidos vivos que todavía
@@ -77,7 +79,7 @@ export function Existencias() {
   const norm = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
   const t = norm(q.trim())
   const pasaTexto = (p: ProductSafe, ls: Lot[]) => !t || norm(p.name).includes(t) || ls.some((l) => norm(l.lot_code).includes(t))
-  const pasaLinea = (p: ProductSafe) => linea === 'todas' || (linea === 'prof' ? p.line === 'prof' : p.line !== 'prof')
+  const pasaLinea = (p: ProductSafe) => linea === 'todas' || (p.line ?? 'cosm') === linea
   const visibles = useMemo(() => groups.filter((g) => pasaTexto(g.product, g.lots) && pasaLinea(g.product) && (
     filtro === 'todos' ? true
       : filtro === 'capturar' ? g.lots.some((l) => l.quantity > 0 && esPorCapturar(l))
@@ -110,7 +112,7 @@ export function Existencias() {
         <div className="filters inv-filtros">
           <label className="searchbox"><Icon name="search" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar producto o lote" aria-label="Buscar producto o lote" data-testid="existencias-buscar" /></label>
           <div className="seg" role="group" aria-label="Línea">
-            {([['todas', 'Todas'], ['prof', 'Professional'], ['cosm', 'Home Care']] as const).map(([k, l]) => (
+            {([['todas', 'Todas'] as const, ...lineasLista.filter((x) => groups.some((g) => (g.product.line ?? 'cosm') === x.clave)).map((x) => [x.clave, x.nombre] as const)]).map(([k, l]) => (
               <button key={k} type="button" className={linea === k ? 'active' : ''} aria-pressed={linea === k} onClick={() => setLinea(k)}>{l}</button>
             ))}
           </div>
@@ -120,7 +122,7 @@ export function Existencias() {
             rows={groups.flatMap((g) => g.lots.map((l) => ({ producto: g.product.name, linea: g.product.line, lote: l.lot_code, caducidad: l.expiry_date, cantidad: l.quantity, ubicacion: l.location })))}
             columns={[
               { key: 'producto', label: 'Producto' },
-              { key: 'linea', label: 'Línea', format: (v) => (v === 'cosm' ? 'Home Care' : 'Professional') },
+              { key: 'linea', label: 'Línea', format: (v) => nombreLinea(lineasLista, v as string) },
               { key: 'lote', label: 'Lote' },
               { key: 'caducidad', label: 'Caducidad', format: (v) => (v ? fmtDate(v as string) : 'Por capturar') },
               { key: 'cantidad', label: 'Cantidad' },
@@ -145,7 +147,7 @@ export function Existencias() {
         <div className="inv-lista card" data-testid="inv-agotados">
           {agotadosVis.map((p) => (
             <div key={p.id} className="inv-row inv-row--cero">
-              <div className="inv-row-main"><div className="inv-row-nom">{p.name}</div><div className="inv-row-sub">{p.line === 'prof' ? 'Professional' : 'Home Care'} · sin existencia · entra al recibir una compra</div></div>
+              <div className="inv-row-main"><div className="inv-row-nom">{p.name}</div><div className="inv-row-sub">{nombreLinea(lineasLista, p.line)} · sin existencia · entra al recibir una compra</div></div>
               <div className="inv-row-tot"><b>0</b></div>
             </div>
           ))}
@@ -172,7 +174,7 @@ function ProductStock({ product, lots, apartadas = 0, abierto, onAlternar, onMer
   const disponible = lots.reduce((s, l) => s + (vendible(l) ? l.quantity : 0), 0)
   const caducado = fisica - disponible
   const libres = Math.max(0, disponible - apartadas)
-  const isProf = product.line === 'prof'
+  const lineasFila = useLineas()
   const mc = esMediaCaja(product)   // CAJAS-MEDIOS
   const pzas = (n: number) => (mc ? cantidadVista(product, n) : `${n} ${n === 1 ? 'pza' : 'pzas'}`)
   const conStock = lots.filter((l) => l.quantity > 0)
@@ -193,7 +195,7 @@ function ProductStock({ product, lots, apartadas = 0, abierto, onAlternar, onMer
           {/* 15 dic 2026 (David: «demasiado ruido»): sin etiquetas de colores en cada renglón; la línea y el aviso van en
               texto en el segundo renglón (el aviso en su color) y las piezas siempre en la misma columna. */}
           <div className="inv-row-nom">{product.name}</div>
-          <div className="inv-row-sub">{isProf ? 'Professional' : 'Home Care'} · {sub}</div>
+          <div className="inv-row-sub">{nombreLinea(lineasFila, product.line)} · {sub}</div>
         </div>
         <div className={'inv-row-tot' + (libres === 0 ? ' inv-row-tot--cero' : '')} title="Disponible para vender: lo del almacén (sin caducado) menos lo ya vendido que aún no sale"><b data-testid="inv-disponibles">{pzas(libres)} {libres === 1 ? 'disponible' : 'disponibles'}</b>{apartadas > 0 && <small className={'inv-row-apart' + (apartadas > disponible ? ' inv-row-apart--falta' : '')} data-testid="inv-apartadas">{numeroVista(product, apartadas)} ya {apartadas === 1 ? 'vendida' : 'vendidas'}, por salir{apartadas > disponible ? ` · ${apartadas - disponible === 1 ? 'falta' : 'faltan'} ${numeroVista(product, apartadas - disponible)}` : ''}</small>}{(apartadas > 0 || caducado > 0) && <small>{numeroVista(product, fisica)} en almacén{caducado > 0 ? ` (${numeroVista(product, caducado)} caducado)` : ''}</small>}</div>
         <span className="inv-chev" aria-hidden><Icon name="chevronRight" /></span>

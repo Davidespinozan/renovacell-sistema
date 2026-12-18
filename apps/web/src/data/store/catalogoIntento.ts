@@ -9,7 +9,7 @@ export const tomarRevisarPedido = (): boolean => { const r = revisar; revisar = 
 
 // TIENDA (16 dic 2026) · la cabecera de la tienda (buscador, categorías, carrito) le habla al Catálogo aunque ya esté
 // abierto: si hay un Catálogo montado lo recibe en vivo; si no, queda pendiente y lo toma al montarse.
-export interface IntentoCatalogo { busca?: string; cat?: string | null; linea?: 'all' | 'cosm' | 'prof'; promos?: boolean; carrito?: boolean
+export interface IntentoCatalogo { busca?: string; cat?: string | null; linea?: string; promos?: boolean; carrito?: boolean
   /** Abre la ficha de ese producto (id). */
   ficha?: string }
 const oyentes = new Set<(i: IntentoCatalogo) => void>()

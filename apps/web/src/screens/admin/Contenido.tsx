@@ -2,8 +2,12 @@
 // mil interfaces: el CATÁLOGO del Portal del Doctor (hoy, editable de punta a
 // punta) y la LANDING pública (siguiente paso, mismo editor). El acceso se da
 // con la capability "contenido" desde Equipo.
+import { useLineas, nombreLinea, moverALinea, type Linea } from '../../data/ops/lineas'   // 18 dic 2026 (Toño): líneas editables
+import { LineasProductoModal } from '../../app/LineasProducto'
+import { recargarProductos } from '../../data/store/productsStore'
 import { OtrosNombresProducto } from '../../app/OtrosNombresProducto'   // 18 dic 2026 (Toño): Linurase = toxina botulínica tipo A
 import React, { useEffect, useMemo, useState } from 'react'
+import { toast } from '../../app/Toast'
 import { avisar, confirmar } from '../../app/dialogos'   // CALIDAD VISUAL · diálogos del sistema
 import { Plus, X, Eye, EyeOff, Pencil, Trash2, RotateCcw } from 'lucide-react'
 import { money } from '../../lib/format'
@@ -58,10 +62,22 @@ function ProductsEditor() {
     if (!r.ok) void avisar(r.error ?? 'No se pudo eliminar.')
   }
 
-  const groups = useMemo(() => ({
-    cosm: data.filter((p) => p.line === 'cosm'),
-    prof: data.filter((p) => p.line === 'prof'),
-  }), [data])
+  // LÍNEAS EDITABLES (18 dic 2026, Toño): una sección por línea, en el orden que él elija; lo que tenga una línea que ya
+  // no existe aparece al final para reacomodarlo.
+  const lineas = useLineas()
+  const [verLineas, setVerLineas] = useState(false)
+  const groups = useMemo(() => {
+    const conocidas = new Set(lineas.map((l) => l.clave))
+    const secciones = lineas.map((l) => ({ clave: l.clave, titulo: l.nombre, items: data.filter((p) => (p.line ?? 'cosm') === l.clave) }))
+    const sueltos = data.filter((p) => !conocidas.has(p.line ?? 'cosm'))
+    return sueltos.length ? [...secciones, { clave: '_', titulo: 'Sin línea', items: sueltos }] : secciones
+  }, [data, lineas])
+  const moverUno = async (p: ProductSafe, linea: string) => {
+    const r = await moverALinea(linea, { ids: [p.id] })
+    if (!r.ok) { void avisar(r.error ?? 'No se pudo mover.'); return }
+    await recargarProductos()
+    toast(`${p.name} → ${nombreLinea(lineas, linea)}`)
+  }
 
   return (
     <div className="grid" style={{ gap: 16 }}>
@@ -70,16 +86,17 @@ function ProductsEditor() {
         <ExportButton name="catalogo" rows={data} style={{ marginLeft: 'auto', marginRight: 10 }} columns={[
           { key: 'sku', label: 'SKU' },
           { key: 'name', label: 'Nombre' },
-          { key: 'line', label: 'Línea', format: (v) => (v === 'cosm' ? 'Home Care' : 'Professional') },
+          { key: 'line', label: 'Línea', format: (v) => nombreLinea(lineas, v as string) },
           { key: 'category', label: 'Categoría' },
           { key: 'price', label: 'Precio', format: (v) => money(v as number) },
           { key: 'active', label: 'Estado', format: (v) => (v ? 'Visible' : 'Oculto') },
         ]} />
+        <button className="btn ghost sm" type="button" style={{ marginRight: 8 }} onClick={() => setVerLineas(true)} data-testid="catalogo-lineas">Líneas</button>
         <button className="btn sm" type="button" onClick={() => setEditing('new')}><Plus size={14} /> Nuevo producto</button>
       </div>
 
-      <Section title="Home Care" items={groups.cosm} onEdit={setEditing} onToggle={toggleActive} onDelete={onDelete} />
-      <Section title="Professional" items={groups.prof} onEdit={setEditing} onToggle={toggleActive} onDelete={onDelete} />
+      {groups.map((g) => <Section key={g.clave} title={g.titulo} items={g.items} onEdit={setEditing} onToggle={toggleActive} onDelete={onDelete} lineas={lineas} onMover={(p, l) => void moverUno(p, l)} />)}
+      {verLineas && <LineasProductoModal productos={data} onClose={() => setVerLineas(false)} />}
 
       {editing && (
         <ProductModal
@@ -99,7 +116,9 @@ function ProductsEditor() {
   )
 }
 
-function Section({ title, items, onEdit, onToggle, onDelete }: {
+function Section({ title, items, onEdit, onToggle, onDelete, lineas, onMover }: {
+  lineas: Linea[]
+  onMover: (p: ProductSafe, linea: string) => void
   title: string
   items: ProductSafe[]
   onEdit: (p: ProductSafe) => void
@@ -112,7 +131,7 @@ function Section({ title, items, onEdit, onToggle, onDelete }: {
       <div style={{ padding: '14px 16px 0' }}><div className="eyebrow" style={{ margin: 0 }}>{title}</div></div>
       <div style={{ padding: '8px 14px 10px' }}>
         <table className="tbl-cards">
-          <thead><tr><th>Producto</th><th>Categoría</th><th>Precio</th><th>Estado</th><th></th></tr></thead>
+          <thead><tr><th>Producto</th><th>Categoría</th><th>Línea</th><th>Precio</th><th>Estado</th><th></th></tr></thead>
           <tbody>
             {items.map((p) => {
               const hidden = p.active === false
@@ -120,6 +139,13 @@ function Section({ title, items, onEdit, onToggle, onDelete }: {
                 <tr key={p.id} style={hidden ? { opacity: 0.6 } : undefined}>
                   <td data-label="Producto"><b>{p.name}</b> <span className="mono" style={{ fontSize: 11, color: 'var(--ink-3)' }}>{p.sku}</span></td>
                   <td data-label="Categoría" style={{ color: 'var(--ink-2)' }}>{p.category}</td>
+                  <td data-label="Línea">
+                    <select className="input" style={{ minHeight: 32, padding: '4px 8px', fontSize: 12.5, maxWidth: 170 }} value={p.line ?? 'cosm'} aria-label={`Línea de ${p.name}`} data-testid="producto-linea-select"
+                      onChange={(e) => onMover(p, e.target.value)}>
+                      {!lineas.some((l) => l.clave === (p.line ?? 'cosm')) && <option value={p.line ?? 'cosm'}>Sin línea</option>}
+                      {lineas.map((l) => <option key={l.clave} value={l.clave}>{l.nombre}</option>)}
+                    </select>
+                  </td>
                   <td data-label="Precio" data-rol="valor" className="mono">{p.price == null ? '—' : money(p.price)}</td>
                   <td data-label="Estado"><span className={'pill ' + (hidden ? 'p-neu' : 'p-ok')}>{hidden ? 'Oculto' : 'Visible'}</span></td>
                   <td data-label="" style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
@@ -149,7 +175,8 @@ function ProductModal({ product, unidadesUsadas, onClose, onSave }: {
   const [errorGuardar, setErrorGuardar] = useState<string | null>(null)
   const [name, setName] = useState(product?.name ?? '')
   const [sku, setSku] = useState(product?.sku ?? '')
-  const [line, setLine] = useState<'cosm' | 'prof'>((product?.line as 'cosm' | 'prof') ?? 'cosm')
+  const lineas = useLineas()
+  const [line, setLine] = useState<string>(product?.line ?? lineas[0]?.clave ?? 'cosm')
   const [category, setCategory] = useState(product?.category ?? '')
   const [price, setPrice] = useState(product?.price != null ? String(product.price) : '')
   const [unit, setUnit] = useState(product?.unit ?? '')
@@ -188,9 +215,9 @@ function ProductModal({ product, unidadesUsadas, onClose, onSave }: {
           <div className="form-grid-2" style={{ marginTop: 0 }}>
             <div>
               <label style={label}>Línea</label>
-              <select style={input} value={line} onChange={(e) => setLine(e.target.value as 'cosm' | 'prof')}>
-                <option value="cosm">Home Care</option>
-                <option value="prof">Professional</option>
+              <select style={input} value={line} onChange={(e) => setLine(e.target.value)} data-testid="producto-linea">
+                {!lineas.some((l) => l.clave === line) && <option value={line}>{nombreLinea(lineas, line)}</option>}
+                {lineas.map((l) => <option key={l.clave} value={l.clave}>{l.nombre}</option>)}
               </select>
             </div>
             <div>

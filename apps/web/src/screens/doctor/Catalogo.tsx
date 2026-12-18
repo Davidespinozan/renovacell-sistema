@@ -5,6 +5,7 @@
 // servidor y la compra se confirma con revisión + confirmación canónicas (CC-6). Sin backend (demo)
 // se conserva el carrito local.
 // Sin costo/margen (forma products_safe). Todos los productos tienen precio.
+import { useLineas, nombreLinea } from '../../data/ops/lineas'   // 18 dic 2026: líneas editables
 import { useRole } from '../../auth/RoleContext'
 import { confirmar } from '../../app/dialogos'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
@@ -40,7 +41,7 @@ import type { AvisoEnvioGratis as AvisoEnvio } from '../../data/ops/entrega'
 import type { ConfigServidor, ResultadoPedido } from '../checkout/checkoutMotor'
 
 
-type LineFilter = 'all' | 'cosm' | 'prof'
+type LineFilter = string   // 'all' o la clave de una línea (18 dic 2026: líneas editables)
 type Cart = Record<string, number>
 
 interface CartLine {
@@ -66,6 +67,7 @@ export function Catalogo({ verified = true }: { verified?: boolean }) {
   // TIENDA (16 dic 2026) · lo que pidió la cabecera de la tienda antes de abrir el catálogo (buscar, una categoría, el carrito).
   const inicial = useRef<IntentoCatalogo | null>(tomarCatalogo()).current
   const [filter, setFilter] = useState<LineFilter>(inicial?.linea ?? 'all')
+  const lineas = useLineas()
   const [busca, setBusca] = useState(() => inicial?.busca ?? tomarBusqueda() ?? '')   // UX MODERNO · búsqueda que viene del Inicio
   const canon = useCarritoCanonico(hasSupabase)            // CC-7 · carrito canónico (servidor)
   const [cartLocal, setCartLocal] = useState<Cart>({})      // solo modo demo (sin backend)
@@ -276,10 +278,11 @@ export function Catalogo({ verified = true }: { verified?: boolean }) {
   }
 
   if (loading) return <div className="card">Cargando catálogo…</div>
+  const lineasConProductos = lineas.filter((l) => products.some((p) => isPortalProduct(p) && !esRegaloSuelto(p) && p.line === l.clave))
 
   const filtrosActivos = (cat ? 1 : 0) + (soloPromos ? 1 : 0) + (filter !== 'all' ? 1 : 0) + (busca.trim() ? 1 : 0)
   const limpiar = () => { setCat(null); setSoloPromos(false); setFilter('all'); setBusca('') }
-  const titulo = busca.trim() ? `Resultados de “${busca.trim()}”` : cat ?? (soloPromos ? 'Promociones' : filter === 'cosm' ? 'Home Care' : filter === 'prof' ? 'Professional' : 'Todo el catálogo')
+  const titulo = busca.trim() ? `Resultados de “${busca.trim()}”` : cat ?? (soloPromos ? 'Promociones' : filter !== 'all' ? nombreLinea(lineas, filter) : 'Todo el catálogo')
 
   return (
     <div className="t-catalogo" data-testid="catalogo">
@@ -292,7 +295,7 @@ export function Catalogo({ verified = true }: { verified?: boolean }) {
         <div className="t-filtro">
           <div className="t-filtro-t">Línea</div>
           <div className="seg" role="group" aria-label="Línea">
-            {([['all', 'Todos'], ['cosm', 'Home Care'], ['prof', 'Professional']] as const).map(([k, lbl]) => (
+            {([['all', 'Todos'] as const, ...lineasConProductos.map((l) => [l.clave, l.nombre] as const)]).map(([k, lbl]) => (
               <button key={k} type="button" className={filter === k ? 'active' : undefined} onClick={() => setFilter(k)}>
                 {lbl}
               </button>
@@ -412,6 +415,7 @@ export function Catalogo({ verified = true }: { verified?: boolean }) {
 // al frente y la promoción como un chip. Lo agotado se ve compacto y sin botón (no hay nada que hacer ahí).
 function ProductCard({ p, price, qty, stock, promo, nivel, effPrice, onAdd, onDec, onVer, pendiente = false, masPedido = false }: { masPedido?: boolean; onVer?: () => void; pendiente?: boolean; p: ProductSafe; price: number | null; qty: number; stock: StockInfo; promo?: string | null; nivel?: string | null; effPrice?: number | null; onAdd: () => void; onDec: () => void }) {
   const isProf = p.line === 'prof'
+  const lineasCard = useLineas()
   const sellable = stock.tracked && stock.qty > 0
   const atMax = qty >= stock.qty
   const discounted = effPrice != null && price != null && effPrice < price // volumen aplicado a esta cantidad
@@ -425,7 +429,7 @@ function ProductCard({ p, price, qty, stock, promo, nivel, effPrice, onAdd, onDe
         {sellable && stock.status === 'low' && <span className="dcat-estado dcat-estado--pocas">Quedan {cantidadVista(p, stock.qty)}</span>}
       </div>
       <div className="pb">
-        <div className={'dcat-linea ' + (isProf ? 'prof' : 'cosm')}>{p.category?.trim() || (isProf ? 'Professional' : 'Home Care')}</div>
+        <div className={'dcat-linea ' + (isProf ? 'prof' : 'cosm')}>{p.category?.trim() || nombreLinea(lineasCard, p.line)}</div>
         <h5>{onVer ? <button type="button" className="dcat-nombre" onClick={onVer}>{p.name}</button> : p.name}</h5>
         {!pendiente && price != null && (
           <div className="pr dcat-precio">
@@ -475,13 +479,14 @@ function FamilyCard({ entry, cart, onOpen, priceOf }: { entry: CatalogEntry; car
   const desde = precios.length ? Math.min(...precios) : null
   const enCarrito = entry.variants.reduce((s, v) => s + (cart[v.id] ?? 0), 0)
   const isProf = p.line === 'prof'
+  const lineasCard = useLineas()
   return (
     <div className={'pcard dcat-card' + (disponibles > 0 ? '' : ' dcat-card--agotado')}>
       <div className="dcat-foto">
         {p.image_url ? <img src={p.image_url} alt={p.name} loading="lazy" /> : <Icon name="leaf" />}
       </div>
       <div className="pb">
-        <div className={'dcat-linea ' + (isProf ? 'prof' : 'cosm')}>{p.category?.trim() || (isProf ? 'Professional' : 'Home Care')}</div>
+        <div className={'dcat-linea ' + (isProf ? 'prof' : 'cosm')}>{p.category?.trim() || nombreLinea(lineasCard, p.line)}</div>
         <h5>{p.name}</h5>
         {/* Una sola línea en el lugar del precio: cuántas presentaciones y, si ya hay precios
             cargados (doctor verificado), "desde" el más barato que se puede vender. */}
