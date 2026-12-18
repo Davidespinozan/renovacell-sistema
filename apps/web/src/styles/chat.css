@@ -908,3 +908,48 @@ body.rc-acoplado .pc-lado{display:none}
 /* CLIENTES CON WHATSAPP (15 dic 2026) */
 .cwa-intro{margin:4px 0 12px;font-size:13.5px;color:var(--ink-3)}
 .cwa .taskrow .btn{flex:none}
+
+/* CHATS EN BURBUJA (18 dic 2026, Toño) · junto a la del asistente; la ventana flota y no se cierra al cambiar de pantalla.
+   Por dentro usa las mismas pantallas de chat en su forma angosta (lista → conversación, con flecha para volver). */
+.cf-lanzador{position:fixed;right:86px;bottom:20px;z-index:40;width:54px;height:54px;border-radius:999px;border:1px solid var(--line);background:var(--cp-surface,#fff);color:var(--green-deep);display:grid;place-items:center;box-shadow:0 6px 18px rgba(0,0,0,.16);cursor:pointer}
+.cf-lanzador:hover{background:#f5f6f5}
+body.drawer-open .cf-lanzador{display:none}
+.cf-n{position:absolute;top:-4px;right:-4px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:var(--danger);color:#fff;font-size:11.5px;font-weight:700;line-height:20px;text-align:center;font-variant-numeric:tabular-nums}
+.cf-n--tab{position:static;display:inline-block;margin-left:6px;vertical-align:1px}
+.cf-panel{position:fixed;right:86px;bottom:16px;z-index:62;width:min(460px,calc(100vw - 32px));height:min(700px,calc(calc(100vh / var(--zoom-app, 1)) - 32px));background:var(--cp-surface,#fff);border:1px solid var(--line);border-radius:16px;box-shadow:0 12px 32px rgba(0,0,0,.18);display:flex;flex-direction:column;overflow:hidden}
+.cf-panel[hidden]{display:none}
+.cf-head{display:flex;align-items:center;gap:8px;padding:8px 8px 8px 12px;border-bottom:1px solid var(--line);background:var(--green-deep);color:#fff}
+.cf-tabs{display:flex;gap:4px;flex:1}
+.cf-tabs button{border:0;background:transparent;color:rgba(255,255,255,.8);font:inherit;font-size:14px;font-weight:600;padding:8px 12px;border-radius:999px;cursor:pointer}
+.cf-tabs button.on{background:rgba(255,255,255,.18);color:#fff}
+.cf-cerrar{border:0;background:transparent;color:#fff;width:36px;height:36px;border-radius:999px;display:grid;place-items:center;cursor:pointer}
+.cf-cerrar:hover{background:rgba(255,255,255,.15)}
+.cf-cuerpo{flex:1;min-height:0;position:relative}
+.cf-vista{position:absolute;inset:0;overflow:auto;overscroll-behavior:contain}
+.cf-vista[hidden]{display:none}
+.cf-vista--clientes{padding:10px}
+.cf-cargando{padding:16px;color:var(--ink-3)}
+/* Chat del equipo en forma angosta */
+.cf-panel .tc{grid-template-columns:minmax(0,1fr);height:100%;min-height:0;border:0;border-radius:0;box-shadow:none}
+.cf-panel .tc-lista{border-right:0}
+.cf-panel .tc--abierto .tc-lista{display:none}
+.cf-panel .tc:not(.tc--abierto) .tc-panel{display:none}
+.cf-panel .tc-volver{display:grid}
+/* Conversaciones con clientes en forma angosta: sin la columna lateral de la ficha */
+.cf-panel .chat-lado--con{grid-template-columns:minmax(0,1fr)}
+.cf-panel .pc-lado{display:none}
+@media (max-width:760px){
+  .cf-lanzador{right:84px;bottom:calc(84px + env(safe-area-inset-bottom,0px))}
+  .cf-panel{right:8px;left:8px;width:auto;bottom:calc(76px + env(safe-area-inset-bottom,0px));height:calc(calc(100vh / var(--zoom-app, 1)) - 100px)}
+}
+/* Clientes en la ventana flotante: encabezado en columna (no se aplasta el título), sin la explicación larga y el chat
+   abierto a la altura de la ventana. */
+.cf-panel .ases-head{flex-direction:column;align-items:stretch;gap:8px}
+.cf-panel .ases-head-txt{display:none}
+.cf-panel [data-testid=asesorias]{display:block}
+.cf-panel [data-testid=asesorias] > .ases-head{margin:0 0 10px}
+.cf-panel [data-testid=asesorias] > .bm-caja{margin:0 0 10px}
+.cf-panel [data-testid=asesorias] .searchbox{max-width:none !important;width:100% !important;box-sizing:border-box}
+.cf-panel .ases-head-acc{justify-content:flex-start}
+.cf-panel .cf-vista--clientes > .card{border:0;box-shadow:none;padding:4px}
+.cf-panel .rc-chat--embebido{height:calc(min(700px, calc(100vh / var(--zoom-app, 1)) - 32px) - 76px);min-height:0}

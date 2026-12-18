@@ -10,6 +10,7 @@ import { renderScreen } from '../screens/registry'
 import { FallosEscritura } from './FallosEscritura'
 import { ChatFlotante } from './ChatFlotante'
 import { AsistenteEquipoPuerta } from './AsistenteEquipo'
+import { ChatsFlotantes } from './ChatsFlotantes'   // 18 dic 2026 (Toño): chats del equipo y con clientes en burbuja
 import { observarBarras } from './barrasDesplazables'
 import { DialogosHost } from './dialogos'   // CALIDAD VISUAL · diálogos con estilo en lugar de los nativos   // CALIDAD VISUAL · pestañas: activa a la vista y desvanecido   // ASISTENTE DEL EQUIPO · «Pregúntale al sistema»
 import { AlertaComercial } from './AlertaComercial'
@@ -126,6 +127,8 @@ export function AppShell() {
       <AlertaComercial />
       {/* ASISTENTE DEL EQUIPO · solo personal; fuera de #content para que la plática sobreviva al cambio de pantalla. */}
       <AsistenteEquipoPuerta />
+      {/* CHATS EN BURBUJA (18 dic 2026, Toño) · fuera de #content: no se cierran al cambiar de pantalla. */}
+      <ChatsFlotantes />
       <DialogosHost />
       <div id="drawerOverlay" onClick={() => setDrawer(false)} />
       <BottomNav onMenu={() => setDrawer(true)} />
