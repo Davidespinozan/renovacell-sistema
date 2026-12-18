@@ -40,6 +40,9 @@ export function SelectorEntrega({ subtotal, cp, value, onChange, cargar = opcion
   // ENTREGA PREFERIDA · se aplica al cargar opciones y, si llega después, mientras el usuario no haya elegido a mano.
   const preferidaRef = useRef<string | null>(preferida); preferidaRef.current = preferida
   const tocado = useRef(false)
+  // 18 dic 2026 (Roberto, S755848: «elegí DHL y se fue por Estafeta»): la preferida solo reemplaza una elección que puso
+  // el sistema (la sugerida), nunca una que ya trae el pedido o que eligió la persona (p. ej. si la pantalla se vuelve a montar).
+  const auto = useRef<string | null>(null)
   useEffect(() => { vivo.current = true; return () => { vivo.current = false } }, [])
 
   // Opciones del servidor: se piden al cambiar el importe de productos o el CP (con una pequeña espera).
@@ -57,6 +60,7 @@ export function SelectorEntrega({ subtotal, cp, value, onChange, cargar = opcion
       const pref = opcionDe(r.data, preferidaRef.current)
       const prefOk = pref && pref.permitido && pref.disponible ? pref.id : null
       const id = actual && actual.permitido && actual.disponible ? actual.id : prefOk ?? r.data.sugerida ?? r.data.opciones.find((o) => o.permitido && o.disponible)?.id ?? null
+      auto.current = actual && actual.permitido && actual.disponible ? (auto.current === actual.id ? actual.id : null) : id
       if (!id) { onChange(null, r.data); return }
       const o = opcionDe(r.data, id)!
       if (value?.opcion === id && value.flete != null && value.flete !== o.flete) onChange({ opcion: id, flete: value.flete, motivo: value.motivo, ...hor(value) }, r.data)   // ajuste conservado
@@ -114,10 +118,11 @@ export function SelectorEntrega({ subtotal, cp, value, onChange, cargar = opcion
   }
   useEffect(() => {
     if (!preferida || tocado.current || !ops || value?.opcion === preferida) return
+    if (value?.opcion && value.opcion !== auto.current) return   // ya había una elección que no puso el sistema
     const o = opcionDe(ops, preferida)
-    if (o && o.permitido && o.disponible) { setAjustar(false); setFleteTxt(''); setMotivo(''); onChange({ opcion: preferida }, ops) }
+    if (o && o.permitido && o.disponible) { auto.current = preferida; setAjustar(false); setFleteTxt(''); setMotivo(''); onChange({ opcion: preferida }, ops) }
   }, [preferida, ops])   // eslint-disable-line react-hooks/exhaustive-deps
-  const elegir = (id: string) => { const o = opcionDe(ops, id); if (!o || !o.permitido || !o.disponible) return; tocado.current = true; setAjustar(false); setFleteTxt(''); setMotivo(''); onChange({ opcion: id }, ops) }
+  const elegir = (id: string) => { const o = opcionDe(ops, id); if (!o || !o.permitido || !o.disponible) return; tocado.current = true; auto.current = null; setAjustar(false); setFleteTxt(''); setMotivo(''); onChange({ opcion: id }, ops) }
   const aplicarAjuste = (txt: string, mot: string) => {
     if (!sel) return
     const n = Number(txt)

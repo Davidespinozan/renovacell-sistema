@@ -48,6 +48,23 @@ function Arnes({ cargar, subtotal = 1000, cp = '82000' as string | null }: { car
   )
 }
 
+describe('Entrega preferida no pisa una elección (18 dic 2026, S755848)', () => {
+  function ArnesPref({ inicial, preferida }: { inicial: EleccionEntregaServidor | null; preferida: string }) {
+    const [v, setV] = useState<EleccionEntregaServidor | null>(inicial)
+    return (<div><SelectorEntrega subtotal={1000} cp="82000" value={v} onChange={(e) => setV(e)} cargar={async () => ({ ok: true as const, data: OPS })} cargarHorarios={cargarHorarios} preferida={preferida} /><pre data-testid="valor">{JSON.stringify(v)}</pre></div>)
+  }
+  it('si la pantalla se vuelve a montar con DHL ya elegido, la preferida (recoger) no la cambia', async () => {
+    render(<ArnesPref inicial={{ opcion: 'foraneo_dhl' }} preferida="recoge" />)
+    await waitFor(() => expect(screen.getByTestId('selector-entrega')).toBeInTheDocument())
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.getByTestId('valor')).toHaveTextContent('{"opcion":"foraneo_dhl"}')
+  })
+  it('sin elección previa, la preferida sí reemplaza la sugerida', async () => {
+    render(<ArnesPref inicial={null} preferida="recoge" />)
+    await waitFor(() => expect(screen.getByTestId('valor')).toHaveTextContent('{"opcion":"recoge"}'))
+  })
+})
+
 describe('ENT-2 · SelectorEntrega', () => {
   it('pide las opciones al servidor (staff, importe, CP), preselecciona la sugerida y muestra flete y promesa', async () => {
     const cargar = vi.fn(async () => ({ ok: true as const, data: OPS }))
