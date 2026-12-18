@@ -16,8 +16,18 @@ self.addEventListener('push', (e) => {
     // AVISO RUIDOSO (2 nov 2026): lo del equipo comercial no se quita solo y vibra fuerte hasta que lo tocan
     ...(d.urgente ? { requireInteraction: true, vibrate: [500, 200, 500, 200, 900], silent: false } : {}),
     data: { url: typeof d.url === 'string' ? d.url : '/sistema' },
-  }))
+  }).then(() => marcarIcono(d)))
 })
+
+// MENSAJE DEL EQUIPO (18 dic 2026, Alberto: «no hay ningún cambio en el ícono»): con el sistema cerrado, marca el ícono
+// de la app instalada. Si el sistema está abierto, él pone el número exacto de mensajes sin leer.
+async function marcarIcono(d) {
+  try {
+    if (typeof d.tag !== 'string' || !d.tag.startsWith('rc-equipo-') || !self.navigator || !self.navigator.setAppBadge) return
+    const abiertas = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+    if (abiertas.length === 0) await self.navigator.setAppBadge()
+  } catch (_) { /* sin soporte: el aviso ya se mostró */ }
+}
 
 self.addEventListener('notificationclick', (e) => {
   e.notification.close()

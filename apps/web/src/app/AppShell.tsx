@@ -20,6 +20,20 @@ import { regresoDeStripe, CLAVE_REGRESO_CARE } from '../data/ops/stryvCare'
 import { useAbrirDesdeAviso } from '../data/ops/abrirAviso'
 import { PuertaAvisos } from './PuertaAvisos'
 import { fijarRolDeUso, registrarUso } from '../data/ops/usoPantallas'   // MEDIDOR DE USO (auditoría de UX)
+import { useNoLeidosEquipo } from '../data/store/chatLeido'
+import { CURRENT_USER } from '../data/store/chatStore'
+import { currentUserId } from '../lib/supabase'
+import { getRole } from './roles'
+import { useMenuOculto } from './menuOculto'
+
+/** Número en el ícono de la app instalada (Dock en Mac, pantalla de inicio). Donde el navegador no lo permite, nada. */
+export function ponerInsignia(n: number): void {
+  const nav = (typeof navigator !== 'undefined' ? navigator : null) as (Navigator & { setAppBadge?: (n?: number) => Promise<void>; clearAppBadge?: () => Promise<void> }) | null
+  try {
+    if (n > 0) nav?.setAppBadge?.(n)?.catch(() => undefined)
+    else nav?.clearAppBadge?.()?.catch(() => undefined)
+  } catch { /* sin permiso o sin soporte: el número sigue en la pestaña y en el menú */ }
+}
 
 export const tituloPestana = (role: string | null | undefined): string =>
   role && role !== 'doctor' ? 'Renovacell · Sistema operativo' : 'Renovacell · Tecnologías Antiedad'
@@ -31,7 +45,19 @@ export function AppShell() {
   const [drawer, setDrawer] = useState(false)
 
   // La pestaña: "Sistema operativo" es solo del equipo (ERP); el doctor ve la marca del negocio (decisión del dueño).
-  useEffect(() => { document.title = tituloPestana(role) }, [role])
+  // CHAT DEL EQUIPO · NO LEÍDOS (18 dic 2026, Alberto: «no hay ningún cambio en el ícono que me diga que tengo un
+  // mensaje»): el número va en la pestaña del navegador «(3) Renovacell…» y en el ícono de la app instalada (Dock).
+  const chatN = useNoLeidosEquipo(role && getRole(role).isStaff ? (currentUserId() ?? CURRENT_USER.id) : null)
+  useEffect(() => {
+    document.title = (chatN > 0 ? `(${chatN > 99 ? '99+' : chatN}) ` : '') + tituloPestana(role)
+    ponerInsignia(chatN)
+  }, [role, chatN])
+  // GUARDAR EL MENÚ · oculto en computadora (preferencia de este navegador); el doctor tiene su propia cabecera.
+  const menuOculto = useMenuOculto() && role !== 'doctor'
+  useEffect(() => {
+    document.body.classList.toggle('menu-oculto', menuOculto)
+    return () => document.body.classList.remove('menu-oculto')
+  }, [menuOculto])
 
   // MEDIDOR DE USO · qué pantalla abre cada quien (con el rol con el que trabaja: el dueño puede «Ver como…»).
   fijarRolDeUso(user ? (vistaPrevia ?? role) : null)   // en el render: las pestañas (hijas) registran antes que este efecto

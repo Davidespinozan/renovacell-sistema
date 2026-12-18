@@ -19,16 +19,13 @@ import type { Adjunto, Conversation, Message } from '../../data/types'
 import { useSoltarArchivos } from '../../app/useSoltarArchivos'
 import { ACEPTA, etiquetaAdjunto, pesoLegible, urlAdjunto } from '../../data/ops/adjuntosEquipo'
 import { textoEscribiendo, useLecturasEquipo, vistoPor, type ClienteLecturas, type Lector } from '../../data/ops/lecturasEquipo'
+import { marcarLeido, noLeidosDe, useLeido } from '../../data/store/chatLeido'
 
 // Color estable por persona para su nombre dentro de un grupo (como en un mensajero).
 const COLORES_AUTOR = ['#0b7a3e', '#1f6fb2', '#a0522d', '#7b3fa0', '#b8860b', '#c2185b', '#00838f']
 const colorAutor = (id: string): string => { let h = 0; for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0; return COLORES_AUTOR[h % COLORES_AUTOR.length] }
 
-// Hasta dónde leyó cada quien cada chat. Vive en este navegador (por usuario): sirve para resaltar lo nuevo, no es
-// un acuse de lectura para los demás.
-const claveLeido = (uid: string) => `rc_chat_leido_${uid}`
-const leerLeido = (uid: string): Record<string, string> => { try { return JSON.parse(localStorage.getItem(claveLeido(uid)) ?? '{}') as Record<string, string> } catch { return {} } }
-const guardarLeido = (uid: string, m: Record<string, string>) => { try { localStorage.setItem(claveLeido(uid), JSON.stringify(m)) } catch { /* sin almacenamiento: no pasa nada */ } }
+// Hasta dónde leyó cada quien cada chat: compartido con el menú y el ícono de la app (data/store/chatLeido).
 
 export function Chat({ lecturas }: { lecturas?: ClienteLecturas } = {}) {
   const { conversations, messagesByConv, send, sendAttachment, ensureDirect, deleteMessage, deleteConversation, crearGrupo, editarGrupo, salirGrupo, me } = useChat()
@@ -69,20 +66,14 @@ export function Chat({ lecturas }: { lecturas?: ClienteLecturas } = {}) {
   // PALOMITAS · hasta dónde leyó cada quien y si está escribiendo (del servidor, en vivo).
   const { lectores, escribo } = useLecturasEquipo(conv?.id ?? null, msgs[msgs.length - 1]?.created_at ?? null, lecturas)
 
-  const [leido, setLeido] = useState<Record<string, string>>(() => leerLeido(me.id))
-  useEffect(() => { setLeido(leerLeido(me.id)) }, [me.id])
-  const noLeidos = (c: Conversation): number => {
-    const desde = leido[c.id] ?? ''
-    return (messagesByConv[c.id] ?? []).filter((m) => m.sender_id !== me.id && m.created_at > desde).length
-  }
+  const leido = useLeido(me.id)
+  const noLeidos = (c: Conversation): number => noLeidosDe(c, messagesByConv[c.id], leido, me.id)
   // Al tener un chat abierto, lo que llega ya se considera leído.
   useEffect(() => {
     if (!conv) return
     const ultimo = msgs[msgs.length - 1]?.created_at
-    if (!ultimo || (leido[conv.id] ?? '') >= ultimo) return
-    const n = { ...leido, [conv.id]: ultimo }
-    setLeido(n); guardarLeido(me.id, n)
-  }, [conv, msgs, leido, me.id])
+    if (ultimo) marcarLeido(me.id, conv.id, ultimo)
+  }, [conv, msgs, me.id])
 
   const endRef = useRef<HTMLDivElement>(null)
   useEffect(() => { endRef.current?.scrollIntoView?.({ block: 'end' }) }, [msgs.length, selectedId])
