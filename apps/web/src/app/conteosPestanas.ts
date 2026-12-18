@@ -18,10 +18,13 @@ export function contarPedidos(orders: OrderWithItems[], liberado: (o: OrderWithI
   orders = orders.filter((o) => !detenido(o))
   return {
     surtido: orders.filter((o) => isSurtible(o, { liberado: liberado(o) })).length,
+    // «Hoy» (18 dic 2026): lo que hay que preparar o darle salida; con trabajo, Pedidos abre aquí.
+    alm_hoy: orders.filter((o) => isSurtible(o, { liberado: liberado(o) }) || o.status === 'packed' || shipments.some((s) => s.order_id === o.id && s.status === 'por_despachar')).length,
     cola: orders.filter((o) => o.status === 'packed').length,
     despacho: shipments.filter((s) => s.status === 'por_despachar').length,
     para_recoger: paraRecoger(orders, (id) => !!envioVigente(shipments, id)).length,
-    seguimiento: shipments.filter((s) => s.incident && !s.incident.resolved && s.status !== 'delivered' && s.status !== 'cancelado').length,
+    // 18 dic 2026: «En camino» es su propia pestaña y cuenta lo que va en camino (antes solo las incidencias).
+    seguimiento: orders.filter((o) => o.status === 'shipped' && envioVigente(shipments, o.id)?.status !== 'delivered').length,
     // ETAPAS (1 dic 2026) · «Por enviar» = pedidos distintos empacados o con guía esperando salida; «En camino» = incidencias.
     etapa_enviar: new Set([...orders.filter((o) => o.status === 'packed').map((o) => o.id), ...shipments.filter((s) => s.status === 'por_despachar').map((s) => s.order_id)]).size,
     etapa_camino: shipments.filter((s) => s.incident && !s.incident.resolved && s.status !== 'delivered' && s.status !== 'cancelado').length,

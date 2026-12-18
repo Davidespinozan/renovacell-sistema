@@ -51,7 +51,9 @@ function Barra({ grupo, pestanas, inicial, conteos, sub }: Props & { conteos?: C
       const e = etapaDe(pestanas, k); if (!e || !k) return null
       pedirPestana(`${grupo}.${e.key}`, k); return e.key
     }
-    const pedida = tomarPedida(grupo)
+    // 18 dic 2026: se LEE aquí y se borra ya montado (efecto de abajo). Si se borraba al dibujar, un segundo dibujo de React
+    // (modo estricto, o una parte que tarda en cargar) ya no la encontraba y el grupo abría en otra pestaña.
+    const pedida = pedidas[grupo] ?? null
     if (existe(pedida)) return pedida                       // un aviso o enlace pidió ESA pestaña: manda
     const pedidaEnEtapa = aEtapa(pedida); if (pedidaEnEtapa) return pedidaEnEtapa
     const guardadaCruda = leer(grupo)
@@ -61,6 +63,7 @@ function Barra({ grupo, pestanas, inicial, conteos, sub }: Props & { conteos?: C
     return conTrabajo ?? recordada ?? inicial ?? pestanas[0].key
   })
   const actual = pestanas.find((p) => p.key === activa) ?? pestanas[0]
+  useEffect(() => { delete pedidas[grupo] }, [grupo])
   useEffect(() => {
     const f = (k: string) => { if (pestanas.some((p) => p.key === k)) { setActiva(k); guardar(grupo, k) } else pedidas[grupo] = k }
     const o = (oyentes[grupo] ??= new Set()); o.add(f)
