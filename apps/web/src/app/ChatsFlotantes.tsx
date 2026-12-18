@@ -11,6 +11,7 @@ import { FEATURES } from './config'
 import { lazyPantalla } from './lazyPantalla'
 import { currentUserId } from '../lib/supabase'
 import { useNoLeidosEquipo } from '../data/store/chatLeido'
+import { EnBarra, LUGAR_CHATS } from './EnBarra'   // 18 dic 2026 (Alberto): el botón va en la barra de arriba, no flotando
 
 const ChatEquipo = lazyPantalla(() => import('../screens/hub/Chat').then((m) => m.Chat))
 const ChatsClientes = lazyPantalla(() => import('../screens/chat/Asesorias').then((m) => m.AsesoriasPantalla))
@@ -38,12 +39,13 @@ export function ChatsFlotantes() {
   if (!user || !esEquipo || !FEATURES.comunicacionInterna) return null
 
   return (<>
-    {!abierto && (
-      <button type="button" className="cf-lanzador" onClick={() => setAbierto(true)} aria-label="Chats" title="Chats del equipo y con clientes" data-testid="cf-abrir">
+    {/* En la barra el botón se queda siempre (no se mueven los íconos); tocarlo con la ventana abierta la cierra. */}
+    {(<EnBarra lugar={LUGAR_CHATS}>
+      <button type="button" className={'cf-lanzador' + (abierto ? ' on' : '')} onClick={() => setAbierto((v) => !v)} aria-expanded={abierto} aria-label="Chats" title="Chats del equipo y con clientes" data-testid="cf-abrir">
         <MessagesSquare size={24} aria-hidden />
         {sinLeer > 0 && <span className="cf-n" data-testid="cf-sin-leer">{sinLeer > 99 ? '99+' : sinLeer}</span>}
       </button>
-    )}
+    </EnBarra>)}
     <section className="cf-panel" role="dialog" aria-label="Chats" hidden={!abierto} data-testid="cf-panel">
       <header className="cf-head">
         <div className="cf-tabs" role="tablist" aria-label="Chats">

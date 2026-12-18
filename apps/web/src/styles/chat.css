@@ -954,3 +954,24 @@ body.drawer-open .cf-lanzador{display:none}
 .cf-panel .ases-head-acc{justify-content:flex-start}
 .cf-panel .cf-vista--clientes > .card{border:0;box-shadow:none;padding:4px}
 .cf-panel .rc-chat--embebido{height:calc(min(700px, calc(100vh / var(--zoom-app, 1)) - 32px) - 76px);min-height:0}
+
+/* LANZADORES EN LA BARRA (18 dic 2026, Alberto: «estos dos están abajo y estorban a veces»). Chats y el asistente ya no
+   flotan sobre el trabajo: su botón vive en la barra de arriba con la forma de la campana (similitud: tres íconos
+   hermanos, del mismo tamaño, en el mismo lugar). Sus ventanas abren arriba a la derecha, debajo de la barra. */
+.top-lanzadores{display:contents}
+.top .cf-lanzador,.top .ae-lanzador{position:relative !important;right:auto;bottom:auto;z-index:auto;width:40px;height:40px;flex:none;border-radius:50%;border:1px solid var(--line) !important;background:var(--cp-surface) !important;color:var(--ink-2);box-shadow:none;padding:0;display:grid !important;place-items:center;transform:none}
+.top .cf-lanzador:hover,.top .ae-lanzador:hover{background:var(--cp-slate-50) !important;box-shadow:none;transform:none}
+.top .cf-lanzador svg{width:20px;height:20px}
+.top .ae-lanzador .ae-robot{width:32px;height:32px}
+.top .cf-lanzador .cf-n{top:-4px;right:-5px;min-width:18px;height:18px;padding:0 5px;font-size:11px;line-height:18px;border:2px solid var(--cp-surface)}
+.top .ae-lanzador .ae-punto{top:-1px;right:-1px;width:11px;height:11px}
+body:has(.overlay) .top .ae-lanzador,body:has(.sheet-wrap) .top .ae-lanzador,body:has(.rc-composer) .top .ae-lanzador,body:has(.av-composer) .top .ae-lanzador,body:has(.sw-barra) .top .ae-lanzador,body.drawer-open .top .ae-lanzador,body.drawer-open .top .cf-lanzador{display:grid !important}
+.ae-aviso{top:78px;right:16px;bottom:auto;border-radius:16px 4px 16px 16px}
+.cf-panel{right:16px}
+.ae-panel{top:76px;bottom:16px;height:auto;max-height:620px}
+.cf-panel{top:76px;bottom:16px;height:auto;max-height:700px}
+@media (max-width:760px){
+  .ae-aviso{top:70px;right:12px;bottom:auto}
+  .ae-panel,.cf-panel{top:70px;bottom:calc(76px + env(safe-area-inset-bottom,0px));height:auto;max-height:none}
+}
+.top .cf-lanzador.on,.top .ae-lanzador.on{border-color:var(--green) !important;box-shadow:0 0 0 2px var(--green-soft) inset}

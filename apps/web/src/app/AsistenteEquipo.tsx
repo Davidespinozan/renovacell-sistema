@@ -4,6 +4,7 @@
 // 10 dic 2026 (David): burbuja abajo a la derecha (ya no en el encabezado), scroll arreglado e HISTORIAL: cada plática se
 // guarda en la base (ia_eq_consultas.conversacion) y cada quien ve y retoma solo las suyas.
 import React, { Suspense, lazy, useEffect, useRef, useState } from 'react'
+import { EnBarra, LUGAR_ASISTENTE } from './EnBarra'   // 18 dic 2026 (Alberto): el botón va en la barra de arriba, no flotando
 import { Send, X, History, SquarePen, ChevronRight } from 'lucide-react'
 /** 10 dic 2026 · el robotsito de Renovacell (Higgsfield, opción 5 elegida por David) en lugar de las estrellitas. */
 const ROBOT = '/brand/robot-asistente.png'
@@ -141,9 +142,10 @@ export function AsistenteEquipo({ invocar = invocarPorDefecto, pantalla, leerHis
         {avisos.map((a) => <button key={a.tema} type="button" className="ae-aviso-item" onClick={() => { cerrarBurbuja(); preguntarAviso(a) }} data-testid="ae-aviso-item">{a.texto}<ChevronRight size={14} aria-hidden /></button>)}
       </div>
     )}
-    <button type="button" className="ae-lanzador" onClick={() => setAbierto(true)} aria-label="Pregúntale al sistema" title="Pregúntale al sistema" data-testid="ae-abrir"><img src={ROBOT} alt="" className="ae-robot" draggable={false} />{avisos.length > 0 && <span className="ae-punto" aria-hidden />}</button>
+    <EnBarra lugar={LUGAR_ASISTENTE}><button type="button" className="ae-lanzador" onClick={() => setAbierto(true)} aria-label="Pregúntale al sistema" title="Pregúntale al sistema" data-testid="ae-abrir"><img src={ROBOT} alt="" className="ae-robot" draggable={false} />{avisos.length > 0 && <span className="ae-punto" aria-hidden />}</button></EnBarra>
   </>)
-  return (
+  return (<>
+    <EnBarra lugar={LUGAR_ASISTENTE}><button type="button" className="ae-lanzador on" onClick={() => setAbierto(false)} aria-expanded="true" aria-label="Cerrar «Pregúntale al sistema»" title="Cerrar" data-testid="ae-cerrar-barra"><img src={ROBOT} alt="" className="ae-robot" draggable={false} /></button></EnBarra>
     <section className="ae-panel" role="dialog" aria-label="Pregúntale al sistema" data-testid="ae-panel" onKeyDown={(e) => { if (e.key === 'Escape') setAbierto(false) }}>
       <header className="ae-head">
         <span><img src={ROBOT} alt="" className="ae-robot-mini" /> <b>Pregúntale al sistema</b></span>
@@ -189,7 +191,7 @@ export function AsistenteEquipo({ invocar = invocarPorDefecto, pantalla, leerHis
       </form>
       </>)}
     </section>
-  )
+  </>)
 }
 
 /** Solo personal con sesión. */
