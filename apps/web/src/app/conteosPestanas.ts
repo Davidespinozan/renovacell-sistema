@@ -7,7 +7,7 @@ import { useOrderMoney } from '../data/hooks/useMoney'
 import { useShipments } from '../data/hooks/useShipments'
 import { envioVigente, isSurtible } from '../data/ops/seguimiento'
 import { paraRecoger } from '../screens/logistics/ParaRecoger'
-import { estaDetenido, useNotasAbiertas } from '../data/ops/notasPedido'
+import { ocultoEnAlmacen, useNotasAbiertas } from '../data/ops/notasPedido'
 import type { Shipment } from '../data/types'
 
 export type Conteos = Record<string, number>
@@ -33,7 +33,7 @@ export function useConteosPedidos(): Conteos {
   const { byOrder } = useOrderMoney()
   const { data: shipments } = useShipments()
   const notas = useNotasAbiertas()
-  return useMemo(() => contarPedidos(orders, (o) => byOrder[o.id]?.liberado ?? o.payment_status === 'paid', shipments, (o) => estaDetenido(notas[o.id], o.status)), [orders, byOrder, shipments, notas])
+  return useMemo(() => contarPedidos(orders, (o) => byOrder[o.id]?.liberado ?? o.payment_status === 'paid', shipments, (o) => ocultoEnAlmacen(notas[o.id], o.status)), [orders, byOrder, shipments, notas])
 }
 
 /** Grupos cuyas pestañas llevan número. */

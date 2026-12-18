@@ -45,7 +45,7 @@ import { Seccion } from '../home/primitives'
 import { entregar } from '../../data/ops/entregar'
 import { nombreSugerido } from '../../data/ops/rutaChofer'
 import { fmtDate } from '../../lib/format'
-import { estaDetenido, useNotasAbiertas } from '../../data/ops/notasPedido'
+import { ocultoEnAlmacen, useNotasAbiertas } from '../../data/ops/notasPedido'
 import { MarcaNota, NotasDelPedido } from '../../app/NotasDelPedido'
 
 const hoyLocal = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mazatlan', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
@@ -77,6 +77,13 @@ function Tarjeta({ titulo, valor, pie, icono, alerta, testid }: { titulo: string
 function parejo(t: string): string {
   return t.split(/(\s*[,·]\s*)/).map((x) => (/^[,·\s]+$/.test(x) ? x : x === x.toUpperCase() && x.length > 4 ? capitalizarNombre(x) : x))
     .join('').replace(/\b(Cdmx|Etn)\b/g, (m) => m.toUpperCase())
+}
+
+/** Junta los días seguidos que tienen el mismo estado (abiertos / cerrados), sin cambiar el orden. */
+function tramos<T extends { abierto: boolean }>(xs: T[]): Array<{ abierto: boolean; dias: T[] }> {
+  const out: Array<{ abierto: boolean; dias: T[] }> = []
+  for (const x of xs) { const u = out[out.length - 1]; if (u && u.abierto === x.abierto) u.dias.push(x); else out.push({ abierto: x.abierto, dias: [x] }) }
+  return out
 }
 
 export function HoyAlmacen({ encabezado }: { encabezado?: (kpis: React.ReactNode) => React.ReactNode } = {}) {
@@ -130,7 +137,7 @@ export function HoyAlmacen({ encabezado }: { encabezado?: (kpis: React.ReactNode
   const { data: lots } = useLots()
   // DETENIDOS (18 dic 2026, Alberto): lo que Ventas detuvo («No darle salida») no se le muestra a Almacén; entra a la fila
   // cuando el vendedor confirma la entrega con su fecha.
-  const visiblesAlmacen = useMemo(() => orders.filter((o) => !estaDetenido(notas[o.id], o.status)), [orders, notas])
+  const visiblesAlmacen = useMemo(() => orders.filter((o) => !ocultoEnAlmacen(notas[o.id], o.status)), [orders, notas])
   const casosTodos = useMemo(() => ordenarPorSalida(visiblesAlmacen.map((o) => ({ o, accion: accionDe(o, byOrder[o.id]?.liberado ?? o.payment_status === 'paid', envioDe[o.id], o.status === 'shipped' && extrasSinGuia(o, shipments).length > 0) })).filter((x) => x.accion).map((x) => Object.assign(x.o, { __accion: x.accion! })) as Array<OrderWithItems & { __accion: Accion }>), [visiblesAlmacen, byOrder, envioDe, shipments])
   // ESPERAN PRODUCTO (10 dic 2026, Alberto: «me salen pendientes pero son productos que no hay; que estén aparte para que no
   // estorben, y cuando se surta que salgan de nuevo»). Un pedido por preparar del que NO hay nada en inventario (ninguno de
@@ -180,7 +187,7 @@ export function HoyAlmacen({ encabezado }: { encabezado?: (kpis: React.ReactNode
   const enFila = new Set(casos.map((c) => c.id))
   // 15 dic 2026 (David): tampoco las que ya salieron (cuentan en «En camino» arriba) ni las ya entregadas: aquí solo queda
   // lo de hoy que no aparece en ningún otro lado (p. ej. espera cobro).
-  const fueraDeFila = entregasHoy.filter((e) => !enFila.has(e.order_id) && !estaDetenido(notas[e.order_id], e.estado_pedido) && e.estado_pedido !== 'shipped' && e.envio_estado !== 'delivered' && !['delivered', 'fulfilled'].includes(e.estado_pedido ?? ''))
+  const fueraDeFila = entregasHoy.filter((e) => !enFila.has(e.order_id) && !ocultoEnAlmacen(notas[e.order_id], e.estado_pedido) && e.estado_pedido !== 'shipped' && e.envio_estado !== 'delivered' && !['delivered', 'fulfilled'].includes(e.estado_pedido ?? ''))
   // ORDEN CLARO (18 dic 2026, Alberto: «no está ordenado por fecha»): del que salió hace más tiempo al más reciente.
   const salioEl = (o: OrderWithItems) => envioDe[o.id]?.dispatched_at ?? envioDe[o.id]?.created_at ?? o.created_at
   const enCamino = useMemo(() => orders.filter((o) => o.status === 'shipped' && !recogerIds.has(o.id)).sort((a, b) => salioEl(a).localeCompare(salioEl(b))), [orders, recogerIds, envioDe])   // eslint-disable-line react-hooks/exhaustive-deps
@@ -366,8 +373,15 @@ export function HoyAlmacen({ encabezado }: { encabezado?: (kpis: React.ReactNode
         <div className="eyebrow" style={{ margin: 0 }}>La fila de hoy <span style={{ fontWeight: 400, color: 'var(--ink-3)' }}>({total} {total === 1 ? 'pedido' : 'pedidos'}, por hora de salida)</span></div>
         {visibles.length > 0 && <FiltroPaqueteria items={visibles} medioDe={medioHoy} valor={paqFiltro} onCambio={setPaqFiltro} testid="hoy-paq" />}
         {(nAtrasados > 0 || filtro !== 'todos') && <div className="hoy-filtros" role="group" aria-label="Ver solo una parte de la fila">
-          {chip('todos', 'Todos', total)}
+          {/* 18 dic 2026 (Alberto): un «Todos» aquí se confundía con el «Todos» de paqueterías. Si quedó puesta una parte de la
+              fila (por una tarjeta de arriba), se dice cuál y se quita con la ✕. */}
           {nAtrasados > 0 && chip('atrasados', 'Atrasados', nAtrasados)}
+          {filtro !== 'todos' && filtro !== 'atrasados' && (
+            <button type="button" className="fchip on hoy-quitar-filtro" onClick={() => setFiltro('todos')} aria-label="Ver toda la fila" data-testid="hoy-quitar-filtro">
+              Solo {({ preparar: 'por preparar', salir: 'por enviar', camino: 'en camino', recoger: 'para recoger' } as Record<string, string>)[filtro]} <Icon name="x" />
+            </button>
+          )}
+          {filtro === 'atrasados' && <button type="button" className="fchip" onClick={() => setFiltro('todos')} data-testid="hoy-filtro-todos">Ver toda la fila</button>}
         </div>}
       </div>
       {/* UN solo aviso de atraso, en vez de pintar de rojo cada grupo. En el celular basta el filtro «Atrasados N». */}
@@ -385,21 +399,40 @@ export function HoyAlmacen({ encabezado }: { encabezado?: (kpis: React.ReactNode
       ) : (
         <div className={'hoy-md' + (ancho && (pedido || porRecoger || otro) ? '' : ' hoy-md--solo')}>
           <div className="md-bloques" data-testid="hoy-lista">{/* 15 dic 2026 (David): cada grupo en su recuadro, con respiro entre ellos */}
-            {grupos.map((g, i) => { const abierto = abiertoDe(g, i); return (
-              <div key={g.titulo + g.items[0].id} className={'tasklist hoy-lista md-bloque' + (abierto ? '' : ' md-bloque--cerrado')}>
+            {/* ORDEN Y ARMONÍA (18 dic 2026, Alberto: «se mira muy feo así»). Un día abierto va en su recuadro con sus pedidos;
+                los días cerrados que van seguidos se juntan en UN recuadro, un renglón por día con quiénes van y cuántas cajas
+                (región común: lo cerrado se lee como una sola lista, no como barras sueltas). Se respeta el orden de salida. */}
+            {tramos(grupos.map((g, i) => ({ g, i, abierto: abiertoDe(g, i) }))).map((t) => t.abierto ? t.dias.map(({ g, i }) => (
+              <div key={g.titulo + g.items[0].id} className="tasklist hoy-lista md-bloque">
                 <div className="hoy-grupo hoy-grupo--plegable">
-                  <button type="button" className="hoy-grupo-alternar" onClick={() => alternarGrupo(g, i)} aria-expanded={abierto} data-testid="hoy-grupo-alternar">
+                  <button type="button" className="hoy-grupo-alternar" onClick={() => alternarGrupo(g, i)} aria-expanded data-testid="hoy-grupo-alternar">
                     <span className="hoy-grupo-t" data-testid="hoy-grupo"><Icon name="clock" /> {g.titulo} <span>({g.items.length})</span></span>
-                    {!abierto && <span className="hoy-grupo-res">{g.items.reduce((n, o) => n + cajasDe(o), 0)} cajas</span>}
                     <span className="hoy-grupo-ch" aria-hidden><Icon name="chevronRight" /></span>
                   </button>{(() => {
                   // Los que ya están preparados y se vendieron con chofer, todavía sin asignar. Con dos o más, un solo botón.
                   const listos = g.items.filter((o) => o.__accion.tipo === 'enviar' && metodoSugerido(entregaDe(o)) === 'chofer' && !notas[o.id]?.esperar)
                   return listos.length >= 2 ? <button type="button" className="btn sm hoy-lote" onClick={() => setLote({ pedidos: listos, salida: g.titulo })} data-testid="hoy-lote">Entregar los {listos.length} al chofer</button> : null
                 })()}</div>
-                {abierto && g.items.map((o) => renglon(o.id, o, pasoDe(o)))}
+                {g.items.map((o) => renglon(o.id, o, pasoDe(o)))}
               </div>
-            )})}
+            )) : (
+              <div key={'cerrados-' + t.dias[0].g.titulo} className="tasklist hoy-lista md-bloque hoy-cerrados" data-testid="hoy-cerrados">
+                {t.dias.map(({ g, i }) => {
+                  const nombres = g.items.map((o) => nombreDe(o))
+                  const cajas = g.items.reduce((n, o) => n + cajasDe(o), 0)
+                  return (
+                    <button key={g.titulo + g.items[0].id} type="button" className="hoy-cerrado" onClick={() => alternarGrupo(g, i)} aria-expanded={false} data-testid="hoy-grupo-alternar">
+                      <span className="hoy-cerrado-cab">
+                        <span className="hoy-grupo-t" data-testid="hoy-grupo"><Icon name="clock" /> {g.titulo} <span>({g.items.length})</span></span>
+                        <span className="hoy-cerrado-quienes">{nombres.slice(0, 3).join(' · ')}{nombres.length > 3 ? ` y ${nombres.length - 3} más` : ''}</span>
+                      </span>
+                      <span className="hoy-grupo-res">{cajas} {cajas === 1 ? 'caja' : 'cajas'}</span>
+                      <span className="hoy-grupo-ch" aria-hidden><Icon name="chevronRight" /></span>
+                    </button>
+                  )
+                })}
+              </div>
+            ))}
             {verRecoger && (
               <div className="tasklist hoy-lista md-bloque">
                 <div className="hoy-grupo" data-testid="hoy-grupo-recoger"><Icon name="box" /> Esperan a que el cliente los recoja <span>({recoger.length})</span></div>

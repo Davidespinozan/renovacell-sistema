@@ -5,7 +5,7 @@
 // En modo demostración (sin servidor) viven en memoria para poder probar la pantalla.
 import { useEffect, useState } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { hasSupabase, supabase } from '../../lib/supabase'
+import { currentUserId, hasSupabase, supabase } from '../../lib/supabase'
 
 export interface NotaPedido {
   id: string
@@ -92,6 +92,8 @@ export function useCambiosNotas(): number {
 }
 
 export interface ResumenNotas { notas: number; esperar: boolean; ultima: string
+  /** Quién puso cada «No darle salida» abierta (18 dic 2026: si solo la puso quien mira Almacén, a él no se le esconde). */
+  autoresEspera?: string[]
   /** Tiene abierta la nota de «Envío por definir» (16 dic 2026): las fechas del pedido dicen «Por definir». */
   porDefinir?: boolean
   /** DETENIDOS (18 dic 2026, Alberto) · por qué está detenido, desde cuándo y, si falta confirmar, la fecha tentativa. */
@@ -120,6 +122,7 @@ export function resumirNotas(lista: NotaPedido[]): Record<string, ResumenNotas> 
     r.notas += 1; r.esperar ||= n.esperar; r.ultima = n.texto
     if (n.esperar && esNotaPorDefinir(n.texto)) r.porDefinir = true
     if (n.esperar) {
+      (r.autoresEspera ??= []).push(n.autor_id)
       // La detención más vieja manda la fecha «desde»; la tentativa más reciente es la que vale.
       if (!r.desde || n.created_at < r.desde) r.desde = n.created_at
       const t = tipoDetencion(n.texto)
@@ -156,6 +159,15 @@ export const textoGuardado = (motivo?: string): string => `${TEXTO_GUARDADO}${mo
 /** ¿Está detenido para Almacén? (nota «No darle salida» abierta y el pedido todavía no sale). */
 export const estaDetenido = (r: ResumenNotas | undefined, status?: string | null): boolean =>
   !!r?.esperar && !['shipped', 'delivered', 'fulfilled', 'cancelled'].includes(status ?? '')
+
+/** ¿Se le esconde a quien está en Almacén? (18 dic 2026, Alberto: «cuando yo sea el que le pico No dar salida, que sí me
+ *  siga saliendo a mí; cuando el vendedor le dé, que no me salga»). Si todas las detenciones abiertas son suyas, lo sigue
+ *  viendo (marcado en rojo «No darle salida») y puede quitarla; si alguien más lo detuvo, no lo ve. */
+export const ocultoEnAlmacen = (r: ResumenNotas | undefined, status?: string | null, yo: string | null = currentUserId() ?? (hasSupabase ? null : 'demo')): boolean =>
+  estaDetenido(r, status) && !(yo && r?.autoresEspera?.length && r.autoresEspera.every((a) => a === yo))
+/** ¿La detención es solo de quien mira? (para marcarla «la pusiste tú» y dejarle quitarla). */
+export const detenidoPorMi = (r: ResumenNotas | undefined, status?: string | null, yo: string | null = currentUserId() ?? (hasSupabase ? null : 'demo')): boolean =>
+  estaDetenido(r, status) && !ocultoEnAlmacen(r, status, yo)
 
 /** Solo Ventas y Dirección liberan un pedido detenido (lo hacen al confirmar la entrega con su fecha). */
 export const puedeLiberar = (role: string | null | undefined): boolean => role === 'pos' || role === 'admin'

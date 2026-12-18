@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react'
 import { agregarNota, leerNotas, puedeLiberar, resolverNota, useCambiosNotas, type NotaPedido, type ResumenNotas } from '../data/ops/notasPedido'
 import { useRoleOpcional } from '../auth/RoleContext'
 import { useTeam } from '../data/hooks/useTeam'
+import { currentUserId } from '../lib/supabase'
 
 const cuandoFmt = new Intl.DateTimeFormat('es-MX', { timeZone: 'America/Mazatlan', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true })
 const cuando = (iso: string | null): string => { if (!iso) return ''; const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : cuandoFmt.format(d) }
@@ -13,6 +14,7 @@ export function NotasDelPedido({ orderId, abrirForm = false }: { orderId: string
   const { data: team } = useTeam()
   const role = useRoleOpcional()?.role
   const liberador = puedeLiberar(role)
+  const yo = currentUserId() ?? 'demo'   // en el demo las notas se guardan con autor «demo»
   const nombre = (id: string | null, guardado?: string | null) => guardado || (id && team.find((u) => u.id === id)?.name) || 'Alguien del equipo'
   const [notas, setNotas] = useState<NotaPedido[] | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -66,7 +68,10 @@ export function NotasDelPedido({ orderId, abrirForm = false }: { orderId: string
             <span>{nombre(n.autor_id, n.autor_nombre)} · {cuando(n.created_at)}</span>
             {/* DETENIDOS (18 dic 2026, Alberto): «No darle salida» ya no se cierra con un botón; se libera cuando Ventas o
                 Dirección confirman la entrega con su fecha. Almacén no tiene nada que hacer con esta nota. */}
-            {n.esperar
+            {/* 18 dic 2026 (Alberto): quien detuvo el pedido desde Almacén puede quitar SU detención (y lo sigue viendo mientras). */}
+            {n.esperar && !liberador && n.autor_id === yo
+              ? <button type="button" className="btn ghost sm" onClick={() => void resolver(n.id)} data-testid="notas-quitar-mia">Quitar «No darle salida»</button>
+              : n.esperar
               ? (liberador && <span className="notas-pedido-libera" data-testid="notas-como-liberar">Se libera al confirmar la entrega con su fecha («Cambiar entrega u horario»).</span>)
               : <button type="button" className="btn ghost sm" onClick={() => void resolver(n.id)} data-testid="notas-resolver">Marcar resuelta</button>}
           </div>
@@ -83,7 +88,7 @@ export function NotasDelPedido({ orderId, abrirForm = false }: { orderId: string
             <button type="button" className="btn ghost sm" onClick={() => { setForm(false); setTexto(''); setEsperar(false) }}>Cancelar</button>
             <button type="button" className="btn sm" disabled={ocupado || !texto.trim()} onClick={() => void guardar()} data-testid="notas-guardar">{ocupado ? 'Guardando…' : 'Guardar nota'}</button>
           </div>
-          <div className="notas-pedido-ayuda">{esperar ? 'Almacén deja de ver el pedido hasta que se confirme la entrega con su fecha.' : 'Le llega un aviso a Almacén y al vendedor del pedido.'}</div>
+          <div className="notas-pedido-ayuda">{esperar ? (liberador ? 'Almacén deja de ver el pedido hasta que se confirme la entrega con su fecha.' : 'Tú lo sigues viendo, marcado en rojo, hasta que quites la nota. Los demás de Almacén dejan de verlo.') : 'Le llega un aviso a Almacén y al vendedor del pedido.'}</div>
         </div>
       )}
       {error && <div role="alert" className="notas-pedido-error">{error}</div>}
