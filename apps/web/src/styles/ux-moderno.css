@@ -572,6 +572,8 @@ button.cifra-v{cursor:pointer}
 .notas-pedido-fila--resuelta { background: transparent; border-color: var(--line); color: var(--ink-3); margin-top: 6px; }
 .notas-pedido-texto { font-size: 14px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
 .notas-pedido-pie { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--ink-3); }
+/* DETENIDOS (18 dic 2026): en vez del botón «Ya se puede dar salida», cómo se libera (solo lo ven Ventas y Dirección). */
+.notas-pedido-libera { font-size: 12px; color: var(--ink-2); font-weight: 600; }
 .notas-pedido-form { display: grid; gap: 8px; }
 .notas-pedido-form textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; resize: vertical; background: var(--cp-surface); }
 .notas-pedido-check { display: flex; gap: 8px; align-items: flex-start; font-size: 13.5px; cursor: pointer; }
@@ -624,3 +626,15 @@ button.cifra-v{cursor:pointer}
 .notas-pedido.notas-pedido--vacia{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:4px;padding:2px 0;border:0;background:none;color:var(--ink-3);font-size:12.5px}
 table.tbl-cards td.ref-mov{white-space:normal;overflow-wrap:anywhere;word-break:break-word;font-size:12.5px;line-height:1.45;color:var(--ink-2)}
 table.tbl-cards td .lc{white-space:nowrap}
+
+/* DETENIDOS (18 dic 2026, Alberto) · franja en la venta: por qué está detenido y el botón para confirmar el envío.
+   Región común: el estado, su recordatorio y la acción viven en un mismo bloque; el ámbar lo separa del resto (figura-fondo). */
+.detenido-franja { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 14px; margin-bottom: 12px; border: 1px solid var(--warn-line); background: var(--warn-bg); border-radius: 10px; }
+.detenido-franja--vencido { border-color: var(--danger-line); background: var(--danger-bg); }
+.detenido-franja-tx { display: grid; gap: 2px; flex: 1; min-width: 220px; font-size: 13px; color: var(--ink-2); }
+.detenido-franja-tx b { color: var(--ink); font-size: 14px; }
+.detenido-franja-rec { font-weight: 600; color: var(--warn); }
+.detenido-franja--vencido .detenido-franja-rec { color: var(--danger); }
+/* APARTADAS (18 dic 2026) · bajo el total del producto: cuántas ya tienen pedido y cuántas quedan libres. */
+.inv-row-apart { display: block; color: var(--ink-3); white-space: nowrap; }
+.inv-row-apart--falta { color: var(--danger); font-weight: 600; }

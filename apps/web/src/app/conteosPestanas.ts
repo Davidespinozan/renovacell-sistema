@@ -7,12 +7,15 @@ import { useOrderMoney } from '../data/hooks/useMoney'
 import { useShipments } from '../data/hooks/useShipments'
 import { envioVigente, isSurtible } from '../data/ops/seguimiento'
 import { paraRecoger } from '../screens/logistics/ParaRecoger'
+import { estaDetenido, useNotasAbiertas } from '../data/ops/notasPedido'
 import type { Shipment } from '../data/types'
 
 export type Conteos = Record<string, number>
 
 /** Trabajo pendiente por pestaña de «Pedidos» (Almacén y auxiliar). */
-export function contarPedidos(orders: OrderWithItems[], liberado: (o: OrderWithItems) => boolean, shipments: Shipment[]): Conteos {
+export function contarPedidos(orders: OrderWithItems[], liberado: (o: OrderWithItems) => boolean, shipments: Shipment[], detenido: (o: OrderWithItems) => boolean = () => false): Conteos {
+  // DETENIDOS (18 dic 2026, Alberto): lo que Ventas detuvo no cuenta como trabajo de Almacén.
+  orders = orders.filter((o) => !detenido(o))
   return {
     surtido: orders.filter((o) => isSurtible(o, { liberado: liberado(o) })).length,
     cola: orders.filter((o) => o.status === 'packed').length,
@@ -29,7 +32,8 @@ export function useConteosPedidos(): Conteos {
   const { data: orders } = useAllOrders()
   const { byOrder } = useOrderMoney()
   const { data: shipments } = useShipments()
-  return useMemo(() => contarPedidos(orders, (o) => byOrder[o.id]?.liberado ?? o.payment_status === 'paid', shipments), [orders, byOrder, shipments])
+  const notas = useNotasAbiertas()
+  return useMemo(() => contarPedidos(orders, (o) => byOrder[o.id]?.liberado ?? o.payment_status === 'paid', shipments, (o) => estaDetenido(notas[o.id], o.status)), [orders, byOrder, shipments, notas])
 }
 
 /** Grupos cuyas pestañas llevan número. */

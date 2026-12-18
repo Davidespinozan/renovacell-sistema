@@ -33,7 +33,7 @@ import { creditoAbierto, creditoVencido } from '../../data/ops/moneyView'
 import type { ProductSafe } from '../../data/types'
 import { cantidadVista, esMediaCaja, numeroVista } from '../../lib/cajas'
 import { clienteDePedido } from '../../data/mock/profiles'   // el nombre del cliente junto al folio (Almacén lo pidió)
-import { useNotasAbiertas } from '../../data/ops/notasPedido'
+import { estaDetenido, useNotasAbiertas } from '../../data/ops/notasPedido'
 import { MarcaNota, NotasDelPedido } from '../../app/NotasDelPedido'
 import { EntregaPill, ordenarPorSalida } from '../packing/Cola'   // HORA DE SALIDA (26 nov 2026): cuándo sale cada pedido, lo primero arriba
 // SOBRE PEDIDO (26 nov 2026): el pedido se vendió sin existencia y espera mercancía.
@@ -58,8 +58,8 @@ export function Surtido() {
   }, [products])
 
   // POR GRUPO (4 dic 2026, Alberto): DHL, Estafeta, Local… y dentro de cada uno por fecha de salida (orden estable).
-  const pending = useMemo(() => { const hoy = hoyNegocio(); return ordenarPorSalida(orders.filter((o) => isSurtible(o, byOrder[o.id])))
-    .map((o) => ({ o, g: grupoDePreparar(entregaDelPedido(o.shipping_meta) as never, hoy) })).sort((a, b) => (a.g.orden < b.g.orden ? -1 : a.g.orden > b.g.orden ? 1 : 0)).map((x) => x.o) }, [orders, byOrder])
+  const pending = useMemo(() => { const hoy = hoyNegocio(); return ordenarPorSalida(orders.filter((o) => isSurtible(o, byOrder[o.id]) && !estaDetenido(notas[o.id], o.status)))   // DETENIDOS (18 dic): no se muestran
+    .map((o) => ({ o, g: grupoDePreparar(entregaDelPedido(o.shipping_meta) as never, hoy) })).sort((a, b) => (a.g.orden < b.g.orden ? -1 : a.g.orden > b.g.orden ? 1 : 0)).map((x) => x.o) }, [orders, byOrder, notas])
   // FILTRO POR PAQUETERÍA (4 dic 2026, Alberto): botones DHL / Estafeta / Local (y los demás medios que haya) arriba de la
   // lista; «Todos» por omisión. El filtro también limita «Seleccionar todos» y el lote.
   const [medio, setMedio] = useState<string>('todos')
@@ -67,7 +67,7 @@ export function Surtido() {
   const visibles = medio === 'todos' ? pending : pending.filter((o) => medioDe(o).nombre === medio)
   // SALIDA PROGRAMADA · pagados que salen después de mañana: aún no se preparan (aparecen aquí un día antes).
   const manana = sumarDias(hoyNegocio(), 1)
-  const programados = orders.filter((o) => (byOrder[o.id]?.liberado ?? o.payment_status === 'paid') && !['packed', 'shipped', 'delivered', 'fulfilled', 'cancelled'].includes(o.status ?? '')
+  const programados = orders.filter((o) => (byOrder[o.id]?.liberado ?? o.payment_status === 'paid') && !estaDetenido(notas[o.id], o.status) && !['packed', 'shipped', 'delivered', 'fulfilled', 'cancelled'].includes(o.status ?? '')
     && esperaSalida(entregaDelPedido(o.shipping_meta), manana)).sort((a, b) => (entregaDelPedido(a.shipping_meta)?.salida ?? '') < (entregaDelPedido(b.shipping_meta)?.salida ?? '') ? -1 : 1)
 
   // ¿Cada pedido pendiente se puede surtir por COMPLETO con el stock actual? Solo

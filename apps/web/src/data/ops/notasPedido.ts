@@ -23,6 +23,16 @@ type R<T> = { ok: true; data: T } | { ok: false; error: string }
 
 const COLS = 'id, order_id, texto, esperar, autor_id, created_at, resuelta_at, resuelta_por, autor_nombre, resuelta_por_nombre'
 const demo: NotaPedido[] = []
+// DETENIDOS (18 dic 2026) · en la demostración local (no en pruebas ni con servidor) arrancan dos pedidos detenidos para
+// poder ver el flujo: uno «por confirmar» cuya fecha tentativa ya pasó y uno «guardado» desde hace 10 días.
+if (!hasSupabase && import.meta.env.MODE !== 'test') {
+  const dia = (n: number) => new Date(Date.now() + n * 86_400_000)
+  const ymd = (d: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mazatlan' }).format(d)
+  demo.push(
+    { id: 'demo-det-1', order_id: 'o-3801', texto: `Envío por definir: el vendedor confirma fecha, domicilio y quién recibe antes de que salga. No mandar todavía. Fecha tentativa: ${ymd(dia(-1))}. Motivo: el doctor no ha dicho a qué consultorio`, esperar: true, autor_id: 'demo', autor_nombre: 'Lucía · Ventas', created_at: dia(-3).toISOString(), resuelta_at: null, resuelta_por: null },
+    { id: 'demo-det-2', order_id: 'o-3712', texto: 'Guardado por ahora: el cliente pidió no mandarlo todavía. No mandar hasta que el vendedor lo libere. Motivo: lo quiere junto con su siguiente pedido', esperar: true, autor_id: 'demo', autor_nombre: 'Lucía · Ventas', created_at: dia(-10).toISOString(), resuelta_at: null, resuelta_por: null },
+  )
+}
 // La tabla es nueva y todavía no está en los tipos generados de la base.
 const tabla = () => (supabase as unknown as SupabaseClient).from('order_notas')
 const oyentes = new Set<() => void>()
@@ -83,7 +93,11 @@ export function useCambiosNotas(): number {
 
 export interface ResumenNotas { notas: number; esperar: boolean; ultima: string
   /** Tiene abierta la nota de «Envío por definir» (16 dic 2026): las fechas del pedido dicen «Por definir». */
-  porDefinir?: boolean }
+  porDefinir?: boolean
+  /** DETENIDOS (18 dic 2026, Alberto) · por qué está detenido, desde cuándo y, si falta confirmar, la fecha tentativa. */
+  detencion?: TipoDetencion
+  desde?: string
+  tentativa?: string | null }
 /** Por pedido: cuántas notas abiertas tiene y si alguna pide no darle salida. Se refresca cada minuto y al cambiar. */
 export function useNotasAbiertas(): Record<string, ResumenNotas> {
   const cambio = useCambiosNotas()
@@ -105,6 +119,14 @@ export function resumirNotas(lista: NotaPedido[]): Record<string, ResumenNotas> 
     const r = (m[n.order_id] ??= { notas: 0, esperar: false, ultima: '' })
     r.notas += 1; r.esperar ||= n.esperar; r.ultima = n.texto
     if (n.esperar && esNotaPorDefinir(n.texto)) r.porDefinir = true
+    if (n.esperar) {
+      // La detención más vieja manda la fecha «desde»; la tentativa más reciente es la que vale.
+      if (!r.desde || n.created_at < r.desde) r.desde = n.created_at
+      const t = tipoDetencion(n.texto)
+      if (!r.detencion || t !== 'otro') r.detencion = t
+      const f = fechaTentativaDe(n.texto)
+      if (f) r.tentativa = f
+    }
   }
   return m
 }
@@ -112,3 +134,57 @@ export function resumirNotas(lista: NotaPedido[]): Record<string, ResumenNotas> 
 /** ENVÍO POR DEFINIR (16 dic 2026, Toño) · la nota que detiene el pedido hasta que el vendedor confirme la entrega. */
 export const TEXTO_POR_DEFINIR = 'Envío por definir: el vendedor confirma fecha, domicilio y quién recibe antes de que salga. No mandar todavía.'
 export const esNotaPorDefinir = (texto: string): boolean => /^\s*env[ií]o por definir/i.test(texto)
+
+// ═══ PEDIDOS DETENIDOS (18 dic 2026, Alberto: «¿por qué tendría que ver yo un pedido al que no le puedo dar salida?»).
+// Un pedido con una nota «No darle salida» abierta NO aparece en Almacén (Inicio, Preparar, Por enviar, Atrasados).
+// Hay dos formas de detenerlo y cada una tiene su recordatorio para el VENDEDOR (nunca para Almacén):
+//   · por_confirmar → sí se manda, falta confirmar fecha/domicilio/quién recibe; lleva FECHA TENTATIVA obligatoria.
+//   · guardado      → el cliente pidió no mandarlo todavía; sin fecha.
+// Se libera solo de una forma: el vendedor (o Dirección) confirma la entrega con su fecha («Cambiar entrega»), y en ese
+// mismo paso se cierran las notas que lo detenían. Almacén no tiene botón para liberarlo.
+export type TipoDetencion = 'por_confirmar' | 'guardado' | 'otro'
+export const TEXTO_GUARDADO = 'Guardado por ahora: el cliente pidió no mandarlo todavía. No mandar hasta que el vendedor lo libere.'
+export const esNotaGuardado = (texto: string): boolean => /^\s*guardado por ahora/i.test(texto)
+export const tipoDetencion = (texto: string): TipoDetencion => (esNotaPorDefinir(texto) ? 'por_confirmar' : esNotaGuardado(texto) ? 'guardado' : 'otro')
+const RE_TENTATIVA = /fecha tentativa:\s*(\d{4}-\d{2}-\d{2})/i
+export const fechaTentativaDe = (texto: string): string | null => RE_TENTATIVA.exec(texto)?.[1] ?? null
+/** Texto de la nota «por confirmar» con su fecha tentativa (y el motivo, si lo escribió). */
+export const textoPorConfirmar = (tentativa: string, motivo?: string): string =>
+  `${TEXTO_POR_DEFINIR} Fecha tentativa: ${tentativa}.${motivo?.trim() ? ` Motivo: ${motivo.trim()}` : ''}`
+export const textoGuardado = (motivo?: string): string => `${TEXTO_GUARDADO}${motivo?.trim() ? ` Motivo: ${motivo.trim()}` : ''}`
+
+/** ¿Está detenido para Almacén? (nota «No darle salida» abierta y el pedido todavía no sale). */
+export const estaDetenido = (r: ResumenNotas | undefined, status?: string | null): boolean =>
+  !!r?.esperar && !['shipped', 'delivered', 'fulfilled', 'cancelled'].includes(status ?? '')
+
+/** Solo Ventas y Dirección liberan un pedido detenido (lo hacen al confirmar la entrega con su fecha). */
+export const puedeLiberar = (role: string | null | undefined): boolean => role === 'pos' || role === 'admin'
+
+/** Cierra todas las notas «No darle salida» abiertas del pedido (al confirmar su entrega). */
+export async function liberarPedido(orderId: string): Promise<R<number>> {
+  const r = await leerNotas(orderId)
+  if (!r.ok) return r
+  const abiertas = r.data.filter((n) => n.esperar && !n.resuelta_at)
+  for (const n of abiertas) {
+    const x = await resolverNota(n.id)
+    if (!x.ok) return { ok: false, error: 'La entrega SÍ se guardó, pero el pedido sigue detenido. Vuelve a intentarlo o avisa a Dirección.' }
+  }
+  return { ok: true, data: abiertas.length }
+}
+
+const diaCorto = (ymd: string) => new Intl.DateTimeFormat('es-MX', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'short' }).format(new Date(`${ymd}T12:00:00Z`)).replace('.', '')
+/** Recordatorio del VENDEDOR para un pedido detenido (null = todavía no toca). `hoy` en AAAA-MM-DD. */
+export function recordatorioDetenido(r: Pick<ResumenNotas, 'detencion' | 'desde' | 'tentativa'>, hoy: string):
+  { nivel: 'aviso' | 'vencido'; texto: string } | null {
+  const dias = (a: string, b: string) => Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 86_400_000)
+  if (r.detencion === 'por_confirmar' && r.tentativa) {
+    const faltan = dias(hoy, r.tentativa)
+    if (faltan < 0) return { nivel: 'vencido', texto: `Ya pasó su fecha tentativa (${diaCorto(r.tentativa)}). Confírmalo o cambia la fecha.` }
+    if (faltan <= 1) return { nivel: 'aviso', texto: `${faltan === 0 ? 'Es hoy' : 'Es mañana'} y sigue sin confirmar. Si sí sale, confírmalo; si no, cambia la fecha.` }
+    return null
+  }
+  const desde = r.desde ? r.desde.slice(0, 10) : hoy
+  const semanas = Math.floor(dias(desde, hoy) / 7)
+  if (semanas < 1) return null
+  return { nivel: dias(desde, hoy) >= 30 ? 'vencido' : 'aviso', texto: `Lleva ${semanas === 1 ? '1 semana' : `${semanas} semanas`} detenido. ¿Sigue igual, ya se manda o se cancela?` }
+}

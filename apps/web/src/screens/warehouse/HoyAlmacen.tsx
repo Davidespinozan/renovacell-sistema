@@ -45,7 +45,7 @@ import { Seccion } from '../home/primitives'
 import { entregar } from '../../data/ops/entregar'
 import { nombreSugerido } from '../../data/ops/rutaChofer'
 import { fmtDate } from '../../lib/format'
-import { useNotasAbiertas } from '../../data/ops/notasPedido'
+import { estaDetenido, useNotasAbiertas } from '../../data/ops/notasPedido'
 import { MarcaNota, NotasDelPedido } from '../../app/NotasDelPedido'
 
 const hoyLocal = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mazatlan', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
@@ -122,7 +122,10 @@ export function HoyAlmacen({ encabezado }: { encabezado?: (kpis: React.ReactNode
   const envioDe = useMemo(() => { const m: Record<string, Shipment> = {}; shipments.forEach((s) => { if ((s.paquete ?? 0) !== 0) return; if (!m[s.order_id] || s.created_at > m[s.order_id].created_at) m[s.order_id] = s }); return m }, [shipments])
 
   const { data: lots } = useLots()
-  const casosTodos = useMemo(() => ordenarPorSalida(orders.map((o) => ({ o, accion: accionDe(o, byOrder[o.id]?.liberado ?? o.payment_status === 'paid', envioDe[o.id], o.status === 'shipped' && extrasSinGuia(o, shipments).length > 0) })).filter((x) => x.accion).map((x) => Object.assign(x.o, { __accion: x.accion! })) as Array<OrderWithItems & { __accion: Accion }>), [orders, byOrder, envioDe, shipments])
+  // DETENIDOS (18 dic 2026, Alberto): lo que Ventas detuvo («No darle salida») no se le muestra a Almacén; entra a la fila
+  // cuando el vendedor confirma la entrega con su fecha.
+  const visiblesAlmacen = useMemo(() => orders.filter((o) => !estaDetenido(notas[o.id], o.status)), [orders, notas])
+  const casosTodos = useMemo(() => ordenarPorSalida(visiblesAlmacen.map((o) => ({ o, accion: accionDe(o, byOrder[o.id]?.liberado ?? o.payment_status === 'paid', envioDe[o.id], o.status === 'shipped' && extrasSinGuia(o, shipments).length > 0) })).filter((x) => x.accion).map((x) => Object.assign(x.o, { __accion: x.accion! })) as Array<OrderWithItems & { __accion: Accion }>), [visiblesAlmacen, byOrder, envioDe, shipments])
   // ESPERAN PRODUCTO (10 dic 2026, Alberto: «me salen pendientes pero son productos que no hay; que estén aparte para que no
   // estorben, y cuando se surta que salgan de nuevo»). Un pedido por preparar del que NO hay nada en inventario (ninguno de
   // sus productos tiene existencia) se aparta; en cuanto entra producto vuelve solo a la fila. Si hay algo, se queda en la
@@ -157,12 +160,12 @@ export function HoyAlmacen({ encabezado }: { encabezado?: (kpis: React.ReactNode
   const recolecciones = shipments.map((s) => recoleccionDe(s)).filter((r): r is NonNullable<typeof r> => !!r && r.date === hoy)
   const rec = recolecciones[0]
   // TARJETAS ARRIBA (2 dic 2026, Alberto; mismas tarjetas que el Inicio de Dirección): también filtran la fila.
-  const esperanCobro = useMemo(() => orders.filter((o) => o.status !== 'cancelled' && !(byOrder[o.id]?.liberado ?? o.payment_status === 'paid') && isSurtible(o, { liberado: true })), [orders, byOrder])
+  const esperanCobro = useMemo(() => visiblesAlmacen.filter((o) => o.status !== 'cancelled' && !(byOrder[o.id]?.liberado ?? o.payment_status === 'paid') && isSurtible(o, { liberado: true })), [visiblesAlmacen, byOrder])
   const recogerIds = useMemo(() => new Set(recoger.map((o) => o.id)), [recoger])
   const enFila = new Set(casos.map((c) => c.id))
   // 15 dic 2026 (David): tampoco las que ya salieron (cuentan en «En camino» arriba) ni las ya entregadas: aquí solo queda
   // lo de hoy que no aparece en ningún otro lado (p. ej. espera cobro).
-  const fueraDeFila = entregasHoy.filter((e) => !enFila.has(e.order_id) && e.estado_pedido !== 'shipped' && e.envio_estado !== 'delivered' && !['delivered', 'fulfilled'].includes(e.estado_pedido ?? ''))
+  const fueraDeFila = entregasHoy.filter((e) => !enFila.has(e.order_id) && !estaDetenido(notas[e.order_id], e.estado_pedido) && e.estado_pedido !== 'shipped' && e.envio_estado !== 'delivered' && !['delivered', 'fulfilled'].includes(e.estado_pedido ?? ''))
   const enCamino = useMemo(() => orders.filter((o) => o.status === 'shipped' && !recogerIds.has(o.id)), [orders, recogerIds])
   // AUTOBÚS (11 dic 2026): lo que ya se dejó en la central viaja en autobús, no «con el chofer».
   const vaConChofer = (o: OrderWithItems) => { const e = envioDe[o.id]; return !!e?.driver_id && !(e.status === 'in_transit' && esEnvioACentral(e)) }

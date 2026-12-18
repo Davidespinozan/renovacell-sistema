@@ -6,13 +6,14 @@ import { Icon } from './icons'
 import { money } from '../lib/format'
 import { hasSupabase } from '../lib/supabase'
 import { SelectorEntrega, eleccionCompleta } from './SelectorEntrega'
-import { entregaDelPedido, fleteDeEleccion, opcionDe, promesaDe, type EleccionEntregaServidor, type OpcionesEntrega } from '../data/ops/entrega'
+import { entregaDelPedido, fechaCorta, fleteDeEleccion, opcionDe, promesaDe, type EleccionEntregaServidor, type OpcionesEntrega } from '../data/ops/entrega'
 import { cambiarEntregaPedido, entregaCambiable, type ResultadoCambioEntrega } from '../data/ops/cambiarEntrega'
 import { reloadOrders } from '../data/store/ordersStore'
 import { destinoDeDireccion, direccionTerminal, faltantesTerminal, paqAutobus, terminalCompleta, type DestinoTerminal } from '../data/ops/terminalAutobus'   // AUTOBÚS SOLO CIUDAD
 import { DestinoTerminalForm, destinoVacio } from './DestinoTerminalForm'
 import type { OrderWithItems } from '../data/hooks/useOrders'
-import { agregarNota, TEXTO_POR_DEFINIR } from '../data/ops/notasPedido'   // ENVÍO POR DEFINIR (16 dic 2026)
+import { agregarNota, textoGuardado, textoPorConfirmar, type TipoDetencion } from '../data/ops/notasPedido'   // ENVÍO POR DEFINIR (16 dic) · DETENIDOS (18 dic)
+import { hoyNegocio, sumarDias } from '../data/periodo'
 
 type Props = {
   order: OrderWithItems
@@ -79,13 +80,21 @@ export function ModalCambiarEntrega({ order, cambiar = cambiarEntregaPedido, sel
   // ENVÍO POR DEFINIR (16 dic 2026, Toño: «quisimos cambiarla y no apareció por definir»): no cambia la entrega; deja el
   // pedido detenido («No darle salida») hasta que el vendedor confirme fecha, domicilio y quién recibe.
   const [porDefinir, setPorDefinir] = useState<string | null>(null)
+  // DETENIDOS (18 dic 2026, Alberto) · dos formas de detenerlo, cada una con su recordatorio para el vendedor:
+  // «falta confirmar» (con fecha tentativa obligatoria) o «guardar por ahora» (sin fecha). Almacén deja de verlo.
+  const [detener, setDetener] = useState<TipoDetencion | null>(null)
+  const [tentativa, setTentativa] = useState('')
+  const detenerListo = detener === 'guardado' || (detener === 'por_confirmar' && !!tentativa && tentativa >= hoyNegocio())
   const dejarPorDefinir = async () => {
-    if (busy) return
+    if (busy || !detenerListo) return
     setBusy(true); setErr(null)
-    const r = await agregarNota(order.id, motivo.trim() ? `${TEXTO_POR_DEFINIR} Motivo: ${motivo.trim()}` : TEXTO_POR_DEFINIR, true)
+    const texto = detener === 'guardado' ? textoGuardado(motivo) : textoPorConfirmar(tentativa, motivo)
+    const r = await agregarNota(order.id, texto, true)
     setBusy(false)
     if (!r.ok) { setErr(r.error); return }
-    setPorDefinir(`${order.external_ref ?? 'El pedido'} quedó con envío por definir: Almacén lo ve con «No darle salida». Cuando el cliente confirme, cambia aquí la entrega y en Notas del pedido presiona «Ya se puede dar salida».`)
+    setPorDefinir(detener === 'guardado'
+      ? `${order.external_ref ?? 'El pedido'} quedó guardado: Almacén ya no lo ve. Cada semana te recordamos revisarlo; cuando se mande, usa «Confirmar envío» con su fecha.`
+      : `${order.external_ref ?? 'El pedido'} quedó detenido con fecha tentativa ${fechaCorta(tentativa)}: Almacén ya no lo ve. Un día antes te recordamos confirmarlo; cuando esté seguro, usa «Confirmar envío».`)
   }
   const guardar = async () => {
     if (busy || !listo || !entrega) return
@@ -122,9 +131,18 @@ export function ModalCambiarEntrega({ order, cambiar = cambiarEntregaPedido, sel
             <button className="btn ghost" type="button" onClick={onClose}>Cancelar</button>
             <button className="btn" type="button" disabled={busy || !listo} onClick={() => void guardar()} data-testid="cambiar-entrega-guardar">{busy ? 'Guardando…' : 'Guardar entrega'}</button>
           </div>
-          <div className="sysnote" style={{ marginTop: 16, alignItems: 'center', flexWrap: 'wrap', gap: 10 }} data-testid="cambiar-entrega-por-definir">
-            <span style={{ flex: 1, minWidth: 200 }}><b>¿Aún no se sabe?</b> Déjalo con envío por definir: no sale de Almacén hasta que confirmes fecha, domicilio y quién recibe.</span>
-            <button className="btn ghost sm" type="button" disabled={busy} onClick={() => void dejarPorDefinir()} data-testid="cambiar-entrega-por-definir-btn">Dejar por definir</button>
+          <div className="sysnote" style={{ marginTop: 16, display: 'grid', gap: 8 }} data-testid="cambiar-entrega-por-definir">
+            <span><b>¿Todavía no se manda?</b> Detén el pedido: Almacén deja de verlo hasta que lo confirmes con su fecha.</span>
+            <label className="notas-pedido-check"><input type="radio" name="detener" checked={detener === 'por_confirmar'} onChange={() => setDetener('por_confirmar')} data-testid="detener-por-confirmar" />
+              <span><b>Sí se manda, falta confirmar</b> (fecha, domicilio o quién recibe). Pon la fecha más probable; un día antes te recordamos.</span></label>
+            {detener === 'por_confirmar' && (
+              <input className="mod-input" type="date" aria-label="Fecha tentativa" value={tentativa} min={hoyNegocio()} max={sumarDias(hoyNegocio(), 90)} onChange={(e) => setTentativa(e.target.value)} data-testid="detener-tentativa" />
+            )}
+            <label className="notas-pedido-check"><input type="radio" name="detener" checked={detener === 'guardado'} onChange={() => setDetener('guardado')} data-testid="detener-guardado" />
+              <span><b>Guardar por ahora</b>: el cliente pidió no mandarlo todavía. Sin fecha; cada semana te recordamos revisarlo.</span></label>
+            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+              <button className="btn ghost sm" type="button" disabled={busy || !detenerListo} onClick={() => void dejarPorDefinir()} data-testid="cambiar-entrega-por-definir-btn">Detener envío</button>
+            </div>
           </div>
           </>}
         </div>

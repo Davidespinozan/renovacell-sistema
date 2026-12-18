@@ -18,7 +18,7 @@ import { FiscalDelExpediente } from '../../app/FiscalDelExpediente'
 import { emptyFiscalProfile, isFiscalProfileComplete, normalizeFiscalProfile, type FiscalProfile } from '../../data/ops/fiscal'
 import { useProducts, isActiveProduct } from '../../data/hooks/useProducts'
 import { useApartados, restarApartados, leerApartados } from '../../data/ops/apartados'   // APARTADO (16 dic 2026)
-import { agregarNota, TEXTO_POR_DEFINIR } from '../../data/ops/notasPedido'
+import { agregarNota, TEXTO_POR_DEFINIR, textoGuardado, textoPorConfirmar } from '../../data/ops/notasPedido'
 export { TEXTO_POR_DEFINIR }   // ENVÍO POR DEFINIR (16 dic 2026)
 import { useLots } from '../../data/hooks/useLots'
 import { useOrders } from '../../data/hooks/useOrders'
@@ -34,8 +34,8 @@ import { SelectorEntrega, eleccionCompleta } from '../../app/SelectorEntrega'
 import { FormaDePago } from '../../app/FormaDePago'
 import { FORMAS, cobroParaServidor, faltaEnCobro, resultadoCobro, type CobroElegido } from '../../data/ops/cobro'
 import { useAnchoMinimo } from '../../app/useAnchoMinimo'
-import { hoyNegocio } from '../../data/periodo'
-import { fleteDeEleccion, promesaDe, requiereDireccion, resumenPaqueteria, opcionDe, leerEntregaPreferidaDetalle, guardarEntregaPreferidaDetalle, type EleccionEntregaServidor, type OpcionesEntrega } from '../../data/ops/entrega'
+import { hoyNegocio, sumarDias } from '../../data/periodo'
+import { fechaCorta, fleteDeEleccion, promesaDe, requiereDireccion, resumenPaqueteria, opcionDe, leerEntregaPreferidaDetalle, guardarEntregaPreferidaDetalle, type EleccionEntregaServidor, type OpcionesEntrega } from '../../data/ops/entrega'
 import { direccionTerminal, faltantesTerminal, paqAutobus, terminalCompleta, type DestinoTerminal } from '../../data/ops/terminalAutobus'   // AUTOBÚS SOLO CIUDAD
 import { DestinoTerminalForm, destinoVacio } from '../../app/DestinoTerminalForm'
 import { clientOf } from '../../data/mock/profiles'
@@ -284,6 +284,9 @@ export function NuevoPedido({ doctor, customer, placedBy, onClose, initialCart, 
   // ENVÍO POR DEFINIR (16 dic 2026, Toño): se vende y se aparta ya, pero no sale hasta que el vendedor confirme fecha,
   // domicilio y quién recibe (mercancía que viene en camino, o el doctor quiere agregar más antes del envío).
   const [porDefinir, setPorDefinir] = useState(false)
+  // DETENIDOS (18 dic 2026, Alberto) · al detenerlo se elige: falta confirmar (con fecha tentativa) o guardado (sin fecha).
+  const [tipoDet, setTipoDet] = useState<'por_confirmar' | 'guardado'>('por_confirmar')
+  const [tentativa, setTentativa] = useState('')
   const [avisoPorDefinir, setAvisoPorDefinir] = useState<string | null>(null)
   const hayAlgoYa = faltasExistencia.some((x) => x.hay > 0) || faltasExistencia.length < lines.length
   const aceptarFaltas = (v: 'parcial' | 'completo' | null) => { setSiFalta(v); setFaltasAceptadas(firmaFaltas) }
@@ -331,7 +334,7 @@ export function NuevoPedido({ doctor, customer, placedBy, onClose, initialCart, 
         const e = (r.order.shipping_meta as { entrega?: { texto?: string; flete?: number; tipo?: string; paqueteria?: string | null; salida?: string; llega_desde?: string; llega_hasta?: string; recoge?: { lugar: string; horario: string }; horario?: { fecha: string; inicio: string; fin: string } | null } } | null)?.entrega
         if (e?.texto && e.tipo && e.salida && e.llega_desde && e.llega_hasta) setPromesa({ texto: resumenPaqueteria({ tipo: e.tipo as 'foraneo', paqueteria: (e.paqueteria ?? null) as 'dhl' | null, llega_desde: e.llega_desde, llega_hasta: e.llega_hasta }, opsEntrega?.corte.hoy) ?? e.texto, flete: Number(e.flete ?? 0), promesa: promesaDe({ tipo: e.tipo as 'recoge', salida: e.salida, llega_desde: e.llega_desde, llega_hasta: e.llega_hasta, recoge: e.recoge, horario: e.horario ?? null }, opsEntrega?.corte.hoy) })   // ENT-H · con horario si es entrega local
         if (porDefinir) {
-          const n = await agregarNota(r.order.id, TEXTO_POR_DEFINIR, true)
+          const n = await agregarNota(r.order.id, tipoDet === 'guardado' ? textoGuardado() : textoPorConfirmar(tentativa), true)
           setAvisoPorDefinir(n.ok ? null : 'El pedido SÍ se creó, pero no quedó el aviso «No darle salida». Agrégalo desde la ventana del pedido (Notas).')
           if (!n.ok) void avisar('El pedido SÍ se creó, pero no quedó el aviso «No darle salida» para Almacén. Agrégalo desde la ventana del pedido (Notas).')
         }
@@ -380,7 +383,7 @@ export function NuevoPedido({ doctor, customer, placedBy, onClose, initialCart, 
   // pierde al ir y volver; la lógica y lo que se manda no cambian): solo se muestra una. Un botón apagado dice qué falta.
   const faltaPaso: Record<1 | 2 | 3, string | null> = {
     1: lines.length === 0 ? 'Agrega al menos un producto.' : faltasPendientes ? 'No hay existencia suficiente: pregúntale al cliente y elige abajo.' : null,
-    2: paqBus && !shipping ? `Falta para la terminal: ${faltantesTerminal(terminal).join(', ')}.` : entregaNecesitaDireccion && !shipping ? 'Falta la dirección de entrega.' : !entregaLista ? 'Falta elegir cómo se entrega.' : faltaExtras ? 'Revisa los envíos extra.' : null,
+    2: porDefinir && tipoDet === 'por_confirmar' && !tentativa ? 'Pon la fecha tentativa del envío por confirmar.' : paqBus && !shipping ? `Falta para la terminal: ${faltantesTerminal(terminal).join(', ')}.` : entregaNecesitaDireccion && !shipping ? 'Falta la dirección de entrega.' : !entregaLista ? 'Falta elegir cómo se entrega.' : faltaExtras ? 'Revisa los envíos extra.' : null,
     3: faltaEnDescuento(pideDescuento) ?? (!cobroListo ? (cobro ? 'Completa la forma de pago.' : 'Elige cómo paga el cliente.') : invoice && !conExpediente && !fiscalOk ? 'Completa los datos fiscales o quita la factura.' : null),
   }
   // Un envío sin confirmar o un conflicto se resuelven con el botón final, esté donde esté la persona.
@@ -404,7 +407,7 @@ export function NuevoPedido({ doctor, customer, placedBy, onClose, initialCart, 
               <p data-testid="np-cobro">El pedido <b>{folio}</b> para <b>{target.name}</b> {descPendienteHecho ? <>quedó con el <b>descuento esperando la aprobación de Dirección</b>. Cuando lo aprueben te llega aviso y lo cobras en «Cobrar pedidos» con el total ya rebajado.</> : cobroHecho ? resultadoCobro(cobroHecho, cobroHecho.vence).texto : <>quedó <b>pendiente de pago</b>: cóbralo en «Cobrar pedidos».</>}</p>
               {promesa && <p data-testid="np-promesa" style={{ fontSize: 13.5 }}><b>{promesa.texto}</b>{promesa.flete > 0 ? ` · flete ${money(promesa.flete)}` : ' · sin flete'}<br />{promesa.promesa}</p>}
               {extras.length > 0 && <p data-testid="np-extras-ok" style={{ fontSize: 13.5 }}>Más <b>{extras.length === 1 ? '1 envío extra' : `${extras.length} envíos extra`}</b> ({money(costoExtras)}): Almacén saca una guía para cada uno y al cliente le llega su número de rastreo.</p>}
-              {porDefinir && <p data-testid="np-por-definir-ok" style={{ fontSize: 13.5, color: avisoPorDefinir ? 'var(--warn)' : undefined }}>{avisoPorDefinir ?? <><b>Envío por definir:</b> el producto ya quedó apartado y Almacén lo ve con «No darle salida». Cuando el cliente confirme, ajusta la entrega y en Notas presiona «Ya se puede dar salida».</>}</p>}
+              {porDefinir && <p data-testid="np-por-definir-ok" style={{ fontSize: 13.5, color: avisoPorDefinir ? 'var(--warn)' : undefined }}>{avisoPorDefinir ?? <><b>{tipoDet === 'guardado' ? 'Guardado por ahora' : 'Envío por confirmar'}:</b> el producto ya quedó apartado y Almacén no lo ve. {tipoDet === 'guardado' ? 'Cada semana te recordamos revisarlo.' : `Un día antes del ${fechaCorta(tentativa)} te recordamos confirmarlo.`} Cuando se mande, usa «Confirmar envío» con su fecha.</>}</p>}
               {repetido && <p className="ms" data-testid="np-repetido" style={{ color: 'var(--ink-3)' }}>Ya había quedado registrado en el envío anterior; no se creó otro.</p>}
               {avisoFactura && <p className="ms" data-testid="np-factura-expediente" style={{ color: avisoFactura.ok ? 'var(--green-deep)' : 'var(--warn)' }}>{avisoFactura.texto}</p>}
               <button className="btn" type="button" style={{ marginTop: 16 }} onClick={onClose}>Listo</button>
@@ -486,8 +489,17 @@ export function NuevoPedido({ doctor, customer, placedBy, onClose, initialCart, 
               <div hidden={paso !== 2} data-testid="np-paso-2">
               <label className="sysnote" style={{ display: 'flex', gap: 8, alignItems: 'flex-start', marginTop: 10, cursor: 'pointer' }} data-testid="np-por-definir">
                 <input type="checkbox" checked={porDefinir} onChange={(e) => setPorDefinir(e.target.checked)} data-testid="np-por-definir-check" style={{ marginTop: 3 }} />
-                <span><b>Envío por definir</b><br /><span style={{ fontSize: 12.5, color: 'var(--ink-2)' }}>Se vende y se aparta el producto ya, pero Almacén no lo manda hasta que tú confirmes fecha, domicilio y quién recibe. Elige abajo la entrega más probable; después la cambias con «Cambiar entrega u horario» y en Notas presionas «Ya se puede dar salida».</span></span>
+                <span><b>Todavía no se manda</b><br /><span style={{ fontSize: 12.5, color: 'var(--ink-2)' }}>Se vende y se aparta el producto ya, pero Almacén no lo ve hasta que tú lo confirmes con su fecha. Elige abajo la entrega más probable.</span></span>
               </label>
+              {porDefinir && (
+                <div className="sysnote" style={{ display: 'grid', gap: 8, marginTop: 6 }} data-testid="np-detener-tipo">
+                  <label className="notas-pedido-check"><input type="radio" name="np-detener" checked={tipoDet === 'por_confirmar'} onChange={() => setTipoDet('por_confirmar')} data-testid="np-detener-por-confirmar" />
+                    <span><b>Sí se manda, falta confirmar</b> fecha, domicilio o quién recibe. Un día antes de la fecha tentativa te recordamos.</span></label>
+                  {tipoDet === 'por_confirmar' && <input className="mod-input" type="date" aria-label="Fecha tentativa" value={tentativa} min={hoyNegocio()} max={sumarDias(hoyNegocio(), 90)} onChange={(e) => setTentativa(e.target.value)} data-testid="np-detener-tentativa" />}
+                  <label className="notas-pedido-check"><input type="radio" name="np-detener" checked={tipoDet === 'guardado'} onChange={() => setTipoDet('guardado')} data-testid="np-detener-guardado" />
+                    <span><b>Guardar por ahora</b>: el cliente pidió no mandarlo todavía. Sin fecha; cada semana te recordamos.</span></label>
+                </div>
+              )}
 
               {/* AUTOBÚS SOLO CIUDAD · con autobús el domicilio se oculta (sigue montado: no se pierde lo elegido) y abajo va la terminal */}
               <div hidden={!!paqBus} data-testid="np-domicilio">

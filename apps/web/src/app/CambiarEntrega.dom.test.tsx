@@ -7,7 +7,7 @@ import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/re
 
 vi.mock('../data/store/ordersStore', () => ({ reloadOrders: vi.fn() }))
 const notas = vi.hoisted(() => ({ v: [] as unknown[][] }))
-vi.mock('../data/ops/notasPedido', () => ({ TEXTO_POR_DEFINIR: 'Envío por definir: prueba', agregarNota: async (...a: unknown[]) => { notas.v.push(a); return { ok: true, data: {} } } }))
+vi.mock('../data/ops/notasPedido', async (orig) => ({ ...(await orig<typeof import('../data/ops/notasPedido')>()), TEXTO_POR_DEFINIR: 'Envío por definir: prueba', agregarNota: async (...a: unknown[]) => { notas.v.push(a); return { ok: true, data: {} } } }))
 import { BotonCambiarEntrega } from './CambiarEntrega'
 import { entregaCambiable, cambiarEntregaPedido } from '../data/ops/cambiarEntrega'
 
@@ -85,14 +85,19 @@ describe('servidor', () => {
     expect(rpc).toHaveBeenCalledWith('pedido_cambiar_entrega', { p_order: 'o1', p_entrega: { opcion: 'local_chofer', horario: { fecha: '2026-12-05', inicio: '10:00' } }, p_motivo: 'cliente pidió otro día' })
     expect(r).toEqual({ ok: false, error: 'Ese horario ya está ocupado; elige otro.' })
   })
-  it('Dejar por definir: no cambia la entrega y deja la nota «No darle salida» (16 dic, Toño)', async () => {
+  // DETENIDOS (18 dic 2026, Alberto): al detenerlo se elige «falta confirmar» (con fecha tentativa) o «guardar por ahora».
+  it('Detener envío: no cambia la entrega y deja la nota «No darle salida» del tipo elegido (16 y 18 dic)', async () => {
     notas.v = []
     const cambiar = vi.fn()
     render(<BotonCambiarEntrega order={pedido()} cambiar={cambiar} selector={Selector} />)
     fireEvent.click(screen.getByTestId('cambiar-entrega-abrir'))
+    expect((screen.getByTestId('cambiar-entrega-por-definir-btn') as HTMLButtonElement).disabled).toBe(true)   // falta elegir
+    fireEvent.click(screen.getByTestId('detener-por-confirmar'))
+    expect((screen.getByTestId('cambiar-entrega-por-definir-btn') as HTMLButtonElement).disabled).toBe(true)   // falta la fecha
+    fireEvent.click(screen.getByTestId('detener-guardado'))
     fireEvent.click(screen.getByTestId('cambiar-entrega-por-definir-btn'))
     await waitFor(() => expect(screen.getByTestId('cambiar-entrega-por-definir-hecho')).toBeTruthy())
     expect(cambiar).not.toHaveBeenCalled()
-    expect(notas.v).toHaveLength(1); expect(notas.v[0][1]).toBe('Envío por definir: prueba'); expect(notas.v[0][2]).toBe(true)
+    expect(notas.v).toHaveLength(1); expect(String(notas.v[0][1])).toMatch(/^Guardado por ahora/); expect(notas.v[0][2]).toBe(true)
   })
 })

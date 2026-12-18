@@ -17,11 +17,11 @@ describe('EnviosPorDefinir', () => {
   it('lista el pedido; el vendedor solo se muestra al equipo', () => {
     lista.v = [{ order_id: 'o1', folio: 'S000001', desde: '2026-12-16T20:00:00Z', status: 'paid', entrega: 'Envío por DHL', cliente: 'ANA RUIZ', vendedor: 'Pedro Prueba', esperando_mercancia: true }]
     render(<EnviosPorDefinir equipo />)
-    expect(screen.getByText('Envíos por definir del equipo')).toBeTruthy()
+    expect(screen.getByText('Envíos detenidos del equipo')).toBeTruthy()   // DETENIDOS (18 dic 2026)
     expect(screen.getByTestId('envio-por-definir').textContent).toContain('Pedro Prueba')
     expect(screen.getByTestId('envio-por-definir').textContent).toContain('esperando mercancía')
     cleanup(); render(<EnviosPorDefinir />)
-    expect(screen.getByText('Tus envíos por definir')).toBeTruthy()
+    expect(screen.getByText('Tus envíos detenidos')).toBeTruthy()
     expect(screen.getByTestId('envio-por-definir').textContent).not.toContain('Pedro Prueba')
   })
 })
