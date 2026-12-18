@@ -60,6 +60,13 @@ interface Row {
 // SOLO LO QUE YA SALIÓ (2 dic 2026, Alberto: «hay una pestaña En camino adentro de otra que se llama En camino»).
 // Dentro de Pedidos → En camino, Seguimiento solo muestra lo que ya salió y abre en «Sin confirmar entrega».
 const ETIQUETA_DENTRO_CAMINO: Partial<Record<EtapaEnvio, string>> = { en_camino: 'Sin confirmar entrega', entregado: 'Entregados' }
+/** Clave de orden de un renglón (texto que se ordena de menor a mayor). */
+function clavaOrden(r: Row): string {
+  const salio = r.shipment?.dispatched_at ?? r.shipment?.created_at ?? r.order.created_at
+  if (r.etapa === 'entregado') { const t = r.shipment?.delivered_at ?? salio; return 'z' + String(9e15 - new Date(t).getTime()).padStart(16, '0') }
+  return (r.etapa === 'en_camino' ? 'b' : 'a') + salio
+}
+
 export function Seguimiento({ embebido = false, soloEtapas }: { embebido?: boolean; soloEtapas?: EtapaEnvio[] } = {}) {
   const { data: orders } = useAllOrders()
   const { data: shipments, resolveIncident, regresarAlAlmacen, cambiarChofer } = useShipments()
@@ -139,7 +146,9 @@ export function Seguimiento({ embebido = false, soloEtapas }: { embebido?: boole
       .map((o): Row => ({ order: o, shipment: undefined, medio: medioDe(o, undefined), etapa: 'por_preparar', ...diagnosticoEnAlmacen(o, hoy, corte) }))
     return [...enAlmacen, ...enCurso]
       .filter((r) => !soloEtapas || soloEtapas.includes(r.etapa))
-      .sort((a, b) => Number(b.stuck) - Number(a.stuck) || (a.order.created_at < b.order.created_at ? 1 : -1))
+      // ORDEN CLARO (18 dic 2026, Alberto): atrasados primero; lo que va en camino, del que salió hace más tiempo al más
+      // reciente; lo entregado, lo último entregado arriba; lo que no ha salido, del pedido más viejo al más nuevo.
+      .sort((a, b) => Number(b.stuck) - Number(a.stuck) || clavaOrden(a).localeCompare(clavaOrden(b)))
   }, [orders, shipments, role, user, ownerByDoctor, byOrder, hoy, corte, embebido, soloEtapasClave])
   const cuenta = useMemo(() => contar(rows, medio), [rows, medio])
   const visiblesBase = embebido ? rows : solo ? rows.filter((r) => r.order.id === solo) : rows.filter((r) => (medio === 'todos' || r.medio === medio) && (etapa === 'todas' || r.etapa === etapa))

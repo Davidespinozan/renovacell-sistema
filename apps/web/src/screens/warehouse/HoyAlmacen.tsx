@@ -166,7 +166,9 @@ export function HoyAlmacen({ encabezado }: { encabezado?: (kpis: React.ReactNode
   // 15 dic 2026 (David): tampoco las que ya salieron (cuentan en «En camino» arriba) ni las ya entregadas: aquí solo queda
   // lo de hoy que no aparece en ningún otro lado (p. ej. espera cobro).
   const fueraDeFila = entregasHoy.filter((e) => !enFila.has(e.order_id) && !estaDetenido(notas[e.order_id], e.estado_pedido) && e.estado_pedido !== 'shipped' && e.envio_estado !== 'delivered' && !['delivered', 'fulfilled'].includes(e.estado_pedido ?? ''))
-  const enCamino = useMemo(() => orders.filter((o) => o.status === 'shipped' && !recogerIds.has(o.id)), [orders, recogerIds])
+  // ORDEN CLARO (18 dic 2026, Alberto: «no está ordenado por fecha»): del que salió hace más tiempo al más reciente.
+  const salioEl = (o: OrderWithItems) => envioDe[o.id]?.dispatched_at ?? envioDe[o.id]?.created_at ?? o.created_at
+  const enCamino = useMemo(() => orders.filter((o) => o.status === 'shipped' && !recogerIds.has(o.id)).sort((a, b) => salioEl(a).localeCompare(salioEl(b))), [orders, recogerIds, envioDe])   // eslint-disable-line react-hooks/exhaustive-deps
   // AUTOBÚS (11 dic 2026): lo que ya se dejó en la central viaja en autobús, no «con el chofer».
   const vaConChofer = (o: OrderWithItems) => { const e = envioDe[o.id]; return !!e?.driver_id && !(e.status === 'in_transit' && esEnvioACentral(e)) }
   const choferesCamino = [...new Set(enCamino.filter(vaConChofer).map((o) => envioDe[o.id]?.driver_id).filter((d): d is string => !!d))]
@@ -394,7 +396,7 @@ export function HoyAlmacen({ encabezado }: { encabezado?: (kpis: React.ReactNode
             {verCamino && (
               <div className="tasklist hoy-lista md-bloque">
                 <div className="hoy-grupo" data-testid="hoy-grupo-camino"><Icon name="truck" /> En camino, sin confirmar entrega <span>({enCamino.length})</span></div>
-                {enCamino.map((o) => renglon('c:' + o.id, o, { texto: envioDe[o.id]?.driver_id ? `Con ${driverName(envioDe[o.id]?.driver_id ?? null)}` : 'En camino', pill: 'p-blue' }))}
+                {enCamino.map((o) => renglon('c:' + o.id, o, { texto: `Salió ${fmtDate(salioEl(o))}${envioDe[o.id]?.driver_id ? ` · ${driverName(envioDe[o.id]?.driver_id ?? null)}` : envioDe[o.id]?.carrier ? ` · ${envioDe[o.id]!.carrier!.replace(/\s*\(T1\)/i, '')}` : ''}`, pill: 'p-blue' }))}
               </div>
             )}
           </div>

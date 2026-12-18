@@ -62,7 +62,8 @@ const Cola = lazyPantalla(() => import('./packing/Cola').then((m) => m.Cola))
 const Guias = lazyPantalla(() => import('./packing/Guias').then((m) => m.Guias))
 const Seguimiento = lazyPantalla(() => import('./logistics/Seguimiento').then((m) => m.Seguimiento))
 // Pedidos → En camino: solo lo que ya salió (Alberto, 2 dic 2026).
-const SOLO_YA_SALIO: EtapaEnvio[] = ['en_camino', 'entregado']
+// 18 dic 2026 (Alberto: «tampoco tiene orden»): en «En camino» solo lo que va en camino; lo entregado vive en «Entregados».
+const SOLO_YA_SALIO: EtapaEnvio[] = ['en_camino']
 const SOLO_ENTREGADOS: EtapaEnvio[] = ['entregado']
 const Despacho = lazyPantalla(() => import('./logistics/Despacho').then((m) => m.Despacho))
 const MisEntregas = lazyPantalla(() => import('./driver/MisEntregas').then((m) => m.MisEntregas))
