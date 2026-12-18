@@ -18,6 +18,7 @@ import { useRoleOpcional } from '../../auth/RoleContext'
 import { CorregirLoteModal, type LoteACorregir } from './CorregirLoteModal'
 import type { Lot, ProductSafe } from '../../data/types'
 import { cantidadVista, esMediaCaja, numeroVista } from '../../lib/cajas'
+import { useAllOrders } from '../../data/hooks/useOrders'
 
 type MermaLot = { id: string; lot_code: string; quantity: number; producto?: string; unit?: string | null }
 
@@ -40,6 +41,15 @@ export function Existencias() {
   const [linea, setLinea] = useState<Linea>('todas')
   const [abiertos, setAbiertos] = useState<Set<string>>(new Set())
 
+  // APARTADAS (18 dic 2026, Alberto: «que en inventario diga cuántas están apartadas»): piezas en pedidos vivos que todavía
+  // no se surten (por cobrar, pagados, en preparación o detenidos por Ventas). Siguen en el anaquel pero ya tienen dueño.
+  const { data: orders } = useAllOrders()
+  const apartadas = useMemo(() => {
+    const m: Record<string, number> = {}
+    orders.filter((o) => ['pending_payment', 'paid', 'picking'].includes(o.status ?? ''))
+      .forEach((o) => o.items.forEach((it) => { if (it.product_id) m[it.product_id] = (m[it.product_id] ?? 0) + it.qty }))
+    return m
+  }, [orders])
   const groups = useMemo(() => {
     const byProduct = new Map<string, Lot[]>()
     lots.forEach((l) => { const arr = byProduct.get(l.product_id) ?? []; arr.push(l); byProduct.set(l.product_id, arr) })
@@ -125,7 +135,7 @@ export function Existencias() {
       {filtro !== 'agotados' && visibles.length > 0 && (
         <div className="inv-lista card" data-testid="inv-lista">
           {visibles.map((g) => (
-            <ProductStock key={g.product.id} product={g.product} lots={g.lots} abierto={abiertos.has(g.product.id) || !!t}
+            <ProductStock key={g.product.id} product={g.product} lots={g.lots} apartadas={apartadas[g.product.id] ?? 0} abierto={abiertos.has(g.product.id) || !!t}
               onAlternar={() => alternar(g.product.id)} onMerma={setMermaLot} onAjuste={setAjusteLot} onCorregir={(l) => { setHecho(null); setCorregir(l) }} />
           ))}
         </div>
@@ -153,7 +163,7 @@ export function Existencias() {
   )
 }
 
-function ProductStock({ product, lots, abierto, onAlternar, onMerma, onAjuste, onCorregir }: { product: ProductSafe; lots: Lot[]; abierto: boolean; onAlternar: () => void; onMerma: (l: MermaLot) => void; onAjuste: (l: MermaLot) => void; onCorregir: (l: LoteACorregir) => void }) {
+function ProductStock({ product, lots, apartadas = 0, abierto, onAlternar, onMerma, onAjuste, onCorregir }: { product: ProductSafe; lots: Lot[]; apartadas?: number; abierto: boolean; onAlternar: () => void; onMerma: (l: MermaLot) => void; onAjuste: (l: MermaLot) => void; onCorregir: (l: LoteACorregir) => void }) {
   const rol = useRoleOpcional()?.role
   const puedeCorregir = rol === 'admin' || rol === 'warehouse'
   // Existencia FÍSICA = todo (incl. caducado, trazable). DISPONIBLE = no caducado (misma semántica que product_stock).
@@ -183,7 +193,7 @@ function ProductStock({ product, lots, abierto, onAlternar, onMerma, onAjuste, o
           <div className="inv-row-nom">{product.name}</div>
           <div className="inv-row-sub">{isProf ? 'Professional' : 'Home Care'} · {sub}</div>
         </div>
-        <div className={'inv-row-tot' + (disponible === 0 ? ' inv-row-tot--cero' : '')} title="Disponible para vender (no caducado)"><b>{pzas(disponible)}</b>{caducado > 0 && <small>física {numeroVista(product, fisica)}</small>}</div>
+        <div className={'inv-row-tot' + (disponible === 0 ? ' inv-row-tot--cero' : '')} title="Disponible para vender (no caducado)"><b>{pzas(disponible)}</b>{caducado > 0 && <small>física {numeroVista(product, fisica)}</small>}{apartadas > 0 && <small className={'inv-row-apart' + (apartadas > disponible ? ' inv-row-apart--falta' : '')} data-testid="inv-apartadas">{numeroVista(product, apartadas)} {apartadas === 1 ? 'apartada' : 'apartadas'} · {apartadas > disponible ? `${apartadas - disponible === 1 ? 'falta' : 'faltan'} ${numeroVista(product, apartadas - disponible)}` : `${numeroVista(product, disponible - apartadas)} ${disponible - apartadas === 1 ? 'libre' : 'libres'}`}</small>}</div>
         <span className="inv-chev" aria-hidden><Icon name="chevronRight" /></span>
       </button>
       {abierto && (

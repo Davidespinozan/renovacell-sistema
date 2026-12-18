@@ -1,7 +1,8 @@
 // NOTAS DEL PEDIDO (7 dic 2026, Roberto). Se ve dentro de la venta (Ventas) y en el pedido que Almacén prepara o despacha.
 // Arriba van las que siguen abiertas; si una pide «esperar», sale en rojo: «No darle salida». Cualquiera la marca resuelta.
 import React, { useEffect, useState } from 'react'
-import { agregarNota, leerNotas, resolverNota, useCambiosNotas, type NotaPedido, type ResumenNotas } from '../data/ops/notasPedido'
+import { agregarNota, leerNotas, puedeLiberar, resolverNota, useCambiosNotas, type NotaPedido, type ResumenNotas } from '../data/ops/notasPedido'
+import { useRoleOpcional } from '../auth/RoleContext'
 import { useTeam } from '../data/hooks/useTeam'
 
 const cuandoFmt = new Intl.DateTimeFormat('es-MX', { timeZone: 'America/Mazatlan', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true })
@@ -10,6 +11,8 @@ const cuando = (iso: string | null): string => { if (!iso) return ''; const d = 
 export function NotasDelPedido({ orderId, abrirForm = false }: { orderId: string; abrirForm?: boolean }) {
   const cambio = useCambiosNotas()
   const { data: team } = useTeam()
+  const role = useRoleOpcional()?.role
+  const liberador = puedeLiberar(role)
   const nombre = (id: string | null, guardado?: string | null) => guardado || (id && team.find((u) => u.id === id)?.name) || 'Alguien del equipo'
   const [notas, setNotas] = useState<NotaPedido[] | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -61,7 +64,11 @@ export function NotasDelPedido({ orderId, abrirForm = false }: { orderId: string
           <div className="notas-pedido-texto">{n.esperar && <b>Esperar: no darle salida. </b>}{n.texto}</div>
           <div className="notas-pedido-pie">
             <span>{nombre(n.autor_id, n.autor_nombre)} · {cuando(n.created_at)}</span>
-            <button type="button" className="btn ghost sm" onClick={() => void resolver(n.id)} data-testid="notas-resolver">{n.esperar ? 'Ya se puede dar salida' : 'Marcar resuelta'}</button>
+            {/* DETENIDOS (18 dic 2026, Alberto): «No darle salida» ya no se cierra con un botón; se libera cuando Ventas o
+                Dirección confirman la entrega con su fecha. Almacén no tiene nada que hacer con esta nota. */}
+            {n.esperar
+              ? (liberador && <span className="notas-pedido-libera" data-testid="notas-como-liberar">Se libera al confirmar la entrega con su fecha («Cambiar entrega u horario»).</span>)
+              : <button type="button" className="btn ghost sm" onClick={() => void resolver(n.id)} data-testid="notas-resolver">Marcar resuelta</button>}
           </div>
         </div>
       ))}
@@ -70,13 +77,13 @@ export function NotasDelPedido({ orderId, abrirForm = false }: { orderId: string
           <textarea value={texto} onChange={(e) => setTexto(e.target.value)} rows={3} maxLength={1000} placeholder="Ej.: no le den salida, el cliente va a aumentar el pedido" aria-label="Nota del pedido" data-testid="notas-texto" />
           <label className="notas-pedido-check">
             <input type="checkbox" checked={esperar} onChange={(e) => setEsperar(e.target.checked)} data-testid="notas-check-esperar" />
-            <span>Que Almacén <b>no le dé salida</b> hasta que se resuelva</span>
+            <span>Detener el pedido: <b>que no le den salida</b> hasta que se confirme la entrega</span>
           </label>
           <div className="notas-pedido-botones">
             <button type="button" className="btn ghost sm" onClick={() => { setForm(false); setTexto(''); setEsperar(false) }}>Cancelar</button>
             <button type="button" className="btn sm" disabled={ocupado || !texto.trim()} onClick={() => void guardar()} data-testid="notas-guardar">{ocupado ? 'Guardando…' : 'Guardar nota'}</button>
           </div>
-          <div className="notas-pedido-ayuda">Le llega un aviso a Almacén y al vendedor del pedido.</div>
+          <div className="notas-pedido-ayuda">{esperar ? 'Almacén deja de ver el pedido hasta que se confirme la entrega con su fecha.' : 'Le llega un aviso a Almacén y al vendedor del pedido.'}</div>
         </div>
       )}
       {error && <div role="alert" className="notas-pedido-error">{error}</div>}

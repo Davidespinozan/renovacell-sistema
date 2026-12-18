@@ -474,6 +474,13 @@ export function createPosOrder(input: {
   return { ...order, items: newItems }
 }
 
+/** DEMO (sin servidor) · fija la entrega de un pedido en memoria. Con backend la escribe `entrega_salida_programar`. */
+export function entregaDemo(orderId: string, entrega: Record<string, unknown>) {
+  if (hasSupabase) return
+  orders = orders.map((o) => (o.id === orderId ? { ...o, shipping_meta: { ...((o.shipping_meta ?? {}) as Record<string, unknown>), entrega } } : o))
+  emit()
+}
+
 export function markPacked(orderId: string, itemLot: Record<string, string | null>, localOnly = false) {
   // Solo se empaca un pedido PAGADO y aún no empacado (no saltar pago/estado).
   const cur = orders.find((o) => o.id === orderId)

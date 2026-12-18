@@ -52,7 +52,7 @@ vi.mock('../../app/FiscalFields', () => ({
   FiscalSummary: ({ value }: { value: FiscalProfile }) => <div data-testid="resumen-fiscal">{value.rfc} {value.razon_social}</div>,
 }))
 const notas = vi.hoisted(() => ({ v: [] as unknown[][] }))
-vi.mock('../../data/ops/notasPedido', () => ({ TEXTO_POR_DEFINIR: 'Envío por definir: prueba', agregarNota: async (...a: unknown[]) => { notas.v.push(a); return { ok: true, data: {} } } }))
+vi.mock('../../data/ops/notasPedido', async (orig) => ({ ...(await orig<typeof import('../../data/ops/notasPedido')>()), TEXTO_POR_DEFINIR: 'Envío por definir: prueba', agregarNota: async (...a: unknown[]) => { notas.v.push(a); return { ok: true, data: {} } } }))
 import { NuevoPedido, TEXTO_POR_DEFINIR } from './NuevoPedido'
 
 const CLIENTE = { id: '11111111-1111-4111-8111-111111111111', name: 'Ana Prueba', phone: null }
@@ -87,10 +87,12 @@ describe('Envío por definir (16 dic 2026, Toño)', () => {
     cleanup(); h.pedidos = []
     montar(); armar()
     fireEvent.click(screen.getByTestId('np-por-definir-check'))
+    fireEvent.click(screen.getByTestId('np-detener-guardado'))   // DETENIDOS (18 dic): «guardar por ahora», sin fecha
     fireEvent.click(boton())
     await waitFor(() => expect(screen.getByTestId('np-por-definir-ok')).toBeTruthy())
     expect(h.pedidos).toHaveLength(1)
-    expect(notas.v).toEqual([['O-1', TEXTO_POR_DEFINIR, true]])
+    expect(notas.v).toHaveLength(1); expect(notas.v[0][0]).toBe('O-1'); expect(String(notas.v[0][1])).toMatch(/^Guardado por ahora/); expect(notas.v[0][2]).toBe(true)
+    void TEXTO_POR_DEFINIR
   })
 })
 
