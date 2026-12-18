@@ -812,3 +812,15 @@ body.chat-open{overflow:hidden}
   body.menu-oculto .side .side-user .su-meta{display:none}
   body.menu-oculto .side .side-user .su-open{justify-content:center;padding:0}
 }
+/* AGENDADOS EN «PREPARAR» (18 dic 2026, Alberto): plegable, por día de salida y con el detalle del pedido al tocarlo.
+   Plegado es una sola línea (figura-fondo: no compite con lo que se prepara hoy). */
+.surtido-prog{padding:0;overflow:hidden}
+.surtido-prog-cab{display:flex;align-items:center;gap:12px;width:100%;padding:14px 18px;background:none;border:0;cursor:pointer;font:inherit;text-align:left;color:var(--ink)}
+.surtido-prog-cab:hover{background:var(--cp-slate-50)}
+.surtido-prog-cab:focus-visible{outline:2px solid var(--green);outline-offset:-2px}
+.surtido-prog-t{font-weight:700;font-size:15px}
+.surtido-prog-n{color:var(--ink-3);font-size:13px}
+.surtido-prog-cab svg{margin-left:auto;width:16px;height:16px;transition:transform .18s;color:var(--ink-3)}
+.surtido-prog-cab[aria-expanded="true"] svg{transform:rotate(90deg)}
+.surtido-prog > .hoy-md{border-top:1px solid var(--line);padding:14px 18px 18px}
+.surtido-prog-accion{display:flex;flex-wrap:wrap;gap:10px;align-items:center}

@@ -37,6 +37,7 @@ import { estaDetenido, useNotasAbiertas } from '../../data/ops/notasPedido'
 import { MarcaNota, NotasDelPedido } from '../../app/NotasDelPedido'
 import { EntregaPill, ordenarPorSalida } from '../packing/Cola'   // HORA DE SALIDA (26 nov 2026): cuándo sale cada pedido, lo primero arriba
 // SOBRE PEDIDO (26 nov 2026): el pedido se vendió sin existencia y espera mercancía.
+const CLAVE_PROG_ABIERTO = 'rc_surtido_agendados_abierto'
 const esSobrePedido = (o: { shipping_meta?: unknown }) => (((o.shipping_meta as { sobre_pedido?: unknown[] } | null)?.sobre_pedido) ?? []).length > 0
 
 export function Surtido() {
@@ -67,16 +68,26 @@ export function Surtido() {
   const visibles = medio === 'todos' ? pending : pending.filter((o) => medioDe(o).nombre === medio)
   // SALIDA PROGRAMADA · pagados que salen después de mañana: aún no se preparan (aparecen aquí un día antes).
   const manana = sumarDias(hoyNegocio(), 1)
-  const programados = orders.filter((o) => (byOrder[o.id]?.liberado ?? o.payment_status === 'paid') && !estaDetenido(notas[o.id], o.status) && !['packed', 'shipped', 'delivered', 'fulfilled', 'cancelled'].includes(o.status ?? '')
-    && esperaSalida(entregaDelPedido(o.shipping_meta), manana)).sort((a, b) => (entregaDelPedido(a.shipping_meta)?.salida ?? '') < (entregaDelPedido(b.shipping_meta)?.salida ?? '') ? -1 : 1)
+  const programados = useMemo(() => orders.filter((o) => (byOrder[o.id]?.liberado ?? o.payment_status === 'paid') && !estaDetenido(notas[o.id], o.status) && !['packed', 'shipped', 'delivered', 'fulfilled', 'cancelled'].includes(o.status ?? '')
+    && esperaSalida(entregaDelPedido(o.shipping_meta), manana)).sort((a, b) => (entregaDelPedido(a.shipping_meta)?.salida ?? '') < (entregaDelPedido(b.shipping_meta)?.salida ?? '') ? -1 : 1), [orders, byOrder, notas, manana])
+  // AGENDADOS (18 dic 2026, Alberto: «ese cuadro enorme no se puede contraer, no me dice qué trae y al darle clic no me
+  // lleva a nada»): plegado por omisión (se recuerda), agrupado por día de salida, cada renglón dice qué lleva y al
+  // tocarlo se abre el mismo detalle que los pedidos de hoy.
+  const [progAbierto, setProgAbierto] = useState<boolean>(() => { try { return localStorage.getItem(CLAVE_PROG_ABIERTO) === '1' } catch { return false } })
+  const alternarProg = () => setProgAbierto((v) => { try { if (v) localStorage.removeItem(CLAVE_PROG_ABIERTO); else localStorage.setItem(CLAVE_PROG_ABIERTO, '1') } catch { /* sin almacenamiento */ } return !v })
+  const piezasProg = programados.reduce((n, o) => n + o.items.reduce((a, it) => a + it.qty, 0), 0)
+  const queLleva = (o: OrderWithItems): string => {
+    const xs = o.items.map((it) => `${it.qty} × ${byId[it.product_id ?? '']?.name ?? 'Producto'}`)
+    return xs.length > 3 ? `${xs.slice(0, 3).join(' · ')} · +${xs.length - 3} más` : xs.join(' · ')
+  }
 
   // ¿Cada pedido pendiente se puede surtir por COMPLETO con el stock actual? Solo
   // esos entran al surtido en lote (los que no, se abren uno a uno para ver el detalle).
   const fulfillable = useMemo(() => {
     const m: Record<string, boolean> = {}
-    pending.forEach((o) => { m[o.id] = canFulfill(planSurtido(o, lots, mapaEnCustodia())) })
+    ;[...pending, ...programados].forEach((o) => { m[o.id] = canFulfill(planSurtido(o, lots, mapaEnCustodia())) })
     return m
-  }, [pending, lots])
+  }, [pending, programados, lots])
 
   const toggle = (id: string) => setSelected((s) => {
     const n = new Set(s)
@@ -117,6 +128,72 @@ export function Surtido() {
     setBatchBusy(false)
   }
 
+  // El detalle del pedido: el mismo para los de hoy y para los agendados (al tocar uno, se ve todo el pedido).
+  const detallePedido = (o: OrderWithItems, programado = false) => {
+    const canDo = fulfillable[o.id]
+    return (
+      <div className="hoy-detalle-cuerpo" data-testid={`surtido-detalle-${o.id}`}>
+        <div className="hoy-detalle-cab">
+          <div className="hoy-detalle-nombre" data-testid="surtido-cliente">{capitalizarNombre(clienteDePedido(o).name) || clienteDePedido(o).name}</div>
+          <div className="hoy-detalle-sub">
+            <span className="mono">{o.external_ref}</span>
+            {(() => {
+              // Un pedido liberado por CRÉDITO no está pagado: se surte, pero Almacén lo ve.
+              const d = byOrder[o.id]
+              if (!d || !creditoAbierto(d)) return null
+              return <span className={'pill ' + (creditoVencido(d) ? 'p-dang' : 'p-warn')} title={`Saldo ${d.saldo}`}>
+                {creditoVencido(d) ? 'Crédito vencido' : 'A crédito · sin pagar'}
+              </span>
+            })()}
+            {!canDo && (esSobrePedido(o) ? <span className="pill p-warn" data-testid="surtido-esperando">Esperando mercancía · sobre pedido</span> : <span className="pill p-dang">Sin stock suficiente</span>)}
+            {canDo && esSobrePedido(o) && <span className="pill p-ok" data-testid="surtido-ya-llego">Sobre pedido · ya llegó, se puede surtir</span>}
+            {esComplemento(o) && (reenvioDeCambio(o) ? <span className="pill p-blue" data-testid="surtido-cambio">Cambio de producto de {folioOriginal(o)}{reenvioDeCambio(o)?.juntoCon ? ` · va en la misma caja que ${reenvioDeCambio(o)?.juntoCon}` : ''}</span>
+              : <span className="pill p-blue" data-testid="surtido-complemento">Lo que faltaba de {folioOriginal(o)} · se envía sin costo</span>)}
+            {reenvioDeCambio(o) && <VerHistoriaCambio orderId={o.id} />}
+          </div>
+        </div>
+        <EntregaPill e={entregaDelPedido(o.shipping_meta)} pedidoEl={o.created_at} porDefinir={!!notas[o.id]?.porDefinir} />
+        <div className="hoy-detalle-dos">
+        {/* 15 dic 2026 (David): las notas van abajo, junto a los productos (al lado de la dirección o los paquetes), para ver todo el pedido de una. */}
+        <div className="hoy-detalle-col">
+          <EmpacarConLote o={o} lots={lots} byId={byId} conLotes testid={`surtido-lotes-${o.id}`} aviso={<AvisoParcial o={o} nombre={(id) => byId[id]?.name ?? 'Producto'} />} />
+          <NotasDelPedido orderId={o.id} />
+        </div>
+        <div className="hoy-detalle-col">
+        {(() => {
+          const ent = entregaDelPedido(o.shipping_meta); const dir = orderAddress(o.shipping_meta, null)
+          const recoge = ent?.tipo === 'recoge' || ent?.tipo === 'mostrador'
+          if (paquetesDelPedido(o).length) return <PaquetesDelPedido o={o} />
+          return (
+            <div>
+              <h4>{recoge ? 'Entrega' : 'Dirección'}</h4>
+              <div className="hoy-detalle-dir">{recoge ? ent?.texto : dir ? formatAddress(dir) : <span style={{ color: 'var(--warn)' }}>Sin dirección en el pedido</span>}{dir?.refs ? `\nRef.: ${dir.refs}` : ''}{lineasRecibe(dir?.contact, dir?.phone)}</div>
+            </div>
+          )
+        })()}
+        <ContactoCliente orderId={o.id} />
+        </div>
+        </div>
+        {programado ? (
+          // AGENDADO (18 dic 2026): aquí se cambia la fecha; prepararlo antes de tiempo queda a la mano.
+          <div className="hoy-detalle-accion surtido-prog-accion">
+            <ProgramarSalida orderId={o.id} folio={o.external_ref} entrega={entregaDelPedido(o.shipping_meta)} />
+            {canDo && <button className="btn ghost" type="button" onClick={() => setActive(o)} data-testid={`surtido-prog-preparar-${o.id}`}>
+              <Icon name="layers" /> Preparar antes de tiempo
+            </button>}
+          </div>
+        ) : (
+        <div className="hoy-detalle-accion">
+          {notas[o.id]?.esperar
+            ? <span className="hoy-le-toca hoy-le-toca--esperar" data-testid={`surtido-esperar-${o.id}`}>Ventas pidió <b>no darle salida</b> todavía. Lee la nota; cuando se pueda, toca «Ya se puede dar salida».</span>
+            : <button className="btn" type="button" onClick={() => setActive(o)} data-testid={`surtido-preparar-${o.id}`}>
+            <Icon name="layers" /> Preparar este pedido
+          </button>}
+        </div>
+        )}
+      </div>
+    )
+  }
   return (
     <div className="grid" style={{ gap: 16 }}>
       <PageHead title="Preparar pedidos">
@@ -181,81 +258,31 @@ export function Surtido() {
                 antes: canDo && !notas[o.id]?.esperar ? <input type="checkbox" checked={selected.has(o.id)} onChange={() => toggle(o.id)} aria-label={`Seleccionar ${o.external_ref}`} className="md-casilla" /> : <span className="md-casilla md-casilla--no" aria-hidden />,
               }
             }}
-            detalle={(o) => {
-              const canDo = fulfillable[o.id]
-              return (
-                <div className="hoy-detalle-cuerpo" data-testid={`surtido-detalle-${o.id}`}>
-                  <div className="hoy-detalle-cab">
-                    <div className="hoy-detalle-nombre" data-testid="surtido-cliente">{capitalizarNombre(clienteDePedido(o).name) || clienteDePedido(o).name}</div>
-                    <div className="hoy-detalle-sub">
-                      <span className="mono">{o.external_ref}</span>
-                      {(() => {
-                        // Un pedido liberado por CRÉDITO no está pagado: se surte, pero Almacén lo ve.
-                        const d = byOrder[o.id]
-                        if (!d || !creditoAbierto(d)) return null
-                        return <span className={'pill ' + (creditoVencido(d) ? 'p-dang' : 'p-warn')} title={`Saldo ${d.saldo}`}>
-                          {creditoVencido(d) ? 'Crédito vencido' : 'A crédito · sin pagar'}
-                        </span>
-                      })()}
-                      {!canDo && (esSobrePedido(o) ? <span className="pill p-warn" data-testid="surtido-esperando">Esperando mercancía · sobre pedido</span> : <span className="pill p-dang">Sin stock suficiente</span>)}
-                      {canDo && esSobrePedido(o) && <span className="pill p-ok" data-testid="surtido-ya-llego">Sobre pedido · ya llegó, se puede surtir</span>}
-                      {esComplemento(o) && (reenvioDeCambio(o) ? <span className="pill p-blue" data-testid="surtido-cambio">Cambio de producto de {folioOriginal(o)}{reenvioDeCambio(o)?.juntoCon ? ` · va en la misma caja que ${reenvioDeCambio(o)?.juntoCon}` : ''}</span>
-                        : <span className="pill p-blue" data-testid="surtido-complemento">Lo que faltaba de {folioOriginal(o)} · se envía sin costo</span>)}
-                      {reenvioDeCambio(o) && <VerHistoriaCambio orderId={o.id} />}
-                    </div>
-                  </div>
-                  <EntregaPill e={entregaDelPedido(o.shipping_meta)} pedidoEl={o.created_at} porDefinir={!!notas[o.id]?.porDefinir} />
-                  <div className="hoy-detalle-dos">
-                  {/* 15 dic 2026 (David): las notas van abajo, junto a los productos (al lado de la dirección o los paquetes), para ver todo el pedido de una. */}
-                  <div className="hoy-detalle-col">
-                    <EmpacarConLote o={o} lots={lots} byId={byId} conLotes testid={`surtido-lotes-${o.id}`} aviso={<AvisoParcial o={o} nombre={(id) => byId[id]?.name ?? 'Producto'} />} />
-                    <NotasDelPedido orderId={o.id} />
-                  </div>
-                  <div className="hoy-detalle-col">
-                  {(() => {
-                    const ent = entregaDelPedido(o.shipping_meta); const dir = orderAddress(o.shipping_meta, null)
-                    const recoge = ent?.tipo === 'recoge' || ent?.tipo === 'mostrador'
-                    if (paquetesDelPedido(o).length) return <PaquetesDelPedido o={o} />
-                    return (
-                      <div>
-                        <h4>{recoge ? 'Entrega' : 'Dirección'}</h4>
-                        <div className="hoy-detalle-dir">{recoge ? ent?.texto : dir ? formatAddress(dir) : <span style={{ color: 'var(--warn)' }}>Sin dirección en el pedido</span>}{dir?.refs ? `\nRef.: ${dir.refs}` : ''}{lineasRecibe(dir?.contact, dir?.phone)}</div>
-                      </div>
-                    )
-                  })()}
-                  <ContactoCliente orderId={o.id} />
-                  </div>
-                  </div>
-                  <div className="hoy-detalle-accion">
-                    {notas[o.id]?.esperar
-                      ? <span className="hoy-le-toca hoy-le-toca--esperar" data-testid={`surtido-esperar-${o.id}`}>Ventas pidió <b>no darle salida</b> todavía. Lee la nota; cuando se pueda, toca «Ya se puede dar salida».</span>
-                      : <button className="btn" type="button" onClick={() => setActive(o)} data-testid={`surtido-preparar-${o.id}`}>
-                      <Icon name="layers" /> Preparar este pedido
-                    </button>}
-                  </div>
-                </div>
-              )
-            }}
+            detalle={(o) => detallePedido(o)}
           />
         </>
       )}
 
       {programados.length > 0 && (
-        <div className="card" data-testid="surtido-programados">
-          <div className="eyebrow" style={{ margin: '0 0 8px' }}>Agendados para salir más adelante ({programados.length})</div>
-          {programados.map((o) => {
-            const e = entregaDelPedido(o.shipping_meta)
-            return (
-              <div key={o.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 0', borderTop: '1px solid var(--line)', fontSize: 13 }} data-testid="surtido-programado">
-                <span className="mono">{o.external_ref}</span>
-                <b>{clienteDePedido(o).name}</b>
-                <span style={{ flex: 1, color: 'var(--ink-3)' }}>{o.items.reduce((n, it) => n + it.qty, 0)} pzas · se prepara el {fechaCorta(sumarDias(e?.salida ?? manana, -1))}</span>
-                <b>Sale el {fechaCorta(e?.salida)}</b>
-                <ProgramarSalida orderId={o.id} folio={o.external_ref} entrega={e} />
-              </div>
-            )
-          })}
-        </div>
+        <section className="card surtido-prog" data-testid="surtido-programados">
+          <button type="button" className="surtido-prog-cab" onClick={alternarProg} aria-expanded={progAbierto} data-testid="surtido-programados-alternar">
+            <span className="surtido-prog-t">Agendados para salir más adelante</span>
+            <span className="surtido-prog-n">{programados.length} {programados.length === 1 ? 'pedido' : 'pedidos'} · {piezasProg} pzas</span>
+            <Icon name="chevronRight" />
+          </button>
+          {progAbierto && (
+            <ListaDetalle
+              testid="surtido-prog" items={programados} clave={(o) => o.id} etiqueta="Pedido agendado"
+              grupo={(o) => `Sale el ${fechaCorta(entregaDelPedido(o.shipping_meta)?.salida) || 'día por definir'}`}   // la lista suma «· N»
+              renglon={(o) => ({
+                titulo: capitalizarNombre(clienteDePedido(o).name) || clienteDePedido(o).name,
+                sub: <><span className="mono">{o.external_ref}</span> · {queLleva(o)}</>,
+                pill: fulfillable[o.id] ? undefined : (esSobrePedido(o) ? { texto: 'Espera mercancía', clase: 'p-warn' } : { texto: 'Sin stock', clase: 'p-dang' }),
+              })}
+              detalle={(o) => detallePedido(o, true)}
+            />
+          )}
+        </section>
       )}
 
       {active && <SurtirModal order={active} productsById={byId} onClose={() => setActive(null)} />}
