@@ -14,6 +14,8 @@ import { useResources } from '../data/hooks/useResources'
 import { timeAgo } from '../lib/format'
 import { cuandoPublicado } from '../lib/cuando'
 import { uploadImage } from '../lib/uploads'
+import { ElegirAdjuntos, VerAdjuntos } from '../app/AdjuntosRecurso'   // 18 dic 2026 (Roberto): adjuntar formatos o referencias
+import type { AdjuntoRecurso } from '../data/store/resourcesStore'
 import { UserAvatar } from '../app/UserAvatar'
 import { useUsers } from '../data/hooks/useUsers'
 import { ROLES, getRole, canManageHub, type RoleKey } from '../app/roles'
@@ -194,6 +196,7 @@ export function CommonView() {
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontWeight: 600, fontSize: 14 }}>{rr.title}</div>
                 <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>Pidió {rr.requestedBy}</div>
+                {rr.adjuntos && rr.adjuntos.length > 0 && <VerAdjuntos adjuntos={rr.adjuntos} />}
               </div>
               {rr.status === 'entregado' && rr.assetUrl && (
                 <a className="btn ghost sm" href={rr.assetUrl} target="_blank" rel="noreferrer" download><Eye size={14} /> Ver</a>
@@ -257,9 +260,12 @@ export function CommonView() {
   )
 }
 
-function ResourceRequestModal({ onClose, onSave }: { onClose: () => void; onSave: (i: { title: string; description: string }) => void }) {
+function ResourceRequestModal({ onClose, onSave }: { onClose: () => void; onSave: (i: { title: string; description: string; adjuntos: AdjuntoRecurso[] }) => void }) {
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
+  const [adjuntos, setAdjuntos] = useState<AdjuntoRecurso[]>([])
+  const [subiendo, setSubiendo] = useState(false)
+  const listo = !!title.trim() && !subiendo
   const input: React.CSSProperties = { width: '100%', padding: '10px 12px', border: '1px solid var(--line)', borderRadius: 14, fontFamily: 'inherit', fontSize: 13.5, outline: 'none', backgroundColor: 'var(--cp-surface)', marginTop: 6 }
   const label: React.CSSProperties = { display: 'block', fontSize: 11, fontWeight: 700, letterSpacing: '.04em', textTransform: 'uppercase', color: 'var(--ink-3)', marginTop: 14 }
   return (
@@ -274,9 +280,11 @@ function ResourceRequestModal({ onClose, onSave }: { onClose: () => void; onSave
           <input style={input} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Ej. Banner para congreso CDMX" />
           <label style={label}>Detalle</label>
           <textarea style={{ ...input, minHeight: 80, resize: 'vertical' }} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Para qué es, medidas, línea, fecha…" />
+          <label style={label}>Archivos de referencia</label>
+          <ElegirAdjuntos value={adjuntos} onChange={setAdjuntos} onSubiendo={setSubiendo} />
           <div style={{ display: 'flex', gap: 10, marginTop: 18, justifyContent: 'flex-end' }}>
             <button className="btn ghost" type="button" onClick={onClose}>Cancelar</button>
-            <button className="btn" type="button" disabled={!title.trim()} style={!title.trim() ? { opacity: 0.5, cursor: 'not-allowed' } : undefined} onClick={() => onSave({ title: title.trim(), description: description.trim() })}>
+            <button className="btn" type="button" disabled={!listo} data-testid="rr-enviar" style={!listo ? { opacity: 0.5, cursor: 'not-allowed' } : undefined} onClick={() => onSave({ title: title.trim(), description: description.trim(), adjuntos })}>
               <Plus size={15} /> Enviar solicitud
             </button>
           </div>

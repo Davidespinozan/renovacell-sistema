@@ -7,6 +7,7 @@ import { notify } from './notificationsStore'
 import { hasSupabase, supabase, currentUserId } from '../../lib/supabase'
 import { makeLive } from './live'
 import { mensajeDeError, reportarFallo } from './escritura'
+import type { Json } from '../database.types'
 
 export type ResourceStatus = 'solicitado' | 'en_proceso' | 'entregado'
 // origin: 'equipo' = lo pidió alguien del equipo; 'propio' = lo planeó Diseño por
@@ -22,7 +23,9 @@ export interface ResourceRequest {
   at: string
   assetUrl?: string
   requestedById?: string | null // user_id del solicitante, para avisarle al entregar
+  adjuntos?: AdjuntoRecurso[]   // 18 dic 2026 (Roberto): imágenes o PDF de referencia que manda quien pide
 }
+export interface AdjuntoRecurso { url: string; nombre: string; tipo: string }
 
 const isUuid = (s: string): boolean => /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(s)
 const uuid = (): string => (globalThis.crypto?.randomUUID?.() ?? `rr-${Math.random().toString(16).slice(2)}`)
@@ -35,25 +38,26 @@ const SEED: ResourceRequest[] = [
 
 const live = makeLive<ResourceRequest>(async () => {
   const { data, error } = await supabase.from('resource_requests')
-    .select('id, title, description, requested_by, requested_by_id, origin, status, asset_url, created_at')
+    .select('id, title, description, requested_by, requested_by_id, origin, status, asset_url, created_at, adjuntos')
     .order('created_at', { ascending: false })
   if (error) throw error
   return (data ?? []).map((r) => ({
     id: r.id, title: r.title, description: r.description ?? '', requestedBy: r.requested_by ?? '',
     origin: (r.origin as ResourceOrigin) ?? 'equipo', status: (r.status as ResourceStatus) ?? 'solicitado',
     at: r.created_at ?? '', assetUrl: r.asset_url ?? undefined, requestedById: (r as { requested_by_id?: string | null }).requested_by_id ?? null,
+    adjuntos: Array.isArray((r as { adjuntos?: unknown }).adjuntos) ? (r as unknown as { adjuntos: AdjuntoRecurso[] }).adjuntos : [],
   }))
 }, SEED)
 
 export const subscribe = live.subscribe
 export const getSnapshot = live.getSnapshot
 
-export function addRequest(input: { title: string; description: string; requestedBy: string; origin?: ResourceOrigin; status?: ResourceStatus }): ResourceRequest {
+export function addRequest(input: { title: string; description: string; requestedBy: string; origin?: ResourceOrigin; status?: ResourceStatus; adjuntos?: AdjuntoRecurso[] }): ResourceRequest {
   const origin = input.origin ?? 'equipo'
   const r: ResourceRequest = {
     id: hasSupabase ? uuid() : `rr-${Date.now()}`, title: input.title, description: input.description,
     requestedBy: input.requestedBy, origin, status: input.status ?? 'solicitado', at: new Date().toISOString(),
-    requestedById: currentUserId(),
+    requestedById: currentUserId(), adjuntos: input.adjuntos ?? [],
   }
   live.setLocal([r, ...live.current()])
   // Solo avisamos cuando es una solicitud del equipo; un pendiente propio de
@@ -63,6 +67,7 @@ export function addRequest(input: { title: string; description: string; requeste
     supabase.from('resource_requests').insert({
       id: r.id, title: r.title, description: r.description, requested_by: r.requestedBy,
       requested_by_id: r.requestedById, origin: r.origin, status: r.status,
+      ...(r.adjuntos && r.adjuntos.length ? { adjuntos: r.adjuntos as unknown as Json } : {}),
     }).then(({ error }) => { if (error) reportarFallo('registrar la solicitud de recurso', mensajeDeError(error)); live.reload() })
   }
   return r

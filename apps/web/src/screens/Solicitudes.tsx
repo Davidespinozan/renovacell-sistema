@@ -2,6 +2,7 @@
 // responsabilidad de Diseño atiende aquí lo que el equipo pide desde la Vista
 // Común Y ADEMÁS puede crear sus propios pendientes (planear diseños por
 // iniciativa propia, sin que nadie los haya solicitado).
+import { VerAdjuntos } from '../app/AdjuntosRecurso'   // 18 dic 2026: formatos o referencias que manda quien pide
 import { Vacio } from '../app/EmptyState'
 import React, { useState } from 'react'
 import { Play, Check, Upload, Eye, Plus, Sparkles, X } from 'lucide-react'
@@ -92,6 +93,7 @@ export function Solicitudes() {
                     {propio && <span className="pill p-neu" title="Proyecto propio de Diseño"><Sparkles size={11} /> Propio</span>}
                   </div>
                   {r.description && <div className="sol-desc">{r.description}</div>}
+                  {r.adjuntos && r.adjuntos.length > 0 && <VerAdjuntos adjuntos={r.adjuntos} />}
                   <div className="sol-meta">{propio ? 'Plan propio' : `Pidió ${r.requestedBy}`} · {fmtDate(r.at)}</div>
                 </div>
                 {r.status === 'entregado' && esImagen && <a href={r.assetUrl} target="_blank" rel="noreferrer" className="sol-mini"><img src={r.assetUrl} alt="" loading="lazy" /></a>}
