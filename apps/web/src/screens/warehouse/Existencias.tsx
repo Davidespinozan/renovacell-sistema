@@ -2,6 +2,7 @@
 // INVENTARIO V2 (28 nov 2026, dueño: «inventario aún no está al nivel de lo demás»): cifras arriba que filtran, una fila
 // compacta por producto que se abre para ver sus lotes, y el inventario migrado de Odoo («POR CAPTURAR») con su botón
 // propio «Capturar lote» en vez de «Invalid Date». Las reglas (FEFO, física vs disponible, merma, ajuste) no cambian.
+import { useApartados } from '../../data/ops/apartados'
 import { GuiaInventario } from '../../app/GuiaInventario'
 import { Vacio } from '../../app/EmptyState'
 import React, { useMemo, useState } from 'react'
@@ -18,7 +19,6 @@ import { useRoleOpcional } from '../../auth/RoleContext'
 import { CorregirLoteModal, type LoteACorregir } from './CorregirLoteModal'
 import type { Lot, ProductSafe } from '../../data/types'
 import { cantidadVista, esMediaCaja, numeroVista } from '../../lib/cajas'
-import { useAllOrders } from '../../data/hooks/useOrders'
 
 type MermaLot = { id: string; lot_code: string; quantity: number; producto?: string; unit?: string | null }
 
@@ -43,13 +43,14 @@ export function Existencias() {
 
   // APARTADAS (18 dic 2026, Alberto: «que en inventario diga cuántas están apartadas»): piezas en pedidos vivos que todavía
   // no se surten (por cobrar, pagados, en preparación o detenidos por Ventas). Siguen en el anaquel pero ya tienen dueño.
-  const { data: orders } = useAllOrders()
+  // 18 dic 2026 (Toño: «me sigue apareciendo el inventario sin descontar lo que ya se vendió; a Alejandra y Roberto sí les
+  // sale»): la misma cuenta que ve Ventas en Herramientas (servidor: apartados_productos), y el número grande es lo disponible.
+  const apartadosSrv = useApartados()
   const apartadas = useMemo(() => {
     const m: Record<string, number> = {}
-    orders.filter((o) => ['pending_payment', 'paid', 'picking'].includes(o.status ?? ''))
-      .forEach((o) => o.items.forEach((it) => { if (it.product_id) m[it.product_id] = (m[it.product_id] ?? 0) + it.qty }))
+    for (const [pid, a] of Object.entries(apartadosSrv)) if (a.apartado > 0) m[pid] = a.apartado
     return m
-  }, [orders])
+  }, [apartadosSrv])
   const groups = useMemo(() => {
     const byProduct = new Map<string, Lot[]>()
     lots.forEach((l) => { const arr = byProduct.get(l.product_id) ?? []; arr.push(l); byProduct.set(l.product_id, arr) })
@@ -65,13 +66,13 @@ export function Existencias() {
     const conStock = groups.filter((g) => g.lots.some((l) => l.quantity > 0))
     return {
       productos: conStock.length,
-      piezas: groups.reduce((s, g) => s + g.lots.reduce((t, l) => t + (vendible(l) ? l.quantity : 0), 0), 0),
+      piezas: groups.reduce((s, g) => s + Math.max(0, g.lots.reduce((t, l) => t + (vendible(l) ? l.quantity : 0), 0) - (apartadas[g.product.id] ?? 0)), 0),
       capturar: lots.filter((l) => l.quantity > 0 && esPorCapturar(l)).length,
       caducar: lots.filter(porCaducar).length,
       caducado: lots.filter(caducadoL).length,
       agotados: agotados.length,
     }
-  }, [groups, lots, agotados])
+  }, [groups, lots, agotados, apartadas])
 
   const norm = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
   const t = norm(q.trim())
@@ -170,6 +171,7 @@ function ProductStock({ product, lots, apartadas = 0, abierto, onAlternar, onMer
   const fisica = lots.reduce((s, l) => s + l.quantity, 0)
   const disponible = lots.reduce((s, l) => s + (vendible(l) ? l.quantity : 0), 0)
   const caducado = fisica - disponible
+  const libres = Math.max(0, disponible - apartadas)
   const isProf = product.line === 'prof'
   const mc = esMediaCaja(product)   // CAJAS-MEDIOS
   const pzas = (n: number) => (mc ? cantidadVista(product, n) : `${n} ${n === 1 ? 'pza' : 'pzas'}`)
@@ -193,7 +195,7 @@ function ProductStock({ product, lots, apartadas = 0, abierto, onAlternar, onMer
           <div className="inv-row-nom">{product.name}</div>
           <div className="inv-row-sub">{isProf ? 'Professional' : 'Home Care'} · {sub}</div>
         </div>
-        <div className={'inv-row-tot' + (disponible === 0 ? ' inv-row-tot--cero' : '')} title="Disponible para vender (no caducado)"><b>{pzas(disponible)}</b>{caducado > 0 && <small>física {numeroVista(product, fisica)}</small>}{apartadas > 0 && <small className={'inv-row-apart' + (apartadas > disponible ? ' inv-row-apart--falta' : '')} data-testid="inv-apartadas">{numeroVista(product, apartadas)} {apartadas === 1 ? 'apartada' : 'apartadas'} · {apartadas > disponible ? `${apartadas - disponible === 1 ? 'falta' : 'faltan'} ${numeroVista(product, apartadas - disponible)}` : `${numeroVista(product, disponible - apartadas)} ${disponible - apartadas === 1 ? 'libre' : 'libres'}`}</small>}</div>
+        <div className={'inv-row-tot' + (libres === 0 ? ' inv-row-tot--cero' : '')} title="Disponible para vender: lo del almacén (sin caducado) menos lo ya vendido que aún no sale"><b data-testid="inv-disponibles">{pzas(libres)} {libres === 1 ? 'disponible' : 'disponibles'}</b>{apartadas > 0 && <small className={'inv-row-apart' + (apartadas > disponible ? ' inv-row-apart--falta' : '')} data-testid="inv-apartadas">{numeroVista(product, apartadas)} ya {apartadas === 1 ? 'vendida' : 'vendidas'}, por salir{apartadas > disponible ? ` · ${apartadas - disponible === 1 ? 'falta' : 'faltan'} ${numeroVista(product, apartadas - disponible)}` : ''}</small>}{(apartadas > 0 || caducado > 0) && <small>{numeroVista(product, fisica)} en almacén{caducado > 0 ? ` (${numeroVista(product, caducado)} caducado)` : ''}</small>}</div>
         <span className="inv-chev" aria-hidden><Icon name="chevronRight" /></span>
       </button>
       {abierto && (

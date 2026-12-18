@@ -2,6 +2,7 @@
 // mil interfaces: el CATÁLOGO del Portal del Doctor (hoy, editable de punta a
 // punta) y la LANDING pública (siguiente paso, mismo editor). El acceso se da
 // con la capability "contenido" desde Equipo.
+import { OtrosNombresProducto } from '../../app/OtrosNombresProducto'   // 18 dic 2026 (Toño): Linurase = toxina botulínica tipo A
 import React, { useEffect, useMemo, useState } from 'react'
 import { avisar, confirmar } from '../../app/dialogos'   // CALIDAD VISUAL · diálogos del sistema
 import { Plus, X, Eye, EyeOff, Pencil, Trash2, RotateCcw } from 'lucide-react'
@@ -245,6 +246,7 @@ function ProductModal({ product, unidadesUsadas, onClose, onSave }: {
 
           <label style={label}>Descripción</label>
           <textarea style={{ ...input, minHeight: 70, resize: 'vertical' }} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Descripción que ve el doctor" />
+          {product && <><label style={label}>Otros nombres</label><OtrosNombresProducto productId={product.id} /></>}
 
           <div style={{ marginTop: 18, paddingTop: 14, borderTop: '1px solid var(--line)' }}>
             <div className="eyebrow" style={{ margin: 0 }}>Dónde se muestra</div>
