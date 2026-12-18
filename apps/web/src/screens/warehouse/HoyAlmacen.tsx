@@ -73,6 +73,12 @@ function Tarjeta({ titulo, valor, pie, icono, alerta, testid }: { titulo: string
 }
 
 /** `encabezado`: el Inicio pone las tarjetas de números dentro de su franja verde, en la misma línea que el saludo (15 dic, David). */
+/** Mayúsculas parejas en el lugar: «CULIACÁN, SINALOA» → «Culiacán, Sinaloa»; «Cdmx» → «CDMX». */
+function parejo(t: string): string {
+  return t.split(/(\s*[,·]\s*)/).map((x) => (/^[,·\s]+$/.test(x) ? x : x === x.toUpperCase() && x.length > 4 ? capitalizarNombre(x) : x))
+    .join('').replace(/\b(Cdmx|Etn)\b/g, (m) => m.toUpperCase())
+}
+
 export function HoyAlmacen({ encabezado }: { encabezado?: (kpis: React.ReactNode) => React.ReactNode } = {}) {
   const { data: orders, loading: cargandoPedidos } = useAllOrders()
   const { byOrder, loading: cargandoDinero } = useOrderMoney()
@@ -152,6 +158,15 @@ export function HoyAlmacen({ encabezado }: { encabezado?: (kpis: React.ReactNode
   const medioHoy = (o: OrderWithItems) => medioDePreparar(entregaDe(o) as never)
   const visiblesPaq = paqFiltro === 'todos' ? visibles : visibles.filter((o) => medioHoy(o).nombre === paqFiltro)
   const grupos = agruparPorDia(visiblesPaq, (o) => grupoDelDia(entregaDe(o), hoy, corte))
+  // GRUPOS PLEGABLES (18 dic 2026, Alberto: «no se pueden contraer esos… tiene que quedar visualmente armónico»).
+  // Abiertos de entrada: lo atrasado, lo de hoy y lo que no tiene fecha (y el primero, si no hay nada de hoy); los días
+  // siguientes arrancan cerrados con su cuenta a la vista. Lo que abras o cierres se recuerda durante el día.
+  const claveGuardada = `rc_hoy_grupos:${hoy}`
+  const [plegado, setPlegado] = useState<Record<string, boolean>>(() => { try { return JSON.parse(localStorage.getItem(`rc_hoy_grupos:${hoy}`) ?? '{}') as Record<string, boolean> } catch { return {} } })
+  const claveDe = (g: { titulo: string }) => g.titulo.replace(/\s*\(antes de las[^)]*\)/, '')
+  const abiertoDe = (g: { titulo: string; cuando: string }, i: number) => plegado[claveDe(g)] ?? (i === 0 || g.cuando === 'atrasado' || g.cuando === 'sin' || g.titulo.startsWith('Hoy') || g.titulo.toLowerCase().includes('· hoy'))
+  const alternarGrupo = (g: { titulo: string; cuando: string }, i: number) => setPlegado((m) => { const n = { ...m, [claveDe(g)]: !abiertoDe(g, i) }; try { localStorage.setItem(claveGuardada, JSON.stringify(n)) } catch { /* sin almacenamiento */ } return n })
+  const enGrupoAbierto = new Set(grupos.flatMap((g, i) => (abiertoDe(g, i) ? g.items.map((o) => o.id) : [])))
   // Ya salió (En camino): el «Debió salir el …» en rojo ya no aplica (Alberto, 2 dic).
   const debioSalir = (o: OrderWithItems) => { if (o.status === 'shipped') return null; const g = grupoDeSalida(entregaDe(o), hoy, corte); return g.cuando === 'atrasado' ? g.titulo.replace(/ antes de las [^·]+/, ' ').replace(/\s+/g, ' ').trim() : null }
   const verRecoger = (filtro === 'todos' || filtro === 'recoger') && recoger.length > 0
@@ -188,7 +203,7 @@ export function HoyAlmacen({ encabezado }: { encabezado?: (kpis: React.ReactNode
   type Caso = (typeof casos)[number]
   const ancho = useAnchoMinimo(1000)
   const [sel, setSel] = useState<string | null>(null)
-  const claves = [...visiblesPaq.map((o) => o.id), ...(verEspera ? esperanCobro.map((o) => 'e:' + o.id) : []), ...(verRecoger ? recoger.map((o) => 'r:' + o.id) : []), ...(verCamino ? enCamino.map((o) => 'c:' + o.id) : []), ...(verSinProducto ? esperaProducto.map((o) => 'p:' + o.id) : [])]
+  const claves = [...visiblesPaq.filter((o) => enGrupoAbierto.has(o.id) || o.id === sel).map((o) => o.id), ...(verEspera ? esperanCobro.map((o) => 'e:' + o.id) : []), ...(verRecoger ? recoger.map((o) => 'r:' + o.id) : []), ...(verCamino ? enCamino.map((o) => 'c:' + o.id) : []), ...(verSinProducto ? esperaProducto.map((o) => 'p:' + o.id) : [])]
   const elegido = sel && claves.includes(sel) ? sel : ancho ? claves[0] ?? null : null   // en computadora siempre hay uno abierto
   const pedido = elegido && !/^[recp]:/.test(elegido) ? visibles.find((o) => o.id === elegido) ?? null
     : elegido && elegido.startsWith('p:') ? esperaProducto.find((o) => 'p:' + o.id === elegido) ?? null : null
@@ -202,7 +217,7 @@ export function HoyAlmacen({ encabezado }: { encabezado?: (kpis: React.ReactNode
     if (ent?.lleva_asesor) return `Lo lleva ${ent.lleva_asesor.nombre ?? 'el asesor'}${ent.lleva_asesor.hora ? ` · pasa a las ${ent.lleva_asesor.hora}` : ''}`
     if (ent?.tipo === 'recoge' || ent?.tipo === 'mostrador') return 'Recoge en sucursal'
     const d = orderAddress(o.shipping_meta, null)
-    return lugarCorto(d) || 'Sin dirección'
+    return parejo(lugarCorto(d)) || 'Sin dirección'
   }
   // AUXILIAR (Blanca): la guía de paquetería la genera Almacén. En vez de un botón que la lleva a un aviso, lo dice aquí.
   const leTocaAAlmacen = (o: Caso) => role === 'packing' && o.__accion.tipo === 'enviar' && metodoSugerido(entregaDe(o)) === 'paqueteria'
@@ -275,18 +290,25 @@ export function HoyAlmacen({ encabezado }: { encabezado?: (kpis: React.ReactNode
   }
   // key por pedido (4 dic, Alberto): el panel es el mismo al pasar al siguiente pedido y se quedaba el nombre del anterior
   const filaRecoger = (o: OrderWithItems) => <FilaRecoger key={o.id} o={o} nombreProducto={(id) => byId[id]?.name ?? 'Producto'} producto={(id) => byId[id]} />
-  const renglon = (clave: string, o: OrderWithItems, paso: { texto: string; pill: string }) => (
-    <button key={clave} type="button" className={'taskrow hoy-renglon' + (elegido === clave ? ' hoy-renglon--sel' : '')} aria-pressed={elegido === clave} onClick={() => setSel(clave)} data-testid={`hoy-caso-${o.id}`}>
-      <span className="taskrow-tx">
-        <span className="taskrow-t">{nombreDe(o)}</span>
-        <span className="taskrow-d"><span className="mono">{o.external_ref}</span> · {cajasTexto(o)} · {lugarDe(o)}</span>
-        {debioSalir(o) && <span className="taskrow-d hoy-renglon-atraso">{debioSalir(o)}</span>}
-      </span>
-      {!debioSalir(o) && horaDelRenglon(entregaDe(o), hoy) && <span className="pill p-neu" style={{ whiteSpace: 'nowrap' }} data-testid="hoy-hora">{horaDelRenglon(entregaDe(o), hoy)}</span>}
-      <MarcaNota r={notas[o.id]} />
-      <span className={'pill ' + paso.pill} data-testid="hoy-paso">{paso.texto}</span>
-    </button>
-  )
+  // RENGLÓN PAREJO (18 dic 2026, Alberto: «visualmente armónico»): todos con la misma forma — a la izquierda quién, qué y a
+  // dónde; a la derecha, alineado, el paso (la píldora) y debajo la hora y la marca de nota. Antes la hora, la nota y el paso
+  // eran píldoras sueltas de distinto ancho y cada renglón quedaba distinto.
+  const renglon = (clave: string, o: OrderWithItems, paso: { texto: string; pill: string }) => {
+    const hora = debioSalir(o) ? null : horaDelRenglon(entregaDe(o), hoy)?.replace(/ · central.*$/, '') ?? null
+    return (
+      <button key={clave} type="button" className={'taskrow hoy-renglon' + (elegido === clave ? ' hoy-renglon--sel' : '')} aria-pressed={elegido === clave} onClick={() => setSel(clave)} data-testid={`hoy-caso-${o.id}`}>
+        <span className="taskrow-tx">
+          <span className="taskrow-t">{nombreDe(o)}</span>
+          <span className="taskrow-d"><span className="mono">{o.external_ref}</span> · {cajasTexto(o)} · {lugarDe(o)}</span>
+          {debioSalir(o) && <span className="taskrow-d hoy-renglon-atraso">{debioSalir(o)}</span>}
+        </span>
+        <span className="hoy-renglon-lado">
+          <span className={'pill ' + paso.pill} data-testid="hoy-paso">{paso.texto}</span>
+          {(hora || notas[o.id]) && <span className="hoy-renglon-meta">{hora && <span className="hoy-renglon-hora" data-testid="hoy-hora">{hora}</span>}<MarcaNota r={notas[o.id]} /></span>}
+        </span>
+      </button>
+    )
+  }
   const kpi = (clave: 'preparar' | 'salir' | 'camino' | 'recoger', titulo: string, n: number, pie: React.ReactNode, tono = '') => (
     <button type="button" className={'pd-kpi' + tono + (filtro === clave ? ' pd-kpi--on' : '')} aria-pressed={filtro === clave} onClick={() => setFiltro(filtro === clave ? 'todos' : clave)} data-testid={`hoy-kpi-${clave}`}>
       <span className="pd-kpi-t">{titulo}</span><b className="pd-kpi-v">{cargando ? '…' : n}</b><span className="pd-kpi-p">{cargando ? 'cargando…' : pie}</span>
@@ -363,16 +385,21 @@ export function HoyAlmacen({ encabezado }: { encabezado?: (kpis: React.ReactNode
       ) : (
         <div className={'hoy-md' + (ancho ? '' : ' hoy-md--solo')}>
           <div className="md-bloques" data-testid="hoy-lista">{/* 15 dic 2026 (David): cada grupo en su recuadro, con respiro entre ellos */}
-            {grupos.map((g) => (
-              <div key={g.titulo + g.items[0].id} className="tasklist hoy-lista md-bloque">
-                <div className="hoy-grupo" data-testid="hoy-grupo"><Icon name="clock" /> {g.titulo} <span>({g.items.length})</span>{(() => {
+            {grupos.map((g, i) => { const abierto = abiertoDe(g, i); return (
+              <div key={g.titulo + g.items[0].id} className={'tasklist hoy-lista md-bloque' + (abierto ? '' : ' md-bloque--cerrado')}>
+                <div className="hoy-grupo hoy-grupo--plegable">
+                  <button type="button" className="hoy-grupo-alternar" onClick={() => alternarGrupo(g, i)} aria-expanded={abierto} data-testid="hoy-grupo-alternar">
+                    <span className="hoy-grupo-t" data-testid="hoy-grupo"><Icon name="clock" /> {g.titulo} <span>({g.items.length})</span></span>
+                    {!abierto && <span className="hoy-grupo-res">{g.items.reduce((n, o) => n + cajasDe(o), 0)} cajas</span>}
+                    <span className="hoy-grupo-ch" aria-hidden><Icon name="chevronRight" /></span>
+                  </button>{(() => {
                   // Los que ya están preparados y se vendieron con chofer, todavía sin asignar. Con dos o más, un solo botón.
                   const listos = g.items.filter((o) => o.__accion.tipo === 'enviar' && metodoSugerido(entregaDe(o)) === 'chofer' && !notas[o.id]?.esperar)
                   return listos.length >= 2 ? <button type="button" className="btn sm hoy-lote" onClick={() => setLote({ pedidos: listos, salida: g.titulo })} data-testid="hoy-lote">Entregar los {listos.length} al chofer</button> : null
                 })()}</div>
-                {g.items.map((o) => renglon(o.id, o, pasoDe(o)))}
+                {abierto && g.items.map((o) => renglon(o.id, o, pasoDe(o)))}
               </div>
-            ))}
+            )})}
             {verRecoger && (
               <div className="tasklist hoy-lista md-bloque">
                 <div className="hoy-grupo" data-testid="hoy-grupo-recoger"><Icon name="box" /> Esperan a que el cliente los recoja <span>({recoger.length})</span></div>

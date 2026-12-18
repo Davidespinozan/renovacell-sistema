@@ -76,6 +76,7 @@ export function Proveedores() {
   }, [])
   useEffect(() => { void cargar() }, [cargar])
   const visibles = (lista ?? []).filter((p) => verInactivos || p.activo)
+    .sort((a, b) => Number(b.activo) - Number(a.activo) || (a.nombre ?? '').localeCompare(b.nombre ?? '', 'es'))   // ORDEN CLARO (18 dic 2026): activos primero, por nombre
   const porPagar = visibles.reduce((t, p) => t + Math.max(0, p.comprado - p.pagado), 0)
   return (
     <div className="grid" style={{ gap: 14 }} data-testid="proveedores">

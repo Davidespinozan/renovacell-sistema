@@ -47,13 +47,15 @@ export function Despacho() {
       arr.push({ shipmentId: s.id, orderId: s.order_id, folio: o?.external_ref ?? s.order_id, cliente: d.name, direccion: d.addr, telefono: d.phone, piezas: piezas(s.order_id) })
       byDriver.set(s.driver_id!, arr)
     })
+    // ORDEN CLARO (18 dic 2026, Alberto): choferes por nombre y, en cada uno, sus paradas por cliente (antes, como llegaban).
     return [...byDriver.entries()].map(([driverId, paradas]) => ({
-      driverId, chofer: driverName(driverId), paradas,
+      driverId, chofer: driverName(driverId), paradas: [...paradas].sort((a, b) => a.cliente.localeCompare(b.cliente, 'es')),
       totalPiezas: paradas.reduce((t, p) => t + p.piezas, 0),
-    }))
+    })).sort((a, b) => a.chofer.localeCompare(b.chofer, 'es'))
   }, [shipments, orderById])
 
   const enRuta = shipments.filter((s) => s.driver_id && (s.status === 'despachado' || s.status === 'out_for_delivery'))
+    .sort((a, b) => driverName(a.driver_id).localeCompare(driverName(b.driver_id), 'es') || (a.dispatched_at ?? a.created_at).localeCompare(b.dispatched_at ?? b.created_at))   // por chofer y, en cada uno, lo que salió primero
 
   const flash = (m: string) => { setToast(m); window.setTimeout(() => setToast(null), 2600) }
 

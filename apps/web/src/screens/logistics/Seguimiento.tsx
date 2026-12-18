@@ -182,8 +182,9 @@ export function Seguimiento({ embebido = false, soloEtapas }: { embebido?: boole
               </select>
             </label>
             {/* 4 dic 2026 (Alberto): con «Chofer local» + «Sin confirmar entrega» en 0 no veía nada y no sabía cómo quitarlo. */}
-            <button type="button" className={'fchip' + (etapa === 'todas' ? ' on' : '')} aria-pressed={etapa === 'todas'} onClick={() => setEtapa('todas')} data-testid="seg-etapa-todas">Todos <b>{etapasChips.reduce((n, e) => n + (cuenta.porEtapa[e] ?? 0), 0)}</b></button>
-            {etapasChips.map((e) => (
+            {/* 18 dic 2026: con una sola etapa en la pestaña, «Todos» y esa etapa decían lo mismo dos veces; no se muestran. */}
+            {etapasChips.length > 1 && <button type="button" className={'fchip' + (etapa === 'todas' ? ' on' : '')} aria-pressed={etapa === 'todas'} onClick={() => setEtapa('todas')} data-testid="seg-etapa-todas">Todos <b>{etapasChips.reduce((n, e) => n + (cuenta.porEtapa[e] ?? 0), 0)}</b></button>}
+            {etapasChips.length > 1 && etapasChips.map((e) => (
               <button key={e} type="button" className={'fchip' + (etapa === e ? ' on' : '')} aria-pressed={etapa === e} onClick={() => setEtapa(etapa === e ? 'todas' : e)} data-testid={`seg-etapa-${e}`}>{etiquetaEtapa(e)} <b>{cuenta.porEtapa[e]}</b></button>
             ))}
           </div>
