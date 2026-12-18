@@ -783,3 +783,32 @@ body.chat-open{overflow:hidden}
 .carrito-hoja{display:flex;align-items:flex-end;justify-content:center}
 .carrito-hoja-panel{width:100%;max-width:560px;max-height:85vh;overflow:auto;background:var(--cp-surface,#fff);border-radius:18px 18px 0 0;padding:12px 12px calc(12px + env(safe-area-inset-bottom));box-shadow:0 -8px 30px rgba(15,23,42,.18)}
 .carrito-hoja-panel .card.ticket{position:static !important;box-shadow:none;border:0}
+/* MENÚ COMPACTO (18 dic 2026, Alberto: «que se pueda guardar la side bar» → «que deje los íconos, que no desaparezca por
+   completo»). Solo en computadora; en celular el menú ya es un cajón. Mismo botón para encoger y abrir, junto al logo
+   (región común con la marca). Encogido queda una franja de íconos: cada uno conserva su lugar y su globo de pendientes
+   (continuidad: la mano va al mismo sitio), los encabezados se vuelven líneas que separan los grupos (proximidad) y el
+   nombre sale al pasar el cursor. */
+.side-ocultar{display:none}
+@media (min-width:901px){
+  .side-ocultar{display:inline-flex;align-items:center;justify-content:center;margin-left:auto;width:32px;height:32px;flex:none;border:0;border-radius:8px;background:transparent;color:rgba(255,255,255,.55);cursor:pointer;transition:background .15s,color .15s}
+  .side-ocultar:hover{background:rgba(255,255,255,.08);color:#fff}
+  .side-ocultar:focus-visible{outline:2px solid var(--green-soft);outline-offset:2px}
+  .side .brand:has(.side-ocultar){padding-right:10px}
+
+  .app{transition:grid-template-columns .2s ease}
+  body.menu-oculto .app{grid-template-columns:72px minmax(0,1fr)}
+  body.menu-oculto .side{padding:18px 0 14px}
+  body.menu-oculto .side .brand{flex-direction:column;gap:10px;padding:2px 0 14px}
+  body.menu-oculto .side .brand > div,body.menu-oculto .side .side-role,body.menu-oculto .side .side-stryv{display:none}
+  body.menu-oculto .side .side-ocultar{margin-left:0}
+  body.menu-oculto .nav{padding:0 12px;scrollbar-width:none}
+  body.menu-oculto .nav::-webkit-scrollbar{display:none}
+  body.menu-oculto .nav .grp-btn{height:1px;min-height:0;padding:0;margin:9px 6px;background:rgba(255,255,255,.14);pointer-events:none;overflow:hidden}
+  body.menu-oculto .nav .grp-btn > *{display:none}
+  body.menu-oculto .nav a{position:relative;justify-content:center;padding:10px 0;gap:0}
+  body.menu-oculto .nav a > span:not(.nav-n){position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  body.menu-oculto .nav a .nav-n{position:absolute;top:2px;right:2px;margin:0;min-width:16px;height:16px;padding:0 4px;font-size:10px;line-height:16px}
+  body.menu-oculto .side .side-user{flex-direction:column;align-items:center;gap:6px;margin:0 10px 10px;padding:8px 0}
+  body.menu-oculto .side .side-user .su-meta{display:none}
+  body.menu-oculto .side .side-user .su-open{justify-content:center;padding:0}
+}

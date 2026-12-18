@@ -3,7 +3,7 @@
 // contenido cambia.
 import React, { useEffect, useState } from 'react'
 import { confirmar } from './dialogos'   // CALIDAD VISUAL · diálogos del sistema
-import { ChevronRight, LogOut, Settings } from 'lucide-react'
+import { ChevronRight, LogOut, PanelLeftClose, PanelLeftOpen, Settings } from 'lucide-react'
 import { Icon } from './icons'
 import { getRole, getNav, HUB_KEYS, STRYV_CARE_SCREEN, SECCION_MAS, puedeStryvCare, availableRoles, type RoleKey, type ScreenDef } from './roles'
 import { useRole } from '../auth/RoleContext'
@@ -14,6 +14,10 @@ import { BrandLogo } from './BrandLogo'
 import { useAllOrders } from '../data/hooks/useOrders'
 import { useOrderMoney } from '../data/hooks/useMoney'
 import { pedidosPorConfirmar } from '../data/ops/porConfirmar'   // POR CONFIRMAR · contador en el menú
+import { useNoLeidosEquipo } from '../data/store/chatLeido'   // CHAT DEL EQUIPO · mensajes sin leer en el menú
+import { currentUserId } from '../lib/supabase'
+import { CURRENT_USER } from '../data/store/chatStore'
+import { ocultarMenu, useMenuOculto } from './menuOculto'
 
 // SECCIONES PLEGABLES (como en CuboPolar): se pica el encabezado y se abre o se cierra; la preferencia se recuerda en
 // este navegador. La sección de la pantalla activa se abre sola. Sin preferencia guardada, Dirección arranca con lo de
@@ -59,7 +63,10 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const [abiertas, setAbiertas] = useState<Record<string, boolean>>(() => leerSecciones() ?? (role === 'admin' ? Object.fromEntries([HUB, ...groups.map((g) => g.header)].map((h) => [h, ABIERTAS_POR_DEFECTO.has(h)])) : {}))
   const seccionActiva = hub.some((m) => m.key === screen) ? HUB : (modules.find((m) => m.key === screen)?.section ?? null)
   // MENÚ CORTO · «Más» (lo ocasional) arranca CERRADA para todos; el resto, abierta salvo que la persona la haya cerrado.
-  const estaAbierta = (h: string) => (h === SECCION_MAS ? abiertas[h] === true : abiertas[h] !== false)
+  // MENÚ COMPACTO (18 dic 2026, Alberto: «que deje los íconos, que no desaparezca por completo»): en computadora el menú
+  // se encoge a una franja de íconos; ahí no hay encabezados que abrir, así que se ven todas las opciones.
+  const compacto = useMenuOculto() && role !== 'doctor'
+  const estaAbierta = (h: string) => compacto || (h === SECCION_MAS ? abiertas[h] === true : abiertas[h] !== false)
   useEffect(() => { if (seccionActiva && !estaAbierta(seccionActiva)) setAbiertas((a) => ({ ...a, [seccionActiva]: true })) }, [seccionActiva])   // eslint-disable-line react-hooks/exhaustive-deps
   const alternar = (h: string) => setAbiertas((a) => { const n = { ...a, [h]: !estaAbierta(h) }; guardarSecciones(n); return n })
 
@@ -73,18 +80,22 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const { byOrder: dineroMenu } = useOrderMoney()
   const porConfirmarN = role === 'admin' || role === 'pos' ? pedidosPorConfirmar(pedidosMenu, dineroMenu).length : 0
   const CON_CONTADOR = new Set(['links_pago', 'g_cobros'])
+  // CHAT DEL EQUIPO (18 dic 2026, Alberto: «no hay ningún cambio que me diga que tengo un mensaje»): sus no leídos.
+  const chatN = useNoLeidosEquipo(r.isStaff ? (currentUserId() ?? CURRENT_USER.id) : null)
   const Link = (s: ScreenDef) => (
     // R-36/R-24: enlaces sin href → damos foco por teclado (role=button, tabIndex) y activación
     // con Enter/Espacio; antes no recibían foco ni respondían al teclado.
     <a
       key={s.key} role="button" tabIndex={0} aria-current={s.key === screen ? 'page' : undefined}
       className={s.key === screen ? 'on' : undefined}
+      title={compacto ? (s.key === 'chat' && chatN > 0 ? `${s.label} · ${chatN} sin leer` : s.label) : undefined}
       onClick={() => go(s.key)}
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(s.key) } }}
     >
       <Icon name={s.icon} />
       <span>{s.label}</span>
       {CON_CONTADOR.has(s.key) && porConfirmarN > 0 && <span className="nav-n" title={`${porConfirmarN} por confirmar`} data-testid="menu-por-confirmar">{porConfirmarN}</span>}
+      {s.key === 'chat' && chatN > 0 && <span className="nav-n" title={`${chatN} ${chatN === 1 ? 'mensaje sin leer' : 'mensajes sin leer'}`} data-testid="menu-chat-no-leidos">{chatN > 99 ? '99+' : chatN}</span>}
     </a>
   )
 
@@ -98,6 +109,12 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
           <div className="bn">Renovacell</div>
           <div className="bs">{role === 'doctor' ? 'Tecnologías Antiedad' : 'Sistema operativo'}</div>
         </div>
+        {/* MENÚ COMPACTO (18 dic 2026, Alberto): en computadora se encoge a solo íconos y deja más pantalla al trabajo;
+            el mismo botón lo vuelve a abrir. Se recuerda en este navegador. */}
+        <button type="button" className="side-ocultar" onClick={() => ocultarMenu(!compacto)} aria-label={compacto ? 'Mostrar menú completo' : 'Dejar solo los íconos'}
+          title={compacto ? 'Mostrar menú completo' : 'Dejar solo los íconos'} aria-expanded={!compacto} data-testid="menu-ocultar">
+          {compacto ? <PanelLeftOpen size={18} aria-hidden="true" /> : <PanelLeftClose size={18} aria-hidden="true" />}
+        </button>
       </div>
 
       {/* Rol activo: deja claro en qué puerta está parado el usuario. */}
