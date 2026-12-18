@@ -20,7 +20,7 @@
   --cp-surface: #ffffff;     /* tarjetas, hojas, modales, cabecera */
   --cp-ink: #0b1220;         /* texto principal y botón primario */
   --cp-text-2: #5b6472;      /* texto secundario */
-  --cp-text-3: #8a94a3;      /* texto suave, placeholders */
+  --cp-text-3: #646e7c;      /* texto suave, placeholders · 18 dic 2026: antes #8a94a3 (3.1:1 sobre blanco, ilegible); ahora 5.2:1 blanco, 4.7:1 lienzo */
   --cp-line: #e6eaf0;        /* hairline, borde de tarjeta */
   --cp-line-strong: #d6dce5; /* borde fuerte */
   /* Acento = VERDE Renovacell (decisión del dueño): el teal #0E7490 de la referencia

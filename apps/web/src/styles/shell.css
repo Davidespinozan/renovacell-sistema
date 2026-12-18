@@ -162,7 +162,7 @@ td,.num,.sig .v,.barrow .amt,.poscard .pr,.pcard .pr,.tket-total b,.cototal b,.r
 .searchbox{display:flex;align-items:center;gap:8px;background:var(--cp-surface);border:1px solid var(--line);border-radius:var(--pill);padding:8px 14px;color:var(--ink-3);transition:.16s;width:300px;max-width:38vw}
 .searchbox:focus-within{border-color:var(--green-soft);box-shadow:0 0 0 3px rgba(95,184,115,.18)}
 .searchbox svg{width:15px;height:15px}.searchbox input{border:none;outline:none;background:none;font-family:inherit;font-size:13px;width:100%}
-.kbd-hint{flex:none;font-family:var(--mono,ui-monospace,SFMono-Regular,Menlo,monospace);font-size:10.5px;line-height:1.5;color:var(--ink-3);border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;padding:0 5px;background:var(--cp-surface)}
+.kbd-hint{flex:none;font-family:var(--mono,ui-monospace,SFMono-Regular,Menlo,monospace);font-size:11px;line-height:1.5;color:var(--ink-3);border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;padding:0 5px;background:var(--cp-surface)}
 .searchbox:focus-within .kbd-hint{opacity:.45}
 
 /* Buscador global / paleta de comandos + dropdown de notificaciones (comparten .searchpop) */
@@ -808,7 +808,10 @@ body.chat-open{overflow:hidden}
   body.menu-oculto .nav a{position:relative;justify-content:center;padding:10px 0;gap:0}
   body.menu-oculto .nav a > span:not(.nav-n){position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
   body.menu-oculto .nav a .nav-n{position:absolute;top:2px;right:2px;margin:0;min-width:16px;height:16px;padding:0 4px;font-size:10px;line-height:16px}
-  body.menu-oculto .side .side-user{flex-direction:column;align-items:center;gap:6px;margin:0 10px 10px;padding:8px 0}
+  /* 18 dic: con el margen del pie (11 px por lado) la tarjeta quedaba de 3 px y su borde se veía como una línea que
+     cruzaba la foto y los botones. Ahora mide lo mismo que los íconos del menú y va centrada. */
+  body.menu-oculto .side .side-foot{padding:12px 0 2px}
+  body.menu-oculto .side .side-user{flex-direction:column;align-items:center;gap:6px;width:48px;margin:0 auto 10px;padding:8px 0;box-sizing:border-box}
   body.menu-oculto .side .side-user .su-meta{display:none}
   body.menu-oculto .side .side-user .su-open{justify-content:center;padding:0}
 }
@@ -824,3 +827,14 @@ body.chat-open{overflow:hidden}
 .surtido-prog-cab[aria-expanded="true"] svg{transform:rotate(90deg)}
 .surtido-prog > .hoy-md{border-top:1px solid var(--line);padding:14px 18px 18px}
 .surtido-prog-accion{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+/* LEGIBILIDAD DEL MENÚ (18 dic 2026, Alberto): «SISTEMA OPERATIVO» iba a 8.5 px y los títulos de sección a 10 px. */
+.brand .bs{font-size:11px;letter-spacing:.06em;white-space:nowrap}
+.nav .grp,.nav .grp-btn{font-size:11px;color:rgba(255,255,255,.55)}
+/* BARRA DE ARRIBA EN CELULAR (18 dic 2026): con Chats y el asistente junto a la campana caben 4 botones; el logo del
+   centro se encimaba con ellos. En pantallas angostas se quita el logo (la marca ya está en el menú) y la barra queda
+   título | botones. */
+@media (max-width:560px){
+  .top{grid-template-columns:minmax(0,1fr) auto !important}
+  .top .top-logo{display:none !important}
+  .top-r{gap:6px}
+}

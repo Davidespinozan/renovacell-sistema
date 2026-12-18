@@ -12,6 +12,7 @@ import { useNotifications, type Notif } from '../data/hooks/useNotifications'
 import { cargarMasNotificaciones, hayMasNotificaciones } from '../data/store/notificationsStore'
 import { timeAgo } from '../lib/format'
 import { currentUserId } from '../lib/supabase'
+import { LUGAR_ASISTENTE, LUGAR_CHATS } from './EnBarra'
 import { KINDS_COMERCIALES } from '../data/ops/atencionComercial'
 import { irAConversacion, irASolicitud } from '../data/store/navIntentStore'
 
@@ -134,7 +135,10 @@ export function TopBar({ onMenu }: { onMenu: () => void }) {
             </div>
           )}
         </div>
-        {/* 10 dic 2026 · el asistente del equipo volvió a ser burbuja abajo a la derecha (David). */}
+        {/* 18 dic 2026 (Alberto: «estos dos están abajo y estorban a veces»): Chats y el asistente ponen aquí su botón
+            (EnBarra), junto a la campana; sus ventanas siguen flotando. */}
+        <span id={LUGAR_ASISTENTE} className="top-lanzadores" />
+        <span id={LUGAR_CHATS} className="top-lanzadores" />
         <NotifBell />
       </div>
     </header>

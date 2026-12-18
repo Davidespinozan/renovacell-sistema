@@ -9,7 +9,7 @@
   /* superficies y texto */
   --ds-canvas:#F5F6F8; --ds-surface:#FFFFFF; --ds-field:#F8FAFC; --ds-subtle:#F2F4F7;
   --ds-border:#E7EAEE; --ds-border-strong:#D6DCE5;
-  --ds-ink:#0F1720; --ds-text-2:#4B5563; --ds-muted:#8B93A1; --ds-on-ink:#FFFFFF; --ds-overlay:rgba(15,23,32,.42);
+  --ds-ink:#0F1720; --ds-text-2:#4B5563; --ds-muted:#646E7C; /* 18 dic 2026: antes #8B93A1 (3.1:1, ilegible) */ --ds-on-ink:#FFFFFF; --ds-overlay:rgba(15,23,32,.42);
   /* marca: verde Renovacell, solo para lo activo y la acción principal */
   --ds-brand:#007311; --ds-brand-strong:#005A0D; --ds-brand-soft:#E8F3EC; --ds-brand-ring:rgba(0,115,17,.28);
   /* estados: verde listo · ámbar pendiente · rojo urgente/error · azul en curso · gris neutro */

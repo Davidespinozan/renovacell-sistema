@@ -113,7 +113,7 @@
 }
 
 /* Campana: conteo numérico de no leídos (sigue siendo historial, no la cola de trabajo). */
-.icobtn .bdg.bdg-n{top:-4px;right:-5px;width:auto;height:auto;min-width:18px;padding:1px 5px;border-radius:var(--pill);font-size:10.5px;font-weight:700;line-height:14px;color:#fff;text-align:center;border:2px solid #fff}
+.icobtn .bdg.bdg-n{top:-4px;right:-5px;width:auto;height:auto;min-width:18px;padding:1px 5px;border-radius:var(--pill);font-size:11px;font-weight:700;line-height:14px;color:#fff;text-align:center;border:2px solid #fff}
 
 /* CHV2-B.1 · Rezago administrativo: visible y contado, pero sin el peso de lo urgente. */
 .rh-sec--rezago .rh-sec-h h3{color:var(--mid)}
@@ -481,3 +481,9 @@ div.pd-kpi{cursor:default}div.pd-kpi:hover{transform:none;border-color:var(--lin
 .rh-hello-ladocol .pd-kpi-v{font-size:min(22px,15cqi)}
 .rh--almacen .pd-kpis .pd-kpi-v{font-size:min(22px,15cqi)}
 @media (max-width:640px){.pd-kpi-v{font-size:min(21px,15cqi)}}
+
+/* LEGIBILIDAD (18 dic 2026, Alberto: «corrige problemas de legibilidad en todos los tamaños»): en las tarjetas de la
+   franja verde la explicación se cortaba con «…» («listos para e…», «se recogen en …»). Ahora usa hasta dos renglones
+   y la etiqueta de arriba sube a 11 px. */
+.rh-hello-ladocol .pd-kpi-p{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.25;overflow:hidden;text-overflow:clip}
+.rh-hello-ladocol .pd-kpi-t{font-size:11px}
