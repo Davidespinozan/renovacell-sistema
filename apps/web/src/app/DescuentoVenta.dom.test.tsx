@@ -53,3 +53,32 @@ describe('Apartado de descuento al vender', () => {
     expect(screen.getByTestId('resumen-descuento').textContent).toContain('300')
   })
 })
+
+// REGALO (18 dic 2026): «necesito meter un producto que va de cortesía; en descuento le pongo 99 % pero llega hasta 50».
+function CajaRegalo({ rol }: { rol: string }) {
+  const [d, setD] = useState<PeticionDescuento | null>(null)
+  const lineas = [{ precio: 2900, qty: 1, id: 'p-serum' }, { precio: 1700, qty: 1, id: 'p-labios' }]
+  const sub = 4600
+  return <><DescuentoVenta customerId={null} rol={rol} subtotal={sub} totalConDesc={d ? totalConDescuento(lineas, d.pct, d.productos) : sub} value={d} onChange={setD}
+    productos={[{ id: 'p-serum', nombre: 'Serum de prueba' }, { id: 'p-labios', nombre: 'Bálsamo de prueba' }]} /><pre data-testid="valor">{JSON.stringify(d)}</pre></>
+}
+describe('Regalo de un producto', () => {
+  it('Dirección marca un solo producto de regalo: ese va en $0 y el otro a su precio', () => {
+    render(<CajaRegalo rol="admin" />)
+    fireEvent.click(screen.getByTestId('np-desc-regalo'))
+    const casillas = screen.getAllByTestId('np-desc-regalo-prod')
+    expect(casillas).toHaveLength(2)
+    fireEvent.click(casillas[1])
+    fireEvent.change(screen.getByTestId('np-desc-motivo'), { target: { value: 'Cortesía para el doctor' } })
+    const v = JSON.parse(screen.getByTestId('valor').textContent!)
+    expect(v).toEqual({ tipo: 'especial', pct: 100, motivo: 'Cortesía para el doctor', productos: ['p-labios'] })
+    expect(screen.getByTestId('np-desc-resumen').textContent).toContain('2,900')
+    expect(screen.queryByTestId('np-desc-permiso')).toBeNull()
+  })
+  it('vendedor: el regalo pide aprobación de Dirección', () => {
+    render(<CajaRegalo rol="pos" />)
+    fireEvent.click(screen.getByTestId('np-desc-regalo'))
+    fireEvent.click(screen.getAllByTestId('np-desc-regalo-prod')[0])
+    expect(screen.getByTestId('np-desc-permiso')).toBeTruthy()
+  })
+})

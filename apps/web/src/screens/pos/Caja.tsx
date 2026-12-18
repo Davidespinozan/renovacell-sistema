@@ -218,7 +218,7 @@ export function Caja() {
   // hasta que Dirección lo apruebe (el producto sí sale); empleado, cortesía y lo que pone Dirección se aplican al momento.
   const [descuento, setDescuento] = useState<PeticionDescuento | null>(null)
   const pideDescuento = descuento && descuento.pct > 0 ? descuento : null
-  const totalDesc = pideDescuento ? totalConDescuento(lines.map((l) => ({ precio: effOf(l.product, l.qty), qty: l.qty })), pideDescuento.pct) : totalLista
+  const totalDesc = pideDescuento ? totalConDescuento(lines.map((l) => ({ precio: effOf(l.product, l.qty), qty: l.qty, id: l.product.id })), pideDescuento.pct, pideDescuento.productos) : totalLista
   const descPendiente = !!pideDescuento && !seAplicaAlCrear(pideDescuento, role)
   const total = descPendiente ? totalLista : totalDesc
   const unidades = lines.reduce((s, l) => s + l.qty, 0)
@@ -482,7 +482,7 @@ export function Caja() {
             ) : (<>
             <div style={{ fontSize: 10.5, letterSpacing: '.1em', textTransform: 'uppercase', color: 'var(--ink-3)', fontWeight: 700, margin: '14px 0 6px' }}>Forma de pago</div>
             {hasSupabase && (role === 'admin' || role === 'pos') && lines.length > 0 && (
-              <DescuentoVenta customerId={client?.id ?? null} rol={role} subtotal={totalLista} totalConDesc={totalDesc} value={descuento} onChange={setDescuento} />
+              <DescuentoVenta customerId={client?.id ?? null} rol={role} subtotal={totalLista} totalConDesc={totalDesc} value={descuento} onChange={setDescuento} productos={lines.map((l) => ({ id: l.product.id, nombre: l.product.name }))} />
             )}
             {descPendiente
               ? <div className="ms" style={{ color: 'var(--warn)' }} data-testid="caja-desc-pendiente">Con el descuento por aprobar, el producto sale ahora y la venta queda por cobrar hasta que Dirección lo apruebe.</div>

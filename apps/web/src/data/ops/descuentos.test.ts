@@ -25,4 +25,11 @@ describe('DESCUENTOS (8 dic 2026, Toño)', () => {
     expect(textoDescuento(d)).toMatch(/especial 5 %.*aprobación/)
     expect(descuentoDelPedido({})).toBeNull()
   })
+  it('regalo: solo los productos marcados van en $0 y llega hasta 100 %', () => {
+    expect(totalConDescuento([{ precio: 2900, qty: 1, id: 'a' }, { precio: 1700, qty: 2, id: 'b' }], 100, ['b'])).toBe(2900)
+    expect(faltaEnDescuento({ tipo: 'especial', pct: 100, motivo: 'cortesía al doctor', productos: [] })).toMatch(/regalo/)
+    expect(faltaEnDescuento({ tipo: 'especial', pct: 100, motivo: 'cortesía al doctor', productos: ['b'] })).toBeNull()
+    expect(faltaEnDescuento({ tipo: 'especial', pct: 99, motivo: 'cortesía al doctor' })).toMatch(/1 a 50/)
+    expect(textoDescuento({ tipo: 'especial', pct: 100, productos: ['b'], estado: 'aplicado' })).toBe('Regalo: 1 producto va sin costo')
+  })
 })

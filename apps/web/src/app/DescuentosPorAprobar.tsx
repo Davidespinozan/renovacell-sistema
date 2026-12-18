@@ -5,7 +5,7 @@ import { Seccion } from '../screens/home/primitives'
 import { useAllOrders } from '../data/hooks/useOrders'
 import { reloadOrders } from '../data/store/ordersStore'
 import { reloadMoney } from '../data/store/moneyStore'
-import { cortesiasPendientes, descuentoDelPedido, resolverCortesia, resolverDescuento, totalConDescuento, type Cortesia } from '../data/ops/descuentos'
+import { cortesiasPendientes, descuentoDelPedido, esRegalo, resolverCortesia, resolverDescuento, textoDescuento, totalConDescuento, type Cortesia } from '../data/ops/descuentos'
 import { capitalizarNombre } from '../lib/nombres'
 import { fmtDate, money } from '../lib/format'
 import { toast } from './Toast'
@@ -23,7 +23,7 @@ export function DescuentosPorAprobar() {
   const resolver = async (o: (typeof pendientes)[number], aprobar: boolean) => {
     const d = descuentoDelPedido(o.shipping_meta)!
     if (!(await confirmar(aprobar
-      ? `¿Apruebas ${d.pct} % de descuento en ${o.external_ref ?? 'el pedido'}? El total queda en ${money(totalConDescuento((o.items ?? []).map((i) => ({ precio: Number(i.unit_price ?? 0), qty: Number(i.qty) })), d.pct) + Math.max(0, Number(o.total ?? 0) - (o.items ?? []).reduce((s, i) => s + Number(i.unit_price ?? 0) * Number(i.qty), 0)))}.`
+      ? `¿Apruebas ${esRegalo(d) ? 'el regalo' : `${d.pct} % de descuento`} en ${o.external_ref ?? 'el pedido'}? El total queda en ${money(totalConDescuento((o.items ?? []).map((i) => ({ precio: Number(i.unit_price ?? 0), qty: Number(i.qty), id: i.product_id })), d.pct, d.productos) + Math.max(0, Number(o.total ?? 0) - (o.items ?? []).reduce((s, i) => s + Number(i.unit_price ?? 0) * Number(i.qty), 0)))}.`
       : `¿No apruebas el descuento de ${o.external_ref ?? 'el pedido'}? Se cobra a precio normal.`, { aceptar: aprobar ? 'Sí, aprobar' : 'No aprobar' }))) return
     setOcupado(o.id)
     const r = await resolverDescuento(o.id, aprobar)
@@ -50,7 +50,7 @@ export function DescuentosPorAprobar() {
           return (
             <div key={o.id} className="taskrow" data-testid="dir-descuento">
               <span className="taskrow-tx">
-                <span className="taskrow-t">{capitalizarNombre(meta(o).customer?.name ?? '') || 'Cliente'} · {d.pct} % sobre {money(Number(o.total ?? 0))}</span>
+                <span className="taskrow-t">{capitalizarNombre(meta(o).customer?.name ?? '') || 'Cliente'} · {esRegalo(d) ? textoDescuento(d) : `${d.pct} %`} sobre {money(Number(o.total ?? 0))}</span>
                 <span className="taskrow-d"><span className="mono">{o.external_ref}</span> · lo pide {d.por_nombre ?? 'Ventas'} · «{d.motivo}» · {fmtDate(o.created_at)}</span>
               </span>
               <span style={{ display: 'inline-flex', gap: 6 }}>

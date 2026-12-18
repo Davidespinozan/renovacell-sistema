@@ -192,7 +192,7 @@ export async function createOrder(input: {
   /** Si falta producto: 'parcial' manda lo que haya, 'completo' espera todo (16 dic 2026). */
   siFalta?: 'parcial' | 'completo' | null
   /** DESCUENTOS (8 dic 2026) · petición de descuento; el servidor la valida, reprecia y decide si queda aplicada o pendiente. */
-  descuento?: { tipo: string; pct: number; motivo?: string; cortesia_id?: string } | null
+  descuento?: { tipo: string; pct: number; motivo?: string; cortesia_id?: string; productos?: string[] } | null
 }): Promise<PedidoCreado> {
   const op = input.operacion ?? nuevaOperacionPedido()
   const id = op.id

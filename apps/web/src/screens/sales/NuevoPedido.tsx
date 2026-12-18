@@ -47,7 +47,7 @@ import type { MotivoFallo } from '../../data/store/ordersStore'
 import { DescuentoVenta } from '../../app/DescuentoVenta'   // DESCUENTOS (8 dic 2026)
 import { usePricing } from '../../data/hooks/usePricing'   // PRECIO PÚBLICO (14 dic 2026)
 import { LISTA_PUBLICO, listaDelCliente } from '../../data/store/pricingStore'
-import { faltaEnDescuento, seAplicaAlCrear, totalConDescuento, type PeticionDescuento } from '../../data/ops/descuentos'
+import { aplicaA, esRegalo, faltaEnDescuento, seAplicaAlCrear, totalConDescuento, type PeticionDescuento } from '../../data/ops/descuentos'
 
 // SEC-C4-FISCAL-3-FE · UNA operación de alta = un identificador estable (id + folio) que se reutiliza en cada reintento
 // de la MISMA solicitud. Tras un resultado incierto se reenvía la solicitud ORIGINAL congelada (nunca un id nuevo);
@@ -265,7 +265,7 @@ export function NuevoPedido({ doctor, customer, placedBy, onClose, initialCart, 
   // DESCUENTOS (8 dic 2026) · el descuento va sobre los productos (no el envío). Empleado/cortesía, o especial de Dirección,
   // se aplican al crear; el especial de Ventas queda pendiente y el pedido se cobra cuando Dirección lo apruebe.
   const pideDescuento = descuento && descuento.pct > 0 ? descuento : null
-  const totalDesc = pideDescuento ? totalConDescuento(lines.map((l) => ({ precio: effOf(l.p!, l.qty) ?? l.p!.price ?? 0, qty: l.qty })), pideDescuento.pct) : total
+  const totalDesc = pideDescuento ? totalConDescuento(lines.map((l) => ({ precio: effOf(l.p!, l.qty) ?? l.p!.price ?? 0, qty: l.qty, id: l.p!.id })), pideDescuento.pct, pideDescuento.productos) : total
   const totalVenta = seAplicaAlCrear(pideDescuento, role) ? totalDesc : total
   // AVISO DE EXISTENCIA ANTES DE CONFIRMAR (7 dic 2026, Toño: «Roberto vendió 10 HArmonyCa y solo había 3; que antes de
   // confirmar le avise que no hay y cuántas hay para entrega inmediata, para preguntarle al cliente si quiere el total y
@@ -541,7 +541,7 @@ export function NuevoPedido({ doctor, customer, placedBy, onClose, initialCart, 
               </div>
               <div hidden={paso !== 3} data-testid="np-paso-3">
               {hasSupabase && (role === 'admin' || role === 'pos') && lines.length > 0 && (
-                <DescuentoVenta customerId={customer?.id ?? null} rol={role} subtotal={total} totalConDesc={totalDesc} value={descuento} onChange={setDescuento} />
+                <DescuentoVenta customerId={customer?.id ?? null} rol={role} subtotal={total} totalConDesc={totalDesc} value={descuento} onChange={setDescuento} productos={lines.map((l) => ({ id: l.p!.id, nombre: l.p!.name }))} />
               )}
               {hasSupabase && (
                 <>
@@ -591,10 +591,10 @@ export function NuevoPedido({ doctor, customer, placedBy, onClose, initialCart, 
                         <dd>
                           {/* TODO EL PEDIDO (7 dic 2026, Roberto: «que aparezca todo el pedido para validarlo con el cliente»):
                               cada producto con su precio e importe, sin cortar en 5. */}
-                          {lines.map((l) => { const pu = effOf(l.p!, l.qty) ?? l.p!.price ?? 0; return (
+                          {lines.map((l) => { const pu = effOf(l.p!, l.qty) ?? l.p!.price ?? 0; const regalo = esRegalo(pideDescuento) && seAplicaAlCrear(pideDescuento, role) && aplicaA(pideDescuento?.productos, l.p!.id); return (
                             <span key={l.p!.id} className="np-lado-linea np-lado-linea--precio" data-testid="np-lado-linea">
-                              <span>{cantidadVista(l.p!, l.qty)} × {l.p!.name}<small>{money(pu)} c/u</small></span>
-                              <span className="mono">{money(pu * l.qty)}</span>
+                              <span>{cantidadVista(l.p!, l.qty)} × {l.p!.name}<small>{regalo ? <span data-testid="np-lado-regalo">Regalo · normal {money(pu)} c/u</span> : <>{money(pu)} c/u</>}</small></span>
+                              <span className="mono">{money(regalo ? 0 : pu * l.qty)}</span>
                             </span>) })}
                         </dd>
                       )}

@@ -4,10 +4,12 @@
 import { hasSupabase, supabase } from '../../lib/supabase'
 
 export type TipoDescuento = 'especial' | 'empleado' | 'cortesia'
-export interface PeticionDescuento { tipo: TipoDescuento; pct: number; motivo?: string; cortesia_id?: string }
+// REGALO (18 dic 2026): el especial puede ir solo a ciertos productos (`productos`); así un producto va de regalo (100 %)
+// sin tocar el precio de los demás. Sin `productos` el descuento va a todo y llega hasta 50 %.
+export interface PeticionDescuento { tipo: TipoDescuento; pct: number; motivo?: string; cortesia_id?: string; productos?: string[] }
 export interface Cortesia { id: string; pct: number; motivo: string; estado: 'pendiente' | 'vigente' | 'usada' | 'rechazada' | 'cancelada'; solicitada_nombre?: string | null; created_at?: string; customer_id?: string; cliente?: string | null }
 export interface DescuentosCliente { empleado: boolean; empleado_pct: number; cortesias: Cortesia[] }
-export interface DescuentoPedido { tipo: TipoDescuento; pct: number; motivo?: string; estado: 'aplicado' | 'pendiente' | 'rechazado'; por_nombre?: string; aprobado_por?: string; rechazado_por?: string }
+export interface DescuentoPedido { tipo: TipoDescuento; pct: number; motivo?: string; productos?: string[]; estado: 'aplicado' | 'pendiente' | 'rechazado'; por_nombre?: string; aprobado_por?: string; rechazado_por?: string }
 
 export const MOTIVOS_DESCUENTO = ['Cliente que queremos recuperar', 'Cliente nuevo de un laboratorio', 'Le fallamos en un pedido', 'Compra grande'] as const
 
@@ -16,9 +18,14 @@ export function precioConDescuento(precio: number, pct: number): number {
   if (!(pct > 0)) return precio
   return Math.round(precio * (1 - pct / 100) * 100) / 100
 }
-export function totalConDescuento(lineas: Array<{ precio: number; qty: number }>, pct: number): number {
-  return Math.round(lineas.reduce((s, l) => s + precioConDescuento(l.precio, pct) * l.qty, 0) * 100) / 100
+/** ¿Este producto lleva el descuento? Sin lista de productos, todos. */
+export function aplicaA(productos: string[] | null | undefined, productId: string | null | undefined): boolean {
+  return !productos || productos.length === 0 || (!!productId && productos.includes(productId))
 }
+export function totalConDescuento(lineas: Array<{ precio: number; qty: number; id?: string | null }>, pct: number, productos?: string[] | null): number {
+  return Math.round(lineas.reduce((s, l) => s + (aplicaA(productos, l.id) ? precioConDescuento(l.precio, pct) : l.precio) * l.qty, 0) * 100) / 100
+}
+export const esRegalo = (d: { pct: number; productos?: string[] | null } | null | undefined): boolean => !!d && Array.isArray(d.productos) && Number(d.pct) >= 100
 /** ¿El descuento se aplica al crear el pedido? Empleado y cortesía siempre; el especial solo si lo pone Dirección. */
 export function seAplicaAlCrear(d: PeticionDescuento | null, rol: string | null | undefined): boolean {
   if (!d || !(d.pct > 0)) return false
@@ -28,7 +35,10 @@ export function seAplicaAlCrear(d: PeticionDescuento | null, rol: string | null 
 export function faltaEnDescuento(d: PeticionDescuento | null): string | null {
   if (!d) return null
   if (d.tipo !== 'especial') return null
-  if (!(d.pct >= 1 && d.pct <= 50)) return 'El descuento va de 1 a 50 %.'
+  if (Array.isArray(d.productos)) {
+    if (d.productos.length === 0) return 'Marca qué producto va de regalo.'
+    if (!(d.pct >= 1 && d.pct <= 100)) return 'El descuento va de 1 a 100 %.'
+  } else if (!(d.pct >= 1 && d.pct <= 50)) return 'El descuento va de 1 a 50 %.'
   if ((d.motivo ?? '').trim().length < 5) return 'Escribe por qué se hace el descuento.'
   return null
 }
@@ -37,6 +47,7 @@ export function descuentoDelPedido(meta: unknown): DescuentoPedido | null {
   return d && typeof d === 'object' && Number(d.pct) > 0 ? d : null
 }
 export function textoDescuento(d: DescuentoPedido): string {
+  if (esRegalo(d)) return `Regalo: ${d.productos!.length === 1 ? '1 producto va' : `${d.productos!.length} productos van`} sin costo${d.estado === 'pendiente' ? ' · espera aprobación de Dirección' : d.estado === 'rechazado' ? ' · rechazado' : ''}`
   const que = d.tipo === 'empleado' ? 'de empleado' : d.tipo === 'cortesia' ? 'de cortesía' : 'especial'
   return `Descuento ${que} ${Number(d.pct)} %${d.estado === 'pendiente' ? ' · espera aprobación de Dirección' : d.estado === 'rechazado' ? ' · rechazado' : ''}`
 }
