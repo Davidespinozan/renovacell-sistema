@@ -10,7 +10,8 @@ export const LINEAS_BASE: Linea[] = [{ clave: 'prof', nombre: 'Professional', or
 let cache: Linea[] | null = null
 let enVuelo: Promise<Linea[]> | null = null
 const oyentes = new Set<(l: Linea[]) => void>()
-const rpc = supabase.rpc.bind(supabase) as unknown as (fn: string, args?: Record<string, unknown>) => Promise<{ data: unknown; error: { message: string } | null }>
+// 18 dic 2026: se toma al llamar (no al cargar el archivo); así las pruebas que no traen servidor no truenan al importarlo.
+const rpc = ((fn: string, args?: Record<string, unknown>) => supabase.rpc(fn as never, args as never)) as unknown as (fn: string, args?: Record<string, unknown>) => Promise<{ data: unknown; error: { message: string } | null }>
 const limpio = (m: string) => m.replace(/^[A-Z_]+:\s*/, '')
 
 export async function leerLineas(forzar = false): Promise<Linea[]> {

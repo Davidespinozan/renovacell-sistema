@@ -60,7 +60,7 @@ export function listaSobrePedido(d: Record<string, unknown>): string | null {
   return xs.length === 1 ? xs[0] : `${xs.slice(0, -1).join(', ')} y ${xs[xs.length - 1]}`
 }
 
-function cuerpo(p: Plantilla, d: Record<string, unknown>): Cuerpo {
+function cuerpo(p: Exclude<Plantilla, 'difusion'>, d: Record<string, unknown>): Cuerpo {   // «difusion» se arma aparte (correoDifusion)
   const folio = String(d.folio ?? '').trim()
   const ref = folio ? `pedido ${folio}` : 'pedido'
   const fila = (k: string, v: string): Array<[string, string]> => (v ? [[k, v]] : [])

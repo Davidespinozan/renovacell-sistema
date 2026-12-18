@@ -91,7 +91,7 @@ export async function createShipment(input: ShipmentInput): Promise<EnvioCreado>
 export async function envioYaRegistrado(orderId: string, guia: string, paquete = 0): Promise<Shipment | null> {
   const local = live.current().find((x) => x.order_id === orderId && x.tracking_number === guia && x.status !== 'cancelado' && (x.paquete ?? 0) === paquete)
   if (!hasSupabase || !isUuid(orderId)) return local ?? null
-  const { data, error } = await supabase.from('shipments').select('*').eq('order_id', orderId).eq('tracking_number', guia).neq('status', 'cancelado').eq('paquete', paquete).limit(1)
+  const { data, error } = await supabase.from('shipments').select('*').eq('order_id', orderId).eq('tracking_number', guia).neq('status', 'cancelado').eq('paquete' as never, paquete).limit(1)   /* la columna existe; falta en los tipos generados */
   if (error || !data?.length) return null
   return data[0] as unknown as Shipment
 }

@@ -380,10 +380,10 @@ export function HoyAlmacen({ encabezado }: { encabezado?: (kpis: React.ReactNode
       )}
       {cargando ? (
         <div className="card" style={{ padding: 18, color: 'var(--ink-3)', fontSize: 13.5 }} aria-busy="true" data-testid="hoy-cargando">Cargando la fila de hoy…</div>
-      ) : claves.length === 0 && esperaProducto.length === 0 ? (
+      ) : claves.length === 0 && grupos.length === 0 && esperaProducto.length === 0 ? (   /* 18 dic: con todos los grupos cerrados no está vacía */
         <Vacio icono="check" titulo={filtro === 'todos' ? 'Nada pendiente por ahora.' : 'Nada en esta parte de la fila.'} pista={filtro === 'todos' ? 'Los pedidos pagados aparecen aquí para prepararlos y enviarlos.' : 'Toca «Todos» para ver la fila completa.'} />
       ) : (
-        <div className={'hoy-md' + (ancho ? '' : ' hoy-md--solo')}>
+        <div className={'hoy-md' + (ancho && (pedido || porRecoger || otro) ? '' : ' hoy-md--solo')}>
           <div className="md-bloques" data-testid="hoy-lista">{/* 15 dic 2026 (David): cada grupo en su recuadro, con respiro entre ellos */}
             {grupos.map((g, i) => { const abierto = abiertoDe(g, i); return (
               <div key={g.titulo + g.items[0].id} className={'tasklist hoy-lista md-bloque' + (abierto ? '' : ' md-bloque--cerrado')}>
@@ -427,7 +427,8 @@ export function HoyAlmacen({ encabezado }: { encabezado?: (kpis: React.ReactNode
               </div>
             )}
           </div>
-          {ancho && (
+          {/* 18 dic: con todo cerrado no hay pedido que mostrar; sin recuadro vacío a la derecha. */}
+          {ancho && (pedido || porRecoger || otro) && (
             <aside className="card hoy-detalle" data-testid="hoy-detalle" aria-label="Pedido elegido">
               {pedido ? <>{cuerpo(pedido)}<div className="hoy-detalle-accion">{boton(pedido)}</div></> : porRecoger ? filaRecoger(porRecoger) : otro ? detalleOtro(otro) : null}
             </aside>
