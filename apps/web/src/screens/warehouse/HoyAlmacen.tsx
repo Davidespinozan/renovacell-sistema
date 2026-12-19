@@ -8,6 +8,7 @@ import { envioDePaquete, extrasDe, extrasSinGuia, pedidoDePaquete, type EnvioExt
 import { esEnvioACentral } from '../../data/ops/autobusCentral'   // AUTOBÚS · ya en la central
 import { EmpacarConLote, lineasRecibe } from '../../app/EmpacarConLote'
 import { ContactoCliente } from '../../app/ContactoCliente'
+import { ProgramarSalida } from '../../app/ProgramarSalida'
 import React, { useMemo, useState } from 'react'
 import { Icon } from '../../app/icons'
 import { Vacio } from '../../app/EmptyState'
@@ -339,6 +340,42 @@ export function HoyAlmacen({ encabezado }: { encabezado?: (kpis: React.ReactNode
     // dejado en la central = ya no va con el chofer, viaja en el autobús; Almacén lo cierra cuando el cliente lo recoge.
     const enAutobus = !!envio && envio.status === 'in_transit' && esEnvioACentral(envio)
     const conChoferVivo = !!envio?.driver_id && !enAutobus
+    // AGENDADO COMPLETO (19 dic 2026, Alberto: «a mí no me sale lo mismo que a Blanca»): el mismo detalle que en «Preparar»
+    // (productos con lotes, notas, dirección con referencias y quién recibe, contacto, cambiar la fecha y prepararlo antes).
+    if (agendado) {
+      const ent = entregaDe(o); const dir = orderAddress(o.shipping_meta, null)
+      const recoge = ent?.tipo === 'recoge' || ent?.tipo === 'mostrador'
+      const sePuede = canFulfill(planSurtido(o, lots, mapaEnCustodia()))
+      return (
+        <div className="hoy-detalle-cuerpo" data-testid={`hoy-detalle-${o.id}`}>
+          <div className="hoy-detalle-cab">
+            <div className="hoy-detalle-nombre">{nombreDe(o)}</div>
+            <div className="hoy-detalle-sub"><span className="mono">{o.external_ref}</span><span className="pill p-neu">Agendado</span>
+              {!sePuede && <span className="pill p-dang">Sin stock suficiente</span>}</div>
+          </div>
+          <EntregaPill e={ent} pedidoEl={o.created_at} porDefinir={!!notas[o.id]?.porDefinir} />
+          <div className="hoy-detalle-dos">
+            <div className="hoy-detalle-col">
+              <EmpacarConLote o={o} lots={lots} byId={byId} conLotes testid={`hoy-lotes-${o.id}`} aviso={<AvisoParcial o={o} nombre={(id) => byId[id]?.name ?? 'Producto'} />} />
+              <NotasDelPedido orderId={o.id} />
+            </div>
+            <div className="hoy-detalle-col">
+              {paquetesDelPedido(o).length ? <PaquetesDelPedido o={o} /> : <div>
+                <h4>{recoge ? 'Entrega' : 'Dirección'}</h4>
+                <div className="hoy-detalle-dir" data-testid="hoy-agendado-dir">{recoge ? ent?.texto : dir ? formatAddress(dir) : <span style={{ color: 'var(--warn)' }}>Sin dirección en el pedido</span>}{dir?.refs ? `\nRef.: ${dir.refs}` : ''}{lineasRecibe(dir?.contact, dir?.phone)}</div>
+              </div>}
+              <ContactoCliente orderId={o.id} />
+            </div>
+          </div>
+          <div className="hoy-detalle-accion surtido-prog-accion" data-testid="hoy-agendado-nota">
+            <ProgramarSalida orderId={o.id} folio={o.external_ref} entrega={ent} />
+            {sePuede && <button className="btn ghost" type="button" onClick={() => accion(o as Caso, 'preparar')} data-testid={`hoy-agendado-preparar-${o.id}`}>
+              <Icon name="layers" /> Preparar antes de tiempo
+            </button>}
+          </div>
+        </div>
+      )
+    }
     return (
       <div className="hoy-detalle-cuerpo" data-testid={`hoy-detalle-${o.id}`}>
         <div className="hoy-detalle-cab">

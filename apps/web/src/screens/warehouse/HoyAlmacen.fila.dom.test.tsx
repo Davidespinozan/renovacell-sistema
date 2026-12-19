@@ -265,3 +265,23 @@ describe('<HoyAlmacen> · esperan producto (10 dic 2026, Alberto)', () => {
     h.lots = [{ id: 'l1', product_id: 'p1', quantity: 50, expiry_date: '2099-12-31' }]
   })
 })
+
+// AGENDADO COMPLETO (19 dic 2026, Alberto: «a mí no me sale lo mismo que a Blanca»): en «Hoy» el agendado se ve igual
+// que en «Preparar».
+describe('<HoyAlmacen> · agendado con todo su detalle', () => {
+  it('trae dirección con referencias y quién recibe, para cambiar la fecha y para prepararlo antes', () => {
+    const SALE = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mazatlan' }).format(new Date(Date.now() + 3 * 86_400_000))
+    const ag = { ...base('o9', 'S9', 'Sandra Sánchez'), status: 'paid', shipping_meta: { ...meta('Sandra Sánchez', { ...DHL, salida: SALE, llega_desde: SALE, llega_hasta: SALE, programada: true }),
+      address: { line1: 'Av. Obregón 1', city: 'Culiacán', phone: '6671234567', refs: 'Portón negro', contact: 'Recepción' } } }
+    h.orders = [...h.orders, ag]
+    render(<HoyAlmacen />)
+    fireEvent.click(screen.getByTestId('hoy-caso-o9'))
+    const d = screen.getByTestId('hoy-detalle-o9')
+    expect(d).toHaveTextContent('Agendado')
+    expect(d).toHaveTextContent('Av. Obregón 1')
+    expect(d).toHaveTextContent('Portón negro')
+    expect(d).toHaveTextContent('Recepción')
+    expect(within(d).getByTestId('hoy-lotes-o9')).toBeTruthy()
+    expect(within(d).getByTestId('hoy-agendado-preparar-o9')).toHaveTextContent('Preparar antes de tiempo')
+  })
+})
