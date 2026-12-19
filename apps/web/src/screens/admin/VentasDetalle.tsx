@@ -52,6 +52,7 @@ import { BotonRegistrarDevolucion } from '../warehouse/Devoluciones'   // 16 dic
 import { BotonCambiarRecibe } from '../../app/CambiarRecibe'   // 14 dic · Roberto: otro nombre para recoger
 import { AvisoDetenido } from '../../app/ConfirmarEnvio'   // DETENIDOS (18 dic 2026)
 import { BotonCambiarEntrega } from '../../app/CambiarEntrega'   // 3 dic · cambiar entrega/fecha/horario
+import { BotonPonerDeCortesia } from '../../app/PonerDeCortesia'   // 18 dic · Toño: producto o envío de cortesía, aunque ya haya salido
 import { BotonModificarPedido } from '../../app/ModificarPedido'   // MODIFICAR PEDIDO antes de salir de Almacén (27 nov 2026)   // AVISOS AL CLIENTE, a la vista (27 nov 2026)
 import { GuiaManualVoid } from './GuiaManualVoid'
 import type { ProductSafe, Profile } from '../../data/types'
@@ -488,7 +489,7 @@ function SaleDetail({ order, productsById, clientName, channel, dinero = null, o
         <div className="mbody">
           {!soloLectura && <AvisoDetenido order={order} />}
           {!soloLectura
-            ? <div className="vd2-acciones" data-testid="vd2-acciones"><BotonPonerleCliente order={order} /><BotonModificarPedido order={order} /><BotonCambiarEntrega order={order} /><BotonCambiarRecibe order={order} /><BotonCambiarAEnvio order={order} /><BotonRegistrarDevolucion order={order} role={role} /><BotonFacturar order={order} /><BotonNotaVenta order={order} /></div>
+            ? <div className="vd2-acciones" data-testid="vd2-acciones"><BotonPonerleCliente order={order} /><BotonModificarPedido order={order} /><BotonPonerDeCortesia order={order} role={role} /><BotonCambiarEntrega order={order} /><BotonCambiarRecibe order={order} /><BotonCambiarAEnvio order={order} /><BotonRegistrarDevolucion order={order} role={role} /><BotonFacturar order={order} /><BotonNotaVenta order={order} /></div>
             : <div className="vd2-acciones"><BotonNotaVenta order={order} /></div>}
 
           <div className="vd2-resumen" data-testid="vd2-resumen">
