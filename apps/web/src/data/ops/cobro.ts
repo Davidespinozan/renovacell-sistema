@@ -34,8 +34,9 @@ export interface CobroElegido {
   /** Crédito: fecha límite de pago (YYYY-MM-DD). */
   vence?: string | null
   motivo?: string | null
-  /** Paga al recibir: cómo va a pagar en la puerta (lo ve el chofer). */
-  con?: 'efectivo' | 'tarjeta' | 'transferencia' | null
+  /** Paga al recibir: cómo DIJO que va a pagar en la puerta (lo ve el chofer). Es solo una pista: el chofer registra lo
+   *  que el cliente le dé de verdad. POR DEFINIR (19 dic 2026, Roberto): «por_definir» cuando aún no se sabe. */
+  con?: ConAlRecibir | null
   /** «Paga más tarde» de un cliente de confianza: pasa a Almacén sin esperar el pago (28 nov 2026, dueño). */
   confianza?: boolean
 }
@@ -46,6 +47,10 @@ export const DIAS_CONFIANZA = 7
 export const MOTIVO_CONFIANZA = 'Cliente de confianza: sale a Almacén sin esperar el pago'
 /** Dónde se cobra: en mostrador el producto sale en el momento (solo con pago o crédito); en pedido, todas las formas. */
 export type ModoCobro = 'mostrador' | 'pedido'
+/** POR DEFINIR (19 dic 2026, Roberto vía David): «el cliente dice que paga con efectivo, transferencia, tarjeta… y al final
+ *  cambia», o paga parte y parte ($3,500 en efectivo y $100 por transferencia). Lo que se anota aquí es solo para que el
+ *  chofer sepa qué esperar; si no se sabe, «Por definir». El chofer cobra como le paguen y registra cada parte. */
+export type ConAlRecibir = 'efectivo' | 'tarjeta' | 'transferencia' | 'por_definir'
 
 // AL-RECIBIR (23 nov 2026): «Tarjeta (terminal)» se leía como «pagará con terminal al recibir» y se registraba como YA
 // pagado. Ahora las formas van en dos grupos que no se confunden: lo que YA pagó y lo que paga DESPUÉS.
@@ -56,13 +61,17 @@ export const FORMAS: Array<{ id: FormaPago; texto: string; ayuda: string; grupo:
   { id: 'transferencia', texto: 'Transferencia', ayuda: 'Ya llegó (referencia opcional)', grupo: 'ya' },
   // POR-COBRAR (26 nov 2026, dueño): vender ahora y cobrar durante el día o cuando pague, sin crédito.
   { id: 'por_cobrar', texto: 'Paga más tarde', ayuda: 'Queda por confirmar: pasa a Almacén cuando confirmes el pago. No es crédito', grupo: 'despues' },
-  { id: 'al_recibir', texto: 'Paga al recibir', ayuda: 'Al chofer o al recoger: efectivo, terminal o transferencia', grupo: 'despues' },
+  { id: 'al_recibir', texto: 'Paga al recibir', ayuda: 'Al chofer o al recoger: efectivo, terminal, transferencia o por definir', grupo: 'despues' },
   { id: 'link', texto: 'Link de pago', ayuda: 'Le mandas un link de BanBajío', grupo: 'despues' },
   { id: 'credito', texto: 'Crédito', ayuda: 'Paga después, con fecha límite', grupo: 'despues' },
 ]
-export const CON_AL_RECIBIR: Array<{ id: 'efectivo' | 'tarjeta' | 'transferencia'; texto: string }> = [
+export const CON_AL_RECIBIR: Array<{ id: ConAlRecibir; texto: string }> = [
   { id: 'efectivo', texto: 'Efectivo' }, { id: 'tarjeta', texto: 'Terminal' }, { id: 'transferencia', texto: 'Transferencia' },
+  { id: 'por_definir', texto: 'Por definir' },
 ]
+/** « en efectivo», « con terminal», « por transferencia»; vacío si es por definir o no se dijo. */
+export const textoConAlRecibir = (con: string | null | undefined): string =>
+  con === 'tarjeta' ? ' con terminal' : con === 'efectivo' ? ' en efectivo' : con === 'transferencia' ? ' por transferencia' : ''
 
 export const MAX_DIAS_CREDITO = 180
 
@@ -98,7 +107,7 @@ export function faltaEnCobro(c: CobroElegido | null, total: number, modo: ModoCo
   if (pideTipoTarjeta(c) && !c.tipoTarjeta) return c.forma === 'link' ? '¿Va a pagar el link con tarjeta de crédito o de débito?' : '¿La tarjeta fue de crédito o de débito?'
   if (pagaAhora && c.fecha && hoy && c.fecha > hoy) return 'La fecha del pago no puede ser futura.'
   // REF-OPCIONAL (26 nov 2026, dueño: «solo nos retrasa»): la referencia de la transferencia ya no detiene la venta.
-  if (c.forma === 'al_recibir' && !c.con) return '¿Cómo va a pagar al recibir? Efectivo, terminal o transferencia.'
+  if (c.forma === 'al_recibir' && !c.con) return '¿Cómo va a pagar al recibir? Efectivo, terminal, transferencia o «Por definir» si aún no sabe.'
   if (c.forma === 'credito') {
     if (!c.vence) return 'Elige la fecha límite de pago del crédito.'
     if (hoy && c.vence < hoy) return 'La fecha límite no puede ser anterior a hoy.'
@@ -137,8 +146,8 @@ export function resultadoCobro(c: CobroElegido, vence?: string | null, total?: n
     case 'credito':
       return { pagado: false, texto: `quedó a crédito${vence ? ` (paga a más tardar el ${fechaCorta(vence)})` : ''} y pasa a Almacén para prepararse. Dirección recibió el aviso.` }
     case 'al_recibir': {
-      const con = c.con === 'tarjeta' ? ' con terminal' : c.con === 'transferencia' ? ' por transferencia' : c.con === 'efectivo' ? ' en efectivo' : ''
-      return { pagado: false, texto: `pasa a Almacén y se cobra${con} al entregarlo (o al recogerlo en sucursal).` }
+      if (c.con === 'por_definir') return { pagado: false, texto: 'pasa a Almacén y se cobra al entregarlo (o al recogerlo en sucursal) como el cliente decida: efectivo, terminal o transferencia, o parte y parte.' }
+      return { pagado: false, texto: `pasa a Almacén y se cobra${textoConAlRecibir(c.con)} al entregarlo (o al recogerlo en sucursal).` }
     }
     case 'por_cobrar':
       if (c.confianza) return { pagado: false, texto: `pasa a Almacén aunque todavía no paga (cliente de confianza). El pago queda pendiente en «Cobrar pedidos»: tiene ${DIAS_CONFIANZA} días. Dirección recibió el aviso.` }

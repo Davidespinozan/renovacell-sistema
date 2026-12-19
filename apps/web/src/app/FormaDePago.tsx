@@ -233,7 +233,11 @@ export function FormaDePago({ total, modo, tipoEntrega = null, value, onChange, 
               <button key={x.id} type="button" className={value.con === x.id ? 'active' : undefined} aria-pressed={value.con === x.id} onClick={() => onChange({ ...value, con: x.id })} data-testid={`${testId}-con-${x.id}`}>{x.texto}</button>
             ))}
           </div>
-          <div style={{ marginTop: 6, fontSize: 12, color: 'var(--ink-3)' }} data-testid={`${testId}-al-recibir-monto`}>El pedido queda <b>por cobrar</b>: {tipoEntrega === 'recoge' ? 'se cobran' : 'el chofer cobra'} <b>{money(total)}</b> al {tipoEntrega === 'recoge' ? 'recogerlo en sucursal' : 'entregarlo'}.</div>
+          {/* POR DEFINIR (19 dic 2026, Roberto): lo que se anota es una pista para el chofer; él cobra lo que el cliente le dé,
+              aunque cambie de forma o pague parte y parte. Si aún no se sabe, «Por definir». */}
+          <div style={{ marginTop: 6, fontSize: 12, color: 'var(--ink-3)' }} data-testid={`${testId}-al-recibir-monto`}>El pedido queda <b>por cobrar</b>: {tipoEntrega === 'recoge' ? 'se cobran' : 'el chofer cobra'} <b>{money(total)}</b> al {tipoEntrega === 'recoge' ? 'recogerlo en sucursal' : 'entregarlo'}{value.con === 'por_definir'
+            ? ', como el cliente decida: efectivo, terminal o transferencia, o parte y parte.'
+            : `. Si el cliente cambia de forma o paga parte y parte, ${tipoEntrega === 'recoge' ? 'se registra' : 'el chofer registra'} cada pago como fue; si aún no sabe cómo pagará, elige «Por definir».`}</div>
         </div>
       )}
       {value && falta && <div role="alert" style={{ marginTop: 8, fontSize: 12, color: 'var(--warn)' }} data-testid={`${testId}-falta`}>{falta}</div>}

@@ -4,7 +4,8 @@ import React, { useState } from 'react'
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent, cleanup } from '@testing-library/react'
 import { FormaDePago } from './FormaDePago'
-import { cobroParaServidor, faltaEnCobro, formaNoDisponible, resultadoCobro, mensajeCobro, sumarDiasISO, type CobroElegido } from '../data/ops/cobro'
+import { cobroParaServidor, faltaEnCobro, formaNoDisponible, resultadoCobro, mensajeCobro, sumarDiasISO, CON_AL_RECIBIR, textoConAlRecibir, type CobroElegido } from '../data/ops/cobro'
+import porDefinirSql from '../../../../supabase/migrations/20270415580000_cobro_por_definir.sql?raw'
 
 describe('reglas de la forma de pago', () => {
   it('en mostrador el producto sale con pago o crédito: link y «al recibir» no', () => {
@@ -35,6 +36,16 @@ describe('reglas de la forma de pago', () => {
     // AL-RECIBIR · hay que decir cómo pagará en la puerta (lo ve el chofer)
     expect(faltaEnCobro({ forma: 'al_recibir' }, 100, 'pedido', 'local', hoy)).toMatch(/Cómo va a pagar/)
     expect(faltaEnCobro({ forma: 'al_recibir', con: 'tarjeta' }, 100, 'pedido', 'local', hoy)).toBeNull()
+    // POR DEFINIR (19 dic 2026, Roberto): si aún no se sabe cómo pagará, también vale
+    expect(faltaEnCobro({ forma: 'al_recibir', con: 'por_definir' }, 100, 'pedido', 'local', hoy)).toBeNull()
+  })
+  it('POR DEFINIR (19 dic 2026, Roberto) · es una opción de «Paga al recibir», viaja al servidor y el servidor la guarda', () => {
+    expect(CON_AL_RECIBIR.map((x) => x.id)).toEqual(['efectivo', 'tarjeta', 'transferencia', 'por_definir'])
+    expect(cobroParaServidor({ forma: 'al_recibir', con: 'por_definir' })).toEqual({ forma: 'al_recibir', con: 'por_definir' })
+    expect(resultadoCobro({ forma: 'al_recibir', con: 'por_definir' }).texto).toMatch(/como el cliente decida.*parte y parte/)
+    expect(textoConAlRecibir('por_definir')).toBe(''); expect(textoConAlRecibir('efectivo')).toBe(' en efectivo')
+    expect(porDefinirSql).toMatch(/_venta_aplicar_cobro\(uuid,jsonb,uuid\)/)
+    expect(porDefinirSql).toMatch(/''efectivo'', ''tarjeta'', ''transferencia'', ''por_definir''/)
   })
   it('al servidor solo viaja lo de esa forma', () => {
     expect(cobroParaServidor({ forma: 'efectivo', recibido: 200, referencia: 'x' })).toEqual({ forma: 'efectivo', recibido: 200, canal: 'caja' })   // el efectivo cae en caja
@@ -93,6 +104,10 @@ describe('pantalla «Forma de pago»', () => {
     expect(valor()).toEqual({ forma: 'al_recibir' })
     fireEvent.click(screen.getByTestId('forma-pago-con-tarjeta'))
     expect(valor()).toEqual({ forma: 'al_recibir', con: 'tarjeta' })
+    expect(screen.getByTestId('forma-pago-al-recibir-monto')).toHaveTextContent('cambia de forma o paga parte y parte')
+    fireEvent.click(screen.getByTestId('forma-pago-con-por_definir'))   // POR DEFINIR (19 dic 2026, Roberto)
+    expect(valor()).toEqual({ forma: 'al_recibir', con: 'por_definir' })
+    expect(screen.getByTestId('forma-pago-al-recibir-monto')).toHaveTextContent('como el cliente decida')
     // los grupos no se confunden: tarjeta está en «Ya pagó», paga al recibir en «Paga después»
     expect(screen.getByTestId('forma-pago-grupo-ya').textContent).toMatch(/Ya pagó.*Terminal.*Clip.*Link de pago/)
     expect(screen.getByTestId('forma-pago-grupo-despues').textContent).toMatch(/Paga después.*Paga al recibir/)

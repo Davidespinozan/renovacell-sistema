@@ -9,6 +9,7 @@ import { Icon } from '../../app/icons'
 import { fmtDate, money } from '../../lib/format'
 import { telParaMarcar } from '../../lib/telefono'
 import { CobroEntrega } from './CobroEntrega'
+import { textoConAlRecibir } from '../../data/ops/cobro'   // POR DEFINIR (19 dic 2026)
 import { MiEfectivo } from './MiEfectivo'
 import { useRastreoRuta, usePantallaEncendida, leerPantallaEncendida, guardarPantallaEncendida } from '../../data/hooks/useRastreoRuta'   // CHOFER EN EL MAPA
 import { ubicacionChofer, ubicacionAhora, ubicacionConMotivo, type MotivoSinUbicacion } from '../../data/ops/ubicacionChofer'   // BLOQUE1 · efectivo que trae el chofer
@@ -395,7 +396,7 @@ export function MisEntregas() {
                 {central ? <div className="parada-pago parada-pago--ok" data-testid="parada-pago">Se deja en la central · aquí no se cobra</div> : <div className={'parada-pago ' + (order.payment_status === 'paid' ? 'parada-pago--ok' : 'parada-pago--cobrar')} data-testid="parada-pago">
                   {order.payment_status === 'paid' ? 'Pagado · solo entregar'
                     : order.payment_status === 'parcial' ? 'Pago incompleto · cobra el saldo abajo al entregar'
-                    : `Por cobrar${order.total != null ? ` · ${money(order.total)}` : ''}${(() => { const c = (order.shipping_meta as { cobro_al_recibir?: string } | null)?.cobro_al_recibir; return c === 'tarjeta' ? ' con terminal' : c === 'efectivo' ? ' en efectivo' : c === 'transferencia' ? ' por transferencia' : '' })()} · regístralo abajo al entregar`}
+                    : `Por cobrar${order.total != null ? ` · ${money(order.total)}` : ''}${(() => { const c = (order.shipping_meta as { cobro_al_recibir?: string } | null)?.cobro_al_recibir; return c === 'por_definir' ? ' · paga como decida' : textoConAlRecibir(c) })()} · regístralo abajo al entregar`}
                 </div>}
                 <div className="parada-botones">
                   {telParaMarcar(deliv.phone) && <a className="btn ghost" href={`tel:${telParaMarcar(deliv.phone)}`} aria-label={`Llamar al ${deliv.phone}`}><Phone size={18} /> Llamar</a>}

@@ -23,6 +23,14 @@ describe('Mandar a Almacén sin pago', () => {
     await waitFor(() => expect(cobrar).toHaveBeenCalledWith('o1', { forma: 'al_recibir', con: 'transferencia' }, expect.any(String)))
     expect(hecho.mock.calls[0][0]).toMatch(/chofer cobra al entregar/)
   })
+  it('POR DEFINIR (19 dic 2026, Roberto): si aún no se sabe cómo pagará, manda al_recibir por definir', async () => {
+    const cobrar = vi.fn(async () => ({ ok: true as const, data: {} }))
+    render(<ModalSinPago o={local} cobrar={cobrar} onClose={() => {}} onHecho={vi.fn()} />)
+    fireEvent.click(screen.getByTestId('sin-pago-recibir'))
+    fireEvent.click(screen.getByTestId('sin-pago-con-por_definir'))
+    fireEvent.click(screen.getByTestId('sin-pago-confirmar'))
+    await waitFor(() => expect(cobrar).toHaveBeenCalledWith('o1', { forma: 'al_recibir', con: 'por_definir' }, expect.any(String)))
+  })
   it('cliente de confianza: por_cobrar con confianza', async () => {
     const cobrar = vi.fn(async () => ({ ok: true as const, data: {} }))
     render(<ModalSinPago o={local} cobrar={cobrar} onClose={() => {}} onHecho={() => {}} />)

@@ -7,7 +7,7 @@
 import React, { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Icon } from './icons'
-import { cobrarVenta, DIAS_CONFIANZA, type CobroElegido } from '../data/ops/cobro'
+import { cobrarVenta, CON_AL_RECIBIR, DIAS_CONFIANZA, type CobroElegido, type ConAlRecibir } from '../data/ops/cobro'
 import { reloadOrders } from '../data/store/ordersStore'
 import { reloadMoney } from '../data/store/moneyStore'
 
@@ -30,7 +30,7 @@ export function ModalSinPago({ o, cobrar = cobrarVenta, onClose, onHecho }: { o:
   const alRecibir = puedeAlRecibir(o)
   const recoge = tipoEntrega(o) === 'recoge' || tipoEntrega(o) === 'mostrador'
   const [eleccion, setEleccion] = useState<'recibir' | 'confianza' | null>(alRecibir ? null : 'confianza')
-  const [con, setCon] = useState<'efectivo' | 'tarjeta' | 'transferencia'>('efectivo')
+  const [con, setCon] = useState<ConAlRecibir>('efectivo')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const folio = o.external_ref ?? 'El pedido'
@@ -61,11 +61,12 @@ export function ModalSinPago({ o, cobrar = cobrarVenta, onClose, onHecho }: { o:
         </div>
         <div className="mbody" style={{ display: 'grid', gap: 10 }}>
           {alRecibir
-            ? opcion('recibir', recoge ? 'Lo paga cuando lo recoja' : 'Lo paga al recibir', recoge ? 'Se le cobra en sucursal al entregarle el pedido.' : 'El chofer le cobra al entregar.')
+            ? opcion('recibir', recoge ? 'Lo paga cuando lo recoja' : 'Lo paga al recibir', recoge ? 'Se le cobra en sucursal al entregarle el pedido.' : 'El chofer le cobra al entregar, como le pague; si aún no se sabe cómo, «Por definir».')
             : <div className="ms" style={{ color: 'var(--ink-3)' }} data-testid="sin-pago-sin-recibir">Este pedido va por paquetería: la paquetería no cobra al entregar.</div>}
           {eleccion === 'recibir' && (
             <div className="seg" role="group" aria-label="Cómo paga al recibir" style={{ alignSelf: 'flex-start' }}>
-              {([['efectivo', 'Efectivo'], ['tarjeta', 'Terminal'], ['transferencia', 'Transferencia']] as const).map(([k, t]) => (
+              {/* POR DEFINIR (19 dic 2026, Roberto): si aún no se sabe cómo pagará, el chofer cobra como le paguen. */}
+              {CON_AL_RECIBIR.map(({ id: k, texto: t }) => (
                 <button key={k} type="button" className={con === k ? 'active' : undefined} onClick={() => setCon(k)} data-testid={`sin-pago-con-${k}`}>{t}</button>
               ))}
             </div>

@@ -3,7 +3,7 @@
 import React from 'react'
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { CobroEntrega } from './CobroEntrega'
+import { CobroEntrega, avisoCobro } from './CobroEntrega'
 import sql from '../../../../../supabase/migrations/20270407280000_cobro_chofer.sql?raw'
 
 afterEach(cleanup)
@@ -38,6 +38,33 @@ describe('Cobro al entregar', () => {
   it('la base: solo su entrega, nunca más del saldo, nunca cancelado', () => {
     expect(sql).toMatch(/s\.driver_id is distinct from auth\.uid\(\)/)
     expect(sql).toMatch(/MONTO_MAYOR/); expect(sql).toMatch(/PEDIDO_CANCELADO/); expect(sql).toMatch(/YA_PAGADO/)
+  })
+  // POR DEFINIR (19 dic 2026, Roberto): lo que dijo el cliente es una pista; se registra lo que dé, parte y parte si hace falta.
+  it('dijo efectivo pero paga parte y parte: cada parte con su botón, y al final queda pagado', async () => {
+    const reg = vi.fn()
+      .mockResolvedValueOnce({ ok: true, data: { saldo: 100, payment_status: 'parcial' } })
+      .mockResolvedValueOnce({ ok: true, data: { saldo: 0, payment_status: 'paid' } })
+    render(<CobroEntrega shipmentId="s1" con="efectivo" cliente={api(reg as never, est({ total: 3600, saldo: 3600, credito: true }))} />)
+    expect(await screen.findByTestId('cobro-entrega')).toHaveTextContent(/Cobrar .*3,600 en efectivo/)
+    expect(screen.getByTestId('cobro-aviso')).toHaveTextContent('Dijo que pagaría en efectivo. Registra lo que de verdad te dé')
+    expect(screen.getByTestId('cobro-aviso')).not.toHaveTextContent('crédito autorizado')   // el crédito técnico de «paga al recibir» no se le dice al chofer
+    fireEvent.change(screen.getByTestId('cobro-monto'), { target: { value: '3500' } })
+    fireEvent.click(screen.getByTestId('cobro-efectivo'))
+    expect(await screen.findByTestId('cobro-hecho')).toHaveTextContent(/Cobraste .*3,500 en efectivo\. Aún debe .*100: si te lo paga de otra forma, regístralo abajo/)
+    expect(screen.getByTestId('cobro-monto')).toHaveProperty('value', '100')   // el resto ya viene puesto
+    fireEvent.click(screen.getByTestId('cobro-transferencia'))
+    await waitFor(() => expect(reg).toHaveBeenLastCalledWith('s1', 'transferencia', 100, null, expect.any(String), null, null))
+    expect(await screen.findByTestId('cobro-pagado')).toHaveTextContent('Quedó pagado')
+    for (const b of ['cobro-efectivo', 'cobro-tarjeta', 'cobro-clip', 'cobro-transferencia']) expect(screen.queryByTestId(b)).toBeNull()
+  })
+  it('«por definir»: el cliente decide; los cuatro botones pesan igual; crédito de verdad sí se avisa', async () => {
+    render(<CobroEntrega shipmentId="s1" con="por_definir" cliente={api()} />)
+    expect(await screen.findByTestId('cobro-entrega')).toHaveTextContent(/Cobrar .*1,500/)
+    expect(screen.getByTestId('cobro-aviso')).toHaveTextContent('El cliente decide cómo pagar')
+    for (const b of ['cobro-efectivo', 'cobro-tarjeta', 'cobro-clip', 'cobro-transferencia']) expect(screen.getByTestId(b).className).toBe('btn')
+    expect(avisoCobro(null, true)).toMatch(/crédito autorizado/)
+    expect(avisoCobro(null, false)).toMatch(/parte y parte/)
+    expect(avisoCobro('tarjeta', true)).toMatch(/Dijo que pagaría con terminal/)
   })
   it('con terminal o Clip pide crédito o débito y lo manda (2 dic 2026, Claudia)', async () => {
     const reg = vi.fn(async () => ({ ok: true as const, data: { saldo: 0, payment_status: 'paid' } }))

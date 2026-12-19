@@ -3,7 +3,19 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { cobroEntrega as crear, type EstadoCobro } from '../../data/ops/cobroEntrega'
 import { newOpId } from '../../data/ops/w1Command'
+import { textoConAlRecibir } from '../../data/ops/cobro'
 import { money } from '../../lib/format'
+
+/** POR DEFINIR (19 dic 2026, Roberto vía David): «el cliente dice que paga con efectivo… y al final cambia», o paga parte y
+ *  parte ($3,500 en efectivo y $100 por transferencia) y el repartidor «no lo quería cerrar». Lo que anotó el vendedor es
+ *  solo una pista; aquí se registra lo que el cliente dé de verdad, cada parte con su botón. Un pedido «paga al recibir»
+ *  trae crédito técnico hasta el día de entrega: a ese NO se le dice «tiene crédito», porque sí hay que cobrarlo. */
+export function avisoCobro(con: string | null | undefined, credito: boolean): string {
+  if (con === 'por_definir') return 'El cliente decide cómo pagar: efectivo, terminal o transferencia, o parte y parte. Registra cada pago con su botón.'
+  if (con === 'efectivo' || con === 'tarjeta' || con === 'transferencia') return `Dijo que pagaría${textoConAlRecibir(con)}. Registra lo que de verdad te dé: si paga de otra forma o parte y parte, cada pago con su botón.`
+  if (credito) return 'Tiene crédito autorizado: cobra solo si el cliente quiere pagar. Si paga una parte, registra esa parte.'
+  return 'Si paga parte y parte, registra cada pago con su botón.'
+}
 
 export function CobroEntrega({ shipmentId, cliente: inyectado, con }: { shipmentId: string; cliente?: ReturnType<typeof crear>
   /** Cómo dijo que iba a pagar al recibir (lo eligió el vendedor). */ con?: string | null }) {
@@ -34,13 +46,13 @@ export function CobroEntrega({ shipmentId, cliente: inyectado, con }: { shipment
     setOcupado(false)
     if (!r.ok) { setError(r.error); return }
     op.current = newOpId()
-    setHecho(`Cobraste ${money(n)} ${metodo === 'tarjeta' ? (canal === 'clip' ? 'con Clip' : 'con terminal BanBajío') + (tipo ? ` (${tipo === 'credito' ? 'crédito' : 'débito'})` : '') : metodo === 'efectivo' ? 'en efectivo' : 'por transferencia'}.${r.data.saldo > 0 ? ` Aún debe ${money(r.data.saldo)}.` : ' Quedó pagado.'}`)
+    setHecho(`Cobraste ${money(n)} ${metodo === 'tarjeta' ? (canal === 'clip' ? 'con Clip' : 'con terminal BanBajío') + (tipo ? ` (${tipo === 'credito' ? 'crédito' : 'débito'})` : '') : metodo === 'efectivo' ? 'en efectivo' : 'por transferencia'}.${r.data.saldo > 0 ? ` Aún debe ${money(r.data.saldo)}: si te lo paga de otra forma, regístralo abajo con su botón.` : ' Quedó pagado.'}`)
     setE({ ...e, saldo: Math.max(0, r.data.saldo), cobrado: (e.cobrado ?? 0) + n })
     setMonto(r.data.saldo > 0 ? String(r.data.saldo) : ''); setRef('')
   }
   return (
     <div className="cobro-ent" data-testid="cobro-entrega">
-      <div className="cobro-ent-h"><b>Cobrar {money(e.saldo)}{con === 'tarjeta' ? ' con terminal' : con === 'efectivo' ? ' en efectivo' : con === 'transferencia' ? ' por transferencia' : ''}</b>{e.credito && <small>Tiene crédito autorizado: cobra solo si el cliente quiere pagar.</small>}</div>
+      <div className="cobro-ent-h"><b>Cobrar {money(e.saldo)}{textoConAlRecibir(con)}</b><small data-testid="cobro-aviso">{avisoCobro(con, e.credito)}</small></div>
       {hecho && <div className="cobro-ent--ok" data-testid="cobro-hecho">{hecho}</div>}
       <label className="cobro-ent-campo">¿Cuánto cobraste?
         <input inputMode="decimal" value={monto} onChange={(ev) => setMonto(ev.target.value)} aria-label="Monto cobrado" data-testid="cobro-monto" />
@@ -55,9 +67,10 @@ export function CobroEntrega({ shipmentId, cliente: inyectado, con }: { shipment
       </div>
       <div className="cobro-ent-botones">
         <button type="button" className="btn" disabled={ocupado} onClick={() => void cobrar('efectivo')} data-testid="cobro-efectivo">{ocupado ? 'Guardando…' : 'Cobré en efectivo'}</button>
-        <button type="button" className={con === 'tarjeta' ? 'btn' : 'btn ghost'} disabled={ocupado} onClick={() => void cobrar('tarjeta', 'terminal')} data-testid="cobro-tarjeta">Cobré con terminal BanBajío</button>
-        <button type="button" className={con === 'tarjeta' ? 'btn' : 'btn ghost'} disabled={ocupado} onClick={() => void cobrar('tarjeta', 'clip')} data-testid="cobro-clip">Cobré con Clip</button>
-        <button type="button" className="btn ghost" disabled={ocupado} onClick={() => void cobrar('transferencia')} data-testid="cobro-transferencia">Cobré por transferencia</button>
+        {/* Los cuatro con el mismo peso: cualquier forma vale, diga lo que diga el pedido (los apagados parecían «no se puede»). */}
+        <button type="button" className="btn" disabled={ocupado} onClick={() => void cobrar('tarjeta', 'terminal')} data-testid="cobro-tarjeta">Cobré con terminal BanBajío</button>
+        <button type="button" className="btn" disabled={ocupado} onClick={() => void cobrar('tarjeta', 'clip')} data-testid="cobro-clip">Cobré con Clip</button>
+        <button type="button" className="btn" disabled={ocupado} onClick={() => void cobrar('transferencia')} data-testid="cobro-transferencia">Cobré por transferencia</button>
       </div>
       {error && <div className="cobro-ent--err" role="alert" data-testid="cobro-error">{error}</div>}
     </div>
