@@ -73,8 +73,9 @@ export function Surtido() {
   // AGENDADOS (18 dic 2026, Alberto: «ese cuadro enorme no se puede contraer, no me dice qué trae y al darle clic no me
   // lleva a nada»): plegado por omisión (se recuerda), agrupado por día de salida, cada renglón dice qué lleva y al
   // tocarlo se abre el mismo detalle que los pedidos de hoy.
-  const [progAbierto, setProgAbierto] = useState<boolean>(() => { try { return localStorage.getItem(CLAVE_PROG_ABIERTO) === '1' } catch { return false } })
-  const alternarProg = () => setProgAbierto((v) => { try { if (v) localStorage.removeItem(CLAVE_PROG_ABIERTO); else localStorage.setItem(CLAVE_PROG_ABIERTO, '1') } catch { /* sin almacenamiento */ } return !v })
+  // 18 dic 2026 (Alberto: «en Pedidos no puedo ver los pedidos de próximas fechas»): arranca ABIERTO; si lo cierras, se recuerda.
+  const [progAbierto, setProgAbierto] = useState<boolean>(() => { try { return localStorage.getItem(CLAVE_PROG_ABIERTO) !== '0' } catch { return true } })
+  const alternarProg = () => setProgAbierto((v) => { try { if (v) localStorage.setItem(CLAVE_PROG_ABIERTO, '0'); else localStorage.removeItem(CLAVE_PROG_ABIERTO) } catch { /* sin almacenamiento */ } return !v })
   const piezasProg = programados.reduce((n, o) => n + o.items.reduce((a, it) => a + it.qty, 0), 0)
   const queLleva = (o: OrderWithItems): string => {
     const xs = o.items.map((it) => `${it.qty} × ${byId[it.product_id ?? '']?.name ?? 'Producto'}`)

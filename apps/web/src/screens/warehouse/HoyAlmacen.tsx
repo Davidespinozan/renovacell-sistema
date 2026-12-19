@@ -23,7 +23,8 @@ import { AsignarModal, EntregaPill, conGuiaSinSalida, entregaDe, metodoSugerido,
 import { textoSiguientePaso } from '../../data/ops/entregarChofer'
 import { AnularGuia, CORREGIR_GUIA_EMPACADO } from '../packing/Guias'
 import { FiltroPaqueteria } from '../../app/FiltroPaqueteria'   // 8 dic · corregir guía equivocada antes de la salida
-import { agruparPorDia, grupoDeSalida, grupoDelDia, horaDelRenglon, medioDePreparar, textoLlevarACentral } from '../../data/ops/entrega'
+import { agruparPorDia, esperaSalida, fechaCorta, grupoDeSalida, grupoDelDia, horaDelRenglon, medioDePreparar, textoLlevarACentral } from '../../data/ops/entrega'
+import { sumarDias } from '../../data/periodo'
 import { useCorteEntrega } from '../../data/hooks/useCorteEntrega'
 import { envioVigente } from '../../data/ops/seguimiento'
 import { markShipped } from '../../data/store/ordersStore'
@@ -199,6 +200,14 @@ export function HoyAlmacen({ encabezado }: { encabezado?: (kpis: React.ReactNode
   const porCaducar = useMemo(() => lots.filter((l) => l.quantity > 0 && l.expiry_date).map((l) => daysUntil(l.expiry_date)).filter((d): d is number => d != null && d <= 60).sort((a, b) => a - b), [lots])
   const verCamino = filtro === 'camino'
   const verEspera = (filtro === 'todos' || filtro === 'preparar') && esperanCobro.length > 0
+  // AGENDADOS (18 dic 2026, Alberto: «en Pedidos no puedo ver los pedidos que estaban pendientes de salir, los de próximas
+  // fechas»). Pagados con salida después de mañana: todavía no se preparan (entran a la fila un día antes), pero se ven
+  // aquí, por día de salida, con su detalle completo al tocarlos. Cambiar la fecha o adelantarlos sigue en «Preparar».
+  const agendados = useMemo(() => { const manana = sumarDias(hoy, 1); return visiblesAlmacen
+    .filter((o) => (byOrder[o.id]?.liberado ?? o.payment_status === 'paid') && !['packed', 'shipped', 'delivered', 'fulfilled', 'cancelled'].includes(o.status ?? '') && esperaSalida(entregaDe(o), manana))
+    .sort((a, b) => (entregaDe(a)?.salida ?? '').localeCompare(entregaDe(b)?.salida ?? '')) }, [visiblesAlmacen, byOrder, hoy])
+  const verAgendados = (filtro === 'todos' || filtro === 'preparar') && agendados.length > 0
+  const diasAgendados = agendados.reduce<Array<{ dia: string; items: OrderWithItems[] }>>((xs, o) => { const d = entregaDe(o)?.salida ?? ''; const u = xs[xs.length - 1]; if (u && u.dia === d) u.items.push(o); else xs.push({ dia: d, items: [o] }); return xs }, [])
 
   const chip = (clave: typeof filtro, texto: string, n: number) => (
     <button type="button" className={'fchip' + (clave === 'atrasados' ? ' fchip--aviso' : '') + (filtro === clave ? ' on' : '')} aria-pressed={filtro === clave} onClick={() => setFiltro(clave)} data-testid={`hoy-filtro-${clave}`}>{texto} <b>{n}</b></button>
@@ -210,11 +219,11 @@ export function HoyAlmacen({ encabezado }: { encabezado?: (kpis: React.ReactNode
   type Caso = (typeof casos)[number]
   const ancho = useAnchoMinimo(1000)
   const [sel, setSel] = useState<string | null>(null)
-  const claves = [...visiblesPaq.filter((o) => enGrupoAbierto.has(o.id) || o.id === sel).map((o) => o.id), ...(verEspera ? esperanCobro.map((o) => 'e:' + o.id) : []), ...(verRecoger ? recoger.map((o) => 'r:' + o.id) : []), ...(verCamino ? enCamino.map((o) => 'c:' + o.id) : []), ...(verSinProducto ? esperaProducto.map((o) => 'p:' + o.id) : [])]
+  const claves = [...visiblesPaq.filter((o) => enGrupoAbierto.has(o.id) || o.id === sel).map((o) => o.id), ...(verEspera ? esperanCobro.map((o) => 'e:' + o.id) : []), ...(verAgendados ? agendados.map((o) => 'a:' + o.id) : []), ...(verRecoger ? recoger.map((o) => 'r:' + o.id) : []), ...(verCamino ? enCamino.map((o) => 'c:' + o.id) : []), ...(verSinProducto ? esperaProducto.map((o) => 'p:' + o.id) : [])]
   const elegido = sel && claves.includes(sel) ? sel : ancho ? claves[0] ?? null : null   // en computadora siempre hay uno abierto
-  const pedido = elegido && !/^[recp]:/.test(elegido) ? visibles.find((o) => o.id === elegido) ?? null
+  const pedido = elegido && !/^[recpa]:/.test(elegido) ? visibles.find((o) => o.id === elegido) ?? null
     : elegido && elegido.startsWith('p:') ? esperaProducto.find((o) => 'p:' + o.id === elegido) ?? null : null
-  const otro = elegido && /^[ec]:/.test(elegido) ? orders.find((o) => o.id === elegido.slice(2)) ?? null : null
+  const otro = elegido && /^[eca]:/.test(elegido) ? orders.find((o) => o.id === elegido.slice(2)) ?? null : null
   const porRecoger = elegido && elegido.startsWith('r:') ? recoger.find((o) => 'r:' + o.id === elegido) ?? null : null
   const nombreDe = (o: OrderWithItems) => capitalizarNombre(((o.shipping_meta ?? {}) as { customer?: { name?: string } | null }).customer?.name) || 'Cliente'
   const cajasDe = (o: OrderWithItems) => o.items.reduce((n, it) => n + (Number(numeroVista(byId[it.product_id ?? ''], Math.max(0, cantidadQueSale(o, it)))) || 0), 0)   // 16 dic: sin lo que pasó al complemento (S785865-2)
@@ -324,6 +333,7 @@ export function HoyAlmacen({ encabezado }: { encabezado?: (kpis: React.ReactNode
   )
   const detalleOtro = (o: OrderWithItems) => {
     const espera = esperanCobro.some((x) => x.id === o.id)
+    const agendado = !espera && agendados.some((x) => x.id === o.id)
     const envio = envioDe[o.id]
     // AUTOBÚS (11 dic 2026, Alberto: «los de la central ya los marqué y sale que siguen en camino, que van conmigo»):
     // dejado en la central = ya no va con el chofer, viaja en el autobús; Almacén lo cierra cuando el cliente lo recoge.
@@ -333,13 +343,15 @@ export function HoyAlmacen({ encabezado }: { encabezado?: (kpis: React.ReactNode
       <div className="hoy-detalle-cuerpo" data-testid={`hoy-detalle-${o.id}`}>
         <div className="hoy-detalle-cab">
           <div className="hoy-detalle-nombre">{nombreDe(o)}</div>
-          <div className="hoy-detalle-sub"><span className="mono">{o.external_ref}</span><span className={'pill ' + (espera ? 'p-neu' : 'p-blue')}>{espera ? 'Espera cobro' : enAutobus ? `En autobús${envio?.carrier ? ` · ${envio.carrier}` : ''}` : conChoferVivo && envio?.driver_id ? `En camino con ${driverName(envio.driver_id)}` : 'En camino'}</span></div>
+          <div className="hoy-detalle-sub"><span className="mono">{o.external_ref}</span><span className={'pill ' + (espera || agendado ? 'p-neu' : 'p-blue')}>{espera ? 'Espera cobro' : agendado ? 'Agendado' : enAutobus ? `En autobús${envio?.carrier ? ` · ${envio.carrier}` : ''}` : conChoferVivo && envio?.driver_id ? `En camino con ${driverName(envio.driver_id)}` : 'En camino'}</span></div>
         </div>
         <NotasDelPedido orderId={o.id} />
-        {espera ? <EntregaPill e={entregaDe(o)} /> : envio && <div className="hoy-detalle-prod" data-testid="hoy-salio">Salió el {fmtDate(envio.created_at)}{enAutobus && envio.driver_id ? ` · ${driverName(envio.driver_id)} lo dejó en la central${envio.carrier ? ` (${envio.carrier})` : ''}` : envio.driver_id ? ` con ${driverName(envio.driver_id)}` : envio.carrier ? ` por ${envio.carrier.replace(/\s*\(T1\)/i, '')}` : ''}{envio.tracking_number ? <> · guía <span className="mono">{envio.tracking_number}</span>{rastreoUrl(envio) && <> · <a href={rastreoUrl(envio)!} target="_blank" rel="noopener noreferrer" data-testid="hoy-rastrear">rastrear</a></>}</> : null}</div>}
+        {espera || agendado ? <EntregaPill e={entregaDe(o)} /> : envio && <div className="hoy-detalle-prod" data-testid="hoy-salio">Salió el {fmtDate(envio.created_at)}{enAutobus && envio.driver_id ? ` · ${driverName(envio.driver_id)} lo dejó en la central${envio.carrier ? ` (${envio.carrier})` : ''}` : envio.driver_id ? ` con ${driverName(envio.driver_id)}` : envio.carrier ? ` por ${envio.carrier.replace(/\s*\(T1\)/i, '')}` : ''}{envio.tracking_number ? <> · guía <span className="mono">{envio.tracking_number}</span>{rastreoUrl(envio) && <> · <a href={rastreoUrl(envio)!} target="_blank" rel="noopener noreferrer" data-testid="hoy-rastrear">rastrear</a></>}</> : null}</div>}
         <div><h4>Productos</h4>{o.items.filter((it) => cantidadQueSale(o, it) > 0).map((it) => <div key={it.id} className="hoy-detalle-prod"><b>{cantidadVista(byId[it.product_id ?? ''], cantidadQueSale(o, it))}</b> × {byId[it.product_id ?? '']?.name ?? 'Producto'}</div>)}<AvisoParcial o={o} nombre={(id) => byId[id]?.name ?? 'Producto'} /></div>
         {espera
           ? <div className="hoy-le-toca">Todavía no se registra el pago. Pasa a «Preparar» en cuanto Ventas lo confirme.</div>
+          : agendado
+          ? <div className="hoy-le-toca" data-testid="hoy-agendado-nota">Se prepara el {fechaCorta(sumarDias(entregaDe(o)?.salida ?? hoy, -1))}, un día antes de salir. Para cambiar la fecha o adelantarlo, ve a «Preparar».</div>
           : conChoferVivo
             ? <div className="hoy-le-toca">Va con el chofer. Se cierra cuando él marque la entrega.</div>
             : envio && envio.status === 'in_transit' && !envio.driver_id && (envio.paquete ?? 0) === 0 && envio.tracking_number && !envio.pickup_confirmation && !envio.dispatched_at
@@ -443,6 +455,17 @@ export function HoyAlmacen({ encabezado }: { encabezado?: (kpis: React.ReactNode
               <div className="tasklist hoy-lista md-bloque">
                 <div className="hoy-grupo" data-testid="hoy-grupo-espera"><Icon name="clock" /> Esperan el cobro para prepararse <span>({esperanCobro.length})</span></div>
                 {esperanCobro.map((o) => renglon('e:' + o.id, o, { texto: 'Espera cobro', pill: 'p-neu' }))}
+              </div>
+            )}
+            {verAgendados && (
+              <div className="tasklist hoy-lista md-bloque" data-testid="hoy-agendados">
+                <div className="hoy-grupo"><Icon name="clock" /> Agendados para salir más adelante <span>({agendados.length})</span></div>
+                {diasAgendados.map((d) => (
+                  <React.Fragment key={d.dia}>
+                    <div className="hoy-agendados-dia" data-testid="hoy-agendados-dia">Sale el {fechaCorta(d.dia) || 'día por definir'} <span>· {d.items.length}</span></div>
+                    {d.items.map((o) => renglon('a:' + o.id, o, { texto: 'Agendado', pill: 'p-neu' }))}
+                  </React.Fragment>
+                ))}
               </div>
             )}
             {esperaProducto.length > 0 && (filtro === 'todos' || filtro === 'preparar') && (
