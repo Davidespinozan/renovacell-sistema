@@ -650,7 +650,7 @@ export function BillDetail({ order, productsById, clientName, clientEmail = '', 
           {!emitida && (
             <section className="vd2-sec" data-testid="fact-como-pago">
               <h4>Cómo pagó</h4>
-              <div className="ms" style={{ marginBottom: 8 }}>La factura sale con la forma de pago del cobro más grande. Si está mal, usa «Corregir forma» antes de timbrar. Si no aparece ningún pago, el pedido aún no tiene cobros registrados.</div>
+              <div className="ms" style={{ marginBottom: 8 }}>La factura sale con la forma de pago del cobro más grande. Si está mal, usa «Corregir» antes de timbrar. Si no aparece ningún pago, el pedido aún no tiene cobros registrados.</div>
               <PagosDelPedido orderId={order.id} recargar={Number(dinero?.cobrado_neto ?? 0)} puedeCorregir={rolFactura === 'admin' || rolFactura === 'pos'} />
             </section>
           )}
