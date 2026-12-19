@@ -58,3 +58,20 @@ describe('En camino · orden', () => {
     expect(diasTarde('2026-12-22', HOY)).toBe(0)
   })
 })
+
+describe('Ruta del chofer · como Horarios', async () => {
+  const { agruparParadas, horaDeParada, ordenarParadas } = await import('./rutaChofer')
+  const p = (id: string, dia: string | null, inicio: string | null) => ({ id, h: { dia, inicio, fin: null } })
+  it('el horario manda; a la misma hora, el orden que el chofer ya tenía', () => {
+    const xs = [p('a', HOY, '12:00'), p('b', HOY, null), p('c', HOY, '10:00'), p('d', null, null), p('e', '2026-12-17', '18:00'), p('f', HOY, '10:00')]
+    expect(ordenarParadas(xs, (x) => x.h, (x) => x.id, ['f']).map((x) => x.id)).toEqual(['e', 'f', 'c', 'a', 'b', 'd'])
+    const g = agruparParadas(xs, (x) => x.h, (x) => x.id, HOY)
+    expect(g.map((x) => x.clave)).toEqual(['atrasadas', HOY, 'sin-fecha'])
+    expect(g[0].tarde).toBe(true)
+  })
+  it('sin horario usa el día prometido', () => {
+    expect(horaDeParada({ horario: { fecha: HOY, inicio: '10:00', fin: '10:30' } })).toEqual({ dia: HOY, inicio: '10:00', fin: '10:30' })
+    expect(horaDeParada({ llega_desde: '2026-12-21' })).toEqual({ dia: '2026-12-21', inicio: null, fin: null })
+    expect(horaDeParada(null, '2026-12-22T18:00:00Z')).toEqual({ dia: '2026-12-22', inicio: null, fin: null })
+  })
+})

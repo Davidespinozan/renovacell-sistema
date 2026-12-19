@@ -480,3 +480,40 @@
 /* SEGUIMIENTO · títulos de grupo (18 dic 2026): el día como encabezado; lo que ya debió llegar, en rojo (Figura-fondo). */
 .seg-grupo{margin-top:6px;display:flex;align-items:center;gap:8px}
 .seg-grupo--tarde{color:var(--danger)}
+/* CHOFER · LA RUTA COMO HORARIOS (19 dic 2026, Alberto). Continuidad: la hora es un riel a la izquierda que se lee de arriba
+   abajo; Proximidad/Región común: cada día es un bloque con su título; Figura-fondo: la entrega abierta se resalta y las
+   atrasadas van en rojo. En celular la hora se queda a la izquierda (es lo que el chofer busca primero). */
+.ch-ruta{display:grid;gap:18px}
+.ch-dia{display:grid;gap:10px}
+.ch-dia-t{display:flex;align-items:center;gap:8px;font-weight:700;font-size:15px;color:var(--ink)}
+.ch-dia-t.is-tarde{color:var(--danger)}
+.ch-slot{display:grid;grid-template-columns:56px minmax(0,1fr);gap:10px;scroll-margin-top:72px}
+.ch-hora{display:grid;align-content:start;gap:1px;padding-top:14px;text-align:right}
+.ch-hora b{font-size:15px;color:var(--ink)}
+.ch-hora > span.mono{font-size:12px;color:var(--ink-3)}
+.ch-sinhora{font-size:11.5px;color:var(--ink-3);line-height:1.2}
+.ch-card{padding:0;overflow:hidden;border-left:3px solid var(--green-deep)}
+.ch-card.is-falla{border-left-color:var(--danger)}
+.ch-slot.is-abierta .ch-card{box-shadow:0 0 0 2px var(--green-deep)}
+.ch-card-top{display:grid;gap:4px;width:100%;padding:12px 14px;min-height:56px;text-align:left;background:none;border:0;font:inherit;color:inherit;cursor:pointer}
+.ch-card-l1{display:flex;align-items:center;gap:8px}
+.ch-cliente{font-size:15px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ch-flecha{margin-left:auto;flex:none;color:var(--ink-3);transition:transform .18s ease}
+.ch-slot.is-abierta .ch-flecha{transform:rotate(180deg)}
+.ch-meta{font-size:12.5px;color:var(--ink-3)}
+.ch-dir{font-size:13px;color:var(--ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ch-slot.is-abierta .ch-dir{white-space:normal}
+.ch-pills{display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}
+.ch-detalle{display:grid;gap:12px;padding:12px 14px 14px;border-top:1px solid var(--line)}
+.ch-detalle .parada{margin:0}
+.ch-promesa{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--ink-2)}
+.ch-refs{font-size:13px;padding:8px 10px;border-radius:10px;background:var(--warn-bg);color:var(--ink)}
+.ch-notas{display:grid;gap:6px;padding:10px 12px;border-radius:12px;background:var(--warn-bg);border:1px solid var(--warn-line, #EEDDB6)}
+.ch-nota{display:grid;gap:2px;font-size:13.5px;color:var(--ink)}
+.ch-nota small{font-size:11.5px;color:var(--ink-3)}
+.ch-info{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 12px;margin:0 0 10px;font-size:13.5px}
+.ch-info dt{color:var(--ink-3);font-size:12px;padding-top:1px}
+.ch-info dd{margin:0;color:var(--ink);overflow-wrap:anywhere}
+.ch-info small{color:var(--ink-3)}
+.ch-falla{width:100%;justify-content:center;min-height:48px;margin-top:4px;color:var(--danger);border-color:var(--danger-line, var(--line))}
+.ch-falla-form{display:grid;gap:8px;margin-top:6px;padding:12px;border-radius:12px;border:1px solid var(--danger-line, var(--line));background:var(--danger-bg)}

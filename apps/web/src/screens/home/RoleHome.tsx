@@ -25,7 +25,7 @@ import { irAConversacion, irASolicitud } from '../../data/store/navIntentStore'
 import { useShipments } from '../../data/hooks/useShipments'
 import { useAllOrders } from '../../data/hooks/useOrders'
 import { driverIdByEmail, driverName } from '../../data/mock/shipments'
-import { cargaPorConfirmar, confirmarTodaLaCarga, pedirParada } from '../../data/ops/rutaChofer'   // CHOFER · menos pasos
+import { cargaPorConfirmar, confirmarTodaLaCarga, horaDeParada, ordenarParadas, pedirParada } from '../../data/ops/rutaChofer'   // CHOFER · menos pasos
 import { toast } from '../../app/Toast'
 import { SelectorClienteVentas } from '../pos/SelectorCliente'
 import { BuscadorClientes } from '../../data/ops/buscarClientes'
@@ -596,13 +596,13 @@ export function HomeChofer() {
   // Misma regla que "Mis entregas": solo con chofer resuelto (evita que driver_id null entre por null===null).
   const mias = (comoDueno || driverId) ? shipments.filter((s) => (comoDueno ? !!s.driver_id : s.driver_id === driverId) && s.status !== 'delivered' && s.status !== 'cancelado' && !(s.status === 'in_transit' && esEnvioACentral(s))) : []   // AUTOBÚS CON HORARIO · ya quedó en la central
   const incidencias = mias.filter((s) => s.incident && !s.incident.resolved)
-  // Siguiente parada = el orden de ruta que el chofer eligió en "Mis entregas" (solo lectura).
+  // Siguiente parada = la primera por horario, el mismo orden de «Mis entregas» (19 dic 2026: antes ignoraba el horario).
   const siguiente = useMemo(() => {
     let orden: string[] = []
     try { orden = JSON.parse(localStorage.getItem(`rnc-ruta-${driverId ?? 'anon'}`) ?? '[]') as string[] } catch { orden = [] }
-    const elegida = orden.map((id) => mias.find((s) => s.id === id)).find(Boolean)
-    return elegida ?? mias[0] ?? null
-  }, [mias, driverId])
+    const hora = (s: (typeof mias)[number]) => horaDeParada(entregaDelPedido(orders.find((o) => o.id === s.order_id)?.shipping_meta), s.estimated_delivery_at, diaNegocio)
+    return ordenarParadas(mias, hora, (s) => s.id, orden)[0] ?? null
+  }, [mias, driverId, orders])
   const pedido = siguiente ? orders.find((o) => o.id === siguiente.order_id) : undefined
   const parada = pedido ? deliveryOf(pedido) : null
   // CHOFER · MENOS PASOS (27 nov 2026): la carga se recibe completa de un toque desde Inicio, y la siguiente parada trae

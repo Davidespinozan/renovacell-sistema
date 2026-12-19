@@ -1,7 +1,7 @@
 // CHOFER: solo SUS entregas (driver_id = chofer logueado). Marca entregado con la
 // FIRMA de quien recibe (23 nov 2026: antes era foto). Al confirmar, envío y pedido pasan a Entregado (cierra el ciclo).
 import { Vacio } from '../../app/EmptyState'
-import { Phone, Navigation, Fuel, MapPin } from 'lucide-react'
+import { Phone, Navigation, Fuel, MapPin, ChevronDown } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { RegistrarGasto } from '../logistics/CostosEnvio'
 // Orden de la ruta elegido por el chofer, persistido por chofer (sobrevive recargas del día).
@@ -29,7 +29,11 @@ import { clienteDePedido, deliveryOf } from '../../data/mock/profiles'
 import { useRole } from '../../auth/RoleContext'
 import { cantidadVista } from '../../lib/cajas'
 import { capitalizarNombre } from '../../lib/nombres'
-import { cargaPorConfirmar, confirmarTodaLaCarga, nombreSugerido, tomarParada } from '../../data/ops/rutaChofer'   // CHOFER · menos pasos
+import { agruparParadas, cargaPorConfirmar, confirmarTodaLaCarga, horaDeParada, nombreSugerido, ordenarParadas, tomarParada } from '../../data/ops/rutaChofer'   // CHOFER · menos pasos · la ruta como Horarios
+import { diaNegocio, sumarDias } from '../../data/periodo'
+import { tituloDia } from '../../data/ops/entregados'
+import { leerNotas, useCambiosNotas, useNotasAbiertas, type NotaPedido } from '../../data/ops/notasPedido'
+import type { ShippingAddress } from '../../data/ops/shippingAddress'
 
 const INCIDENT_TYPES = ['Cliente ausente', 'Dirección incorrecta', 'Pedido rechazado', 'No se pudo contactar', 'Otro']
 // Problemas al CONTAR la carga (antes de salir a reparto): distintos de las incidencias de entrega.
@@ -68,6 +72,7 @@ export function MisEntregas() {
   const [loadType, setLoadType] = useState<Record<string, string>>({})
   const [loadNote, setLoadNote] = useState<Record<string, string>>({})
   const [toast, setToast] = useState<string | null>(null)
+  const [incAbierta, setIncAbierta] = useState<Record<string, boolean>>({})   // «No se pudo entregar» abierto
 
   // El aviso dice lo que el SERVIDOR confirmó. Un fallo se queda más tiempo en
   // pantalla (y además aparece en la franja global, que no se va sola).
@@ -127,26 +132,15 @@ export function MisEntregas() {
   }, 0)
   const incidencias = mine.filter((s) => s.incident && !s.incident.resolved).length
 
-  // ORDEN de la ruta elegido por el chofer (él conoce su ciudad mejor que un
-  // algoritmo simple). Se guarda por chofer en el navegador para que sobreviva
-  // recargas del día. La optimización automática por cercanía queda para cuando
-  // haya API key de Maps (necesita coordenadas; hoy solo tenemos direcciones).
+  // LA RUTA COMO HORARIOS (19 dic 2026, Alberto): la ruta se ordena por el horario de cada entrega (día y media hora),
+  // como en Horarios. El orden que el chofer había acomodado a mano solo desempata paradas a la misma hora o sin hora.
   const KEY = `rnc-ruta-${driverId ?? 'anon'}`
-  const [routeOrder, setRouteOrder] = useState<string[]>(() => {
-    try { return JSON.parse(localStorage.getItem(KEY) ?? '[]') as string[] } catch { return [] }
-  })
-  // Orden efectivo: respeta lo elegido, agrega paradas nuevas al final y descarta
-  // las que ya se entregaron o se reasignaron.
-  const orderedIds = useMemo(() => {
-    const ids = mine.map((s) => s.id)
-    const kept = routeOrder.filter((id) => ids.includes(id))
-    const nuevos = ids.filter((id) => !kept.includes(id))
-    return [...kept, ...nuevos]
-  }, [routeOrder, mine])
-  const orderedMine = useMemo(
-    () => orderedIds.map((id) => mine.find((s) => s.id === id)).filter((s): s is (typeof mine)[number] => Boolean(s)),
-    [orderedIds, mine],
-  )
+  const routeOrder = useMemo<string[]>(() => { try { return JSON.parse(localStorage.getItem(KEY) ?? '[]') as string[] } catch { return [] } }, [KEY])
+  const horaDe = (s: (typeof mine)[number]) => horaDeParada(entregaDelPedido(orderById[s.order_id]?.shipping_meta), s.estimated_delivery_at, diaNegocio)
+  const hoy = hoyNegocio()
+  const orderedMine = ordenarParadas(mine, horaDe, (s) => s.id, routeOrder)
+  const grupos = agruparParadas(mine, horaDe, (s) => s.id, hoy, routeOrder)
+  const notasAbiertas = useNotasAbiertas()
   // CHOFER · MENOS PASOS (27 nov 2026): con 6 pedidos eran 6 confirmaciones antes de poder entregar el primero. Un toque
   // confirma toda la carga; el botón de cada pedido se queda (y ahí se reporta lo que falte o venga dañado).
   const despachadas = cargaPorConfirmar(orderedMine)
@@ -166,44 +160,18 @@ export function MisEntregas() {
     paradaDestino.current = null
     el.scrollIntoView?.({ block: 'start', behavior: 'smooth' })
   }, [orderedMine.length])
-  // UNA PARADA A LA VEZ (27 nov 2026, «sistema sencillo por rol»): antes cada parada era una tarjeta larga y con seis
-  // paradas había que recorrer toda la pantalla. Ahora se trabaja UNA —la siguiente de su orden, o la que toque en la
-  // lista— y las demás quedan en renglones cortos debajo. Cada parada conserva todo lo suyo; solo se abre de una en una.
-  // El dueño viendo todas las rutas conserva la vista completa.
-  const unaALaVez = !comoDueno
-  const [abierta, setAbierta] = useState<string | null>(() => paradaDestino.current)
-  const actual = unaALaVez ? (orderedMine.find((x) => x.id === abierta) ?? orderedMine[0] ?? null) : null
-  const abrirParada = (id: string) => {
-    setAbierta(id)
-    setTimeout(() => document.getElementById(`parada-${id}`)?.scrollIntoView?.({ block: 'start', behavior: 'smooth' }), 0)
+  // UNA ENTREGA ABIERTA A LA VEZ: la lista se lee como Horarios y al tocar una se abre ahí mismo con su información, sus
+  // notas y lo que hay que hacer (firma, entregar, no se pudo entregar). Tocarla otra vez la cierra.
+  // Con una sola entrega pendiente ya sale abierta (no hay nada más que elegir).
+  const [elegida, setAbierta] = useState<string | null | undefined>(() => paradaDestino.current ?? undefined)
+  const abierta = elegida === undefined ? (mine.length === 1 ? mine[0].id : null) : elegida
+  const alternar = (id: string) => {
+    const abre = abierta !== id
+    setAbierta(abre ? id : null)
+    if (abre) setTimeout(() => document.getElementById(`parada-${id}`)?.scrollIntoView?.({ block: 'start', behavior: 'smooth' }), 0)
   }
   const estadoParada = (x: (typeof mine)[number]): { texto: string; pill: string } =>
-    x.incident && !x.incident.resolved ? { texto: 'Incidencia', pill: 'p-dang' } : x.status === 'por_despachar' ? { texto: 'Por despachar', pill: 'p-neu' } : x.status === 'despachado' ? { texto: 'Confirma tu carga', pill: 'p-warn' } : { texto: 'En reparto', pill: 'p-blue' }
-  const persistOrder = (seq: string[]) => {
-    setRouteOrder(seq)
-    try { localStorage.setItem(KEY, JSON.stringify(seq)) } catch { /* almacenamiento no disponible */ }
-  }
-  const move = (id: string, dir: -1 | 1) => {
-    const seq = [...orderedIds]
-    const i = seq.indexOf(id); const j = i + dir
-    if (i < 0 || j < 0 || j >= seq.length) return
-    ;[seq[i], seq[j]] = [seq[j], seq[i]]
-    persistOrder(seq)
-  }
-  // Mover la parada al inicio o al fin en UN toque (en el celular, subir la parada 8 al 1
-  // con flechitas eran 7 toques). Más cómodo que arrastrar en pantalla táctil.
-  const moveEnd = (id: string, edge: 'top' | 'bottom') => {
-    const rest = orderedIds.filter((x) => x !== id)
-    persistOrder(edge === 'top' ? [id, ...rest] : [...rest, id])
-  }
-  // Etiqueta de una parada (cliente + dirección) para la lista de la ruta.
-  const stopInfo = (s: (typeof mine)[number]) => {
-    const o = orderById[s.order_id]
-    if (!o) return null
-    const d = deliveryOf(o)
-    return { name: d.name, addr: d.addr, folio: o.external_ref ?? '' }
-  }
-
+    x.incident && !x.incident.resolved ? { texto: `No se entregó · ${x.incident.type}`, pill: 'p-dang' } : x.status === 'por_despachar' ? { texto: 'Por despachar', pill: 'p-neu' } : x.status === 'despachado' ? { texto: 'Confirma tu carga', pill: 'p-warn' } : { texto: 'En reparto', pill: 'p-blue' }
   // Ruta completa en Google Maps, EN EL ORDEN del chofer. Sin origen → usa su
   // ubicación actual. Direcciones en texto (no requiere API key).
   const routeStops = orderedMine
@@ -261,102 +229,8 @@ export function MisEntregas() {
     avisar(r.ok, r.ok ? `Entrega confirmada: ${folio}` : `La entrega de ${folio} NO quedó registrada. ${r.error}`)
   }
 
-  const listaOrden = orderedMine.length > 1 ? (
-        <div className="card" style={{ padding: 0 }}>
-          <div className={unaALaVez ? 'ruta-cab' : undefined} style={{ padding: '14px 16px 8px', display: 'flex', alignItems: 'center', gap: 10 }}>
-            <div className="eyebrow" style={{ margin: 0 }}>{unaALaVez ? `Tu ruta · ${orderedMine.length} paradas` : 'Orden de tu ruta'}</div>
-            <span className={unaALaVez ? 'ruta-pista' : undefined} style={{ marginLeft: 'auto', fontSize: 11.5, color: 'var(--ink-3)' }}>{unaALaVez ? 'Toca una parada para abrirla. Las flechas cambian el orden.' : 'Acomódalas como te convenga · se guarda'}</span>
-          </div>
-          <div style={{ padding: '0 10px 10px' }}>
-            {orderedMine.map((s, i) => {
-              const info = stopInfo(s)
-              if (!info) return null
-              return (
-                <div key={s.id} className={'ruta-fila' + (actual?.id === s.id ? ' ruta-fila--abierta' : '')} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '9px 6px', borderBottom: i < orderedMine.length - 1 ? '1px solid var(--line)' : 'none' }} data-testid="ruta-fila">
-                  <span className="mono" style={{ width: 22, height: 22, borderRadius: 7, background: 'var(--green-deep)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, flex: 'none' }}>{i + 1}</span>
-                  {unaALaVez ? (
-                    <button type="button" className="ruta-abrir" aria-pressed={actual?.id === s.id} onClick={() => abrirParada(s.id)} data-testid={`ruta-abrir-${s.id}`}>
-                      <span className="ruta-nombre">{capitalizarNombre(info.name) || info.name}</span>
-                      <span className="ruta-dir">{info.addr}</span>
-                      <span className={'pill ' + estadoParada(s).pill}>{actual?.id === s.id ? 'Abierta arriba' : estadoParada(s).texto}</span>
-                    </button>
-                  ) : (
-                  <div style={{ minWidth: 0, flex: 1 }}>
-                    <div style={{ fontSize: 13.5, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{info.name}</div>
-                    <div style={{ fontSize: 11.5, color: 'var(--ink-3)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{info.addr}</div>
-                  </div>
-                  )}
-                  {(() => {
-                    const first = i === 0, last = i === orderedMine.length - 1
-                    const b: React.CSSProperties = { minWidth: 40, height: 40, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 16, padding: 0 }
-                    return (
-                      <div style={{ display: 'flex', gap: 4, flex: 'none' }}>
-                        <button type="button" className="btn ghost sm" aria-label="Mover al inicio" title="Al inicio" disabled={first} style={{ ...b, ...(first ? { opacity: 0.3 } : {}) }} onClick={() => moveEnd(s.id, 'top')}>⤒</button>
-                        <button type="button" className="btn ghost sm" aria-label="Subir" disabled={first} style={{ ...b, ...(first ? { opacity: 0.3 } : {}) }} onClick={() => move(s.id, -1)}>▲</button>
-                        <button type="button" className="btn ghost sm" aria-label="Bajar" disabled={last} style={{ ...b, ...(last ? { opacity: 0.3 } : {}) }} onClick={() => move(s.id, 1)}>▼</button>
-                        <button type="button" className="btn ghost sm" aria-label="Mover al fin" title="Al fin" disabled={last} style={{ ...b, ...(last ? { opacity: 0.3 } : {}) }} onClick={() => moveEnd(s.id, 'bottom')}>⤓</button>
-                      </div>
-                    )
-                  })()}
-                </div>
-              )
-            })}
-          </div>
-        </div>
-  ) : null
-
-  return (
-    <div className="grid" style={{ gap: 16 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-        <div className="eyebrow" style={{ margin: 0 }}>{comoDueno ? 'Todas las rutas' : `Mi ruta · ${driverName(driverId)}`}</div>
-        {/* COSTOS DE ENVÍO (28 nov 2026) · el chofer registra su gasolina en el momento; Almacén y Dirección también pueden */}
-        {!comoDueno && <button type="button" className="btn ghost sm" style={{ marginLeft: 'auto' }} onClick={() => { setAvisoGasto(null); setGasto(true) }} data-testid="chofer-registrar-gasolina"><Fuel size={14} aria-hidden style={{ verticalAlign: '-2px', marginRight: 5 }} />Registrar gasolina</button>}
-      </div>
-      {avisoGasto && <div className="pc-msg ok" role="status">{avisoGasto}</div>}
-      <RegistrarGasto abierto={gasto} esChofer onCerrar={() => setGasto(false)} onListo={(t) => { setGasto(false); setAvisoGasto(t) }} />
-
-      {/* CHOFER EN EL MAPA · aviso honesto de que se comparte la ubicación (solo en ruta) */}
-      {enRuta && rastreo === 'activo' && (
-        <div className="rastreo-aviso" data-testid="rastreo-activo">
-          <MapPin size={14} aria-hidden style={{ verticalAlign: '-2px', marginRight: 5 }} />La oficina ve tu ubicación mientras estás en ruta. {pantallaSoportada && pantalla ? 'La pantalla se queda encendida hasta que termines.' : 'Deja esta pantalla abierta.'}
-          {pantallaSoportada && <> <button type="button" className="rc-link" onClick={() => { const v = !pantalla; guardarPantallaEncendida(v); setPantalla(v) }} data-testid="rastreo-pantalla">{pantalla ? 'Dejar que se apague' : 'Mantener encendida'}</button></>}
-        </div>
-      )}
-      {enRuta && rastreo === 'denegado' && <div className="rastreo-aviso rastreo-mal" data-testid="rastreo-denegado"><MapPin size={14} aria-hidden style={{ verticalAlign: '-2px', marginRight: 5 }} />Activa la ubicación para esta página: toca el candado junto a la dirección (o Ajustes → Ubicación del navegador) y elige «Permitir».</div>}
-      {enRuta && rastreo === 'no_disponible' && <div className="rastreo-aviso rastreo-mal"><MapPin size={14} aria-hidden style={{ verticalAlign: '-2px', marginRight: 5 }} />No se pudo leer tu ubicación. Revisa que el GPS del teléfono esté encendido.</div>}
-
-      {despachadas.length > 1 && (
-        <div className="card carga-toda" data-testid="carga-toda">
-          <div className="eyebrow" style={{ margin: 0 }}>Tu carga · {despachadas.length} pedidos</div>
-          <p className="carga-toda-tx">Almacén ya te la entregó. Cuenta tus paquetes y confírmala de un toque. Si falta algo o viene dañado, repórtalo en ese pedido, aquí abajo.</p>
-          <button className="btn entrega-ok" type="button" disabled={cargandoTodo} onClick={() => void recibirTodo()} data-testid="carga-toda-confirmar">
-            <Icon name="check" /> {cargandoTodo ? 'Confirmando tu carga…' : `Recibí mi carga (${despachadas.length} pedidos)`}
-          </button>
-        </div>
-      )}
-
-      {/* Resumen de la ruta (asignada por Empaque al elegir chofer) */}
-      {/* pp-kpis3: en móvil las tres caben en una fila compacta (antes 2+1, la tercera a lo ancho). */}
-      <div className="grid sigs pp-kpis3">
-        <div className="card sig"><div className="chip"><Icon name="truck" /></div><div className="v">{mine.length}</div><div className="k">En tu ruta</div><div className="s">{piezasABordo} {piezasABordo === 1 ? 'pieza' : 'piezas'} por entregar</div></div>
-        <div className="card sig"><div className="chip"><Icon name="check" /></div><div className="v">{entregadas.length}</div><div className="k">Entregadas</div><div className="s">de tu ruta</div></div>
-        <div className={'card sig' + (incidencias ? ' dang' : '')}><div className="chip"><Icon name="clock" /></div><div className="v">{incidencias}</div><div className="k">Con incidencia</div><div className="s">requieren atención</div></div>
-      </div>
-
-      {(role === 'driver' || comoDueno) && <MiEfectivo recarga={entregadas.length} />}   {/* el efectivo del repartidor del equipo entra a la caja del día */}
-
-      {!unaALaVez && listaOrden}
-
-      {routeUrl && (
-        <a className="btn" href={routeUrl} target="_blank" rel="noreferrer" style={{ justifyContent: 'center' }}>
-          <Icon name="truck" /> Abrir ruta completa en Google Maps ({routeStops.length} parada{routeStops.length === 1 ? '' : 's'})
-        </a>
-      )}
-
-      {mine.length === 0 ? (
-        <Vacio icono="truck" titulo="No tienes entregas asignadas pendientes." pista="Cuando Almacén te asigne una ruta, aparecerá aquí." />
-      ) : (
-        (unaALaVez ? (actual ? [actual] : []) : orderedMine).map((s) => {
+  // Detalle de una entrega abierta: su información, sus notas y lo que hay que hacer (firma, entregar, no se pudo entregar).
+  const detalleParada = (s: (typeof mine)[number]) => {
           const order = orderById[s.order_id]
           if (!order) return null
           const client = clienteDePedido(order)
@@ -367,31 +241,24 @@ export function MisEntregas() {
           const dest = (order.shipping_meta as { address?: { city?: string; recibe?: string } | null } | null)?.address ?? null
           const bus = central ? paqDeEnvio(s, entregaDelPedido(order.shipping_meta)) : null
           const navegarA = central ? `Central de autobuses ${bus ? NOMBRE_PAQUETERIA[bus] : ''} Culiacán` : deliv.addr
-          return (
-            <div key={s.id} className="card parada-tarjeta" id={`parada-${s.id}`} data-testid="parada-tarjeta">
-              {unaALaVez && orderedMine.length > 1 && <div className="parada-turno" data-testid="parada-turno">{orderedMine[0].id === s.id ? 'Siguiente parada' : 'Parada'} · {orderedMine.findIndex((x) => x.id === s.id) + 1} de {orderedMine.length}</div>}
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
-                <span className="mono" style={{ fontSize: 14 }}>{order.external_ref}</span>
-                {s.incident && !s.incident.resolved
-                  ? <span className="pill p-dang">Incidencia: {s.incident.type}</span>
-                  : s.status === 'por_despachar'
-                    ? <span className="pill p-neu">Por despachar</span>
-                    : s.status === 'despachado'
-                      ? <span className="pill p-warn">Confirma tu carga</span>
-                      : <span className="pill p-blue"><span className="d" /> En reparto</span>}
-                <span style={{ marginLeft: 'auto', fontSize: 11.5, color: 'var(--ink-3)' }} data-testid="chofer-promesa">
-                  {/* Lo que se le prometió al cliente (día y horario) manda; la estimada del envío es respaldo. */}
-                  {(() => { const e = entregaDelPedido(order.shipping_meta); return e ? promesaDe(e, hoyNegocio()) : s.estimated_delivery_at ? `Estimada ${fmtDate(s.estimated_delivery_at)}` : '' })()}
-                </span>
-              </div>
-
+    const dirPedido = (order.shipping_meta as { address?: ShippingAddress | null } | null)?.address ?? null
+    const promesa = (() => { const e = entregaDelPedido(order.shipping_meta); return e ? promesaDe(e, hoy) : s.estimated_delivery_at ? `Estimada ${fmtDate(s.estimated_delivery_at)}` : '' })()
+    return (
+            <div className="ch-detalle parada-tarjeta" data-testid="parada-tarjeta">
+              {promesa && <div className="ch-promesa" data-testid="chofer-promesa"><Icon name="clock" /> {promesa}</div>}
+              {dirPedido?.refs?.trim() && <div className="ch-refs" data-testid="parada-refs"><b>Referencias:</b> {dirPedido.refs.trim()}</div>}
+              <NotasParada orderId={order.id} />
               {/* CALIDAD VISUAL (7 nov) · para usarse con una mano en la calle: quién y dónde en grande, y dos botones de 52 px
                   (Llamar · Navegar) en vez de enlaces chicos. */}
               <div className="parada">
                 {central && <div className="parada-cliente" data-testid="parada-central">{textoLlevarACentral(bus, dest?.city)}</div>}
-                <div className={central ? 'parada-dir' : 'parada-cliente'}>{central ? 'Para ' : ''}{capitalizarNombre(client.name) || client.name}{client.clinic ? <small>{client.clinic}</small> : null}</div>
-                <div className="parada-dir">{deliv.addr}</div>
-                <div className="parada-prod">{/* CAJAS-MEDIOS */}{items.map((it) => `${prodName[it.product_id ?? ''] ?? 'Producto'} ×${cantidadVista(products.find((p) => p.id === it.product_id), it.qty)}`).join(' · ')}</div>
+                {/* LA INFORMACIÓN DE LA ENTREGA (19 dic 2026): quién recibe, dónde y qué lleva, con su etiqueta. */}
+                <dl className="ch-info" data-testid="parada-info">
+                  {/* El nombre, quién recibe y la dirección ya están arriba, en la tarjeta; aquí no se repiten. */}
+                  {client.clinic && <><dt>Clínica</dt><dd>{client.clinic}</dd></>}
+                  {deliv.phone && <><dt>Teléfono</dt><dd>{deliv.phone}</dd></>}
+                  <dt>Lleva</dt><dd>{/* CAJAS-MEDIOS */}{items.map((it) => `${prodName[it.product_id ?? ''] ?? 'Producto'} ×${cantidadVista(products.find((p) => p.id === it.product_id), it.qty)}`).join(' · ') || 'Sin productos'}</dd>
+                </dl>
                 {/* AUDITORÍA CHOFER · antes de tocar la puerta: ¿está pagado o hay que cobrar? */}
                 {central ? <div className="parada-pago parada-pago--ok" data-testid="parada-pago">Se deja en la central · aquí no se cobra</div> : <div className={'parada-pago ' + (order.payment_status === 'paid' ? 'parada-pago--ok' : 'parada-pago--cobrar')} data-testid="parada-pago">
                   {order.payment_status === 'paid' ? 'Pagado · solo entregar'
@@ -534,13 +401,17 @@ export function MisEntregas() {
                 </div>
               )}
 
-              <details style={{ marginTop: 10 }}>
-                <summary className="btn ghost parada-incidencia">¿Problema con la entrega? Reportar incidencia</summary>
-                <div className="field-actions" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+              {/* NO SE PUDO ENTREGAR (19 dic 2026): a la vista, junto a «Marcar entregado», en vez de un desplegable escondido. */}
+              {!incAbierta[s.id] ? (
+                <button type="button" className="btn ghost ch-falla" onClick={() => setIncAbierta((m) => ({ ...m, [s.id]: true }))} data-testid="parada-no-entregar"><Icon name="x" /> No se pudo entregar</button>
+              ) : (
+                <div className="ch-falla-form" data-testid="parada-falla-form">
+                  <div className="eyebrow" style={{ margin: 0 }}>¿Por qué no se pudo entregar?</div>
                   <select
                     value={incType[s.id] ?? INCIDENT_TYPES[0]}
                     onChange={(e) => setIncType((m) => ({ ...m, [s.id]: e.target.value }))}
-                    style={{ padding: '9px 12px', border: '1px solid var(--line)', borderRadius: 12, fontFamily: 'inherit', fontSize: 13.5, backgroundColor: 'var(--cp-surface)' }}
+                    aria-label="Motivo"
+                    style={{ padding: '10px 12px', border: '1px solid var(--line)', borderRadius: 12, fontFamily: 'inherit', fontSize: 14, backgroundColor: 'var(--cp-surface)' }}
                   >
                     {INCIDENT_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
                   </select>
@@ -548,19 +419,117 @@ export function MisEntregas() {
                     value={incNote[s.id] ?? ''}
                     onChange={(e) => setIncNote((m) => ({ ...m, [s.id]: e.target.value }))}
                     placeholder="Nota (opcional)"
-                    style={{ flex: 1, minWidth: 160, padding: '9px 12px', border: '1px solid var(--line)', borderRadius: 14, fontFamily: 'inherit', fontSize: 13.5, outline: 'none', backgroundColor: 'var(--cp-surface)' }}
+                    aria-label="Nota"
+                    style={{ padding: '10px 12px', border: '1px solid var(--line)', borderRadius: 14, fontFamily: 'inherit', fontSize: 14, outline: 'none', backgroundColor: 'var(--cp-surface)' }}
                   />
-                  <button className="btn ghost sm" type="button" onClick={() => reportInc(s.id, order.external_ref ?? order.id)}>Enviar incidencia</button>
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <button className="btn ghost sm" type="button" onClick={() => setIncAbierta((m) => ({ ...m, [s.id]: false }))}>Cancelar</button>
+                    <button className="btn sm" type="button" style={{ marginLeft: 'auto' }} onClick={() => { void reportInc(s.id, order.external_ref ?? order.id); setIncAbierta((m) => ({ ...m, [s.id]: false })) }} data-testid="parada-falla-enviar">Avisar que no se entregó</button>
+                  </div>
                 </div>
-              </details>
+              )}
               </>
               )}
             </div>
-          )
-        })
+    )
+  }
+
+  // Un renglón de la ruta, como en Horarios: la hora a la izquierda y la entrega a la derecha; al tocarla se abre.
+  const filaParada = (s: (typeof mine)[number], hora: { inicio: string | null; fin: string | null }) => {
+    const order = orderById[s.order_id]
+    if (!order) return null
+    const d = deliveryOf(order)
+    const items = order.items.filter((it) => it.unit_price != null)
+    const piezas = items.reduce((t, it) => t + it.qty, 0)
+    const prod = items.length === 0 ? '' : items.length === 1 ? `${prodName[items[0].product_id ?? ''] ?? 'Producto'} ×${cantidadVista(products.find((p) => p.id === items[0].product_id), items[0].qty)}` : `${items.length} productos · ${piezas} piezas`
+    const central = esEnvioACentral(s)
+    const est = estadoParada(s)
+    const abiertaEsta = abierta === s.id
+    const tieneNota = (notasAbiertas[order.id]?.notas ?? 0) > 0 || !!((order.shipping_meta as { address?: ShippingAddress | null } | null)?.address?.refs ?? '').trim()
+    const nombre = capitalizarNombre(d.name) || d.name
+    return (
+      <div key={s.id} className={'ch-slot' + (abiertaEsta ? ' is-abierta' : '')} id={`parada-${s.id}`} data-testid="ruta-fila">
+        <div className="ch-hora" aria-hidden={!hora.inicio}>
+          {hora.inicio ? <><b className="mono">{hora.inicio}</b>{hora.fin && <span className="mono">{hora.fin}</span>}</> : <span className="ch-sinhora">Sin hora</span>}
+        </div>
+        <div className={'card ch-card' + (s.incident && !s.incident.resolved ? ' is-falla' : '')}>
+          <button type="button" className="ch-card-top" aria-expanded={abiertaEsta} onClick={() => alternar(s.id)} data-testid={`ruta-abrir-${s.id}`}>
+            <span className="ch-card-l1"><b className="ch-cliente">{nombre}</b><ChevronDown size={18} aria-hidden className="ch-flecha" /></span>
+            <span className="ch-meta"><span className="mono">{order.external_ref}</span>{prod ? ` · ${prod}` : ''}{comoDueno && s.driver_id ? ` · ${driverName(s.driver_id)}` : ''}</span>
+            <span className="ch-dir">{central ? 'Llevar a la central de autobuses' : d.addr}</span>
+            <span className="ch-pills">
+              <span className={'pill ' + est.pill}>{est.texto}</span>
+              {central ? <span className="pill p-neu">No se cobra</span> : order.payment_status === 'paid' ? <span className="pill p-ok">Pagado</span> : <span className="pill p-warn">Cobrar{order.total != null ? ` ${money(order.total)}` : ''}</span>}
+              {tieneNota && <span className="pill p-neu" data-testid="parada-con-nota">Tiene nota</span>}
+            </span>
+          </button>
+          {abiertaEsta && detalleParada(s)}
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="grid" style={{ gap: 16 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+        <div className="eyebrow" style={{ margin: 0 }}>{comoDueno ? 'Todas las rutas' : `Mi ruta · ${driverName(driverId)}`}</div>
+        {/* COSTOS DE ENVÍO (28 nov 2026) · el chofer registra su gasolina en el momento; Almacén y Dirección también pueden */}
+        {!comoDueno && <button type="button" className="btn ghost sm" style={{ marginLeft: 'auto' }} onClick={() => { setAvisoGasto(null); setGasto(true) }} data-testid="chofer-registrar-gasolina"><Fuel size={14} aria-hidden style={{ verticalAlign: '-2px', marginRight: 5 }} />Registrar gasolina</button>}
+      </div>
+      {avisoGasto && <div className="pc-msg ok" role="status">{avisoGasto}</div>}
+      <RegistrarGasto abierto={gasto} esChofer onCerrar={() => setGasto(false)} onListo={(t) => { setGasto(false); setAvisoGasto(t) }} />
+
+      {/* CHOFER EN EL MAPA · aviso honesto de que se comparte la ubicación (solo en ruta) */}
+      {enRuta && rastreo === 'activo' && (
+        <div className="rastreo-aviso" data-testid="rastreo-activo">
+          <MapPin size={14} aria-hidden style={{ verticalAlign: '-2px', marginRight: 5 }} />La oficina ve tu ubicación mientras estás en ruta. {pantallaSoportada && pantalla ? 'La pantalla se queda encendida hasta que termines.' : 'Deja esta pantalla abierta.'}
+          {pantallaSoportada && <> <button type="button" className="rc-link" onClick={() => { const v = !pantalla; guardarPantallaEncendida(v); setPantalla(v) }} data-testid="rastreo-pantalla">{pantalla ? 'Dejar que se apague' : 'Mantener encendida'}</button></>}
+        </div>
+      )}
+      {enRuta && rastreo === 'denegado' && <div className="rastreo-aviso rastreo-mal" data-testid="rastreo-denegado"><MapPin size={14} aria-hidden style={{ verticalAlign: '-2px', marginRight: 5 }} />Activa la ubicación para esta página: toca el candado junto a la dirección (o Ajustes → Ubicación del navegador) y elige «Permitir».</div>}
+      {enRuta && rastreo === 'no_disponible' && <div className="rastreo-aviso rastreo-mal"><MapPin size={14} aria-hidden style={{ verticalAlign: '-2px', marginRight: 5 }} />No se pudo leer tu ubicación. Revisa que el GPS del teléfono esté encendido.</div>}
+
+      {despachadas.length > 1 && (
+        <div className="card carga-toda" data-testid="carga-toda">
+          <div className="eyebrow" style={{ margin: 0 }}>Tu carga · {despachadas.length} pedidos</div>
+          <p className="carga-toda-tx">Almacén ya te la entregó. Cuenta tus paquetes y confírmala de un toque. Si falta algo o viene dañado, repórtalo en ese pedido, aquí abajo.</p>
+          <button className="btn entrega-ok" type="button" disabled={cargandoTodo} onClick={() => void recibirTodo()} data-testid="carga-toda-confirmar">
+            <Icon name="check" /> {cargandoTodo ? 'Confirmando tu carga…' : `Recibí mi carga (${despachadas.length} pedidos)`}
+          </button>
+        </div>
       )}
 
-      {unaALaVez && listaOrden}
+      {/* Resumen de la ruta (asignada por Empaque al elegir chofer) */}
+      {/* pp-kpis3: en móvil las tres caben en una fila compacta (antes 2+1, la tercera a lo ancho). */}
+      <div className="grid sigs pp-kpis3">
+        <div className="card sig"><div className="chip"><Icon name="truck" /></div><div className="v">{mine.length}</div><div className="k">En tu ruta</div><div className="s">{piezasABordo} {piezasABordo === 1 ? 'pieza' : 'piezas'} por entregar</div></div>
+        <div className="card sig"><div className="chip"><Icon name="check" /></div><div className="v">{entregadas.length}</div><div className="k">Entregadas</div><div className="s">de tu ruta</div></div>
+        <div className={'card sig' + (incidencias ? ' dang' : '')}><div className="chip"><Icon name="clock" /></div><div className="v">{incidencias}</div><div className="k">Con incidencia</div><div className="s">requieren atención</div></div>
+      </div>
+
+      {(role === 'driver' || comoDueno) && <MiEfectivo recarga={entregadas.length} />}   {/* el efectivo del repartidor del equipo entra a la caja del día */}
+
+      {routeUrl && (
+        <a className="btn" href={routeUrl} target="_blank" rel="noreferrer" style={{ justifyContent: 'center' }}>
+          <Icon name="truck" /> Abrir ruta completa en Google Maps ({routeStops.length} parada{routeStops.length === 1 ? '' : 's'})
+        </a>
+      )}
+
+      {mine.length === 0 ? (
+        <Vacio icono="truck" titulo="No tienes entregas asignadas pendientes." pista="Cuando Almacén te asigne una ruta, aparecerá aquí." />
+      ) : (
+        <div className="ch-ruta" data-testid="ch-ruta">
+          {grupos.map((g) => (
+            <section key={g.clave} className="ch-dia" data-testid={`ch-dia-${g.clave}`}>
+              <div className={'ch-dia-t' + (g.tarde ? ' is-tarde' : '')}>
+                {g.tarde ? 'Atrasadas · ya pasó su día' : !g.dia ? 'Sin fecha' : g.dia === sumarDias(hoy, 1) ? `Mañana · ${tituloDia(g.dia, hoy).toLowerCase()}` : tituloDia(g.dia, hoy)}
+                <span className={'pill ' + (g.tarde ? 'p-dang' : 'p-neu')}>{g.paradas.length}</span>
+              </div>
+              {g.paradas.map(({ parada: s, hora }) => filaParada(s, hora))}
+            </section>
+          ))}
+        </div>
+      )}
 
       {entregadas.length > 0 && (
         <div className="card" style={{ padding: 0 }}>
@@ -589,6 +558,31 @@ export function MisEntregas() {
       )}
 
       {toast && <div className="toast show"><Icon name="check" /> {toast}</div>}
+    </div>
+  )
+}
+
+// NOTAS DEL PEDIDO PARA EL CHOFER (19 dic 2026): lo que el equipo le escribió al pedido (p. ej. «tocar en la puerta de atrás»).
+// Se leen al abrir la entrega; sin notas no se muestra nada.
+function NotasParada({ orderId }: { orderId: string }) {
+  const cambio = useCambiosNotas()
+  const [notas, setNotas] = useState<NotaPedido[] | null>(null)
+  useEffect(() => {
+    let vivo = true
+    void leerNotas(orderId).then((r) => { if (vivo) setNotas(r.ok ? r.data : []) })
+    return () => { vivo = false }
+  }, [orderId, cambio])
+  const vigentes = (notas ?? []).filter((n) => !n.resuelta_at)
+  if (vigentes.length === 0) return null
+  return (
+    <div className="ch-notas" data-testid="parada-notas">
+      <div className="eyebrow" style={{ margin: 0 }}>{vigentes.length === 1 ? 'Nota del pedido' : `Notas del pedido (${vigentes.length})`}</div>
+      {vigentes.map((n) => (
+        <div key={n.id} className="ch-nota">
+          <span>{n.texto}</span>
+          <small>{n.autor_nombre ? `${n.autor_nombre} · ` : ''}{fmtDate(n.created_at)}</small>
+        </div>
+      ))}
     </div>
   )
 }
