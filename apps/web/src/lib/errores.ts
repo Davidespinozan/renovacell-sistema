@@ -4,6 +4,7 @@
 // (pasa por sanitizarTexto). Ruido conocido (extensiones, ResizeObserver, red caída) no se manda.
 import { hasSupabase, supabase } from './supabase'
 import { sanitizarTexto } from './sanitizar'
+import { fijarVigia } from './supabase.region'
 
 export type OrigenError = 'cliente' | 'escritura'
 const RUIDO = [/ResizeObserver loop/i, /^Script error\.?$/i, /chrome-extension:|moz-extension:|safari-extension:/i,
@@ -27,10 +28,29 @@ export function registrarError(origen: OrigenError, error: unknown, contexto?: s
   } catch { /* nunca romper la app por la telemetría */ }
 }
 
+// RECHAZOS DEL SERVIDOR (18 dic 2026): la pantalla dejó hacer algo y el servidor dijo que no. Uno suelto es normal (una regla);
+// el mismo 3 veces en un día le avisa a soporte. Aquí solo se cuentan; la pantalla sigue mostrando su mensaje.
+const ultimoRechazo = new Map<string, number>()
+let rechazos = 0
+export async function registrarRechazo(comando: string, respuesta: Response): Promise<void> {
+  try {
+    if (!hasSupabase || comando === 'registrar_error' || respuesta.status === 401) return
+    const cuerpo = await respuesta.json().catch(() => null) as { message?: string } | null
+    const crudo = cuerpo?.message?.trim()
+    if (!crudo || RUIDO.some((r) => r.test(crudo)) || /JWT|schema cache/i.test(crudo)) return
+    const { texto } = sanitizarTexto(`${comando} · ${crudo}`, 280)
+    const ahora = Date.now()
+    if (rechazos >= 60 || ahora - (ultimoRechazo.get(texto) ?? 0) < 10_000) return
+    ultimoRechazo.set(texto, ahora); rechazos += 1
+    void Promise.resolve(supabase.rpc('registrar_error' as never, { p_origen: 'rechazo', p_mensaje: texto, p_ruta: ruta() } as never)).catch(() => {})
+  } catch { /* nunca romper la app por la telemetría */ }
+}
+
 let instalado = false
 export function instalarCapturaErrores(): void {
   if (instalado || typeof window === 'undefined') return
   instalado = true
+  fijarVigia((comando, r) => { void registrarRechazo(comando, r) })
   window.addEventListener('error', (e) => registrarError('cliente', e.error ?? e.message))
   window.addEventListener('unhandledrejection', (e) => registrarError('cliente', (e as PromiseRejectionEvent).reason))
 }

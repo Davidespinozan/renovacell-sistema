@@ -17,8 +17,20 @@ export function conActuarComo(u: string, init?: RequestInit): RequestInit | unde
   h.set('x-actuar-como', actuarComo)
   return { ...init, headers: h }
 }
+// VIGILANCIA (18 dic 2026) · cuando el servidor rechaza un comando (/rest/v1/rpc), se le pasa una COPIA de la respuesta a quien
+// vigila (lib/errores.ts). No cambia ni retrasa lo que recibe la pantalla.
+type Vigia = (comando: string, respuesta: Response) => void
+let vigia: Vigia | null = null
+export function fijarVigia(v: Vigia | null): void { vigia = v }
+export function avisarRechazo(u: string, r: Response): Response {
+  try {
+    const comando = !r.ok && vigia ? /\/rest\/v1\/rpc\/(\w+)/.exec(u)?.[1] : null
+    if (comando) vigia!(comando, r.clone())
+  } catch { /* vigilar nunca rompe la llamada */ }
+  return r
+}
 export function fetchConRegion(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
-  if (typeof input === 'string') return fetch(conRegion(input), conActuarComo(input, init))
-  if (input instanceof URL) return fetch(conRegion(input.href), conActuarComo(input.href, init))
+  if (typeof input === 'string') return fetch(conRegion(input), conActuarComo(input, init)).then((r) => avisarRechazo(input, r))
+  if (input instanceof URL) return fetch(conRegion(input.href), conActuarComo(input.href, init)).then((r) => avisarRechazo(input.href, r))
   return fetch(input, init)
 }
