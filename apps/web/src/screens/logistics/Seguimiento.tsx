@@ -2,7 +2,7 @@
 // paquetería— con su estatus, y DETECCIÓN DE ATORADOS (vencidos o surtidos sin
 // salir). Es la vista para cazar el pedido que se atoró (caso S12840).
 import React, { useEffect, useMemo, useState } from 'react'
-import { escucharFiltro, tomarFiltro } from '../../data/store/filtroInicial'
+import { escucharFiltro, tomarFiltro, verFiltro } from '../../data/store/filtroInicial'
 import { avisar, pedirTexto } from '../../app/dialogos'   // CALIDAD VISUAL · diálogos del sistema
 import { useRastreo } from '../../data/hooks/useRastreo'
 import { RastreoEnvio } from '../../app/RastreoEnvio'
@@ -31,7 +31,9 @@ import { nombreSugerido } from '../../data/ops/rutaChofer'   // 1 dic · «Lo re
 import type { Shipment } from '../../data/types'
 import { cantidadVista } from '../../lib/cajas'
 import { capitalizarNombre } from '../../lib/nombres'
-import { orderAddress } from '../../data/ops/shippingAddress'
+import { formatAddress, orderAddress } from '../../data/ops/shippingAddress'
+import { NotasDelPedido } from '../../app/NotasDelPedido'   // FICHA (19 dic)
+import { useTeam } from '../../data/hooks/useTeam'
 import { esEnvioACentral } from '../../data/ops/autobusCentral'   // AUTOBÚS CON HORARIO · el chofer lo lleva a la central
 import { GuiaCentral } from '../driver/DejarEnCentral'
 import { cantidadQueSale } from '../../data/ops/seguimiento'
@@ -92,7 +94,10 @@ export function Seguimiento({ embebido = false, soloEtapas }: { embebido?: boole
   const [etapa, setEtapa] = useState<EtapaEnvio | 'todas'>(soloEtapas?.[0] ?? 'todas')
   const etapasChips = soloEtapas ?? ETAPAS
   // BUSCADOR (7 dic 2026, Alberto): un pedido encontrado arriba llega como «pedido:<id>» y se muestra SOLO ese.
-  const [solo, setSolo] = useState<string | null>(() => { if (embebido) return null; const f = tomarFiltro('seguimiento'); return f?.startsWith('pedido:') ? f.slice(7) : null })
+  // 19 dic 2026: el estado inicial solo MIRA el pedido pedido (verFiltro); se gasta en un efecto. Antes lo gastaba el
+  // inicializador y, si React lo ejecutaba dos veces, la ficha no se abría.
+  const [solo, setSolo] = useState<string | null>(() => { if (embebido) return null; const f = verFiltro('seguimiento'); return f?.startsWith('pedido:') ? f.slice(7) : null })
+  useEffect(() => { if (!embebido) tomarFiltro('seguimiento') }, [embebido])
   useEffect(() => (embebido ? undefined : escucharFiltro('seguimiento', (f) => { tomarFiltro('seguimiento'); if (f.startsWith('pedido:')) setSolo(f.slice(7)) })), [embebido])
   const soloEtapasClave = soloEtapas?.join(',') ?? ''
   const soloEntregados = soloEtapasClave === 'entregado'
@@ -330,7 +335,7 @@ export function Seguimiento({ embebido = false, soloEtapas }: { embebido?: boole
         : agruparPorPaqueteria(visibles, (r) => grupoPaqueteria(r.order, r.shipment, r.medio)).map((g) => ({ ...g, tarde: false }))).map((g) => (
         <React.Fragment key={g.titulo || 'solo'}>
           {g.titulo && <div className={'eyebrow seg-grupo' + (g.tarde ? ' seg-grupo--tarde' : '')} data-testid={`seg-grupo-${g.titulo}`}>{g.titulo} <span className={'pill ' + (g.tarde ? 'p-dang' : 'p-neu')}>{g.filas.length}</span></div>}
-          {g.filas.map((r) => <ShipmentRow key={r.order.id} row={r} prodName={prodName} vista={vista} hoy={hoy} />)}
+          {g.filas.map((r) => <ShipmentRow key={r.order.id} row={r} prodName={prodName} vista={vista} hoy={hoy} ficha={!!solo} />)}
         </React.Fragment>
       ))}
       {vista === 'entregados' && !solo && visiblesBase.length === 0 && rows.length > 0 && (
@@ -341,11 +346,19 @@ export function Seguimiento({ embebido = false, soloEtapas }: { embebido?: boole
   )
 }
 
-function ShipmentRow({ row, prodName, vista = null, hoy }: { row: Row; prodName: Record<string, string>; vista?: Vista; hoy?: string }) {
+function ShipmentRow({ row, prodName, vista = null, hoy, ficha = false }: { row: Row; prodName: Record<string, string>; vista?: Vista; hoy?: string; ficha?: boolean }) {
   const { data: products } = useProducts()   // CAJAS-MEDIOS: para leer media caja en cajas
   const { order, shipment, stuck, reason, statusLabel, statusPill } = row
   const { role } = useRole()
   const { cambiarChofer } = useShipments()
+  const { data: equipo } = useTeam()
+  // Quién lo vendió, por nombre (si no está en el equipo cargado, el nombre del correo).
+  const vendedorVisible = (o: OrderWithItems) => {
+    const m = (o.shipping_meta ?? {}) as { seller?: string | null; seller_profile_id?: string | null }
+    const u = equipo.find((x) => (m.seller_profile_id && x.id === m.seller_profile_id) || (m.seller && x.email === m.seller))
+    if (u?.name) return capitalizarNombre(u.name.split(' ')[0]) || u.name
+    return m.seller ? capitalizarNombre(m.seller.split('@')[0].split(/[._]/)[0]) : null
+  }
   // BLOQUE1 · cambiar el chofer de una entrega viva (el chofer no vino, se reparte la ruta…).
   const cambiable = (role === 'admin' || role === 'warehouse' || role === 'packing') && !!shipment?.driver_id
     && ['por_despachar', 'despachado', 'out_for_delivery', 'incident'].includes(shipment.status ?? '')
@@ -422,6 +435,140 @@ function ShipmentRow({ row, prodName, vista = null, hoy }: { row: Row; prodName:
   // El botón de cierre manual va en la línea del rastreo (paquetería con guía, sin formulario abierto).
   const cierreEnLinea = puedeCerrarPaqueteria && !central && !marcando && !tienePrueba && (tieneGuia ? !porChofer : true)
   const botonCierre = <button className="btn ghost sm" type="button" onClick={() => setMarcando(true)} data-testid="seg-marcar-entregado" title={porChofer ? 'Márcalo si el chofer ya lo entregó y no lo marcó en su celular.' : 'Úsalo solo si la paquetería ya entregó al cliente y el sistema no lo refleja: normalmente se cierra solo con el rastreo.'}><Icon name="check" /> {porChofer ? 'Marcar entregado' : 'Cerrar entrega manualmente'}</button>
+  // Lo de abajo (central de autobuses, recoger en sucursal, cerrar la entrega) es igual en el renglón y en la ficha.
+  const fichaAbajo = () => (
+    <>
+      {puedeGuiaCentral && shipment && (
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--line)' }} data-testid="seg-central">
+          <span style={{ fontSize: 12, color: 'var(--ink-3)' }}>{shipment.status === 'in_transit' ? 'Quedó en la central de autobuses.' : 'El chofer lo lleva a la central de autobuses.'}</span>
+          <GuiaCentral shipmentId={shipment.id} status={shipment.status} guiaActual={shipment.tracking_number} folio={order.external_ref ?? 'Pedido'}
+            onListo={(t) => { void avisar(t); reloadShipments() }} />
+        </div>
+      )}
+
+      {(puedeEntregarRecoge || (recoge && recogioYa && vista !== 'entregados')) && (
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--line)' }} data-testid="recoge-cierre">
+          {recogioYa && <span style={{ fontSize: 12, color: 'var(--ink-3)' }}>Recogió: {recogioYa}</span>}
+          {puedeEntregarRecoge && (recogeAbierto ? (
+            <>
+              <input value={recogio} onChange={(e) => setRecogio(e.target.value)} placeholder="¿Quién lo recogió?" aria-label="Quién lo recogió" autoComplete="off" name={`recogio-${order.id}`} data-testid="recoge-quien"
+                style={{ flex: 1, minWidth: 200, padding: '8px 11px', border: '1px solid var(--line)', borderRadius: 14, fontFamily: 'inherit', fontSize: 13, outline: 'none', backgroundColor: 'var(--cp-surface)' }} />
+              <button className="btn sm" type="button" disabled={!recogio.trim() || entregandoRecoge} style={!recogio.trim() ? { opacity: 0.5, cursor: 'not-allowed' } : undefined} onClick={() => void confirmarRecoge()} data-testid="recoge-confirmar"><Icon name="check" /> {entregandoRecoge ? 'Guardando…' : 'Confirmar entrega'}</button>
+              <button className="btn ghost sm" type="button" onClick={() => setRecogeAbierto(false)}>Cancelar</button>
+              {!recogio.trim() && nombreSugerido(client.name) && <button className="btn ghost sm" type="button" onClick={() => setRecogio(nombreSugerido(client.name)!)} data-testid="recoge-sugerido">Lo recogió {nombreSugerido(client.name)}</button>}
+            </>
+          ) : (
+            <button className="btn sm" type="button" style={{ marginLeft: 'auto' }} onClick={() => setRecogeAbierto(true)} data-testid="recoge-entregar"><Icon name="check" /> Entregado al cliente</button>
+          ))}
+        </div>
+      )}
+
+      {((tienePrueba && vista !== 'entregados') || (puedeCerrarPaqueteria && !cierreEnLinea)) && (
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--line)' }}>
+          {tienePrueba && (
+            <button className="btn ghost sm" type="button" onClick={abrirPrueba}><Icon name="image" /> Ver prueba de entrega</button>
+          )}
+          {shipment?.status === 'delivered' && shipment.received_by && (
+            <span style={{ fontSize: 12, color: 'var(--ink-3)' }}>Recibió: {shipment.received_by}</span>
+          )}
+          {puedeCerrarPaqueteria && central ? (
+            <button className="btn sm" type="button" style={{ marginLeft: 'auto' }} onClick={() => void cerrarPaqueteria(textoCentral)} data-testid="seg-central-entregado"><Icon name="check" /> Ya quedó en la central: marcar entregado</button>
+          ) : puedeCerrarPaqueteria && (marcando ? (
+            <>
+              <input value={recibio} onChange={(e) => setRecibio(e.target.value)} autoComplete="off" placeholder={porChofer ? '¿Quién recibió el pedido?' : '¿Quién recibió el paquete? (acuse de la paquetería)'}
+                style={{ flex: 1, minWidth: 200, padding: '8px 11px', border: '1px solid var(--line)', borderRadius: 14, fontFamily: 'inherit', fontSize: 13, outline: 'none', backgroundColor: 'var(--cp-surface)' }} />
+              <button className="btn sm" type="button" disabled={!recibio.trim()} style={!recibio.trim() ? { opacity: 0.5, cursor: 'not-allowed' } : undefined} onClick={() => void cerrarPaqueteria()}><Icon name="check" /> Confirmar entrega</button>
+              <button className="btn ghost sm" type="button" onClick={() => setMarcando(false)}>Cancelar</button>
+            </>
+          ) : (
+            <button className="btn ghost sm" type="button" style={{ marginLeft: 'auto' }} onClick={() => setMarcando(true)} data-testid="seg-marcar-entregado" title={porChofer ? 'Márcalo si el chofer ya lo entregó y no lo marcó en su celular.' : 'Úsalo solo si la paquetería ya entregó al cliente y el sistema no lo refleja: normalmente se cierra solo con el rastreo.'}><Icon name="check" /> {porChofer ? 'Marcar entregado' : 'Cerrar entrega al cliente manualmente'}</button>
+          ))}
+        </div>
+      )}
+    </>
+  )
+  // FICHA DEL PEDIDO (19 dic 2026, Alberto: «cuando busco un pedido me manda a esto… le falta información y acomodo»).
+  // Desde el buscador, el pedido se abre completo: arriba lo urgente con sus botones, el avance, la entrega (con
+  // referencias y quién recibe), lo que va en el paquete (sin precios), el rastreo y las notas. Sin teléfono ni costos.
+  if (ficha) {
+    const dir = orderAddress(order.shipping_meta, null)
+    const llega = llegadaDe(order, shipment)
+    const tarde = order.status === 'shipped' && llega ? diasTarde(llega, hoy ?? '') : 0
+    const entregadoEl = ['delivered', 'fulfilled'].includes(order.status ?? '') || shipment?.status === 'delivered' ? fechaEntregaDe(order, shipment) : null
+    const preparado = ['packed', 'shipped', 'delivered', 'fulfilled'].includes(order.status ?? '')
+    const salio = ['shipped', 'delivered', 'fulfilled'].includes(order.status ?? '')
+    const vendio = vendedorVisible(order)
+    const pasos: Array<{ t: string; f?: string | null; hecho: boolean; mal?: boolean }> = recoge
+      ? [{ t: 'Pedido', f: order.created_at, hecho: true }, { t: 'Preparado', hecho: preparado }, { t: 'Listo para recoger', hecho: salio },
+        { t: 'Lo recogió', f: entregadoEl, hecho: !!entregadoEl }]
+      : [{ t: 'Pedido', f: order.created_at, hecho: true }, { t: 'Preparado', hecho: preparado },
+        { t: shipment?.driver_id ? 'Con el chofer' : 'Guía', f: shipment?.created_at ?? null, hecho: !!shipment },
+        { t: 'En camino', f: salio ? (shipment?.dispatched_at ?? shipment?.created_at ?? null) : null, hecho: salio, mal: !entregadoEl && (stuck || tarde > 0) },
+        { t: 'Entregado', f: entregadoEl, hecho: !!entregadoEl }]
+    const actual = pasos.findIndex((x) => !x.hecho)
+    const lineas = order.items.filter((it) => cantidadQueSale(order, it) > 0)
+    const aviso = !entregadoEl && (tarde > 0 || stuck)
+    return (
+      <div className="card seg-ficha" data-testid={`seg-fila-${order.external_ref ?? order.id}`} data-medio={row.medio ?? ''} data-etapa={row.etapa}>
+        <div className="seg-ficha-cab">
+          <div>
+            <h2 className="seg-ficha-nombre" data-testid="seg-ficha-nombre">{capitalizarNombre(client.name)}{client.clinic ? <span> · {client.clinic}</span> : null}</h2>
+            <div className="seg-ficha-sub"><span className="mono">{order.external_ref}</span> · pedido el {fmtDate(order.created_at)}{vendio ? ` · vendió ${vendio}` : ''}</div>
+          </div>
+          <span className={'pill ' + (aviso ? 'p-dang' : statusPill)} data-testid="seg-ficha-estado"><span className="d" /> {statusLabel}{tarde > 0 ? ` · ${tarde} ${tarde === 1 ? 'día' : 'días'} tarde` : ''}</span>
+        </div>
+
+        {(aviso || (tieneGuia && shipment?.status !== 'delivered') || cierreEnLinea || deshacible(order, role)) && (
+          <div className={'seg-ficha-aviso' + (aviso ? ' is-mal' : '')} data-testid="seg-ficha-aviso">
+            {aviso && <span className="seg-ficha-aviso-t"><Icon name="alert" /> {tarde > 0 ? <>Debía llegar el {fmtDate(`${llega}T12:00:00`)}{reason ? ` · ${reason}` : ''}</> : reason}</span>}
+            <span className="seg-ficha-acc">
+              {tieneGuia && shipment?.status !== 'delivered' && <button className="btn ghost sm" type="button" onClick={actualizarRastreo} disabled={consultando} data-testid="rastreo-actualizar"><Icon name="clock" /> {consultando ? 'Consultando…' : 'Actualizar rastreo'}</button>}
+              {cierreEnLinea && botonCierre}
+              {deshacible(order, role) && entregadoEl && Date.now() - new Date(entregadoEl).getTime() < 7 * 864e5 && <span data-testid="seg-deshacer"><BotonDeshacerEntrega orderId={order.id} folio={order.external_ref ?? 'Pedido'} /></span>}
+            </span>
+          </div>
+        )}
+
+        <ol className="seg-avance" aria-label="Avance del pedido" data-testid="seg-avance">
+          {pasos.map((x, i) => (
+            <li key={x.t} className={x.hecho ? 'is-hecho' : i === actual ? (x.mal || pasos[i - 1]?.mal ? 'is-mal' : 'is-actual') : x.mal ? 'is-mal' : ''} aria-current={i === actual ? 'step' : undefined}>
+              <span className="seg-avance-t">{x.t}</span>
+              <span className="seg-avance-f">{x.f ? fmtDate(x.f) : x.t === 'Entregado' && llega && !x.hecho ? `debía ${fmtDate(`${llega}T12:00:00`)}` : ''}</span>
+            </li>
+          ))}
+        </ol>
+
+        <div className="seg-ficha-grid">
+          <section className="seg-ficha-caja" data-testid="seg-ficha-entrega">
+            <h3><Icon name="home" /> Entrega</h3>
+            <dl>
+              {recoge ? <><dt>Cómo</dt><dd>Recoge en sucursal</dd></> : <><dt>Dirección</dt><dd>{dir ? formatAddress(dir) : deliv.addr || 'Sin dirección'}</dd></>}
+              {!recoge && dir?.refs && <><dt>Referencias</dt><dd data-testid="seg-ficha-refs">{dir.refs}</dd></>}
+              {(dir?.contact || quienRecibio(order, shipment)) && <><dt>{entregadoEl ? 'Recibió' : 'Recibe'}</dt><dd>{entregadoEl ? quienRecibio(order, shipment) ?? dir?.contact : dir?.contact}</dd></>}
+              <dt>Se va por</dt><dd>{method}</dd>
+            </dl>
+            {cambiable && (cambiando ? (
+              <select className="seg-chofer" autoFocus defaultValue="" aria-label="Nuevo chofer" onBlur={() => setCambiando(false)}
+                onChange={(e) => { const v = e.target.value; setCambiando(false); if (v) void cambiarChofer(shipment!.id, v, order.external_ref ?? 'el pedido').then((r) => { if (r.ok) void avisar(`Ahora lo lleva ${driverName(v)}.`) }) }}>
+                <option value="" disabled>Elegir chofer…</option>
+                {getDrivers().filter((d) => d.id !== shipment!.driver_id).map((d) => <option key={d.id} value={d.id}>{nombreRepartidor(d)}</option>)}
+              </select>
+            ) : <button className="rc-link" type="button" onClick={() => setCambiando(true)} data-testid="fila-cambiar-chofer">Cambiar chofer</button>)}
+          </section>
+          <section className="seg-ficha-caja" data-testid="seg-ficha-productos">
+            <h3><Icon name="pkg" /> Lo que va en el paquete</h3>
+            <ul className="seg-ficha-prod">
+              {lineas.map((it) => <li key={it.id ?? it.product_id}><span>{nombreProd(it.product_id)}</span><b>×{cantidadVista(products.find((p) => p.id === it.product_id), cantidadQueSale(order, it))}</b></li>)}
+            </ul>
+          </section>
+        </div>
+
+        {tieneGuia && <section className="seg-ficha-caja" data-testid="seg-ficha-rastreo"><h3><Icon name="truck" /> Rastreo de la paquetería</h3><RastreoEnvio rastreo={rastreo} cargando={consultando} /></section>}
+        <div className="seg-ficha-notas"><NotasDelPedido orderId={order.id} /></div>
+        {fichaAbajo()}
+      </div>
+    )
+  }
   return (
     <div className="card seg-card" style={{ padding: '10px 14px', ...(stuck ? { borderLeft: '4px solid var(--danger)' } : {}) }} data-testid={`seg-fila-${order.external_ref ?? order.id}`} data-medio={row.medio ?? ''} data-etapa={row.etapa}>
       {/* RENGLÓN COMPACTO (28 nov 2026, «como Guías»): cliente arriba; folio, productos, destino y cómo va debajo. */}
@@ -477,53 +624,7 @@ function ShipmentRow({ row, prodName, vista = null, hoy }: { row: Row; prodName:
       )}
 
 
-      {puedeGuiaCentral && shipment && (
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--line)' }} data-testid="seg-central">
-          <span style={{ fontSize: 12, color: 'var(--ink-3)' }}>{shipment.status === 'in_transit' ? 'Quedó en la central de autobuses.' : 'El chofer lo lleva a la central de autobuses.'}</span>
-          <GuiaCentral shipmentId={shipment.id} status={shipment.status} guiaActual={shipment.tracking_number} folio={order.external_ref ?? 'Pedido'}
-            onListo={(t) => { void avisar(t); reloadShipments() }} />
-        </div>
-      )}
-
-      {(puedeEntregarRecoge || (recoge && recogioYa && vista !== 'entregados')) && (
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--line)' }} data-testid="recoge-cierre">
-          {recogioYa && <span style={{ fontSize: 12, color: 'var(--ink-3)' }}>Recogió: {recogioYa}</span>}
-          {puedeEntregarRecoge && (recogeAbierto ? (
-            <>
-              <input value={recogio} onChange={(e) => setRecogio(e.target.value)} placeholder="¿Quién lo recogió?" aria-label="Quién lo recogió" autoComplete="off" name={`recogio-${order.id}`} data-testid="recoge-quien"
-                style={{ flex: 1, minWidth: 200, padding: '8px 11px', border: '1px solid var(--line)', borderRadius: 14, fontFamily: 'inherit', fontSize: 13, outline: 'none', backgroundColor: 'var(--cp-surface)' }} />
-              <button className="btn sm" type="button" disabled={!recogio.trim() || entregandoRecoge} style={!recogio.trim() ? { opacity: 0.5, cursor: 'not-allowed' } : undefined} onClick={() => void confirmarRecoge()} data-testid="recoge-confirmar"><Icon name="check" /> {entregandoRecoge ? 'Guardando…' : 'Confirmar entrega'}</button>
-              <button className="btn ghost sm" type="button" onClick={() => setRecogeAbierto(false)}>Cancelar</button>
-              {!recogio.trim() && nombreSugerido(client.name) && <button className="btn ghost sm" type="button" onClick={() => setRecogio(nombreSugerido(client.name)!)} data-testid="recoge-sugerido">Lo recogió {nombreSugerido(client.name)}</button>}
-            </>
-          ) : (
-            <button className="btn sm" type="button" style={{ marginLeft: 'auto' }} onClick={() => setRecogeAbierto(true)} data-testid="recoge-entregar"><Icon name="check" /> Entregado al cliente</button>
-          ))}
-        </div>
-      )}
-
-      {((tienePrueba && vista !== 'entregados') || (puedeCerrarPaqueteria && !cierreEnLinea)) && (
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--line)' }}>
-          {tienePrueba && (
-            <button className="btn ghost sm" type="button" onClick={abrirPrueba}><Icon name="image" /> Ver prueba de entrega</button>
-          )}
-          {shipment?.status === 'delivered' && shipment.received_by && (
-            <span style={{ fontSize: 12, color: 'var(--ink-3)' }}>Recibió: {shipment.received_by}</span>
-          )}
-          {puedeCerrarPaqueteria && central ? (
-            <button className="btn sm" type="button" style={{ marginLeft: 'auto' }} onClick={() => void cerrarPaqueteria(textoCentral)} data-testid="seg-central-entregado"><Icon name="check" /> Ya quedó en la central: marcar entregado</button>
-          ) : puedeCerrarPaqueteria && (marcando ? (
-            <>
-              <input value={recibio} onChange={(e) => setRecibio(e.target.value)} autoComplete="off" placeholder={porChofer ? '¿Quién recibió el pedido?' : '¿Quién recibió el paquete? (acuse de la paquetería)'}
-                style={{ flex: 1, minWidth: 200, padding: '8px 11px', border: '1px solid var(--line)', borderRadius: 14, fontFamily: 'inherit', fontSize: 13, outline: 'none', backgroundColor: 'var(--cp-surface)' }} />
-              <button className="btn sm" type="button" disabled={!recibio.trim()} style={!recibio.trim() ? { opacity: 0.5, cursor: 'not-allowed' } : undefined} onClick={() => void cerrarPaqueteria()}><Icon name="check" /> Confirmar entrega</button>
-              <button className="btn ghost sm" type="button" onClick={() => setMarcando(false)}>Cancelar</button>
-            </>
-          ) : (
-            <button className="btn ghost sm" type="button" style={{ marginLeft: 'auto' }} onClick={() => setMarcando(true)} data-testid="seg-marcar-entregado" title={porChofer ? 'Márcalo si el chofer ya lo entregó y no lo marcó en su celular.' : 'Úsalo solo si la paquetería ya entregó al cliente y el sistema no lo refleja: normalmente se cierra solo con el rastreo.'}><Icon name="check" /> {porChofer ? 'Marcar entregado' : 'Cerrar entrega al cliente manualmente'}</button>
-          ))}
-        </div>
-      )}
+      {fichaAbajo()}
     </div>
   )
 }

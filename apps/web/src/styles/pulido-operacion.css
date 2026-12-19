@@ -517,3 +517,43 @@
 .ch-info small{color:var(--ink-3)}
 .ch-falla{width:100%;justify-content:center;min-height:48px;margin-top:4px;color:var(--danger);border-color:var(--danger-line, var(--line))}
 .ch-falla-form{display:grid;gap:8px;margin-top:6px;padding:12px;border-radius:12px;border:1px solid var(--danger-line, var(--line));background:var(--danger-bg)}
+
+/* FICHA DEL PEDIDO (19 dic 2026, Alberto): lo que abre el buscador. Lo urgente arriba (figura), el avance como una
+   línea continua y cada tema en su propia caja (región común). Sin teléfono ni precios. */
+.seg-ficha { padding: 18px 20px; display: grid; gap: 14px; }
+.seg-ficha-cab { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.seg-ficha-nombre { font-size: 20px; font-weight: 600; margin: 0; line-height: 1.25; }
+.seg-ficha-nombre span { font-weight: 400; color: var(--ink-3); font-size: 15px; }
+.seg-ficha-sub { font-size: 13px; color: var(--ink-3); margin-top: 3px; }
+.seg-ficha-aviso { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border-radius: 12px; background: var(--cp-surface-2, rgba(0,0,0,.03)); }
+.seg-ficha-aviso.is-mal { background: rgba(185, 28, 28, .08); }
+.seg-ficha-aviso-t { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; font-weight: 600; color: var(--danger); flex: 1 1 260px; }
+.seg-ficha-aviso-t svg { width: 17px; height: 17px; flex: none; }
+.seg-ficha-acc { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+.seg-avance { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 6px; }
+.seg-avance li { display: grid; gap: 2px; padding-top: 9px; border-top: 4px solid var(--line); font-size: 12.5px; }
+.seg-avance li.is-hecho { border-top-color: var(--green, #2f7d32); }
+.seg-avance li.is-actual { border-top-color: var(--green, #2f7d32); border-top-style: dashed; }
+.seg-avance li.is-mal { border-top-color: var(--danger); }
+.seg-avance li.is-mal .seg-avance-t { color: var(--danger); font-weight: 600; }
+.seg-avance-t { font-weight: 500; }
+.seg-avance-f { color: var(--ink-3); font-size: 12px; min-height: 1em; }
+.seg-ficha-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+.seg-ficha-caja { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; min-width: 0; }
+.seg-ficha-caja h3 { display: flex; align-items: center; gap: 6px; font-size: 13.5px; font-weight: 600; margin: 0 0 8px; }
+.seg-ficha-caja h3 svg { width: 16px; height: 16px; }
+.seg-ficha-caja dl { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 5px 10px; margin: 0; font-size: 13px; }
+.seg-ficha-caja dt { color: var(--ink-3); }
+.seg-ficha-caja dd { margin: 0; overflow-wrap: anywhere; white-space: pre-line; }
+.seg-ficha-caja .rc-link { margin-top: 8px; font-size: 13px; }
+.seg-ficha-caja .seg-chofer { margin-top: 8px; }
+.seg-ficha-prod { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 13.5px; }
+.seg-ficha-prod li { display: flex; justify-content: space-between; gap: 10px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+.seg-ficha-prod li:last-child { border-bottom: 0; padding-bottom: 0; }
+.seg-ficha-caja [data-testid="rastreo-envio"] { margin-top: 0; border: 0; padding: 0; }
+@media (max-width: 560px) {
+  .seg-ficha { padding: 14px; }
+  .seg-ficha-caja dl { grid-template-columns: 1fr; gap: 2px; }
+  .seg-ficha-caja dd { margin-bottom: 6px; }
+  .seg-avance { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}

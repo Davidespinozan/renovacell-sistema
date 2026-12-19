@@ -58,7 +58,7 @@ export function useGlobalSearch() {
       // BUSCADOR DE ALMACÉN (7 dic 2026, Alberto: «busco un pedido y me manda a unos que no son»): los pedidos van primero,
       // se encuentran por folio O por nombre del cliente, y abren ESE pedido en Seguimiento (antes: la lista de listos).
       allOrders.filter((o) => o.status !== 'cancelled' && hit(o.external_ref, orderClientName(o, (id) => doctors.find((d) => d.id === id)?.full_name, ''))).slice(0, 8)
-        .forEach((o) => out.push({ id: o.id, type: 'Pedido', label: o.external_ref ?? o.id, sub: `${orderClientName(o, (id) => doctors.find((d) => d.id === id)?.full_name, 'Cliente')} · ${money(o.total)}`, screen: 'seguimiento' }))
+        .forEach((o) => out.push({ id: o.id, type: 'Pedido', label: o.external_ref ?? o.id, sub: orderClientName(o, (id) => doctors.find((d) => d.id === id)?.full_name, 'Cliente'), screen: 'seguimiento' }))   // 19 dic: Almacén no ve precios
       products.filter((p) => hit(p.name, p.category)).slice(0, 5)
         .forEach((p) => out.push({ id: p.id, type: 'Producto', label: p.name, sub: p.category ?? '', screen: 'stock' }))
       // Lote por código (trazabilidad / dónde está / cuándo caduca).
