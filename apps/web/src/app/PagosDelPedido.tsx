@@ -65,12 +65,12 @@ export function PagosDelPedido({ orderId, recargar = 0, puedeCorregir = true, on
               {p.recorded_by && nombres[p.recorded_by] ? <span className="pdp-q"> · registró {nombres[p.recorded_by]}</span> : null}
             </div>
           </div>
-          {corregible(p) && <button type="button" className="btn ghost sm" onClick={() => { setAviso(''); setCorrigiendo(p) }} data-testid="pago-corregir-forma">Corregir forma</button>}
+          {corregible(p) && <button type="button" className="btn ghost sm" onClick={() => { setAviso(''); setCorrigiendo(p) }} data-testid="pago-corregir-forma">Corregir</button>}
         </div>
       ))}
       {aviso && <div className="ms" style={{ marginTop: 6, color: 'var(--green-deep)' }} data-testid="pago-corregido">{aviso}</div>}
       {corrigiendo && (
-        <CorregirFormaCobro entryId={corrigiendo.id} monto={corrigiendo.amount} formaActual={nombreForma(corrigiendo)}
+        <CorregirFormaCobro entryId={corrigiendo.id} monto={corrigiendo.amount} formaActual={nombreForma(corrigiendo)} metodo={corrigiendo.method}
           onCerrar={() => setCorrigiendo(null)}
           onListo={(msg) => { setCorrigiendo(null); setAviso(msg); setVuelta((v) => v + 1); onCambio?.() }} />
       )}
