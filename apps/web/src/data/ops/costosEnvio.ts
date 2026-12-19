@@ -19,6 +19,8 @@ export interface ResumenEnvios {
 export interface GastoEnvio { id: string; fecha: string; tipo: TipoGasto; monto: number; litros: number | null; km: number | null; chofer: string | null; pagado_con: string | null; nota: string | null; registrado_por: string | null; created_at: string; cancelado: boolean; cancelado_motivo: string | null }
 export interface GuiaCosto { id: string; tracking: string | null; paqueteria: string; costo: number | null; pagado_con: string | null; fecha: string; folio: string | null; cobrado: number | null }
 
+/** Marca del aviso «ya hay uno igual»: la pantalla ofrece guardarlo de todos modos. */
+export const REPETIDO = '[repetido] '
 const limpio = (m?: string) => (m ?? '').replace(/^[A-Z_]+:\s*/, '').trim() || 'No se pudo guardar. Intenta de nuevo.'
 const n = (x: unknown) => (x == null ? null : Number(x))
 
@@ -50,13 +52,13 @@ export const costosEnvio = {
   async guardarCosto(envio: string, costo: number, pagadoCon: string | null): Promise<string | null> {
     try { const { error } = await rpc('envio_costo_guardar', { p_shipment: envio, p_costo: costo, p_pagado_con: pagadoCon, p_cuenta: null }); return error ? limpio(error.message) : null } catch { return 'Sin conexión con el servidor.' }
   },
-  async registrarGasto(g: { tipo: TipoGasto; monto: number; fecha?: string | null; litros?: number | null; km?: number | null; chofer?: string | null; pagado_con?: string | null; nota?: string | null }): Promise<string | null> {
-    try { const { error } = await rpc('gasto_envio_registrar', { p_tipo: g.tipo, p_monto: g.monto, p_fecha: g.fecha ?? null, p_litros: g.litros ?? null, p_km: g.km ?? null, p_chofer: g.chofer ?? null, p_pagado_con: g.pagado_con ?? null, p_cuenta: null, p_nota: g.nota ?? null })
-      return error ? limpio(error.message) : null } catch { return 'Sin conexión con el servidor.' }
+  async registrarGasto(g: { tipo: TipoGasto; monto: number; fecha?: string | null; litros?: number | null; km?: number | null; chofer?: string | null; pagado_con?: string | null; cuenta?: string | null; nota?: string | null; aun_asi?: boolean }): Promise<string | null> {
+    try { const { error } = await rpc('gasto_envio_registrar', { p_tipo: g.tipo, p_monto: g.monto, p_fecha: g.fecha ?? null, p_litros: g.litros ?? null, p_km: g.km ?? null, p_chofer: g.chofer ?? null, p_pagado_con: g.pagado_con ?? null, p_cuenta: g.cuenta ?? null, p_nota: g.nota ?? null, p_aun_asi: g.aun_asi ?? false })
+      return error ? (/GASTO_REPETIDO/.test(error.message ?? '') ? REPETIDO + limpio(error.message) : limpio(error.message)) : null } catch { return 'Sin conexión con el servidor.' }
   },
   async cancelarGasto(id: string, motivo: string): Promise<string | null> {
     try { const { error } = await rpc('gasto_envio_cancelar', { p_id: id, p_motivo: motivo }); return error ? limpio(error.message) : null } catch { return 'Sin conexión con el servidor.' }
   },
 }
 export const nombreTipo = (k: string) => TIPOS_GASTO.find((x) => x.k === k)?.t ?? k
-export const nombrePago = (k: string | null) => (k ? PAGOS.find((x) => x.k === k)?.t ?? ({ credito_paqueteria: 'Crédito con la paquetería', reembolso: 'Reembolso al chofer' } as Record<string, string>)[k] ?? k : '—')
+export const nombrePago = (k: string | null) => (k ? PAGOS.find((x) => x.k === k)?.t ?? ({ credito_paqueteria: 'Crédito con la paquetería', reembolso: 'Reembolso' } as Record<string, string>)[k] ?? k : '—')

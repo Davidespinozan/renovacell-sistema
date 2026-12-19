@@ -25,6 +25,15 @@ export interface Gasto {
   factura?: string | null
   cancelado?: boolean
   cancelado_motivo?: string | null
+  // GASTOS POR SEPARADO (18 dic 2026, Claudia): a quién se le pagó, sus archivos, si aún se debe y de quién es la gasolina.
+  pagado_a?: string | null
+  archivos?: Array<{ path: string; nombre: string }>
+  por_pagar?: boolean
+  pagado_el?: string | null
+  persona_id?: string | null
+  persona?: string | null
+  gasto_envio_id?: string | null
+  tipo_envio?: string | null
 }
 
 // Seed de muestra SOLO para modo mock (sin backend). Con backend arranca vacío
@@ -40,14 +49,16 @@ const SEED: Gasto[] = [
 
 const live = makeLive<Gasto>(async () => {
   const { data, error } = await leerTodo('los gastos', (a, b) => supabase.from('expenses')
-    .select('id, fecha, categoria, concepto, monto, created_at, iva, pagado_con, cuenta_id, proveedor_id, factura, cancelado_at, cancelado_motivo')
+    .select('id, fecha, categoria, concepto, monto, created_at, iva, pagado_con, cuenta_id, proveedor_id, factura, cancelado_at, cancelado_motivo, pagado_a, archivos, por_pagar, pagado_el, persona_id, gasto_envio_id, persona:profiles!expenses_persona_id_fkey(full_name, meta), envio:gastos_envio(tipo)')
     .order('fecha', { ascending: false }).order('id').range(a, b))
   if (error) throw error
-  return ((data ?? []) as unknown as Array<Gasto & { cancelado_at?: string | null }>).map((g) => ({ ...g, monto: Number(g.monto), iva: g.iva == null ? null : Number(g.iva), cancelado: !!g.cancelado_at }))
+  return ((data ?? []) as unknown as Array<Omit<Gasto, 'persona'> & { cancelado_at?: string | null; persona?: { full_name: string | null; meta: { name?: string } | null } | null; envio?: { tipo: string } | null }>).map(({ persona, envio, ...g }) => ({ ...g, persona: persona?.meta?.name || persona?.full_name || null, tipo_envio: envio?.tipo ?? null, archivos: Array.isArray(g.archivos) ? g.archivos : [], monto: Number(g.monto), iva: g.iva == null ? null : Number(g.iva), cancelado: !!g.cancelado_at }))
 }, [...SEED].sort((a, b) => (a.fecha < b.fecha ? 1 : -1)))
 
 export const subscribe = live.subscribe
 export const getSnapshot = live.getSnapshot
+/** Vuelve a leer los gastos (después de un alta o un pago que guarda el servidor). */
+export const recargarGastos = () => live.reload()
 
 let seq = 100
 // W4: un gasto mueve el estado de resultados. Solo cuenta si el servidor lo guardó.

@@ -12,12 +12,16 @@ import { money, fmtDate } from '../../lib/format'
 import { PageHead } from '../../app/PageHead'
 import { ExportButton } from '../../app/ExportButton'
 import { useCompras } from '../../data/hooks/useCompras'
-import { useGastos, type GastoCategoria } from '../../data/hooks/useFinanzas'
+import { useGastos, type Gasto, type GastoCategoria } from '../../data/hooks/useFinanzas'
 import { GASTO_CATEGORIAS } from '../../data/store/gastosStore'
 import { cuentasPorPagar, gastosPorCategoria } from '../../data/ops/finanzas'
 import { useKpiVentas, useKpiPorCobrar, useKpiResultado } from '../../data/hooks/useKpis'
 import { avanceDeCobro } from '../../data/kpis'
 import { esteMes, mesPasado, todoElHistorico, enPeriodo, hoyNegocio } from '../../data/periodo'
+import { porPaqueteria, gasolinaPorPersona, type RenglonResumen } from '../../data/ops/gastosPorSeparado'
+import { FacturaPaqueteria, PagarGasto, ArchivosGasto } from './FacturaPaqueteria'
+import { RegistrarGasto } from '../logistics/CostosEnvio'
+import { DeQuienEs, usePersonasDeGasto } from '../../app/DeQuienEs'
 import { cifra, AvisoKpi } from '../../app/Kpi'
 
 const pct = (n: number) => `${n.toFixed(1)}%`
@@ -27,8 +31,13 @@ const menos = (n: number | null | undefined) => (n && n > 0 ? `−${money(n)}` :
 
 export function Finanzas() {
   const { data: compras, markPaid } = useCompras()
-  const { data: gastos, addGasto, removeGasto } = useGastos()
+  const { data: gastos, addGasto, removeGasto, recargarGastos } = useGastos()
   const [open, setOpen] = useState(false)
+  const [facturaPaq, setFacturaPaq] = useState(false)
+  const [gasolina, setGasolina] = useState(false)
+  const [pagando, setPagando] = useState<Gasto | null>(null)
+  const [avisoGasto, setAvisoGasto] = useState<string | null>(null)
+  const gastoListo = (t: string) => { setFacturaPaq(false); setGasolina(false); setPagando(null); setAvisoGasto(t); void recargarGastos() }
 
   // Periodo en DÍAS DEL NEGOCIO (America/Mazatlan): el mismo corte que aplica el servidor.
   const [period, setPeriod] = useState<'mes' | 'pasado' | 'todo'>('mes')
@@ -52,6 +61,12 @@ export function Finanzas() {
   const fGastos = useMemo(() => gastos.filter((g) => enPeriodo(g.fecha, range)), [gastos, range])
   const cxp = useMemo(() => cuentasPorPagar(compras), [compras])
   const porPagar = useMemo(() => compras.filter((p) => p.kind === 'compra' && !p.paid), [compras])
+  // 18 dic 2026 · Claudia: cada paquetería y la gasolina de cada persona, por separado.
+  const paqs = useMemo(() => porPaqueteria(fGastos), [fGastos])
+  const gasol = useMemo(() => gasolinaPorPersona(fGastos), [fGastos])
+  const sinPagar = useMemo(() => gastos.filter((g) => g.por_pagar && !g.cancelado), [gastos])
+  const totalSinPagar = sinPagar.reduce((s, g) => s + g.monto, 0)
+  const personas = usePersonasDeGasto(fGastos.some((g) => g.gasto_envio_id && !g.persona_id && !g.cancelado))
   const porCat = useMemo(() => gastosPorCategoria(fGastos.filter((g) => !g.cancelado)), [fGastos])   // los cancelados no cuentan
   const dinero = (n: number | null | undefined) => (n == null ? 'No confiable' : money(n))
 
@@ -165,8 +180,19 @@ export function Finanzas() {
         <section className="card fin2-sec" style={{ padding: 0 }}>
           <div className="fin2-sec-head">
             <h3 className="fin2-tit" style={{ margin: 0 }}>Gastos</h3>
-            <button className="btn sm" type="button" style={{ marginLeft: 'auto' }} onClick={() => setOpen(true)}><Plus size={14} /> Registrar gasto</button>
+            <div className="fin2-acc">
+              <button className="btn sm" type="button" onClick={() => { setAvisoGasto(null); setFacturaPaq(true) }} data-testid="fin-factura-paqueteria"><Plus size={14} /> Factura de paquetería</button>
+              <button className="btn sm" type="button" onClick={() => { setAvisoGasto(null); setGasolina(true) }} data-testid="fin-gasolina"><Plus size={14} /> Registrar gasolina</button>
+              <button className="btn ghost sm" type="button" onClick={() => setOpen(true)}><Plus size={14} /> Registrar gasto</button>
+            </div>
           </div>
+          {avisoGasto && <div className="pc-msg ok" role="status" style={{ margin: '0 20px 10px' }}>{avisoGasto}</div>}
+          {(paqs.length > 0 || gasol.length > 0) && (
+            <div className="fin2-sep" data-testid="gastos-por-separado">
+              <Separado titulo="Paqueterías" filas={paqs} una="factura" varias="facturas" vacio="Sin facturas de paquetería en el periodo." />
+              <Separado titulo="Gasolina" filas={gasol} una="carga" varias="cargas" vacio="Sin gasolina en el periodo." />
+            </div>
+          )}
           {porCat.length > 0 && (
             <div className="fin2-cats">
               {porCat.slice(0, 5).map((c) => <span key={c.categoria} className="fin2-cat"><span>{c.categoria}</span><b>{money(c.monto)}</b></span>)}
@@ -180,9 +206,9 @@ export function Finanzas() {
                   <tr key={g.id} style={g.cancelado ? { opacity: 0.5 } : undefined}>
                     <td data-label="Fecha" style={{ whiteSpace: 'nowrap' }}>{fmtDate(g.fecha)}</td>
                     <td data-label="Categoría"><span className="pill p-neu">{g.categoria}</span></td>
-                    <td data-label="Concepto">{g.concepto}{g.factura ? <div style={{ fontSize: 11.5, color: 'var(--ink-3)' }}>Factura {g.factura}</div> : null}{g.cancelado ? <div style={{ fontSize: 11.5, color: 'var(--danger)' }}>Cancelado: {g.cancelado_motivo}</div> : null}</td>
+                    <td data-label="Concepto">{g.concepto}{g.factura ? <div style={{ fontSize: 11.5, color: 'var(--ink-3)' }}>Factura {g.factura}</div> : null}<ArchivosGasto lista={g.archivos ?? []} />{g.gasto_envio_id && !g.persona_id && !g.cancelado ? <div style={{ marginTop: 4 }}><DeQuienEs gastoEnvioId={g.gasto_envio_id} personas={personas} onListo={() => void recargarGastos()} /></div> : null}{g.cancelado ? <div style={{ fontSize: 11.5, color: 'var(--danger)' }}>Cancelado: {g.cancelado_motivo}</div> : null}</td>
                     <td data-label="Monto" data-rol="valor" className="mono">{g.cancelado ? <s>{money(g.monto)}</s> : money(g.monto)}{g.iva ? <div style={{ fontSize: 11.5, color: 'var(--ink-3)' }}>IVA {money(g.iva)}</div> : null}</td>
-                    <td data-label="Pagado con" style={{ fontSize: 12.5 }}>{pagoDe(g)}</td>
+                    <td data-label="Pagado con" style={{ fontSize: 12.5 }}>{g.por_pagar && !g.cancelado ? <button className="btn sm" type="button" onClick={() => { setAvisoGasto(null); setPagando(g) }}>Registrar pago</button> : pagoDe(g)}{g.pagado_el && g.pagado_el !== g.fecha ? <div style={{ fontSize: 11.5, color: 'var(--ink-3)' }}>el {fmtDate(g.pagado_el)}</div> : null}</td>
                     <td data-label="" style={{ textAlign: 'right' }}>
                       {!g.cancelado && <button className="btn ghost sm" type="button" title="Cancelar gasto" onClick={() => { const m = window.prompt?.(`¿Por qué se cancela «${g.concepto}» por ${money(g.monto)}?`) ?? ''; if (m.trim().length >= 3) void removeGasto(g.id, m.trim()) }}><Trash2 size={14} /></button>}
                     </td>
@@ -198,6 +224,18 @@ export function Finanzas() {
         <section className="card fin2-sec">
           <h3 className="fin2-tit">Por pagar a proveedores</h3>
           <div className="fin2-pp-total"><b>{money(cxp.total)}</b><span>{cxp.count} {cxp.count === 1 ? 'compra' : 'compras'} sin pagar (a costo real)</span></div>
+          {sinPagar.length > 0 && (
+            <div className="fin2-pp-lista" data-testid="gastos-por-pagar" style={{ marginBottom: 12 }}>
+              <div className="ce-ayuda">Facturas de gastos sin pagar: <b>{money(totalSinPagar)}</b></div>
+              {sinPagar.map((g) => (
+                <div key={g.id} className="fin2-pp">
+                  <span className="fin2-pp-nom">{g.pagado_a ?? g.concepto}<small>{g.factura ? `Factura ${g.factura} · ` : ''}{fmtDate(g.fecha)}</small></span>
+                  <span className="mono">{money(g.monto)}</span>
+                  <button className="btn ghost sm" type="button" onClick={() => { setAvisoGasto(null); setPagando(g) }}>Registrar pago</button>
+                </div>
+              ))}
+            </div>
+          )}
           {porPagar.length > 0 ? (
             <div className="fin2-pp-lista">
               {porPagar.map((p) => (
@@ -212,8 +250,20 @@ export function Finanzas() {
         </section>
       </div>
 
+      {facturaPaq && <FacturaPaqueteria onCerrar={() => setFacturaPaq(false)} onListo={gastoListo} />}
+      {pagando && <PagarGasto g={pagando} onCerrar={() => setPagando(null)} onListo={gastoListo} />}
+      <RegistrarGasto abierto={gasolina} onCerrar={() => setGasolina(false)} onListo={gastoListo} />
       {/* El modal solo se cierra si el gasto quedó guardado; si no, conserva lo capturado. */}
       {open && <GastoModal onClose={() => setOpen(false)} onSave={async (g) => { const r = await addGasto(g); if (r.ok) setOpen(false) }} />}
+    </div>
+  )
+}
+
+function Separado({ titulo, filas, una, varias, vacio }: { titulo: string; filas: RenglonResumen[]; una: string; varias: string; vacio: string }) {
+  return (
+    <div className="fin2-sep-col">
+      <h4>{titulo}<b>{money(filas.reduce((s, f) => s + f.monto, 0))}</b></h4>
+      {filas.length === 0 ? <small>{vacio}</small> : filas.map((f) => <div key={f.clave || 'sin'} className="fin2-sep-fila"><span>{f.nombre}<small>{f.veces} {f.veces === 1 ? una : varias}{f.porPagar > 0 ? ` · ${money(f.porPagar)} por pagar` : ''}</small></span><b>{money(f.monto)}</b></div>)}
     </div>
   )
 }

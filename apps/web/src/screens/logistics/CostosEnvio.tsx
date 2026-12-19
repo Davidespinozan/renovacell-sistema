@@ -9,8 +9,8 @@ import { Icon } from '../../app/icons'
 import { money, money2, fmtDate } from '../../lib/format'
 import { useRoleOpcional } from '../../auth/RoleContext'
 import { esteMes, mesPasado, hoyNegocio } from '../../data/periodo'
-import { getDrivers } from '../../data/mock/shipments'
-import { costosEnvio, TIPOS_GASTO, PAGOS, nombreTipo, nombrePago, type ResumenEnvios, type GastoEnvio, type GuiaCosto, type TipoGasto } from '../../data/ops/costosEnvio'
+import { DeQuienEs, usePersonasDeGasto } from '../../app/DeQuienEs'
+import { costosEnvio, REPETIDO, TIPOS_GASTO, PAGOS, nombreTipo, nombrePago, type ResumenEnvios, type GastoEnvio, type GuiaCosto, type TipoGasto } from '../../data/ops/costosEnvio'
 
 export function RegistrarGasto({ abierto, onCerrar, onListo, esChofer = false }: { abierto: boolean; onCerrar: () => void; onListo: (t: string) => void; esChofer?: boolean }) {
   const [tipo, setTipo] = useState<TipoGasto>('gasolina')
@@ -23,20 +23,23 @@ export function RegistrarGasto({ abierto, onCerrar, onListo, esChofer = false }:
   const [nota, setNota] = useState('')
   const [ocupado, setOcupado] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const choferes = getDrivers().filter((d) => !d.rol || d.rol === 'driver')   // gastos de gasolina/ruta: choferes de base
+  const [repetido, setRepetido] = useState<string | null>(null)
+  const personas = usePersonasDeGasto(abierto && !esChofer)   // 18 dic 2026 · Claudia: de cualquiera del equipo (Roberto no es chofer)
   if (!abierto) return null
   const m = Number(monto)
-  const guardar = async () => {
-    setOcupado(true); setError(null)
-    const e = await costosEnvio.registrarGasto({ tipo, monto: m, fecha, litros: litros ? Number(litros) : null, km: km ? Number(km) : null, chofer: esChofer ? null : chofer || null, pagado_con: pago || null, nota })
+  const falta = !(m > 0) ? 'Escribe el monto' : !esChofer && tipo === 'gasolina' && !chofer ? 'Elige de quién es la gasolina' : null
+  const guardar = async (aun_asi = false) => {
+    setOcupado(true); setError(null); setRepetido(null)
+    const e = await costosEnvio.registrarGasto({ tipo, monto: m, fecha, aun_asi, litros: litros ? Number(litros) : null, km: km ? Number(km) : null, chofer: esChofer ? null : chofer || null, pagado_con: pago || null, nota })
     setOcupado(false)
+    if (e?.startsWith(REPETIDO)) { setRepetido(e.slice(REPETIDO.length)); return }
     if (e) { setError(e); return }
     setMonto(''); setLitros(''); setKm(''); setNota('')
     onListo(`${nombreTipo(tipo)} por ${money2(m)} registrado.`)
   }
   return (
     <Hoja abierta onCerrar={onCerrar} titulo="Registrar gasto de ruta" testid="gasto-envio"
-      pie={<button type="button" className="btn btn-primary" style={{ width: '100%' }} disabled={ocupado || !(m > 0)} onClick={() => void guardar()} data-testid="gasto-envio-guardar">{ocupado ? 'Guardando…' : m > 0 ? `Guardar ${nombreTipo(tipo).toLowerCase()} · ${money2(m)}` : 'Escribe el monto'}</button>}>
+      pie={<button type="button" className="btn btn-primary" style={{ width: '100%' }} disabled={ocupado || !!falta} onClick={() => void guardar()} data-testid="gasto-envio-guardar">{ocupado ? 'Guardando…' : falta ?? `Guardar ${nombreTipo(tipo).toLowerCase()} · ${money2(m)}`}</button>}>
       <div className="ce-form">
         <div className="fchips ce-tipos" role="group" aria-label="Tipo de gasto">{TIPOS_GASTO.map((x) => <button key={x.k} type="button" className={'fchip' + (tipo === x.k ? ' on' : '')} aria-pressed={tipo === x.k} onClick={() => setTipo(x.k)}>{x.t}</button>)}</div>
         <label className="ce-monto">Monto pagado<span className="ce-monto-in"><span aria-hidden>$</span><input inputMode="decimal" value={monto} onChange={(e) => setMonto(e.target.value.replace(/[^\d.]/g, ''))} placeholder="0.00" autoFocus data-testid="gasto-envio-monto" /></span></label>
@@ -45,11 +48,12 @@ export function RegistrarGasto({ abierto, onCerrar, onListo, esChofer = false }:
         {tipo === 'gasolina' && m > 0 && Number(litros) > 0 && <small className="ce-ayuda" data-testid="gasto-precio-litro">{money2(m / Number(litros))} por litro</small>}
         <div className="ce-2">
           <label>Fecha<input type="date" value={fecha} max={hoyNegocio()} onChange={(e) => setFecha(e.target.value)} /></label>
-          <label>¿Con qué se pagó?<select value={pago} onChange={(e) => setPago(e.target.value)}>{PAGOS.map((p) => <option key={p.k} value={p.k}>{p.t}</option>)}<option value="reembolso">Lo pagó el chofer (reembolso)</option></select></label>
+          <label>¿Con qué se pagó?<select value={pago} onChange={(e) => setPago(e.target.value)}>{PAGOS.map((p) => <option key={p.k} value={p.k}>{p.t}</option>)}<option value="reembolso">Lo pagó de su bolsa (reembolso)</option></select></label>
         </div>
-        {!esChofer && <label>Chofer<select value={chofer} onChange={(e) => setChofer(e.target.value)} data-testid="gasto-envio-chofer"><option value="">— Sin chofer —</option>{choferes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>}
+        {!esChofer && <label>¿De quién es?<select value={chofer} onChange={(e) => setChofer(e.target.value)} data-testid="gasto-envio-chofer"><option value="">Elige a la persona</option>{personas.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}</select></label>}
         <label>Nota <small>opcional</small><input value={nota} maxLength={300} onChange={(e) => setNota(e.target.value)} placeholder="p. ej. ruta norte, ticket 4521" /></label>
         <small className="ce-ayuda">Queda registrado quién lo capturó y cuándo. Si algo quedó mal, se cancela con motivo.</small>
+        {repetido && <div className="pc-msg" role="alert" data-testid="gasto-repetido">{repetido.charAt(0).toUpperCase() + repetido.slice(1)}. <button type="button" className="btn ghost sm" disabled={ocupado} onClick={() => void guardar(true)}>Es otro, guardar</button></div>}
         {error && <div className="pc-msg" role="alert">{error}</div>}
       </div>
     </Hoja>
@@ -102,6 +106,7 @@ export function CostosEnvio() {
     if (motivo.trim().length < 3) return
     const e = await costosEnvio.cancelarGasto(g.id, motivo); setAviso(e ?? 'Gasto cancelado.'); void cargar()
   }
+  const personas = usePersonasDeGasto(rol !== 'driver' && gastos.some((g) => !g.chofer && !g.cancelado))
   const gastado = (res?.pagado_paqueterias ?? 0) + (res?.gastos_ruta ?? 0)
   const resultado = (res?.cobrado_envio ?? 0) - gastado
   const visibles = soloSinCosto ? guias.filter((g) => g.costo == null) : guias
@@ -148,14 +153,14 @@ export function CostosEnvio() {
       <div className="card" style={{ padding: 0 }}>
         <div style={{ padding: '14px 16px' }}><b>Gastos de ruta</b></div>
         <table className="tbl-cards">
-          <thead><tr><th>Fecha</th><th>Tipo</th><th>Monto</th><th>Chofer</th><th>Pagado con</th><th>Capturó</th><th></th></tr></thead>
+          <thead><tr><th>Fecha</th><th>Tipo</th><th>Monto</th><th>De quién</th><th>Pagado con</th><th>Capturó</th><th></th></tr></thead>
           <tbody>
             {gastos.map((g) => (
               <tr key={g.id} style={g.cancelado ? { opacity: 0.5 } : undefined} data-testid="ce-gasto">
                 <td data-label="Fecha">{fmtDate(g.fecha)}</td>
                 <td data-label="Tipo">{nombreTipo(g.tipo)}{g.litros ? ` · ${g.litros} L` : ''}{g.km ? ` · ${g.km.toLocaleString('es-MX')} km` : ''}{g.nota ? <div style={{ fontSize: 11.5, color: 'var(--ink-3)' }}>{g.nota}</div> : null}</td>
                 <td data-label="Monto" className="mono">{g.cancelado ? <s>{money2(g.monto)}</s> : money2(g.monto)}</td>
-                <td data-label="Chofer">{g.chofer ?? '—'}</td>
+                <td data-label="De quién">{g.chofer ?? (g.cancelado || rol === 'driver' ? '—' : <DeQuienEs gastoEnvioId={g.id} personas={personas} onListo={() => void cargar()} />)}</td>
                 <td data-label="Pagado con">{nombrePago(g.pagado_con)}</td>
                 <td data-label="Capturó" style={{ fontSize: 12.5 }}>{g.registrado_por}<div style={{ color: 'var(--ink-3)' }}>{g.cancelado ? `Cancelado: ${g.cancelado_motivo ?? ''}` : ''}</div></td>
                 <td data-label="">{!g.cancelado && rol !== 'driver' && <button type="button" className="btn ghost sm" onClick={() => void cancelar(g)}>Cancelar</button>}</td>

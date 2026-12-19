@@ -524,3 +524,22 @@ input.sw-in{height:42px}
 .rev-movs{display:grid;gap:8px;margin-top:10px}
 .rev-mov{display:flex;align-items:center;gap:12px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--cp-surface,#fff)}
 .rev-mov-txt{flex:1;min-width:0;display:grid;gap:2px;font-size:13px}
+
+/* GASTOS POR SEPARADO (18 dic 2026, Claudia): cada paquetería y la gasolina de cada persona */
+.fin2-acc{margin-left:auto;display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+.fin2-sep{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 28px;padding:2px 20px 14px}
+.fin2-sep-col h4{display:flex;justify-content:space-between;gap:10px;margin:0 0 6px;padding-bottom:6px;border-bottom:1px solid var(--ds-border,var(--line));font-size:13px;font-weight:600;color:var(--ds-text-2)}
+.fin2-sep-col h4 b,.fin2-sep-fila b{color:var(--ds-ink);font-variant-numeric:tabular-nums}
+.fin2-sep-col>small{font-size:12.5px;color:var(--ink-3)}
+.fin2-sep-fila{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:5px 0;font-size:14px}
+.fin2-sep-fila span{min-width:0;overflow-wrap:anywhere}
+.fin2-sep-fila small{display:block;font-size:12px;color:var(--ink-3)}
+.fp-subir{display:grid;gap:6px;justify-items:start}
+.fp-archivos{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.fp-archivos li{display:flex;align-items:center;gap:8px;font-size:13.5px}
+.fp-archivos button{border:0;background:none;color:var(--ink-3);min-width:32px;min-height:32px;cursor:pointer}
+.fp-ver{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:2px}
+.fp-ver .lnk{border:0;background:none;padding:2px 0;font:inherit;font-size:12.5px;color:var(--green-deep);text-decoration:underline;cursor:pointer}
+.dq{display:inline-grid;gap:4px}
+.dq select{font:inherit;font-size:13px;min-height:34px;padding:4px 8px;border:1px solid var(--ds-border,var(--line));border-radius:10px;background:var(--cp-surface);max-width:190px}
+@media (max-width:700px){.fin2-sep{grid-template-columns:minmax(0,1fr);padding:2px 16px 14px}.fin2-sec-head{flex-wrap:wrap}.fin2-acc{margin-left:0;justify-content:flex-start}}
