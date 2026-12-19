@@ -14,7 +14,7 @@ const obs = observador('cfdi-download')
 import { formatoValido, mimeDe, nombreArchivo, puedeDescargar } from './rules.ts'
 import { resolverFacturama } from '../_shared/facturama.ts'
 import { conCors } from '../_shared/cors.ts'   // CC-0B.2 · lista blanca de orígenes (antes '*')
-import { vistaParte } from '../_shared/cfdiParte.ts'
+import { vistaComprobante } from '../_shared/cfdiParte.ts'
 
 const cors = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -67,8 +67,8 @@ Deno.serve(conCors(async (req) => {
   if (oErr || !order) return json(404, { error: 'Pedido no encontrado.' })
 
   // FACTURAR EN PARTES: con doc_id se descarga SOLO esa parte.
-  const parte = payload.doc_id ? await vistaParte(admin, payload.order_id, payload.doc_id, (order as { invoice_meta?: unknown }).invoice_meta) : null
-  if (payload.doc_id && !parte) return json(404, { error: 'parte_no_encontrada', message: 'Esa parte de la factura no existe en este pedido.' })
+  const parte = payload.doc_id ? await vistaComprobante(admin, payload.order_id, payload.doc_id, (order as { invoice_meta?: unknown }).invoice_meta) : null
+  if (payload.doc_id && !parte) return json(404, { error: 'parte_no_encontrada', message: 'Esa factura no existe en este pedido.' })
   const gate = puedeDescargar(parte ? parte.meta : (order as { invoice_meta?: unknown }).invoice_meta)
   if (!gate.ok) return json(409, { error: gate.error, message: gate.message })
 
@@ -88,7 +88,7 @@ Deno.serve(conCors(async (req) => {
   }
 
   return json(200, {
-    filename: nombreArchivo(parte ? `${order.external_ref ?? ''}-parte${parte.n}` : order.external_ref, gate.uuid, format),
+    filename: nombreArchivo(parte ? `${order.external_ref ?? ''}-${parte.nombre}` : order.external_ref, gate.uuid, format),
     contentType: mimeDe(format),
     base64: content,
   })

@@ -1,14 +1,14 @@
-// Edge Function: CANCELACIÓN de CFDI motivos 02/03 (sin relación), lado servidor.
-// Recibe { order_id, motive:'02'|'03', confirm:true } → autentica/autoriza (admin/billing) →
+// Edge Function: CANCELACIÓN de CFDI (motivos 01–04), lado servidor. El 01 manda el UUID de la factura que sustituye.
+// Recibe { order_id, motive:'01'|'02'|'03'|'04', confirm:true } → autentica/autoriza (admin/billing) →
 // toma facturama_id del pedido EN BD → DELETE a Facturama → mapea Status → persiste invoice_meta.cancel
-// PRESERVANDO el resto. NO toca order/pago/inventario/comisión/invoice_requested. NO motivo 01/04.
+// PRESERVANDO el resto. NO toca order/pago/inventario/comisión/invoice_requested.
 import { createClient } from 'jsr:@supabase/supabase-js@2'
 import { resolverQuien, tieneRol } from '../_shared/quien.ts'
 import { observador } from '../_shared/observa.ts'
 
 // W6-A3.3 · telemetría opcional (no-op sin SENTRY_DSN; nunca altera la respuesta).
 const obs = observador('cfdi-cancel')
-import { accionAuditoria, auditarSeguro, construyeCancelMeta, construyeClaimMeta, mapeaStatusCancelacion, motivoCancelValido, puedeCancelar } from './rules.ts'
+import { accionAuditoria, auditarSeguro, construyeCancelMeta, construyeClaimMeta, mapeaStatusCancelacion, motivoCancelValido, puedeCancelar, revisaSustitucion } from './rules.ts'
 import { resolverFacturama } from '../_shared/facturama.ts'
 import { conCors } from '../_shared/cors.ts'
 import { conCancelParte, vistaParte } from '../_shared/cfdiParte.ts'   // CC-0B.2 · lista blanca de orígenes (antes '*')
@@ -41,7 +41,7 @@ Deno.serve(conCors(async (req) => {
   let payload: { order_id?: string; doc_id?: string; motive?: unknown; confirm?: unknown }
   try { payload = await req.json() } catch { return json(400, { error: 'JSON inválido.' }) }
   if (payload.confirm !== true) return json(422, { error: 'confirm_required', message: 'Se requiere confirmación explícita.' })
-  if (!motivoCancelValido(payload.motive)) return json(422, { error: 'invalid_motive', message: 'motive debe ser "02" o "03".' })
+  if (!motivoCancelValido(payload.motive)) return json(422, { error: 'invalid_motive', message: 'Elige uno de los cuatro motivos del SAT (01, 02, 03 o 04).' })
   if (!payload.order_id) return json(400, { error: 'Falta order_id.' })
   if (!tieneRol(q.quien, ['admin', 'billing'])) {
     const { data: puede } = await caller.rpc('cfdi_puedo', { p_order: payload.order_id, p_doc: payload.doc_id ?? null })
@@ -63,6 +63,14 @@ Deno.serve(conCors(async (req) => {
   const gate = puedeCancelar(vista)
   if (!gate.ok) return json(409, { error: gate.error, message: gate.message })
 
+  // SUSTITUCIÓN (motivo 01): la factura nueva tiene que estar timbrada ANTES de cancelar esta.
+  const { data: rels, error: relErr } = await admin.from('fiscal_relacionados').select('uuid, status, tipo').eq('order_id', payload.order_id).eq('uuid_origen', gate.uuid).in('status', ['en_proceso', 'incierto', 'timbrado'])
+  if (relErr) return json(500, { error: 'sustitucion', message: 'No se pudo revisar si hay una factura que la sustituye. Intenta de nuevo.' })
+  const lista = (rels ?? []) as Array<{ uuid: string | null; status: string; tipo: string }>
+  if (lista.some((r) => r.tipo === 'nota_credito' && r.status === 'timbrado')) return json(409, { error: 'tiene_nota', message: 'Esta factura tiene una nota de crédito vigente: cancela primero la nota.' })
+  const sust = revisaSustitucion(motive, lista.find((r) => r.tipo === 'sustitucion' && r.status === 'timbrado')?.uuid ?? null, lista.some((r) => r.status !== 'timbrado'), !!parte)
+  if (!sust.ok) return json(409, { error: sust.error, message: sust.message })
+
   const resource = (order.external_ref ?? payload.order_id) + (parte ? ` · parte ${parte.n}` : '')
   const requested_at = new Date().toISOString()
   const claimId = crypto.randomUUID()
@@ -82,7 +90,7 @@ Deno.serve(conCors(async (req) => {
   if (!claimed || claimed.length === 0) return json(409, { error: 'already_requested', message: 'La cancelación ya está en curso o el CFDI ya está cancelado.' })
 
   // Ya tenemos el claim. DELETE a Facturama — EXACTAMENTE UNO. facturama_id SIEMPRE de BD.
-  const qs = new URLSearchParams({ type: 'issued', motive })
+  const qs = new URLSearchParams({ type: 'issued', motive, ...(sust.reemplazo ? { uuidReplacement: sust.reemplazo } : {}) })
   const auth = 'Basic ' + btoa(`${user}:${pass}`)
   let r: Response
   try {

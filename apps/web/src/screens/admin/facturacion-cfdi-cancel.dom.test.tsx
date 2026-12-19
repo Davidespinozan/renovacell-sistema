@@ -21,17 +21,20 @@ const render1 = (invoice_meta: unknown) =>
   render(<BillDetail order={mkOrder({ payment_status: 'paid', invoice_requested: true, items: [mkItem()], invoice_meta: invoice_meta as never })} {...base} />)
 
 describe('<BillDetail> · cancelación', () => {
-  it('timbrado real sin cancelación → "Cancelar CFDI"; modal muestra SOLO 02/03 y confirmación', () => {
+  it('timbrado real sin cancelación → "Cancelar CFDI"; la ventana ofrece los 4 motivos del SAT', () => {
     render1(TIMBRADA)
     expect(screen.getByText('Cancelar CFDI')).toBeInTheDocument()
     fireEvent.click(screen.getByText('Cancelar CFDI'))
-    expect(screen.getByText(/02 — Comprobante emitido con errores sin relación/)).toBeInTheDocument()
-    expect(screen.getByText(/03 — No se llevó a cabo la operación/)).toBeInTheDocument()
+    expect(screen.getByText(/02 · Comprobante emitido con errores sin relación/)).toBeInTheDocument()
+    expect(screen.getByText(/03 · No se llevó a cabo la operación/)).toBeInTheDocument()
     expect(screen.getByText('Confirmar cancelación')).toBeInTheDocument()
     expect(screen.getByText('No cancelar')).toBeInTheDocument()
-    // No se ofrece 01 ni 04 en esta versión
-    expect(screen.queryByText(/con relación/)).toBeNull()
-    expect(screen.queryByText(/factura global/)).toBeNull()
+    // 18 dic 2026 (Claudia): también 01 y 04; con 01 se capturan los datos de la factura nueva
+    expect(screen.getByText(/04 · Operación nominativa relacionada en una factura global/)).toBeInTheDocument()
+    expect(screen.queryByTestId('sustituir-datos')).toBeNull()
+    fireEvent.click(screen.getByTestId('motivo-01'))
+    expect(screen.getByTestId('sustituir-datos')).toBeInTheDocument()
+    expect(screen.getByTestId('cancelar-confirmar')).toHaveTextContent('Timbrar la nueva y cancelar esta')
   })
 
   it('cancelada → badge "CFDI cancelado", sin "Enviar factura" ni "Cancelar CFDI"; descarga disponible', () => {

@@ -6,9 +6,12 @@ import { hasSupabase, supabase } from '../../lib/supabase'
 import { subirArchivoCompra, leerXmlCfdi, leerPdfFactura } from '../../data/ops/compraFactura'
 import { pedirTexto, avisar } from '../../app/dialogos'
 import { fmtDate, money } from '../../lib/format'
+import { enMoneda, type Moneda } from '../../data/ops/pagosProveedor'
 
 export interface FacturaProveedor {
   id: string; proveedor: string | null; rfc: string | null; folio: string | null; uuid: string | null; fecha: string | null
+  /** 18 dic 2026 · Claudia: moneda de la factura y su valor en pesos (lo pagado, o el costo registrado). */
+  moneda?: Moneda; total_mxn?: number | null
   subtotal: number | null; total: number | null; origen: string | null; archivo: string | null; notas: string | null
   /** 8 dic 2026 · Claudia (proveedor internacional): aduana, pedimento y lo que haga falta, además de la factura. */
   documentos?: Array<{ path: string; nombre: string; at?: string }>
@@ -58,8 +61,8 @@ const RECEPCION: Record<FacturaProveedor['recepcion'], { t: string; c: string }>
 }
 const sinAcentos = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
 
-export function pagoDe(f: Pick<FacturaProveedor, 'total' | 'pagado'>): { t: string; c: string } {
-  const total = Number(f.total ?? 0), pagado = Number(f.pagado ?? 0)
+export function pagoDe(f: Pick<FacturaProveedor, 'total' | 'pagado' | 'total_mxn'>): { t: string; c: string } {
+  const total = Number(f.total_mxn ?? f.total ?? 0), pagado = Number(f.pagado ?? 0)
   if (total > 0 && pagado + 0.009 >= total) return { t: 'Pagada', c: 'p-ok' }
   if (pagado > 0) return { t: `Pagado ${money(pagado)}`, c: 'p-warn' }
   return { t: 'Por pagar', c: 'p-dang' }
@@ -132,7 +135,7 @@ export function FacturasProveedor({ cargar = cargarPorDefecto, abrir = abrirPorD
                     <td data-label="Fecha">{f.fecha ? fmtDate(f.fecha) : fmtDate(f.creada)}</td>
                     <td data-label="Proveedor" data-rol="titulo"><b>{f.proveedor ?? 'Proveedor'}</b>{f.rfc && <small style={{ display: 'block', color: 'var(--ink-3)' }}>{f.rfc}</small>}</td>
                     <td data-label="Folio" className="mono" style={{ fontSize: 12, wordBreak: 'break-all' }}>{f.folio ?? (f.uuid || f.archivo ? '—' : <span className="pill p-warn" style={{ fontSize: 10.5 }} data-testid="factura-proveedor-sin">Sin factura</span>)}</td>
-                    <td data-label="Total" data-rol="valor" className="mono">{f.total != null ? money(Number(f.total)) : '—'}</td>
+                    <td data-label="Total" data-rol="valor" className="mono">{f.total == null ? '—' : f.moneda && f.moneda !== 'MXN' ? <>{enMoneda(Number(f.total), f.moneda)}<small style={{ display: 'block', color: 'var(--ink-3)' }}>{money(Number(f.total_mxn ?? 0))} en pesos</small></> : money(Number(f.total))}</td>
                     <td data-label="Llegada"><span className={`pill ${rec.c}`} style={{ fontSize: 10.5 }}>{rec.t}</span></td>
                     <td data-label="Pago"><span className={`pill ${pago.c}`} style={{ fontSize: 10.5 }}>{pago.t}</span></td>
                     <td data-label="">
@@ -151,7 +154,7 @@ export function FacturasProveedor({ cargar = cargarPorDefecto, abrir = abrirPorD
                             </div>
                           ))}
                           <div style={{ fontSize: 12, color: 'var(--ink-3)', marginTop: 4 }}>
-                            {f.subtotal != null && <>Subtotal {money(Number(f.subtotal))} · </>}Total {money(Number(f.total ?? 0))}{f.registro ? ` · registró ${f.registro}` : ''}{f.uuid ? ` · folio fiscal ${f.uuid}` : ''}
+                            {f.subtotal != null && <>Subtotal {enMoneda(Number(f.subtotal), f.moneda)} · </>}Total {enMoneda(Number(f.total ?? 0), f.moneda)}{f.registro ? ` · registró ${f.registro}` : ''}{f.uuid ? ` · folio fiscal ${f.uuid}` : ''}
                           </div>
                           {f.notas && <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>{f.notas}</div>}
                           {!f.uuid && !f.archivo && (

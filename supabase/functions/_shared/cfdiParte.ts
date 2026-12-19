@@ -14,6 +14,17 @@ export async function vistaParte(admin: Cliente, orderId: string, docId: unknown
   return armarVistaParte(data, invoiceMeta)
 }
 
+/** HISTORIAL DEL PEDIDO (18 dic 2026, Claudia: «ya no veo la factura cancelada»): cualquier comprobante del pedido —la
+ *  factura cancelada, la que la sustituye o una nota de crédito— como «invoice_meta», SOLO para descargarlo. */
+export async function vistaComprobante(admin: Cliente, orderId: string, docId: unknown, invoiceMeta: unknown): Promise<{ meta: Record<string, unknown>; nombre: string } | null> {
+  if (typeof docId !== 'string' || !UUID.test(docId)) return null
+  const { data: f } = await admin.from('fiscal_documents').select('status, uuid, provider_ref, receiver, parte, serie, folio').eq('id', docId).eq('order_id', orderId).maybeSingle()
+  if (f?.parte) { const v = armarVistaParte(f, invoiceMeta); return { meta: v.meta, nombre: `parte${v.n}` } }
+  const d = f ?? (await admin.from('fiscal_relacionados').select('status, uuid, provider_ref, receiver, serie, folio, tipo').eq('id', docId).eq('order_id', orderId).maybeSingle()).data
+  if (!d) return null
+  return { meta: armarVistaParte({ ...d, parte: null }, {}).meta, nombre: [d.tipo === 'nota_credito' ? 'nota' : null, d.serie, d.folio].filter(Boolean).join('-') }
+}
+
 /** Puro (probado): el «invoice_meta» de una parte. */
 export function armarVistaParte(d: { status: string; uuid: string | null; provider_ref: string | null; receiver: unknown; parte: { n?: number } | null }, invoiceMeta: unknown): VistaParte {
   const n = Number(d.parte?.n ?? 0); const clave = `p${n}`

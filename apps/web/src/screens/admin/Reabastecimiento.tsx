@@ -16,7 +16,7 @@ import { useProducts } from '../../data/hooks/useProducts'
 import { useCompras, type PurchaseOrder, type ReplenKind } from '../../data/hooks/useCompras'
 import { stockByProduct, nivelDe, sugeridoDeCompra, errorDeNivel, REORDER_THRESHOLD, IDEAL_POR_DEFECTO, type NivelStock } from '../../data/ops/stock'
 import { useNivelesStock, guardarNivel } from '../../data/store/nivelesStockStore'
-import { FORMAS_PAGO_PROVEEDOR, faltaEnPago, leerPagosProveedor, pideCuenta, pideReferencia, registrarPagoProveedor, resumenPago, leerCabecerasCompra, registrarPagoFactura, type CabeceraFactura, type CapturaPago, type PagoProveedor } from '../../data/ops/pagosProveedor'   // PAGO A PROVEEDOR CON DATOS (27 nov 2026)
+import { FORMAS_PAGO_PROVEEDOR, faltaEnPago, leerPagosProveedor, pideCuenta, pideReferencia, registrarPagoProveedor, resumenPago, leerCabecerasCompra, registrarPagoFactura, MONEDAS, enMoneda, type Moneda, type CabeceraFactura, type CapturaPago, type PagoProveedor } from '../../data/ops/pagosProveedor'   // PAGO A PROVEEDOR CON DATOS (27 nov 2026)
 import { useBankAccounts } from '../../data/hooks/useBankAccounts'
 import { esTarjeta } from '../../data/store/companyBankStore'
 import { hoyNegocio } from '../../data/periodo'
@@ -544,7 +544,12 @@ function PagoProveedorModal({ compra, producto, factura, onClose, onHecho }: { c
   // PAGO POR FACTURA (28 nov 2026, Claudia): una compra con factura se paga COMPLETA, con IVA, por lo que salió del banco.
   const subtotalRenglones = factura ? Math.round(factura.renglones.reduce((s, x) => s + x.qty * x.unit_cost, 0) * 100) / 100 : 0
   const totalSugerido = factura ? (factura.total ?? subtotalRenglones) : 0
-  const [montoTxt, setMontoTxt] = useState(factura ? totalSugerido.toFixed(2) : '')
+  const [montoTxt, setMontoTxt] = useState(factura ? (factura.moneda && factura.moneda !== 'MXN' ? subtotalRenglones : totalSugerido).toFixed(2) : '')
+  // FACTURA EN OTRA MONEDA (18 dic 2026, Claudia): al elegir euros o dólares el monto deja de ser el total impreso y
+  // propone el costo en pesos con el que se registró la compra; se corrige con lo que de verdad salió del banco.
+  const [moneda, setMoneda] = useState<Moneda>(factura?.moneda ?? 'MXN')
+  const extranjera = moneda !== 'MXN'
+  const elegirMoneda = (m: Moneda) => { setMoneda(m); setMontoTxt((m === 'MXN' ? totalSugerido : subtotalRenglones).toFixed(2)); setErr(null) }
   const { data: cuentasBanco, tarjetas } = useBankAccounts()
   // TARJETAS DE CRÉDITO (7 dic 2026, Claudia): Invex y Banorte también sirven para pagar compras; con «Tarjeta» van primero.
   const activas = [...cuentasBanco, ...tarjetas].filter((c) => c.active)
@@ -561,7 +566,7 @@ function PagoProveedorModal({ compra, producto, factura, onClose, onHecho }: { c
     if (factura && !(montoFactura > 0)) { setErr('Escribe el monto que salió del banco.'); return }
     setBusy(true)
     if (factura) {
-      const r = await registrarPagoFactura(factura.id, c, Math.round(montoFactura * 100) / 100)
+      const r = await registrarPagoFactura(factura.id, c, Math.round(montoFactura * 100) / 100, undefined, moneda)
       setBusy(false)
       if (!r.ok) { setErr(r.error); return }
       onHecho(`Pago de ${money2(r.monto)} registrado: la factura${factura.factura_folio ? ` ${factura.factura_folio}` : ''} quedó pagada completa (${factura.renglones.length} productos).`)
@@ -583,10 +588,18 @@ function PagoProveedorModal({ compra, producto, factura, onClose, onHecho }: { c
         <div className="mbody">
           {factura ? (
             <div className="sysnote" style={{ display: 'block' }} data-testid="pago-factura">
-              <div>Subtotal <b className="mono">{money2(factura.subtotal ?? subtotalRenglones)}</b>{factura.total != null && factura.subtotal != null ? <> · IVA <b className="mono">{money2(factura.total - factura.subtotal)}</b> · Total de la factura <b className="mono">{money2(factura.total)}</b></> : null}</div>
-              <label style={{ ...lbl, marginTop: 10 }}>Monto que salió del banco</label>
+              <label style={{ ...lbl, marginTop: 0 }}>¿En qué moneda viene la factura?</label>
+              <div className="seg" style={{ margin: '8px 0 10px', flexWrap: 'wrap' }} role="group" aria-label="Moneda de la factura">
+                {MONEDAS.map((m) => <button key={m.key} type="button" className={moneda === m.key ? 'active' : undefined} aria-pressed={moneda === m.key} onClick={() => elegirMoneda(m.key)} data-testid={`pago-moneda-${m.key}`}>{m.label}</button>)}
+              </div>
+              {extranjera ? (
+                <div data-testid="pago-extranjera">Total de la factura <b className="mono">{enMoneda(factura.total ?? 0, moneda)}</b> · Costo registrado en pesos <b className="mono">{money2(subtotalRenglones)}</b></div>
+              ) : <div>Subtotal <b className="mono">{money2(factura.subtotal ?? subtotalRenglones)}</b>{factura.total != null && factura.subtotal != null ? <> · IVA <b className="mono">{money2(factura.total - factura.subtotal)}</b> · Total de la factura <b className="mono">{money2(factura.total)}</b></> : null}</div>}
+              <label style={{ ...lbl, marginTop: 10 }}>{extranjera ? 'Pesos que salieron del banco' : 'Monto que salió del banco'}</label>
               <input style={fld} inputMode="decimal" value={montoTxt} onChange={(e) => { setMontoTxt(e.target.value.replace(/[^0-9.]/g, '')); setErr(null) }} aria-label="Monto pagado" data-testid="pago-monto-factura" />
-              <div className="ms" style={{ marginTop: 4 }}>Es el total con IVA de la factura; cámbialo solo si pagaste otra cantidad. Se reparte a centavos entre sus {factura.renglones.length} productos.</div>
+              {extranjera
+                ? <div className="ms" style={{ marginTop: 4 }} data-testid="pago-tipo-cambio">Escribe los pesos que de verdad pagaste, como aparecen en el banco.{Number(factura.total) > 0 && montoFactura > 0 ? ` Sale a $${(montoFactura / Number(factura.total)).toFixed(4)} por ${moneda === 'EUR' ? 'euro' : 'dólar'}.` : ''}</div>
+                : <div className="ms" style={{ marginTop: 4 }}>Es el total con IVA de la factura; cámbialo solo si pagaste otra cantidad. Se reparte a centavos entre sus {factura.renglones.length} productos.</div>}
             </div>
           ) : (
             <div className="sysnote"><span>Monto de la compra: <b className="mono" data-testid="pago-monto">{money2(monto)}</b></span></div>

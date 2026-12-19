@@ -1,10 +1,10 @@
-// Cancelación fiscal de CFDI (motivos 02/03) y sincronización de estatus pendiente. El cliente
+// Cancelación fiscal de CFDI (motivos 01 a 04) y sincronización de estatus pendiente. El cliente
 // NUNCA habla con Facturama ni ve credenciales ni envía facturama_id/uuid: solo manda order_id y
 // motivo. La cancelación NO modifica pedido/pago/inventario/comisión (evento fiscal separado).
 import { supabase } from '../../lib/supabase'
 import { notify } from '../store/notificationsStore'
 
-export type MotivoCancel = '02' | '03'
+export type MotivoCancel = '01' | '02' | '03' | '04'
 export type CancelStatus = 'cancelada' | 'pendiente' | 'rechazada'
 
 const MSG: Record<CancelStatus, string> = {

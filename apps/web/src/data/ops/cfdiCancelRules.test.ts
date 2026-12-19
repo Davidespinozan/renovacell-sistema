@@ -2,9 +2,9 @@
 import { describe, it, expect } from 'vitest'
 import { motivoCancelValido, puedeCancelar, mapeaStatusCancelacion, accionAuditoria, construyeCancelMeta, construyeClaimMeta } from '../../../../../supabase/functions/cfdi-cancel/rules'
 
-describe('motivoCancelValido — solo 02|03 (01/04 fuera de esta versión)', () => {
-  it('acepta 02 y 03', () => { expect(motivoCancelValido('02')).toBe(true); expect(motivoCancelValido('03')).toBe(true) })
-  it('rechaza 01, 04 y basura', () => { for (const b of ['01', '04', '', '2', null, undefined, 2]) expect(motivoCancelValido(b)).toBe(false) })
+describe('motivoCancelValido — los cuatro motivos del SAT', () => {
+  it('acepta 01, 02, 03 y 04', () => { for (const m of ['01', '02', '03', '04']) expect(motivoCancelValido(m)).toBe(true) })
+  it('rechaza basura', () => { for (const b of ['05', '1', '', '2', null, undefined, 2]) expect(motivoCancelValido(b)).toBe(false) })
 })
 
 describe('puedeCancelar', () => {

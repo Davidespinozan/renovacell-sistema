@@ -41,7 +41,9 @@ import { enlacesFactura, textoFacturaWhatsApp, type EnlaceFactura } from '../../
 import { whatsappCon } from '../../data/ops/busqueda'
 import { QueEs } from '../../app/QueEs'
 import { fiscalDelExpediente } from '../../data/ops/fiscalExpediente'   // DATOS FISCALES DEL EXPEDIENTE (27 nov 2026)
-import { cancelCfdi, refreshCancelStatus, type MotivoCancel } from '../../data/ops/cfdiCancel'
+import { refreshCancelStatus } from '../../data/ops/cfdiCancel'
+import { hayHistorial, leerHistorialFiscal, sustitucionPendiente, folioDe, type ComprobantePedido } from '../../data/ops/cfdiRelacionados'
+import { CancelarFactura, HistorialFacturas, NotaCredito } from './FacturasRelacionadas'
 
 import { usePaymentClaims, useOrderMoney } from '../../data/hooks/useMoney'
 import { useOpId } from '../../data/hooks/useOpId'
@@ -367,14 +369,13 @@ export function BillDetail({ order, productsById, clientName, clientEmail = '', 
   const cancelable = descargable && (cancelState === null || cancelState === 'rechazada')
   const enviable = descargable && (cancelState === null || cancelState === 'rechazada')
   const [showCancel, setShowCancel] = useState(false)
-  const [cancelMotive, setCancelMotive] = useState<MotivoCancel>('02')
-  const [canceling, setCanceling] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
-  const doCancel = async () => {
-    if (canceling) return
-    setCanceling(true)
-    try { const s = await cancelCfdi(order.id, cancelMotive); if (s) { setCancelState(s); setShowCancel(false) } } finally { setCanceling(false) }
-  }
+  // TODAS LAS FACTURAS DEL PEDIDO (18 dic 2026, Claudia): la cancelada, la que la sustituye y las notas de crédito.
+  const [historial, setHistorial] = useState<ComprobantePedido[]>([])
+  const [verHistorial, setVerHistorial] = useState(0)
+  useEffect(() => { let vivo = true; void leerHistorialFiscal(order.id).then((l) => { if (vivo) setHistorial(l) }); return () => { vivo = false } }, [order.id, verHistorial, cancelState, uuid])
+  const [haciendoNota, setHaciendoNota] = useState(false)
+  const nuevaPorEntrar = sustitucionPendiente(historial)
   const doRefresh = async () => {
     if (refreshing) return
     setRefreshing(true)
@@ -443,6 +444,9 @@ export function BillDetail({ order, productsById, clientName, clientEmail = '', 
   const [verPartes, setVerPartes] = useState(0)
   useEffect(() => { let vivo = true; void partesFiscales(order.id).then((x) => { if (vivo) setPartes(x) }); return () => { vivo = false } }, [order.id, verPartes])
   const enPartes = hayPartesVivas(partes)
+  const vigente = historial.find((c) => c.tipo === 'factura' && c.status === 'timbrado' && c.uuid === uuid) ?? null
+  const docVigente = vigente?.id ?? (fis.status === 'timbrado' ? fis.doc_id ?? null : null)
+  const enNotas = historial.filter((c) => c.tipo === 'nota_credito' && c.status === 'timbrado').reduce((t, c) => t + (c.total ?? 0), 0)
   const recargarFiscal = () => { setVerPartes((n) => n + 1); void estadoFiscalPedido(order.id).then(setFis) }
   // CORREGIR Y VOLVER A TIMBRAR (4 dic 2026, Claudia): una solicitud que NO se timbró (pendiente o rechazada) se corrige
   // —datos fiscales y forma/método de pago— y se vuelve a timbrar por el camino de siempre. Dirección/Facturación y el
@@ -807,45 +811,28 @@ export function BillDetail({ order, productsById, clientName, clientEmail = '', 
           )}
 
 
+          {hayHistorial(historial) && <HistorialFacturas orderId={order.id} lista={historial} puedeNotas={!esVentas} onCambio={() => { setVerHistorial((n) => n + 1); recargarFiscal(); void reloadOrders() }} />}
+          {nuevaPorEntrar?.status === 'timbrado' && cancelable && (
+            <div className="sysnote" style={{ background: 'var(--warn-bg)', borderColor: '#EEDDB6', color: 'var(--warn)' }} data-testid="fact-falta-cancelar"><AlertTriangle size={16} /><span>La factura nueva {folioDe(nuevaPorEntrar)} ya está timbrada. Falta cancelar la anterior: usa «Cancelar la anterior».</span></div>
+          )}
           {cancelable && (
             <section className="vd2-sec vd2-otras" data-testid="fd2-otras">
               <h4>Otras acciones</h4>
               <div className="vd2-acciones">
                 <button className="btn ghost sm vd2-peligro" style={{ marginLeft: 0 }} type="button" onClick={() => setShowCancel(true)}>
-                  <Ban size={15} /> Cancelar CFDI
+                  <Ban size={15} /> {nuevaPorEntrar?.status === 'timbrado' ? 'Cancelar la anterior' : 'Cancelar CFDI'}
                 </button>
+                {!esVentas && vigente && !nuevaPorEntrar && <button className="btn ghost sm" type="button" onClick={() => setHaciendoNota(true)} data-testid="fact-nota"><FileText size={15} /> Nota de crédito</button>}
               </div>
             </section>
           )}
           {showCancel && (
-            <div className="overlay" onClick={() => { if (!canceling) setShowCancel(false) }} style={{ zIndex: 110 }}>
-              <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 460 }}>
-                <div className="mhead">
-                  <h3>Cancelar CFDI</h3>
-                  <button className="mclose" type="button" onClick={() => { if (!canceling) setShowCancel(false) }}><X size={16} /></button>
-                </div>
-                <div className="mbody">
-                  <p className="ms" style={{ marginBottom: 8 }}>Selecciona el motivo SAT de cancelación:</p>
-                  <label style={{ display: 'block', marginBottom: 8 }}>
-                    <input type="radio" name="motivoCancel" checked={cancelMotive === '02'} onChange={() => setCancelMotive('02')} disabled={canceling} />{' '}
-                    02 — Comprobante emitido con errores sin relación
-                  </label>
-                  <label style={{ display: 'block', marginBottom: 12 }}>
-                    <input type="radio" name="motivoCancel" checked={cancelMotive === '03'} onChange={() => setCancelMotive('03')} disabled={canceling} />{' '}
-                    03 — No se llevó a cabo la operación
-                  </label>
-                  <div className="sysnote" style={{ marginBottom: 12 }}>
-                    <span>La cancelación fiscal no modifica el pedido, pago ni inventario.</span>
-                  </div>
-                  <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
-                    <button className="btn ghost" type="button" disabled={canceling} onClick={() => setShowCancel(false)}>No cancelar</button>
-                    <button className="btn" type="button" disabled={canceling} onClick={doCancel}>
-                      <Ban size={15} /> {canceling ? 'Cancelando…' : 'Confirmar cancelación'}
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
+            <CancelarFactura orderId={order.id} docId={docVigente} receptor={snapshot} formaInicial="" nuevaYaTimbrada={nuevaPorEntrar?.status === 'timbrado' ? nuevaPorEntrar : null}
+              onCerrar={() => setShowCancel(false)} onEstado={setCancelState} onCambio={() => { setVerHistorial((n) => n + 1); recargarFiscal(); void reloadOrders() }} />
+          )}
+          {haciendoNota && vigente && (
+            <NotaCredito docId={vigente.id} folio={folioDe(vigente)} totalFactura={vigente.total ?? 0} yaEnNotas={enNotas} formaInicial=""
+              onCerrar={() => setHaciendoNota(false)} onCambio={() => setVerHistorial((n) => n + 1)} />
           )}
 
         </div>

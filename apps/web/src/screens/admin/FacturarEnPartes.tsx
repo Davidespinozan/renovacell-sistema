@@ -244,7 +244,7 @@ function TarjetaParte({ orderId, parte: p, nombre, onCambio }: { orderId: string
             <Mail size={14} /> {enviando ? 'Enviando…' : 'Enviar'}
           </button>
           <select style={inp} value={motivo} onChange={(e) => setMotivo(e.target.value as MotivoCancel)} aria-label="Motivo de cancelación">
-            <option value="02">02 · Con errores sin relación</option><option value="03">03 · No se llevó a cabo</option>
+            <option value="02">02 · Con errores sin relación</option><option value="03">03 · No se llevó a cabo</option><option value="04">04 · Estaba en una factura global</option>
           </select>
           <button className="btn ghost sm" type="button" disabled={cancelando} onClick={cancelar}><Ban size={14} /> {cancelando ? 'Cancelando…' : 'Cancelar'}</button>
         </div>

@@ -1,12 +1,20 @@
-// Reglas PURAS de cancelación de CFDI (motivos 02/03) — compartidas por la Edge Function
-// `cfdi-cancel` y por sus tests (vitest). Sin Deno/red. NO incluye motivo 01/04 ni sustitución.
+// Reglas PURAS de cancelación de CFDI (motivos 01–04) — compartidas por la Edge Function
+// `cfdi-cancel` y por sus tests (vitest). Sin Deno/red.
 
-export type MotivoCancel = '02' | '03'
+export type MotivoCancel = '01' | '02' | '03' | '04'
 export type CancelStatus = 'cancelada' | 'pendiente' | 'rechazada'
 
-// Solo 02 y 03 en esta versión (01 requiere sustituto; 04 fuera de alcance).
+// Los CUATRO motivos del SAT (18 dic 2026, Claudia). El 01 exige además la factura que sustituye ya timbrada (ver index).
 export function motivoCancelValido(m: unknown): m is MotivoCancel {
-  return m === '02' || m === '03'
+  return m === '01' || m === '02' || m === '03' || m === '04'
+}
+
+/** El motivo y la sustitución van juntos: 01 exige la factura nueva ya timbrada; si ya existe, no se cancela con otro. */
+export function revisaSustitucion(motive: MotivoCancel, uuidNueva: string | null, enDuda: boolean, parte: boolean): { ok: true; reemplazo: string | null } | { ok: false; error: string; message: string } {
+  if (enDuda) return { ok: false, error: 'sustitucion_incierta', message: 'La factura que sustituye a esta quedó sin confirmar. Primero usa «Conciliar» y después cancela.' }
+  if (parte) return motive === '01' ? { ok: false, error: 'invalid_motive', message: 'Una factura dividida en partes se cancela con motivo 02 y se vuelve a facturar esa parte.' } : { ok: true, reemplazo: null }
+  if (motive === '01') return uuidNueva ? { ok: true, reemplazo: uuidNueva } : { ok: false, error: 'falta_sustitucion', message: 'El motivo 01 necesita que primero se timbre la factura que sustituye a esta.' }
+  return uuidNueva ? { ok: false, error: 'usar_01', message: 'Ya se timbró la factura que sustituye a esta: cancélala con el motivo 01.' } : { ok: true, reemplazo: null }
 }
 
 export interface CancelMeta {

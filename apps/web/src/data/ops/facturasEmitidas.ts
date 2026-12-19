@@ -54,6 +54,10 @@ export function estadoFolio(d: DocFiscal): { label: string; pill: string; detall
   if (esTimbrada(d)) return { label: 'Timbrada', pill: 'p-ok', detalle: null }
   if (esCancelada(d)) return { label: 'Cancelada ante el SAT', pill: 'p-dang', detalle: null }
   if (noSeTimbro(d)) return { label: 'No se timbró', pill: 'p-warn', detalle: motivoEnPalabras(d.error_message) }
+  // NOTAS DE CRÉDITO Y SUSTITUCIONES (18 dic 2026): llevan folio de la misma serie; sin ellas la lista tendría huecos.
+  if (d.status === 'nota_credito') return { label: 'Nota de crédito', pill: 'p-ok', detalle: null }
+  if (d.status === 'nota_cancelada') return { label: 'Nota de crédito cancelada', pill: 'p-dang', detalle: null }
+  if (d.status === 'sustitucion') return { label: 'Timbrada · falta cancelar la anterior', pill: 'p-warn', detalle: null }
   return { label: 'En proceso', pill: 'p-neu', detalle: null }
 }
 
@@ -73,13 +77,23 @@ export function coincide(texto: string, campos: Array<string | null | undefined>
 }
 const normal = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim()
 
+/** Notas de crédito y facturas que sustituyen a otra y aún no entran: mismos folios REN, en su propia tabla. */
+async function leerRelacionados(): Promise<Array<Record<string, unknown>>> {
+  try {
+    const { data } = await (supabase as unknown as SupabaseClient).from('fiscal_relacionados')
+      .select('id, order_id, tipo, status, serie, folio, uuid, total, receiver, error_message, created_at, stamped_at').is('aplicada_at', null).limit(5000)
+    return ((data ?? []) as Array<Record<string, unknown>>).filter((r) => r.folio != null).map((r) => ({ ...r, provider_stamped_at: r.stamped_at,
+      status: r.status === 'timbrado' ? r.tipo : r.status === 'cancelado' ? 'nota_cancelada' : r.status }))
+  } catch { return [] }
+}
+
 export async function leerDocumentosFiscales(): Promise<DocFiscal[]> {
   if (!hasSupabase) return []
   const { data, error } = await (supabase as unknown as SupabaseClient).from('fiscal_documents')
     .select('id, order_id, status, serie, folio, uuid, total, receiver, error_message, parte, created_at, provider_stamped_at')
     .eq('kind', 'ingreso').order('created_at', { ascending: true }).limit(5000)
   if (error || !data) return []
-  return (data as Array<Record<string, unknown>>).map((r) => {
+  return [...(data as Array<Record<string, unknown>>), ...(await leerRelacionados())].map((r) => {
     const rec = (r.receiver ?? {}) as Record<string, unknown>
     const parte = (r.parte ?? null) as { n?: number } | null
     return {

@@ -20,6 +20,6 @@ describe('vista de una parte', () => {
     expect(conCancelParte(m, 'p2', undefined)).toEqual({ partes: [1], cancel_partes: { p1: { status: 'cancelada' } } })
   })
   it('las 4 Edges aceptan doc_id y responden 404 si la parte no es del pedido', () => {
-    for (const s of [cancelSrc, sendSrc, downSrc, statusSrc]) { expect(s).toMatch(/vistaParte\(admin, payload\.order_id, payload\.doc_id/); expect(s).toMatch(/parte_no_encontrada/) }
+    for (const s of [cancelSrc, sendSrc, downSrc, statusSrc]) { expect(s).toMatch(/vista(Parte|Comprobante)\(admin, payload\.order_id, payload\.doc_id/); expect(s).toMatch(/parte_no_encontrada/) }
   })
 })
