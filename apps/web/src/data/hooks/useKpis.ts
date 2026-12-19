@@ -23,10 +23,11 @@ export interface EstadoKpi<T> { data: T | null; loading: boolean; error: string 
 // Pide al servidor y vuelve a pedir cuando cambia el periodo o cuando cualquiera de los
 // datos de origen se recargó (`version`): tras registrar un cobro o un gasto, la cifra
 // de cabecera se actualiza sola. Una respuesta vieja nunca pisa a una nueva.
-function useServidor<T>(clave: string, version: unknown, pedir: () => Promise<LecturaKpi<T>>): EstadoKpi<T> {
-  const [estado, setEstado] = useState<EstadoKpi<T>>({ data: null, loading: hasSupabase, error: null })
+// `activo` = false: quien no puede ver la cifra (Ventas en Facturación) ni siquiera la pide.
+function useServidor<T>(clave: string, version: unknown, pedir: () => Promise<LecturaKpi<T>>, activo = true): EstadoKpi<T> {
+  const [estado, setEstado] = useState<EstadoKpi<T>>({ data: null, loading: hasSupabase && activo, error: null })
   useEffect(() => {
-    if (!hasSupabase) return
+    if (!hasSupabase || !activo) return
     let vigente = true
     setEstado((e) => ({ ...e, loading: true }))
     void pedir().then((r) => {
@@ -36,19 +37,19 @@ function useServidor<T>(clave: string, version: unknown, pedir: () => Promise<Le
     return () => { vigente = false }
     // `pedir` se rearma en cada render; lo que decide repetir es la clave y la versión.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clave, version])
+  }, [clave, version, activo])
   return estado
 }
 
 /** Ventas y cobranza de un periodo. */
-export function useKpiVentas(p: Periodo): EstadoKpi<KpiVentas> {
+export function useKpiVentas(p: Periodo, activo = true): EstadoKpi<KpiVentas> {
   const orders = useSyncExternalStore(subOrders, snapOrders, snapOrders)
   const refunds = useSyncExternalStore(subRefunds, snapRefunds, snapRefunds)
   const dinero = useSyncExternalStore(subscribeMoney, getMoneySnapshot, getMoneySnapshot)
   const asientos = useSyncExternalStore(subscribeEntries, getEntriesSnapshot, getEntriesSnapshot)
   const { byOrder } = useOrderMoney()
   const version = useMemo(() => ({}), [orders, refunds, dinero, asientos])
-  const servidor = useServidor(p.clave, version, () => leerKpiVentas(p))
+  const servidor = useServidor(p.clave, version, () => leerKpiVentas(p), activo)
   const demo = useMemo(() => {
     if (hasSupabase) return null
     return calcularVentas({ orders, entries: entriesFromOrders(orders, refunds, diaNegocio), money: byOrder }, p)
@@ -58,12 +59,12 @@ export function useKpiVentas(p: Periodo): EstadoKpi<KpiVentas> {
 }
 
 /** Por cobrar: posición a hoy. */
-export function useKpiPorCobrar(): EstadoKpi<KpiPorCobrar> {
+export function useKpiPorCobrar(activo = true): EstadoKpi<KpiPorCobrar> {
   const orders = useSyncExternalStore(subOrders, snapOrders, snapOrders)
   const dinero = useSyncExternalStore(subscribeMoney, getMoneySnapshot, getMoneySnapshot)
   const { byOrder } = useOrderMoney()
   const version = useMemo(() => ({}), [orders, dinero])
-  const servidor = useServidor('por_cobrar', version, () => leerKpiPorCobrar())
+  const servidor = useServidor('por_cobrar', version, () => leerKpiPorCobrar(), activo)
   const demo = useMemo(() => (hasSupabase ? null : calcularPorCobrar(orders, byOrder)), [orders, byOrder])
   return hasSupabase ? servidor : { data: demo, loading: false, error: null }
 }

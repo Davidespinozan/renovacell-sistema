@@ -132,8 +132,8 @@ export function Facturacion() {
   const [buscar, setBuscar] = useState('')
   // Cobrado y por cobrar: las MISMAS cifras de cabecera que Tablero y Finanzas (servidor).
   const pTodo = useMemo(() => todoElHistorico(), [])
-  const kTodo = useKpiVentas(pTodo)
-  const kCxc = useKpiPorCobrar()
+  const kTodo = useKpiVentas(pTodo, !esVentas)
+  const kCxc = useKpiPorCobrar(!esVentas)
   const solicitados = valid.filter((o) => o.invoice_requested).length
   const porEmitir = valid.filter((o) => o.invoice_requested && !isEmitida(o)).length
   // Se cuentan FACTURAS timbradas (un pedido en partes cuenta cada factura), no pedidos.
