@@ -2,6 +2,8 @@
 // (gasolina, casetas…). Almacén y Dirección capturan; el chofer registra lo suyo. Con qué se pagó queda anotado para
 // que la tesorería lo concilie después. Todo lo decide y guarda el servidor.
 import { hasSupabase, supabase } from '../../lib/supabase'
+import { leerTodo } from '../store/lectura'
+import { sumarDias } from '../periodo'
 type Rpc = (fn: string, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error: { message?: string } | null }>
 const rpc: Rpc = (fn, args) => supabase.rpc(fn as never, args as never) as unknown as PromiseLike<{ data: unknown; error: { message?: string } | null }>
 
@@ -39,8 +41,11 @@ export const costosEnvio = {
   async guias(desde: string, hasta: string): Promise<GuiaCosto[]> {
     if (!hasSupabase) return []
     try {
-      const { data, error } = await supabase.from('shipments').select('id, tracking_number, carrier, provider, provider_cost, provider_meta, created_at, status, orders(external_ref, shipping_cost)')
-        .not('tracking_number', 'is', null).neq('status', 'cancelado').gte('created_at', `${desde}T07:00:00Z`).lte('created_at', `${hasta}T23:59:59Z`).order('created_at', { ascending: false }).limit(300)
+      // 18 dic 2026: el día termina a medianoche de Culiacán (07:00 UTC), no a las 5 de la tarde: las guías de la noche del
+      // último día del mes no salían en ningún mes. Y se leen TODAS por páginas (antes solo las 300 más recientes).
+      const fin = sumarDias(hasta, 1)
+      const { data, error } = await leerTodo('las guías', (a, b) => supabase.from('shipments').select('id, tracking_number, carrier, provider, provider_cost, provider_meta, created_at, status, orders(external_ref, shipping_cost)')
+        .not('tracking_number', 'is', null).neq('status', 'cancelado').gte('created_at', `${desde}T07:00:00Z`).lt('created_at', `${fin}T07:00:00Z`).order('created_at', { ascending: false }).order('id').range(a, b))
       if (error || !Array.isArray(data)) return []
       return (data as Array<Record<string, any>>).map((s) => ({   // eslint-disable-line @typescript-eslint/no-explicit-any
         id: s.id, tracking: s.tracking_number, paqueteria: String(s.provider_meta?.paqueteria || s.provider || s.carrier || 'Otra'),
