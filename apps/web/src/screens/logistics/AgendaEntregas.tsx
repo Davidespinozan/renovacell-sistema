@@ -120,7 +120,7 @@ function Reprogramar({ pedido, actual, onListo, onCancelar, reprogramar = reprog
   return (
     <div style={{ marginTop: 10, padding: 12, border: '1px solid var(--line)', borderRadius: 12, background: 'var(--surface-2, #fafafa)', display: 'grid', gap: 10 }} data-testid={`reprogramar-${pedido.order_id}`}>
       <div className="eyebrow" style={{ margin: 0 }}>Cambiar el horario de {pedido.folio ?? 'este pedido'}</div>
-      <HorarioEntregaPicker value={h} onChange={setH} excluir={actual} cargar={cargarHorarios} compacto />
+      <HorarioEntregaPicker value={h} onChange={setH} excluir={actual} cargar={cargarHorarios} compacto central={autobusDe(pedido) != null} />
       <label style={{ fontSize: 12.5 }}>Motivo del cambio
         <input type="text" maxLength={200} value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="p. ej. el cliente pidió más tarde" style={{ marginLeft: 8, width: 'min(100%, 340px)' }} data-testid="reprogramar-motivo" />
       </label>

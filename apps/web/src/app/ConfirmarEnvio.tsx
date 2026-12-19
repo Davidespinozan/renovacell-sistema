@@ -104,7 +104,7 @@ export function ModalConfirmarEnvio({ order, onClose, onListo, programar }: {
           {!empacado && chofer && fecha && (
             <div style={{ marginTop: 10 }}>
               <div className="eyebrow" style={{ margin: '0 0 6px' }}>{entrega && esAutobusConChofer(entrega) ? 'Horario del chofer a la central' : 'Horario de entrega'}</div>
-              <HorarioEntregaPicker value={horario} onChange={setHorario} compacto desde={fecha} />
+              <HorarioEntregaPicker value={horario} onChange={setHorario} compacto desde={fecha} central={!!entrega && esAutobusConChofer(entrega)} />
             </div>
           )}
           <label className="notas-pedido-check" style={{ marginTop: 14 }}>

@@ -45,7 +45,7 @@ export function ProgramarSalida({ orderId, folio, entrega, onListo, programar = 
             {chofer && fecha && (
               <div style={{ marginTop: 10 }}>
                 <div className="eyebrow" style={{ margin: '0 0 6px' }}>{esAutobusConChofer(entrega) ? 'Horario del chofer a la central' : 'Horario de entrega'}</div>
-                <HorarioEntregaPicker value={horario} onChange={setHorario} compacto desde={fecha} />
+                <HorarioEntregaPicker value={horario} onChange={setHorario} compacto desde={fecha} central={esAutobusConChofer(entrega)} />
               </div>
             )}
             <label style={{ fontSize: 12.5, display: 'grid', gap: 4, marginTop: 10 }}>Motivo
