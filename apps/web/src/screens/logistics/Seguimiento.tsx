@@ -39,6 +39,8 @@ import { BotonDeshacerEntrega } from '../packing/DeshacerEntrega'   // DESHACER 
 import { deshacible } from '../../data/ops/deshacerEntrega'
 import { BotonCobertura } from '../../app/CoberturaCP'
 import { FiltroPaqueteria } from '../../app/FiltroPaqueteria'   // COBERTURA POR C.P. (8 dic)
+import { PERIODOS_ENTREGADOS, dentroDe, fechaEntregaDe, horaDe, porDiaDeEntrega, quienRecibio, rangoEntregados, type PeriodoEntregados } from '../../data/ops/entregados'   // ORDEN (18 dic)
+import { diasTarde, llegadaDe, porDiaDeLlegada, salidaDe } from '../../data/ops/ordenEnCamino'   // ORDEN (18 dic)
 
 interface Row {
   order: OrderWithItems
@@ -63,16 +65,13 @@ const ETIQUETA_DENTRO_CAMINO: Partial<Record<EtapaEnvio, string>> = { en_camino:
 /** Clave de orden de un renglón (texto que se ordena de menor a mayor). */
 function clavaOrden(r: Row): string {
   const salio = r.shipment?.dispatched_at ?? r.shipment?.created_at ?? r.order.created_at
-  if (r.etapa === 'entregado') { const t = r.shipment?.delivered_at ?? salio; return 'z' + String(9e15 - new Date(t).getTime()).padStart(16, '0') }
+  if (r.etapa === 'entregado') { const t = fechaEntregaDe(r.order, r.shipment); return 'z' + String(9e15 - new Date(t).getTime()).padStart(16, '0') }
   return (r.etapa === 'en_camino' ? 'b' : 'a') + salio
 }
 
-/** Grupos «Entregado el 18 dic 2026» en el orden en que vienen (lo último entregado arriba). */
-function agruparPorDiaDeEntrega(filas: Row[]): Array<{ titulo: string; filas: Row[] }> {
-  const m = new Map<string, Row[]>()
-  for (const r of filas) { const t = `Entregado el ${fmtDate(r.shipment?.delivered_at ?? r.shipment?.created_at ?? r.order.created_at)}`; const ya = m.get(t); if (ya) ya.push(r); else m.set(t, [r]) }
-  return [...m.entries()].map(([titulo, xs]) => ({ titulo, filas: xs }))
-}
+/** Cómo se lee la lista: el historial de entregados (por día de entrega) o lo que va en camino (por cuándo debe llegar). */
+type Vista = 'entregados' | 'camino' | null
+const salidaIso = (r: Row) => r.shipment?.dispatched_at ?? r.shipment?.created_at ?? r.order.created_at
 
 export function Seguimiento({ embebido = false, soloEtapas }: { embebido?: boolean; soloEtapas?: EtapaEnvio[] } = {}) {
   const { data: orders } = useAllOrders()
@@ -97,6 +96,10 @@ export function Seguimiento({ embebido = false, soloEtapas }: { embebido?: boole
   useEffect(() => (embebido ? undefined : escucharFiltro('seguimiento', (f) => { tomarFiltro('seguimiento'); if (f.startsWith('pedido:')) setSolo(f.slice(7)) })), [embebido])
   const soloEtapasClave = soloEtapas?.join(',') ?? ''
   const soloEntregados = soloEtapasClave === 'entregado'
+  const vista: Vista = embebido ? null : soloEntregados ? 'entregados' : soloEtapasClave === 'en_camino' ? 'camino' : null
+  // PERIODO DE ENTREGADOS (18 dic 2026): eran 404 en una sola lista. De entrada, los últimos 7 días; se recuerda.
+  const [periodo, setPeriodo] = useState<PeriodoEntregados>(() => { try { return (localStorage.getItem('rc_entregados_periodo') as PeriodoEntregados | null) ?? 'semana' } catch { return 'semana' } })
+  const elegirPeriodo = (p: PeriodoEntregados) => { setPeriodo(p); try { localStorage.setItem('rc_entregados_periodo', p) } catch { /* sin almacenamiento */ } }
   const etiquetaEtapa = (e: EtapaEnvio) => (soloEtapas ? ETIQUETA_DENTRO_CAMINO[e] : undefined) ?? ETIQUETA_ETAPA[e]
   // BLOQUE1 · el pedido regresó (rechazado, no estaba…): vuelve a Surtido para asignar otro chofer.
   const regresar = async (shipmentId: string, folio: string) => {
@@ -160,7 +163,9 @@ export function Seguimiento({ embebido = false, soloEtapas }: { embebido?: boole
       .sort((a, b) => Number(b.stuck) - Number(a.stuck) || clavaOrden(a).localeCompare(clavaOrden(b)))
   }, [orders, shipments, role, user, ownerByDoctor, byOrder, hoy, corte, embebido, soloEtapasClave])
   const cuenta = useMemo(() => contar(rows, medio), [rows, medio])
-  const visiblesBase = embebido ? rows : solo ? rows.filter((r) => r.order.id === solo) : rows.filter((r) => (medio === 'todos' || r.medio === medio) && (etapa === 'todas' || r.etapa === etapa))
+  const rangoE = vista === 'entregados' ? rangoEntregados(periodo, hoy) : null
+  const visiblesBase = embebido ? rows : solo ? rows.filter((r) => r.order.id === solo) : rows.filter((r) => (medio === 'todos' || r.medio === medio) && (etapa === 'todas' || r.etapa === etapa)
+    && (vista !== 'entregados' || dentroDe(fechaEntregaDe(r.order, r.shipment), rangoE)))
   // 8 dic 2026 · botones por paquetería (como Preparar): Todos · DHL · Estafeta · Chofer propio · ETN…
   const [paqFiltro, setPaqFiltro] = useState('todos')
   const rangoGrupo = (n: string) => n === 'DHL' ? 0 : n === 'Estafeta' ? 1 : n === 'Chofer propio' ? 2 : n === 'Lo recogen' ? 8 : n === 'Sin paquetería todavía' ? 9 : 3
@@ -184,12 +189,16 @@ export function Seguimiento({ embebido = false, soloEtapas }: { embebido?: boole
         <div className="seg-filtros seg-barra" data-testid="seg-filtros">
           <div className="hoy-filtros" role="group" aria-label="En qué va">
             {/* BOTONES CON LÓGICA (5 dic 2026): una sola fila de filtros. «Por dónde viaja» es un selector compacto al inicio. */}
-            <label className={'fsel' + (medio !== 'todos' ? ' on' : '')}>
+            {/* 18 dic 2026: en En camino y Entregados la paquetería ya está en los botones de abajo; este selector decía lo mismo. */}
+            {vista === 'entregados' && PERIODOS_ENTREGADOS.map((p) => (
+              <button key={p.k} type="button" className={'fchip' + (periodo === p.k ? ' on' : '')} aria-pressed={periodo === p.k} onClick={() => elegirPeriodo(p.k)} data-testid={`seg-periodo-${p.k}`}>{p.t}</button>
+            ))}
+            {!vista && <label className={'fsel' + (medio !== 'todos' ? ' on' : '')}>
               <select value={medio} onChange={(e) => setMedio(e.target.value as typeof medio)} data-testid="seg-medio" aria-label="Por dónde viaja">
                 <option value="todos">Viaja por: todos ({rows.length})</option>
                 {MEDIOS.map((m) => <option key={m} value={m}>{ETIQUETA_MEDIO[m]} ({cuenta.porMedio[m]})</option>)}
               </select>
-            </label>
+            </label>}
             {/* 4 dic 2026 (Alberto): con «Chofer local» + «Sin confirmar entrega» en 0 no veía nada y no sabía cómo quitarlo. */}
             {/* 18 dic 2026: con una sola etapa en la pestaña, «Todos» y esa etapa decían lo mismo dos veces; no se muestran. */}
             {etapasChips.length > 1 && <button type="button" className={'fchip' + (etapa === 'todas' ? ' on' : '')} aria-pressed={etapa === 'todas'} onClick={() => setEtapa('todas')} data-testid="seg-etapa-todas">Todos <b>{etapasChips.reduce((n, e) => n + (cuenta.porEtapa[e] ?? 0), 0)}</b></button>}
@@ -197,11 +206,11 @@ export function Seguimiento({ embebido = false, soloEtapas }: { embebido?: boole
               <button key={e} type="button" className={'fchip' + (etapa === e ? ' on' : '')} aria-pressed={etapa === e} onClick={() => setEtapa(etapa === e ? 'todas' : e)} data-testid={`seg-etapa-${e}`}>{etiquetaEtapa(e)} <b>{cuenta.porEtapa[e]}</b></button>
             ))}
           </div>
-          <div className="seg-barra-der"><BotonCobertura />
+          <div className="seg-barra-der">{vista !== 'entregados' && <BotonCobertura />}
           <ExportButton
           name="seguimiento-envios"
           style={{}}
-          rows={rows.map((r) => {
+          rows={(vista === 'entregados' ? visiblesBase : rows).map((r) => {
             const client = clienteDePedido(r.order)
             const method = r.shipment
               ? r.shipment.driver_id ? `Chofer propio · ${driverName(r.shipment.driver_id)}` : `${r.shipment.carrier}${r.shipment.tracking_number ? ` · guía ${r.shipment.tracking_number}` : ''}`
@@ -211,6 +220,7 @@ export function Seguimiento({ embebido = false, soloEtapas }: { embebido?: boole
               cliente: client?.name ?? '', metodo: method,
               productos: r.order.items.filter((it) => cantidadQueSale(r.order, it) > 0).map((it) => prodName[it.product_id ?? ''] ?? 'Producto').join(', '),   // 16 dic: sin lo que pasó al complemento
               estimada: r.shipment?.estimated_delivery_at ?? '',
+              entregado: r.etapa === 'entregado' ? fechaEntregaDe(r.order, r.shipment) : '', recibio: r.etapa === 'entregado' ? quienRecibio(r.order, r.shipment) ?? '' : '',
             }
           })}
           columns={[
@@ -223,6 +233,7 @@ export function Seguimiento({ embebido = false, soloEtapas }: { embebido?: boole
             { key: 'metodo', label: 'Método de envío' },
             { key: 'productos', label: 'Productos' },
             { key: 'estimada', label: 'Entrega estimada', format: (v) => (v ? fmtDate(v as string) : '') },
+            ...(vista === 'entregados' ? [{ key: 'entregado', label: 'Entregado el', format: (v: unknown) => (v ? `${fmtDate(v as string)} ${horaDe(v as string)}` : '') }, { key: 'recibio', label: 'Recibió' }] : []),
           ]}
         />
           </div>
@@ -278,6 +289,13 @@ export function Seguimiento({ embebido = false, soloEtapas }: { embebido?: boole
         <div className="op-vacio"><Vacio plano icono="truck" titulo="Sin pedidos en camino" data-testid="seguimiento-vacio" /></div>
       )}
 
+      {/* 18 dic 2026: sin nada que mostrar, la pestaña quedaba en blanco con solo los botones de arriba. */}
+      {!embebido && !solo && rows.length === 0 && (
+        <div className="op-vacio"><Vacio plano icono="truck" data-testid="seg-vacio"
+          titulo={vista === 'camino' ? 'Nada en camino' : vista === 'entregados' ? 'Todavía no hay entregas' : 'Sin envíos'}
+          pista={vista === 'camino' ? 'Aquí aparece cada paquete en cuanto sale del almacén, ordenado por el día en que debe llegar.' : undefined} /></div>
+      )}
+
       {solo && (
         <div className="sysnote" style={{ alignItems: 'center' }} data-testid="seg-solo">
           <Icon name="search" />
@@ -288,7 +306,7 @@ export function Seguimiento({ embebido = false, soloEtapas }: { embebido?: boole
         </div>
       )}
 
-      {!solo && !embebido && rows.length > 0 && visibles.length === 0 && (
+      {!solo && !embebido && rows.length > 0 && visibles.length === 0 && !(vista === 'entregados' && visiblesBase.length === 0) && (
         <div className="op-vacio"><Vacio plano icono="truck" titulo="Nada con ese filtro" data-testid="seg-filtro-vacio"
           pista={etapa !== 'todas' ? `No hay pedidos en «${etiquetaEtapa(etapa)}»${medio !== 'todos' ? ` de ${ETIQUETA_MEDIO[medio].toLowerCase()}` : ''}.` : undefined}
           accion={<button type="button" className="btn sm" onClick={() => setEtapa('todas')} data-testid="seg-ver-todos">Ver todos{medio !== 'todos' ? ` los de ${ETIQUETA_MEDIO[medio].toLowerCase()}` : ''}</button>} /></div>
@@ -299,23 +317,31 @@ export function Seguimiento({ embebido = false, soloEtapas }: { embebido?: boole
           {!solo && !embebido && visiblesBase.length > 0 && <FiltroPaqueteria items={visiblesBase} medioDe={medioFila} valor={paqFiltro} onCambio={setPaqFiltro} testid="seg-paq"
             fijos={[{ nombre: 'DHL', rango: 0 }, { nombre: 'Estafeta', rango: 1 }, { nombre: 'Chofer propio', rango: 2 }]} />}
           {/* UN SOLO AVISO (28 nov 2026): los atrasados en una línea; el detalle va en cada renglón. */}
-          {stuckCount > 0 && <span className="seg-atrasados"><Icon name="truck" /><span><b>{stuckCount} {stuckCount === 1 ? 'atrasado' : 'atrasados'}</b> · van primero en su paquetería, marcados en rojo</span></span>}
+          {stuckCount > 0 && vista !== 'camino' && <span className="seg-atrasados"><Icon name="truck" /><span><b>{stuckCount} {stuckCount === 1 ? 'atrasado' : 'atrasados'}</b> · van primero en su paquetería, marcados en rojo</span></span>}
         </div>
       )}
       {/* 8 dic 2026 · David: organizados por paquetería (DHL, Estafeta, ETN, autobús, chofer propio…). */}
       {/* ENTREGADOS POR DÍA (18 dic 2026, Alberto): el historial se lee por fecha de entrega (lo último arriba); la paquetería
           sigue en los botones de arriba. Lo demás, por paquetería. */}
-      {(solo ? [{ titulo: '', filas: visibles }] : soloEntregados ? agruparPorDiaDeEntrega(visibles) : agruparPorPaqueteria(visibles, (r) => grupoPaqueteria(r.order, r.shipment, r.medio))).map((g) => (
+      {/* EN CAMINO (18 dic 2026): por cuándo debe llegar, lo que ya debió llegar arriba y en rojo. */}
+      {(solo ? [{ titulo: '', filas: visibles, tarde: false }]
+        : vista === 'entregados' ? porDiaDeEntrega(visibles, (r) => fechaEntregaDe(r.order, r.shipment), hoy).map((g) => ({ ...g, tarde: false }))
+        : vista === 'camino' ? porDiaDeLlegada(visibles, (r) => llegadaDe(r.order, r.shipment), salidaIso, hoy)
+        : agruparPorPaqueteria(visibles, (r) => grupoPaqueteria(r.order, r.shipment, r.medio)).map((g) => ({ ...g, tarde: false }))).map((g) => (
         <React.Fragment key={g.titulo || 'solo'}>
-          {g.titulo && <div className="eyebrow" style={{ marginTop: 6, display: 'flex', alignItems: 'center', gap: 8 }} data-testid={`seg-grupo-${g.titulo}`}>{g.titulo} <span className="pill p-neu">{g.filas.length}</span></div>}
-          {g.filas.map((r) => <ShipmentRow key={r.order.id} row={r} prodName={prodName} />)}
+          {g.titulo && <div className={'eyebrow seg-grupo' + (g.tarde ? ' seg-grupo--tarde' : '')} data-testid={`seg-grupo-${g.titulo}`}>{g.titulo} <span className={'pill ' + (g.tarde ? 'p-dang' : 'p-neu')}>{g.filas.length}</span></div>}
+          {g.filas.map((r) => <ShipmentRow key={r.order.id} row={r} prodName={prodName} vista={vista} hoy={hoy} />)}
         </React.Fragment>
       ))}
+      {vista === 'entregados' && !solo && visiblesBase.length === 0 && rows.length > 0 && (
+        <div className="op-vacio"><Vacio plano icono="truck" titulo={`Nada entregado ${periodo === 'hoy' ? 'hoy' : 'en este periodo'}`} data-testid="seg-periodo-vacio"
+          accion={periodo !== 'todo' ? <button type="button" className="btn sm" onClick={() => elegirPeriodo(periodo === 'hoy' ? 'semana' : 'todo')}>{periodo === 'hoy' ? 'Ver los últimos 7 días' : 'Ver todo'}</button> : undefined} /></div>
+      )}
     </div>
   )
 }
 
-function ShipmentRow({ row, prodName }: { row: Row; prodName: Record<string, string> }) {
+function ShipmentRow({ row, prodName, vista = null, hoy }: { row: Row; prodName: Record<string, string>; vista?: Vista; hoy?: string }) {
   const { data: products } = useProducts()   // CAJAS-MEDIOS: para leer media caja en cajas
   const { order, shipment, stuck, reason, statusLabel, statusPill } = row
   const { role } = useRole()
@@ -401,18 +427,26 @@ function ShipmentRow({ row, prodName }: { row: Row; prodName: Record<string, str
       {/* RENGLÓN COMPACTO (28 nov 2026, «como Guías»): cliente arriba; folio, productos, destino y cómo va debajo. */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
         <b style={{ fontSize: 14.5 }}>{capitalizarNombre(client.name)}{client.clinic ? <span style={{ fontWeight: 400, color: 'var(--ink-3)' }}> · {client.clinic}</span> : null}</b>
-        <span className={'pill ' + statusPill}><span className="d" /> {statusLabel}</span>
-        {stuck && <span className="pill p-dang">Atrasado</span>}
-        <span style={{ marginLeft: 'auto', fontSize: 12, color: 'var(--ink-3)', whiteSpace: 'nowrap' }}>
+        {/* 18 dic 2026: dentro de En camino / Entregados la etiqueta «En camino» / «Entregado» se repetía en cada renglón. */}
+        {!vista && <span className={'pill ' + statusPill}><span className="d" /> {statusLabel}</span>}
+        {stuck && vista !== 'camino' && <span className="pill p-dang">Atrasado</span>}
+        <span style={{ marginLeft: 'auto', fontSize: 12, color: 'var(--ink-3)', whiteSpace: 'nowrap' }} data-testid="seg-cuando">
           {/* LA FECHA QUE ORDENA (18 dic 2026, Alberto): entregados dicen cuándo se entregaron; en camino, cuándo salieron. */}
-          {row.etapa === 'entregado' ? `Entregado el ${fmtDate(shipment?.delivered_at ?? shipment?.created_at ?? order.created_at)}`
+          {vista === 'entregados' ? `Entregado a las ${horaDe(fechaEntregaDe(order, shipment))}`
+            : vista === 'camino' ? (() => {
+                const s = salidaDe(shipment); const tarde = diasTarde(llegadaDe(order, shipment), hoy ?? '')
+                const base = s.dia ? `${s.esGuia ? (shipment?.driver_id ? 'Asignado el' : 'Guía del') : 'Salió el'} ${fmtDate(`${s.dia}T12:00:00`)}` : ''
+                return tarde ? <>{base}{base ? ' · ' : ''}<b style={{ color: 'var(--danger)' }}>debía llegar el {fmtDate(`${llegadaDe(order, shipment)}T12:00:00`)} · {tarde} {tarde === 1 ? 'día' : 'días'} tarde</b></> : base
+              })()
+            : row.etapa === 'entregado' ? `Entregado el ${fmtDate(fechaEntregaDe(order, shipment))}`
             : row.etapa === 'en_camino' && shipment ? `Salió el ${fmtDate(shipment.dispatched_at ?? shipment.created_at)}${shipment.estimated_delivery_at ? ` · llega aprox. ${fmtDate(shipment.estimated_delivery_at)}` : ''}`
             : shipment?.estimated_delivery_at ? `Llega aprox. ${fmtDate(shipment.estimated_delivery_at)}` : `Pedido el ${fmtDate(order.created_at)}`}
         </span>
         {/* 15 dic 2026 (David: «demasiado alargado»): los botones arriba a la derecha, no en un renglón aparte. */}
         {tieneGuia && shipment?.status !== 'delivered' && <button className="btn ghost sm" type="button" onClick={actualizarRastreo} disabled={consultando} data-testid="rastreo-actualizar" title="Consultar ahora a la paquetería"><Icon name="clock" /> {consultando ? 'Consultando…' : 'Actualizar rastreo'}</button>}
         {cierreEnLinea && botonCierre}
-        {deshacible(order, role) && <span title="¿Lo marcaste entregado por error?" data-testid="seg-deshacer"><BotonDeshacerEntrega orderId={order.id} folio={order.external_ref ?? 'Pedido'} /></span>}
+        {/* 18 dic 2026: el servidor solo deshace entregas de los últimos 7 días; en las más viejas el botón solo daba error. */}
+        {deshacible(order, role) && Date.now() - new Date(fechaEntregaDe(order, shipment)).getTime() < 7 * 864e5 && <span title="¿Lo marcaste entregado por error?" data-testid="seg-deshacer"><BotonDeshacerEntrega orderId={order.id} folio={order.external_ref ?? 'Pedido'} /></span>}
       </div>
       <div style={{ fontSize: 12.5, color: 'var(--ink-3)', marginTop: 3, display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'baseline' }}>
         <span className="mono">{order.external_ref}</span>
@@ -428,10 +462,12 @@ function ShipmentRow({ row, prodName }: { row: Row; prodName: Record<string, str
           ) : <> · <button className="rc-link" type="button" onClick={() => setCambiando(true)} data-testid="fila-cambiar-chofer">Cambiar</button></>)}
         </span>
         {row.etapa === 'por_preparar' && row.salida && !stuck && <span data-testid="seg-salida">· {row.salida}</span>}
+        {vista === 'entregados' && quienRecibio(order, shipment) && <span data-testid="seg-recibio">· {recoge ? 'Lo recogió' : 'Recibió'} {quienRecibio(order, shipment)}</span>}
+        {vista === 'entregados' && tienePrueba && <button type="button" className="rc-link" onClick={abrirPrueba} data-testid="seg-prueba">ver prueba</button>}
         <button type="button" className="rc-link" onClick={() => setVerDetalle((v) => !v)} data-testid="seg-ver-detalle">{verDetalle ? 'ocultar detalle' : 'ver detalle'}</button>
-        {tieneGuia && <span className="seg-sep" aria-hidden>|</span>}
+        {tieneGuia && (rastreo || consultando) && <span className="seg-sep" aria-hidden>|</span>}
         {tieneGuia && <RastreoEnvio enLinea rastreo={rastreo} cargando={consultando} />}
-        {stuck && !(tieneGuia && rastreo?.retraso) && <span style={{ color: 'var(--danger)', fontWeight: 600 }} data-testid="seg-motivo">· {reason}</span>}
+        {stuck && vista !== 'camino' && !(tieneGuia && rastreo?.retraso) && <span style={{ color: 'var(--danger)', fontWeight: 600 }} data-testid="seg-motivo">· {reason}</span>}
       </div>
       {verDetalle && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))', gap: 10, fontSize: 12.5, marginTop: 8, paddingTop: 8, borderTop: '1px solid var(--line)' }}>
@@ -449,7 +485,7 @@ function ShipmentRow({ row, prodName }: { row: Row; prodName: Record<string, str
         </div>
       )}
 
-      {(puedeEntregarRecoge || (recoge && recogioYa)) && (
+      {(puedeEntregarRecoge || (recoge && recogioYa && vista !== 'entregados')) && (
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--line)' }} data-testid="recoge-cierre">
           {recogioYa && <span style={{ fontSize: 12, color: 'var(--ink-3)' }}>Recogió: {recogioYa}</span>}
           {puedeEntregarRecoge && (recogeAbierto ? (
@@ -466,7 +502,7 @@ function ShipmentRow({ row, prodName }: { row: Row; prodName: Record<string, str
         </div>
       )}
 
-      {(tienePrueba || (puedeCerrarPaqueteria && !cierreEnLinea)) && (
+      {((tienePrueba && vista !== 'entregados') || (puedeCerrarPaqueteria && !cierreEnLinea)) && (
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--line)' }}>
           {tienePrueba && (
             <button className="btn ghost sm" type="button" onClick={abrirPrueba}><Icon name="image" /> Ver prueba de entrega</button>
