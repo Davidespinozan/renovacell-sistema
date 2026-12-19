@@ -195,7 +195,7 @@ export function Entradas() {
                       {prod && <div style={{ fontSize: 11, color: 'var(--ink-3)', marginTop: 2 }}>{prod.name}</div>}
                     </td>
                     <td data-label="Qué pasó"><span className={'pill ' + (m.reason === 'entrada' ? 'p-ok' : 'p-neu')}>{reasonLabel(m.reason)}</span></td>
-                    <td data-label="Referencia" className="ref-mov">{m.reference || '—'}</td>   {/* 15 dic (David): el texto largo se parte en renglones, no se sale */}
+                    {/* 15 dic (David): el texto largo se parte en renglones, no se sale */}<td data-label="Referencia" className="ref-mov">{m.reference || '—'}</td>
                     <td data-label="Cambio" className="mono" style={{ color: pos ? 'var(--green-deep)' : 'var(--danger)' }}>{esMediaCaja(prod) ? `${pos ? '+' : '-'}${cantidadVista(prod, Math.abs(m.change))}` : `${pos ? '+' : ''}${m.change} ${Math.abs(m.change) === 1 ? 'pza' : 'pzas'}`}</td>
                   </tr>
                 )

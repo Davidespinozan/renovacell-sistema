@@ -16,7 +16,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useRole } from '../../auth/RoleContext'
 import { getNav, getRole, pantallasAlcanzables, type RoleKey } from '../../app/roles'
 import { useBandeja, ListaTareas, porUrgencia, type Task } from '../Bandeja'
-import { HoyAlmacen } from '../warehouse/HoyAlmacen'
+import { TableroAlmacen, KpisAlmacen, useKpisAlmacen } from '../warehouse/TableroAlmacen'   // 18 dic 2026: Inicio = tablero; la fila, en Pedidos → Hoy
 import { Seguimiento } from '../logistics/Seguimiento'
 import { useAtencionComercial, fuenteComercial, recargarAtencion } from '../../data/store/atencionStore'
 import { activasVendedor, intervencionDireccion, lineasSolicitud, solicitudesVendedor, ETIQUETA_ATENCION, tonoAtencion, estadoDe, TEXTO_HORARIO_PENDIENTE } from '../../data/ops/atencionComercial'
@@ -561,6 +561,7 @@ export function HomeDireccion() {
 export function HomeAlmacen({ etiqueta = 'Almacén y empaque' }: { etiqueta?: string } = {}) {
   const { user, setScreen } = useRole()
   const { tareas, fuentes } = useBandeja()
+  const kpis = useKpisAlmacen()
   const resto = tareas.filter((t) => !['surtir', 'empacar', 'caduc'].includes(t.id))   // esos ya están arriba (casos con botón y tarjeta «Por caducar»)
   const atajos = useAccesos([
     { key: 'entradas', label: 'Recibir mercancía', icon: 'download' },
@@ -571,10 +572,10 @@ export function HomeAlmacen({ etiqueta = 'Almacén y empaque' }: { etiqueta?: st
     <div className="rh rh--almacen" data-testid="home-almacen">
       {fuentes}
       {/* 15 dic 2026 (David): franja verde con las tarjetas de números en la misma línea que el saludo. */}
-      <HoyAlmacen encabezado={(kpis) => (
-        <Bienvenida nombre={user?.name ?? ''} avatarUrl={user?.avatarUrl} titulo={saludo(user?.name)} etiqueta={etiqueta} panel lado={kpis}
-          detalle="Lo de hoy, en una sola pantalla." />
-      )} />
+      {/* TABLERO (18 dic 2026, Alberto: «mi Inicio y el de Pedidos ES LO MISMO»). La fila de trabajo pasó a Pedidos → Hoy. */}
+      <Bienvenida nombre={user?.name ?? ''} avatarUrl={user?.avatarUrl} titulo={saludo(user?.name)} etiqueta={etiqueta} panel lado={<KpisAlmacen k={kpis} />}
+        detalle="Cómo va el almacén, en números." />
+      <TableroAlmacen k={kpis} />
       {resto.length > 0 && (
         <Seccion titulo="Otros pendientes" nivel="continuar" conteo={resto.reduce((s, t) => s + t.count, 0)} id="otros">
           <div className="grid" style={{ gap: 10 }}><ListaTareas tareas={resto} onGo={setScreen} /></div>

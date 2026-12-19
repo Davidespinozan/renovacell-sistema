@@ -44,7 +44,7 @@ import { NOMBRE_PAQUETERIA, esAutobusConChofer, fechasDelPedido, medioDePreparar
 import { envioDeChofer } from '../../data/ops/autobusCentral'   // AUTOBÚS CON HORARIO · el chofer lo lleva a la central
 import { useCorteEntrega } from '../../data/hooks/useCorteEntrega'
 import { sinServiciosExcluidos } from '../../../../../supabase/functions/_shared/cotizarEnvio'   // PAQ-SIMPLE · la MISMA lista de servicios prohibidos que el servidor
-import { estaDetenido, useNotasAbiertas } from '../../data/ops/notasPedido'
+import { ocultoEnAlmacen, useNotasAbiertas } from '../../data/ops/notasPedido'
 import { leerGuiaPdf, nombreEnGuia, type GuiaLeida } from '../../lib/leerGuiaPdf'   // 4 dic · subir la guía en PDF y que la detecte
 import { imprimirPdf } from '../../lib/imprimirPdf'   // 7 dic · al subirla sale para imprimir
 import { AnularGuia, CORREGIR_GUIA_EMPACADO } from './Guias'
@@ -180,7 +180,7 @@ export function Cola() {
   }, [products])
 
   // ENVÍOS EXTRA · también se queda el pedido cuyo principal ya salió pero tiene envíos extra sin guía
-  const queue = ordenarPorSalida(orders.filter((o) => !estaDetenido(notasPD[o.id], o.status) && (o.status === 'packed' || (o.status === 'shipped' && extrasSinGuia(o, shipments).length > 0))))   // DETENIDOS (18 dic): no se muestran   // ENT-3 · primero lo que debe salir antes
+  const queue = ordenarPorSalida(orders.filter((o) => !ocultoEnAlmacen(notasPD[o.id], o.status) && (o.status === 'packed' || (o.status === 'shipped' && extrasSinGuia(o, shipments).length > 0))))   // DETENIDOS (18 dic): no se muestran   // ENT-3 · primero lo que debe salir antes
   const [extraActivo, setExtraActivo] = useState<{ order: OrderWithItems; extra: EnvioExtra } | null>(null)
   // 8 dic 2026 · mismo filtro por paquetería que Preparar (David: «en donde aplique pon así también»).
   const [medioFiltro, setMedioFiltro] = useState('todos')

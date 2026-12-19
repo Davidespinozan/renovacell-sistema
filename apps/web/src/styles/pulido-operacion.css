@@ -429,3 +429,48 @@
 .inv-row-aviso.p-dang{color:var(--danger)}
 .inv-row-aviso.p-neu{color:var(--ink-2)}
 .inv-row-tot--cero b{color:var(--danger)}
+
+/* FILA DE HOY ARMÓNICA (18 dic 2026, Alberto: «no se pueden contraer esos… tiene que quedar visualmente armónico»).
+   Región común: cada grupo es un recuadro que se pliega desde su encabezado (todo el encabezado es el botón).
+   Continuidad: en todos los renglones la píldora del paso cae en la misma columna, arriba a la derecha, y debajo de ella
+   la hora y la nota; el texto de la izquierda nunca compite con píldoras sueltas de distinto ancho. */
+.hoy-grupo--plegable{padding:0;gap:0}
+.hoy-grupo-alternar{display:flex;align-items:center;gap:8px;flex:1;min-width:0;min-height:44px;padding:8px 14px;background:none;border:0;font:inherit;color:inherit;text-align:left;cursor:pointer}
+.hoy-grupo-alternar:hover{background:var(--cp-slate-50)}
+.hoy-grupo-alternar:focus-visible{outline:2px solid var(--green);outline-offset:-2px}
+.hoy-grupo-t{display:flex;align-items:center;gap:8px;min-width:0;font:inherit;color:inherit}
+.md-bloque > .hoy-grupo--plegable:first-child .hoy-grupo-t span{font-weight:500;color:var(--ds-muted)}
+.hoy-grupo-res{margin-left:auto;font-weight:500;color:var(--ds-muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.hoy-grupo-ch{display:grid;place-items:center;margin-left:auto;flex:none;color:var(--ds-muted);transition:transform .15s}
+.hoy-grupo-res + .hoy-grupo-ch{margin-left:10px}
+.hoy-grupo-alternar[aria-expanded="true"] .hoy-grupo-ch{transform:rotate(90deg)}
+.hoy-grupo--plegable .hoy-lote{margin:0 10px 0 0}
+.md-bloque--cerrado > .hoy-grupo--plegable:first-child{border-bottom:0}
+.hoy-renglon{align-items:flex-start}
+.hoy-renglon .taskrow-tx{flex:1;min-width:0}
+.hoy-renglon .taskrow-d{line-height:1.4}
+.hoy-renglon-lado{display:flex;flex-direction:column;align-items:flex-end;gap:5px;flex:none;max-width:45%;text-align:right}
+.hoy-renglon-lado .pill{white-space:nowrap}
+.hoy-renglon-meta{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:6px}
+.hoy-renglon-hora{font-size:12.5px;font-weight:600;color:var(--ds-text-2);font-variant-numeric:tabular-nums;white-space:nowrap}
+.hoy-grupo .hoy-grupo-t{font-weight:inherit;color:inherit}
+.hoy-grupo .hoy-grupo-t svg{color:inherit}
+.hoy-grupo .hoy-grupo-t > span{font-weight:500;color:var(--ds-muted)}
+
+/* ── LA FILA DE HOY · días cerrados juntos (18 dic 2026, Alberto: «se mira muy feo así») ─────────────────────────────
+   Región común: los días cerrados que van seguidos comparten un recuadro; cada uno es un renglón con su hora, quiénes
+   van y cuántas cajas. Similitud: el mismo chevron y la misma columna de cajas que el encabezado de un día abierto. */
+.hoy-cerrados{padding:0}
+.hoy-cerrado{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:10px 14px;background:var(--card);border:0;border-top:1px solid var(--line);font:inherit;color:inherit;text-align:left;cursor:pointer}
+.hoy-cerrado:first-child{border-top:0}
+.hoy-cerrado:hover{background:var(--cp-slate-50)}
+.hoy-cerrado:focus-visible{outline:2px solid var(--green);outline-offset:-2px}
+.hoy-cerrado-cab{display:flex;flex-direction:column;gap:3px;flex:1;min-width:0}
+.hoy-cerrado .hoy-grupo-t{color:var(--green-deep);font-size:13px;font-weight:700}
+.hoy-cerrado .hoy-grupo-t svg{width:15px;height:15px;flex:none;color:var(--green-deep)}
+.hoy-cerrado .hoy-grupo-t > span{font-weight:500;color:var(--ds-muted)}
+.hoy-cerrado-quienes{padding-left:23px;font-size:12.5px;color:var(--ds-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hoy-cerrado .hoy-grupo-res{margin-left:auto;font-size:12.5px}
+.hoy-cerrado .hoy-grupo-ch{margin-left:10px}
+.hoy-quitar-filtro{display:inline-flex;align-items:center;gap:6px}
+.hoy-quitar-filtro svg{width:13px;height:13px}

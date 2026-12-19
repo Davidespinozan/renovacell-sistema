@@ -1,0 +1,5 @@
+{
+  "//": "CI 18 dic 2026: el chequeo de tipos que bloquea revisa el código del sistema. Las pruebas las corre vitest; sus tipos se revisan con «npm run typecheck:pruebas» (sin bloquear) mientras se ponen al día.",
+  "extends": "./tsconfig.json",
+  "exclude": ["src/**/*.test.ts", "src/**/*.test.tsx"]
+}

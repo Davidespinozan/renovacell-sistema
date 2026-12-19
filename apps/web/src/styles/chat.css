@@ -970,8 +970,12 @@ body:has(.overlay) .top .ae-lanzador,body:has(.sheet-wrap) .top .ae-lanzador,bod
 .cf-panel{right:16px}
 .ae-panel{top:76px;bottom:16px;height:auto;max-height:620px}
 .cf-panel{top:76px;bottom:16px;height:auto;max-height:700px}
+/* La barra de abajo aparece desde 900 px (David, e790b021): las ventanas terminan arriba de ella. */
+@media (max-width:900px){
+  .ae-panel,.cf-panel{bottom:calc(76px + env(safe-area-inset-bottom,0px));height:auto;max-height:none}
+}
 @media (max-width:760px){
   .ae-aviso{top:70px;right:12px;bottom:auto}
-  .ae-panel,.cf-panel{top:70px;bottom:calc(76px + env(safe-area-inset-bottom,0px));height:auto;max-height:none}
+  .ae-panel,.cf-panel{top:70px}
 }
 .top .cf-lanzador.on,.top .ae-lanzador.on{border-color:var(--green) !important;box-shadow:0 0 0 2px var(--green-soft) inset}

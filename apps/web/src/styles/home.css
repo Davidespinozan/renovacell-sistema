@@ -487,3 +487,62 @@ div.pd-kpi{cursor:default}div.pd-kpi:hover{transform:none;border-color:var(--lin
    y la etiqueta de arriba sube a 11 px. */
 .rh-hello-ladocol .pd-kpi-p{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.25;overflow:hidden;text-overflow:clip}
 .rh-hello-ladocol .pd-kpi-t{font-size:11px}
+
+/* ── TABLERO DE ALMACÉN (18 dic 2026, Alberto) ───────────────────────────────────────────────────────────────────────
+   Similitud: todas las tarjetas con el mismo esqueleto (título + enlace, cifra o barras, pie). Prägnanz: la cifra manda.
+   Región común: un tema por tarjeta. Proximidad: el periodo vive junto a «Envíos», lo único que cambia con él. */
+.tablero{display:grid;gap:16px;min-width:0}
+.tablero-cab{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.tablero-t{margin:0;font-size:15px;font-weight:700;color:var(--ink)}
+.tablero-periodo{display:flex}
+.tablero-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+@media (max-width:900px){.tablero-grid{grid-template-columns:minmax(0,1fr)}}
+.tab-card{display:flex;flex-direction:column;gap:14px;padding:18px 20px;min-width:0}
+.tab-card-h{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.tab-card-h h4{margin:0;font-size:13.5px;font-weight:700;color:var(--ink)}
+.tab-sub{font-size:12.5px;color:var(--ds-muted)}
+.tab-ver{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:2px;min-height:32px;font-size:12.5px;font-weight:600;color:var(--green-deep);border-radius:8px;padding:0 4px}
+.tab-ver svg{width:14px;height:14px}
+.tab-ver:hover{text-decoration:underline}
+.tab-ver:focus-visible{outline:2px solid var(--green-deep);outline-offset:2px}
+.tab-cifras{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.tab-cifras > div{display:flex;flex-direction:column;gap:2px;min-width:0}
+.tab-cifras b{font-size:30px;line-height:1.1;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums}
+.tab-cifras span{font-size:12.5px;color:var(--ds-muted)}
+.tab-pie{font-size:12.5px;color:var(--ds-muted);margin-top:auto}
+.tab-aviso{color:var(--ds-warning)}
+.tab-vacio{font-size:13px;color:var(--ds-muted);padding:6px 0}
+.tab-barras,.tab-bajos{display:grid;gap:10px}
+.tab-barra,.tab-bajo{display:grid;grid-template-columns:minmax(0,9.5em) minmax(0,1fr) auto;align-items:center;gap:12px;font-size:13px}
+.tab-bajo{grid-template-columns:minmax(0,16em) minmax(0,1fr) auto}
+.tab-barra-n,.tab-bajo-n{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink)}
+.tab-barra-pista{display:block;height:10px;border-radius:999px;background:var(--cp-slate-100);overflow:hidden}
+.tab-barra-pista > span{display:block;height:100%;border-radius:999px;background:var(--green);min-width:4px}
+.tab-barra-pista--aviso > span{background:var(--warn)}
+.tab-barra-v,.tab-bajo-v{font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--ink);font-weight:600}
+.tab-barra-v small,.tab-bajo-v{font-weight:500;color:var(--ds-muted)}
+.tab-bajo-v b{color:var(--ink);font-weight:700}
+.tab-bajo-v b.tab-cero{color:var(--danger)}
+.tab-dinero{display:grid;gap:8px}
+.tab-dinero > div{display:flex;justify-content:space-between;gap:12px;font-size:13px;color:var(--ds-muted)}
+.tab-dinero b{color:var(--ink);font-variant-numeric:tabular-nums;font-weight:600}
+.tab-dinero-total{padding-top:10px;border-top:1px solid var(--line);font-weight:600}
+.tab-dinero-total span{color:var(--ink)}
+.tab-dinero-total b{font-size:20px;color:var(--green-deep)}
+.tab-dinero-total.tab-neg b{color:var(--danger)}
+.tab-dias{display:flex;flex-wrap:wrap;gap:10px}
+.tab-dia{all:unset;cursor:pointer;box-sizing:border-box;display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:84px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+.tab-dia:hover{border-color:var(--green-soft)}
+.tab-dia:focus-visible{outline:2px solid var(--green-deep);outline-offset:2px}
+.tab-dia b{font-size:22px;line-height:1.1;color:var(--ink);font-variant-numeric:tabular-nums}
+.tab-dia span{font-size:12.5px;color:var(--ds-muted)}
+.tab-dia--atrasado{border-color:var(--danger)}
+.tab-dia--atrasado b,.tab-dia--atrasado span{color:var(--danger)}
+@media (max-width:560px){
+  .tab-card{padding:16px}
+  .tab-cifras b{font-size:24px}
+  .tab-barra{grid-template-columns:minmax(0,7em) minmax(0,1fr) auto;gap:8px}
+  .tab-bajo{grid-template-columns:minmax(0,1fr) auto}
+  .tab-bajo .tab-barra-pista{display:none}
+}
+.tab-barra-pista--aviso > span{min-width:0}

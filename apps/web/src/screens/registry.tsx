@@ -3,7 +3,6 @@
 // renderiza si el flag está activo. El resto son módulos por rol (hoy Placeholder).
 import type { SeccionConfig } from './admin/Configuracion'
 import { ConfiguracionInicio } from './admin/ConfiguracionInicio'   // TODA LA CONFIGURACIÓN (15 dic 2026)
-import { ETAPAS_PEDIDOS } from '../app/roles'   // ETAPAS de Pedidos (1 dic 2026)
 import type { EtapaEnvio } from '../data/ops/seguimientoVista'
 import { Proveedores } from './admin/Proveedores'
 import { Carteras } from './admin/Carteras'
@@ -62,7 +61,8 @@ const Cola = lazyPantalla(() => import('./packing/Cola').then((m) => m.Cola))
 const Guias = lazyPantalla(() => import('./packing/Guias').then((m) => m.Guias))
 const Seguimiento = lazyPantalla(() => import('./logistics/Seguimiento').then((m) => m.Seguimiento))
 // Pedidos → En camino: solo lo que ya salió (Alberto, 2 dic 2026).
-const SOLO_YA_SALIO: EtapaEnvio[] = ['en_camino', 'entregado']
+// 18 dic 2026 (Alberto: «tampoco tiene orden»): en «En camino» solo lo que va en camino; lo entregado vive en «Entregados».
+const SOLO_YA_SALIO: EtapaEnvio[] = ['en_camino']
 const SOLO_ENTREGADOS: EtapaEnvio[] = ['entregado']
 const Despacho = lazyPantalla(() => import('./logistics/Despacho').then((m) => m.Despacho))
 const MisEntregas = lazyPantalla(() => import('./driver/MisEntregas').then((m) => m.MisEntregas))
@@ -226,32 +226,31 @@ export const SCREENS: Record<string, () => React.ReactNode> = {
   g_catsitio: () => <Pestanas grupo="g_catsitio" pestanas={[{ key: 'av_catalogo', label: 'Catálogo', render: () => <CatalogoAdmin /> }, { key: 'av_sitio', label: 'Sitio web', render: () => <SitioWeb /> }]} />,
   g_eventos: () => <Pestanas grupo="g_eventos" pestanas={[{ key: 'eventos', label: 'Eventos', render: () => <Eventos /> }, { key: 'caja', label: 'Punto de venta', render: () => <Caja /> }, { key: 'vev', label: 'Ventas desde custodia', render: () => <VentasEvento /> }]} />,
   g_inv_aux: () => <Pestanas grupo="g_inv_aux" pestanas={[{ key: 'stock', label: 'Existencias', render: () => <Existencias /> }, { key: 'caduc', label: 'Por caducar', render: () => <Caducidades /> }]} />,
-  // ETAPAS (1 dic 2026, dueño aprobó del PDF «Una interfaz más directa por rol»): Pedidos por etapa del recorrido. Ninguna
-  // pantalla se quita: Guías, Despacho, Horarios y Costos viven dentro de «Por enviar»; Seguimiento y Choferes en ruta
-  // dentro de «En camino». Los avisos que apuntan a esas claves abren su etapa con la pantalla elegida.
+  // UN SOLO NIVEL (18 dic 2026, Alberto: «las pestañas están confusas, los horarios están ocultos, no es claro para seguir
+  // los paquetes»). Antes «Por enviar» y «En camino» escondían una segunda fila (Pedidos listos, Guías, Despacho, Horarios,
+  // Costos; Seguimiento, Choferes en ruta). Ahora las pestañas siguen el viaje del paquete, cada una con su número:
+  // Preparar → Por enviar → Despacho → En camino → Para recoger → Entregados, más Horarios a la vista; lo de consulta
+  // (Guías, Choferes en ruta, Costos de envío) en «Más». Las claves de siempre siguen abriendo su pestaña.
   g_pedidos_aux: () => <Pestanas grupo="g_pedidos_aux" pestanas={[
+    { key: 'alm_hoy', label: 'Hoy', render: () => <HoyAlmacen /> },   // 18 dic 2026: lo que antes era el Inicio
     { key: 'surtido', label: 'Preparar', render: () => <Surtido /> },
-    { key: 'etapa_enviar', label: ETAPAS_PEDIDOS.etapa_enviar, hijos: [
-      { key: 'cola', label: 'Pedidos listos', render: () => <Cola /> },
-      { key: 'despacho', label: 'Despacho', render: () => <Despacho /> },
-      { key: 'agenda_entregas', label: 'Horarios', render: () => <AgendaEntregas sinTitulo /> }] },
+    { key: 'cola', label: 'Por enviar', render: () => <Cola /> },
+    { key: 'despacho', label: 'Despacho', render: () => <Despacho /> },
     { key: 'para_recoger', label: 'Para recoger', render: () => <ParaRecoger /> },
-    { key: 'entregados', label: 'Entregados', render: () => <Seguimiento soloEtapas={SOLO_ENTREGADOS} /> }]} />,   // Auxiliar: mismas etapas que Alberto (+ historial de entregados, 10 dic)
-  g_pedidos: () => <Pestanas grupo="g_pedidos" pestanas={[
-    { key: 'surtido', label: 'Preparar', render: () => <Surtido /> },
-    { key: 'etapa_enviar', label: ETAPAS_PEDIDOS.etapa_enviar, hijos: [
-      { key: 'cola', label: 'Pedidos listos', render: () => <Cola /> },
-      { key: 'guia', label: 'Guías', render: () => <Guias /> },
-      { key: 'despacho', label: 'Despacho', render: () => <Despacho /> },
-      { key: 'agenda_entregas', label: 'Horarios', render: () => <AgendaEntregas sinTitulo /> },
-      { key: 'costos_envio', label: 'Costos de envío', render: () => <CostosEnvio /> }] },
-    { key: 'etapa_camino', label: ETAPAS_PEDIDOS.etapa_camino, hijos: [
-      { key: 'seguimiento', label: 'Seguimiento', render: () => <Seguimiento soloEtapas={SOLO_YA_SALIO} /> },
-      { key: 'mapa_choferes', label: 'Choferes en ruta', render: () => <MapaChoferes /> }] },
-    // HISTORIAL (10 dic 2026, David: «¿por qué en Almacén no aparece un historial de todos los envíos ya entregados?»).
-    // Existía, pero escondido en En camino → Seguimiento → Entregados; ahora es su propia etapa.
     { key: 'entregados', label: 'Entregados', render: () => <Seguimiento soloEtapas={SOLO_ENTREGADOS} /> },
-    { key: 'para_recoger', label: 'Para recoger', render: () => <ParaRecoger /> }]} />,
+    { key: 'agenda_entregas', label: 'Horarios', render: () => <AgendaEntregas sinTitulo /> }]} />,
+  g_pedidos: () => <Pestanas grupo="g_pedidos" pestanas={[
+    { key: 'alm_hoy', label: 'Hoy', render: () => <HoyAlmacen /> },   // 18 dic 2026: lo que antes era el Inicio (tarjetas + la fila de hoy)
+    { key: 'surtido', label: 'Preparar', render: () => <Surtido /> },
+    { key: 'cola', label: 'Por enviar', render: () => <Cola /> },
+    { key: 'despacho', label: 'Despacho', render: () => <Despacho /> },
+    { key: 'seguimiento', label: 'En camino', render: () => <Seguimiento soloEtapas={SOLO_YA_SALIO} /> },
+    { key: 'para_recoger', label: 'Para recoger', render: () => <ParaRecoger /> },
+    { key: 'entregados', label: 'Entregados', render: () => <Seguimiento soloEtapas={SOLO_ENTREGADOS} /> },
+    { key: 'agenda_entregas', label: 'Horarios', render: () => <AgendaEntregas sinTitulo /> },
+    { key: 'guia', label: 'Guías', mas: true, render: () => <Guias /> },
+    { key: 'mapa_choferes', label: 'Choferes en ruta', mas: true, render: () => <MapaChoferes /> },
+    { key: 'costos_envio', label: 'Costos de envío', mas: true, render: () => <CostosEnvio /> }]} />,
   g_envios: () => <Pestanas grupo="g_envios" pestanas={[{ key: 'seguimiento', label: 'Seguimiento', render: () => <Seguimiento /> }, { key: 'surtido', label: 'Preparar', render: () => <Surtido /> }, { key: 'cola', label: 'Por enviar', render: () => <Cola /> }, { key: 'guia', mas: true, label: 'Guías', render: () => <Guias /> }, { key: 'despacho', label: 'Despacho', render: () => <Despacho /> }, { key: 'para_recoger', mas: true, label: 'Para recoger', render: () => <ParaRecoger /> }, { key: 'mapa_choferes', mas: true, label: 'Choferes en ruta', render: () => <MapaChoferes /> }, { key: 'agenda_entregas', label: 'Horarios de entrega', render: () => <AgendaEntregas sinTitulo /> }, { key: 'horarios_libres', mas: true, label: 'Horarios libres', render: () => <HorariosLibres /> }, { key: 'costos_envio', mas: true, label: 'Costos de envío', render: () => <CostosEnvio /> }]} />,
   g_diseno: () => <Pestanas grupo="g_diseno" pestanas={[{ key: 'dis_solicitudes', label: 'Solicitudes de recurso', render: () => <Solicitudes /> }, { key: 'dis_calendario', label: 'Calendario', render: () => <Calendario /> }]} />,   // MENÚ SIN DUPLICADOS (26 nov 2026) · Diseño de Dirección en una entrada
   g_finanzas: () => <Pestanas grupo="g_finanzas" pestanas={[{ key: 'av_finanzas', label: 'Finanzas', render: () => <Finanzas /> }, { key: 'av_cierre', label: 'Cierre de caja', render: () => <CierreCaja /> }]} />,

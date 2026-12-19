@@ -54,6 +54,7 @@ export const reloadReturns = (): Promise<void> => live.reload()
 // Reingresos de cancelación esperando confirmación física de Almacén.
 export const pendingReingresos = (list: StockReturn[]): StockReturn[] =>
   list.filter((r) => r.origin === 'cancelacion' && r.lines.some((l) => l.inspection === null))
+    .sort((a, b) => a.created_at.localeCompare(b.created_at))   // ORDEN CLARO (18 dic 2026): la que lleva más tiempo esperando, primero
 // Renglones inspeccionados esperando que Dirección decida el destino.
 export const pendingDisposicion = (list: StockReturn[]): { ret: StockReturn; line: StockReturnLine }[] =>
   list.flatMap((ret) => ret.lines.filter((l) => l.inspection !== null && l.disposition === null).map((line) => ({ ret, line })))

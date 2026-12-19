@@ -60,6 +60,20 @@ interface Row {
 // SOLO LO QUE YA SALIÓ (2 dic 2026, Alberto: «hay una pestaña En camino adentro de otra que se llama En camino»).
 // Dentro de Pedidos → En camino, Seguimiento solo muestra lo que ya salió y abre en «Sin confirmar entrega».
 const ETIQUETA_DENTRO_CAMINO: Partial<Record<EtapaEnvio, string>> = { en_camino: 'Sin confirmar entrega', entregado: 'Entregados' }
+/** Clave de orden de un renglón (texto que se ordena de menor a mayor). */
+function clavaOrden(r: Row): string {
+  const salio = r.shipment?.dispatched_at ?? r.shipment?.created_at ?? r.order.created_at
+  if (r.etapa === 'entregado') { const t = r.shipment?.delivered_at ?? salio; return 'z' + String(9e15 - new Date(t).getTime()).padStart(16, '0') }
+  return (r.etapa === 'en_camino' ? 'b' : 'a') + salio
+}
+
+/** Grupos «Entregado el 18 dic 2026» en el orden en que vienen (lo último entregado arriba). */
+function agruparPorDiaDeEntrega(filas: Row[]): Array<{ titulo: string; filas: Row[] }> {
+  const m = new Map<string, Row[]>()
+  for (const r of filas) { const t = `Entregado el ${fmtDate(r.shipment?.delivered_at ?? r.shipment?.created_at ?? r.order.created_at)}`; const ya = m.get(t); if (ya) ya.push(r); else m.set(t, [r]) }
+  return [...m.entries()].map(([titulo, xs]) => ({ titulo, filas: xs }))
+}
+
 export function Seguimiento({ embebido = false, soloEtapas }: { embebido?: boolean; soloEtapas?: EtapaEnvio[] } = {}) {
   const { data: orders } = useAllOrders()
   const { data: shipments, resolveIncident, regresarAlAlmacen, cambiarChofer } = useShipments()
@@ -82,6 +96,7 @@ export function Seguimiento({ embebido = false, soloEtapas }: { embebido?: boole
   const [solo, setSolo] = useState<string | null>(() => { if (embebido) return null; const f = tomarFiltro('seguimiento'); return f?.startsWith('pedido:') ? f.slice(7) : null })
   useEffect(() => (embebido ? undefined : escucharFiltro('seguimiento', (f) => { tomarFiltro('seguimiento'); if (f.startsWith('pedido:')) setSolo(f.slice(7)) })), [embebido])
   const soloEtapasClave = soloEtapas?.join(',') ?? ''
+  const soloEntregados = soloEtapasClave === 'entregado'
   const etiquetaEtapa = (e: EtapaEnvio) => (soloEtapas ? ETIQUETA_DENTRO_CAMINO[e] : undefined) ?? ETIQUETA_ETAPA[e]
   // BLOQUE1 · el pedido regresó (rechazado, no estaba…): vuelve a Surtido para asignar otro chofer.
   const regresar = async (shipmentId: string, folio: string) => {
@@ -127,7 +142,8 @@ export function Seguimiento({ embebido = false, soloEtapas }: { embebido?: boole
     const enCurso = inFlight
       .map((o): Row => {
         const shipment = envioVigente(shipments, o.id)
-        const base = { order: o, shipment, medio: medioDe(o, shipment), etapa: etapaDe(o) }
+        // 18 dic 2026 (Alberto): si su guía ya dice «entregado» va con los entregados aunque el pedido no se haya cerrado.
+        const base = { order: o, shipment, medio: medioDe(o, shipment), etapa: shipment?.status === 'delivered' ? 'entregado' as const : etapaDe(o) }
         // REVISIÓN 19 nov · la vendedora ve el pedido pero no su envío (permisos): sin envío legible no se inventa
         // «sin asignar · N días detenido»; se muestra el estado del pedido.
         if (role === 'pos' && !shipment && o.status !== 'delivered') return { ...base, stuck: false, reason: '', statusLabel: o.status === 'shipped' ? 'En camino' : 'Preparando envío', statusPill: 'p-neu' }
@@ -139,7 +155,9 @@ export function Seguimiento({ embebido = false, soloEtapas }: { embebido?: boole
       .map((o): Row => ({ order: o, shipment: undefined, medio: medioDe(o, undefined), etapa: 'por_preparar', ...diagnosticoEnAlmacen(o, hoy, corte) }))
     return [...enAlmacen, ...enCurso]
       .filter((r) => !soloEtapas || soloEtapas.includes(r.etapa))
-      .sort((a, b) => Number(b.stuck) - Number(a.stuck) || (a.order.created_at < b.order.created_at ? 1 : -1))
+      // ORDEN CLARO (18 dic 2026, Alberto): atrasados primero; lo que va en camino, del que salió hace más tiempo al más
+      // reciente; lo entregado, lo último entregado arriba; lo que no ha salido, del pedido más viejo al más nuevo.
+      .sort((a, b) => Number(b.stuck) - Number(a.stuck) || clavaOrden(a).localeCompare(clavaOrden(b)))
   }, [orders, shipments, role, user, ownerByDoctor, byOrder, hoy, corte, embebido, soloEtapasClave])
   const cuenta = useMemo(() => contar(rows, medio), [rows, medio])
   const visiblesBase = embebido ? rows : solo ? rows.filter((r) => r.order.id === solo) : rows.filter((r) => (medio === 'todos' || r.medio === medio) && (etapa === 'todas' || r.etapa === etapa))
@@ -173,8 +191,9 @@ export function Seguimiento({ embebido = false, soloEtapas }: { embebido?: boole
               </select>
             </label>
             {/* 4 dic 2026 (Alberto): con «Chofer local» + «Sin confirmar entrega» en 0 no veía nada y no sabía cómo quitarlo. */}
-            <button type="button" className={'fchip' + (etapa === 'todas' ? ' on' : '')} aria-pressed={etapa === 'todas'} onClick={() => setEtapa('todas')} data-testid="seg-etapa-todas">Todos <b>{etapasChips.reduce((n, e) => n + (cuenta.porEtapa[e] ?? 0), 0)}</b></button>
-            {etapasChips.map((e) => (
+            {/* 18 dic 2026: con una sola etapa en la pestaña, «Todos» y esa etapa decían lo mismo dos veces; no se muestran. */}
+            {etapasChips.length > 1 && <button type="button" className={'fchip' + (etapa === 'todas' ? ' on' : '')} aria-pressed={etapa === 'todas'} onClick={() => setEtapa('todas')} data-testid="seg-etapa-todas">Todos <b>{etapasChips.reduce((n, e) => n + (cuenta.porEtapa[e] ?? 0), 0)}</b></button>}
+            {etapasChips.length > 1 && etapasChips.map((e) => (
               <button key={e} type="button" className={'fchip' + (etapa === e ? ' on' : '')} aria-pressed={etapa === e} onClick={() => setEtapa(etapa === e ? 'todas' : e)} data-testid={`seg-etapa-${e}`}>{etiquetaEtapa(e)} <b>{cuenta.porEtapa[e]}</b></button>
             ))}
           </div>
@@ -284,7 +303,9 @@ export function Seguimiento({ embebido = false, soloEtapas }: { embebido?: boole
         </div>
       )}
       {/* 8 dic 2026 · David: organizados por paquetería (DHL, Estafeta, ETN, autobús, chofer propio…). */}
-      {(solo ? [{ titulo: '', filas: visibles }] : agruparPorPaqueteria(visibles, (r) => grupoPaqueteria(r.order, r.shipment, r.medio))).map((g) => (
+      {/* ENTREGADOS POR DÍA (18 dic 2026, Alberto): el historial se lee por fecha de entrega (lo último arriba); la paquetería
+          sigue en los botones de arriba. Lo demás, por paquetería. */}
+      {(solo ? [{ titulo: '', filas: visibles }] : soloEntregados ? agruparPorDiaDeEntrega(visibles) : agruparPorPaqueteria(visibles, (r) => grupoPaqueteria(r.order, r.shipment, r.medio))).map((g) => (
         <React.Fragment key={g.titulo || 'solo'}>
           {g.titulo && <div className="eyebrow" style={{ marginTop: 6, display: 'flex', alignItems: 'center', gap: 8 }} data-testid={`seg-grupo-${g.titulo}`}>{g.titulo} <span className="pill p-neu">{g.filas.length}</span></div>}
           {g.filas.map((r) => <ShipmentRow key={r.order.id} row={r} prodName={prodName} />)}
@@ -383,7 +404,10 @@ function ShipmentRow({ row, prodName }: { row: Row; prodName: Record<string, str
         <span className={'pill ' + statusPill}><span className="d" /> {statusLabel}</span>
         {stuck && <span className="pill p-dang">Atrasado</span>}
         <span style={{ marginLeft: 'auto', fontSize: 12, color: 'var(--ink-3)', whiteSpace: 'nowrap' }}>
-          {shipment?.estimated_delivery_at ? `Llega aprox. ${fmtDate(shipment.estimated_delivery_at)}` : `Pedido el ${fmtDate(order.created_at)}`}
+          {/* LA FECHA QUE ORDENA (18 dic 2026, Alberto): entregados dicen cuándo se entregaron; en camino, cuándo salieron. */}
+          {row.etapa === 'entregado' ? `Entregado el ${fmtDate(shipment?.delivered_at ?? shipment?.created_at ?? order.created_at)}`
+            : row.etapa === 'en_camino' && shipment ? `Salió el ${fmtDate(shipment.dispatched_at ?? shipment.created_at)}${shipment.estimated_delivery_at ? ` · llega aprox. ${fmtDate(shipment.estimated_delivery_at)}` : ''}`
+            : shipment?.estimated_delivery_at ? `Llega aprox. ${fmtDate(shipment.estimated_delivery_at)}` : `Pedido el ${fmtDate(order.created_at)}`}
         </span>
         {/* 15 dic 2026 (David: «demasiado alargado»): los botones arriba a la derecha, no en un renglón aparte. */}
         {tieneGuia && shipment?.status !== 'delivered' && <button className="btn ghost sm" type="button" onClick={actualizarRastreo} disabled={consultando} data-testid="rastreo-actualizar" title="Consultar ahora a la paquetería"><Icon name="clock" /> {consultando ? 'Consultando…' : 'Actualizar rastreo'}</button>}

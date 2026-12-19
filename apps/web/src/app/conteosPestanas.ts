@@ -7,7 +7,7 @@ import { useOrderMoney } from '../data/hooks/useMoney'
 import { useShipments } from '../data/hooks/useShipments'
 import { envioVigente, isSurtible } from '../data/ops/seguimiento'
 import { paraRecoger } from '../screens/logistics/ParaRecoger'
-import { estaDetenido, useNotasAbiertas } from '../data/ops/notasPedido'
+import { ocultoEnAlmacen, useNotasAbiertas } from '../data/ops/notasPedido'
 import type { Shipment } from '../data/types'
 
 export type Conteos = Record<string, number>
@@ -18,10 +18,13 @@ export function contarPedidos(orders: OrderWithItems[], liberado: (o: OrderWithI
   orders = orders.filter((o) => !detenido(o))
   return {
     surtido: orders.filter((o) => isSurtible(o, { liberado: liberado(o) })).length,
+    // «Hoy» (18 dic 2026): lo que hay que preparar o darle salida; con trabajo, Pedidos abre aquí.
+    alm_hoy: orders.filter((o) => isSurtible(o, { liberado: liberado(o) }) || o.status === 'packed' || shipments.some((s) => s.order_id === o.id && s.status === 'por_despachar')).length,
     cola: orders.filter((o) => o.status === 'packed').length,
     despacho: shipments.filter((s) => s.status === 'por_despachar').length,
     para_recoger: paraRecoger(orders, (id) => !!envioVigente(shipments, id)).length,
-    seguimiento: shipments.filter((s) => s.incident && !s.incident.resolved && s.status !== 'delivered' && s.status !== 'cancelado').length,
+    // 18 dic 2026: «En camino» es su propia pestaña y cuenta lo que va en camino (antes solo las incidencias).
+    seguimiento: orders.filter((o) => o.status === 'shipped' && envioVigente(shipments, o.id)?.status !== 'delivered').length,
     // ETAPAS (1 dic 2026) · «Por enviar» = pedidos distintos empacados o con guía esperando salida; «En camino» = incidencias.
     etapa_enviar: new Set([...orders.filter((o) => o.status === 'packed').map((o) => o.id), ...shipments.filter((s) => s.status === 'por_despachar').map((s) => s.order_id)]).size,
     etapa_camino: shipments.filter((s) => s.incident && !s.incident.resolved && s.status !== 'delivered' && s.status !== 'cancelado').length,
@@ -33,7 +36,7 @@ export function useConteosPedidos(): Conteos {
   const { byOrder } = useOrderMoney()
   const { data: shipments } = useShipments()
   const notas = useNotasAbiertas()
-  return useMemo(() => contarPedidos(orders, (o) => byOrder[o.id]?.liberado ?? o.payment_status === 'paid', shipments, (o) => estaDetenido(notas[o.id], o.status)), [orders, byOrder, shipments, notas])
+  return useMemo(() => contarPedidos(orders, (o) => byOrder[o.id]?.liberado ?? o.payment_status === 'paid', shipments, (o) => ocultoEnAlmacen(notas[o.id], o.status)), [orders, byOrder, shipments, notas])
 }
 
 /** Grupos cuyas pestañas llevan número. */
