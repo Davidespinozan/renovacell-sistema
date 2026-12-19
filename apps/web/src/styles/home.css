@@ -546,3 +546,5 @@ div.pd-kpi{cursor:default}div.pd-kpi:hover{transform:none;border-color:var(--lin
   .tab-bajo .tab-barra-pista{display:none}
 }
 .tab-barra-pista--aviso > span{min-width:0}
+/* Sin la tarjeta de costos (auxiliar) quedan 3: la última ocupa el ancho, sin hueco. */
+.tablero-grid > .tab-card:last-child:nth-child(odd){grid-column:1 / -1}

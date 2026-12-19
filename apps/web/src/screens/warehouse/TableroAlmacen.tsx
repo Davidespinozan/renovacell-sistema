@@ -22,6 +22,15 @@ import { hoyNegocio, sumarDias, primerDiaMes, mesDe } from '../../data/periodo'
 import { bajosEnInventario, porCaducar, proximasSalidas, resumenPaquetes, type Rango } from '../../data/ops/tableroAlmacen'
 import { money } from '../../lib/format'
 import { Icon } from '../../app/icons'
+import { getNav, getRole, pantallasAlcanzables, type RoleKey } from '../../app/roles'
+
+/** Lo que este rol puede abrir. AUXILIAR (Blanca, 18 dic 2026, Alberto: «ella solo debe ver paquetes que han salido y cómo
+ *  van, nada de costos»): sin la tarjeta de costos, y una cifra cuyo destino no tiene en su menú se muestra sin enlace. */
+function usePuedeAbrir() {
+  const { role, capabilities, setScreen } = useRole()
+  const alcanzables = useMemo(() => pantallasAlcanzables(getNav(getRole(role as RoleKey), undefined, capabilities)), [role, capabilities])
+  return { verCostos: role !== 'packing', puede: (k: string) => alcanzables.has(k), ir: setScreen }
+}
 
 type ClavePeriodo = 'hoy' | 'semana' | 'mes'
 const PERIODOS: Array<{ k: ClavePeriodo; t: string }> = [{ k: 'hoy', t: 'Hoy' }, { k: 'semana', t: '7 días' }, { k: 'mes', t: 'Este mes' }]
@@ -55,12 +64,13 @@ export function useKpisAlmacen() {
 }
 
 export function KpisAlmacen({ k }: { k: ReturnType<typeof useKpisAlmacen> }) {
-  const { setScreen } = useRole()
-  const tarjeta = (id: string, titulo: string, n: number, pie: string, destino: string, tono = '') => (
-    <button type="button" className={'pd-kpi' + tono} onClick={() => setScreen(destino)} data-testid={`tab-kpi-${id}`}>
-      <span className="pd-kpi-t">{titulo}</span><b className="pd-kpi-v">{n}</b><span className="pd-kpi-p">{pie}</span>
-    </button>
-  )
+  const { puede, ir } = usePuedeAbrir()
+  const tarjeta = (id: string, titulo: string, n: number, pie: string, destino: string, tono = '') => {
+    const cuerpo = <><span className="pd-kpi-t">{titulo}</span><b className="pd-kpi-v">{n}</b><span className="pd-kpi-p">{pie}</span></>
+    return puede(destino)
+      ? <button type="button" className={'pd-kpi' + tono} onClick={() => ir(destino)} data-testid={`tab-kpi-${id}`}>{cuerpo}</button>
+      : <div className={'pd-kpi' + tono} data-testid={`tab-kpi-${id}`}>{cuerpo}</div>
+  }
   return (
     <section className="pd-kpis pd-kpis--5" aria-label="Cómo va hoy" data-testid="tab-kpis">
       {tarjeta('preparar', 'Por preparar', k.porPreparar, 'listos para empacar', 'surtido')}
@@ -73,7 +83,7 @@ export function KpisAlmacen({ k }: { k: ReturnType<typeof useKpisAlmacen> }) {
 }
 
 export function TableroAlmacen({ k }: { k: ReturnType<typeof useKpisAlmacen> }) {
-  const { setScreen } = useRole()
+  const { puede, ir: setScreen, verCostos } = usePuedeAbrir()
   const { data: orders } = useAllOrders()
   const { data: shipments } = useShipments()
   const corte = useCorteEntrega()
@@ -85,17 +95,18 @@ export function TableroAlmacen({ k }: { k: ReturnType<typeof useKpisAlmacen> }) 
   const salidas = useMemo(() => proximasSalidas(k.pendientes, hoy, corte), [k.pendientes, hoy, corte])
   const [costos, setCostos] = useState<ResumenEnvios | null | 'cargando'>('cargando')
   useEffect(() => {
+    if (!verCostos) return   // la auxiliar no consulta costos
     let vivo = true
     setCostos('cargando')
     void costosEnvio.resumen(rango.desde, rango.hasta).then((r) => { if (vivo) setCostos(r) })
     return () => { vivo = false }
-  }, [rango.desde, rango.hasta])
+  }, [rango.desde, rango.hasta, verCostos])
   const maxPaq = Math.max(1, ...paq.porPaqueteria.map((x) => x.paquetes))
   const etiquetaPeriodo = PERIODOS.find((p) => p.k === periodo)!.t.toLowerCase()
 
-  const Ver = ({ a, children }: { a: string; children: React.ReactNode }) => (
-    <button type="button" className="tab-ver" onClick={() => setScreen(a)}>{children} <Icon name="chevronRight" /></button>
-  )
+  const Ver = ({ a, children }: { a: string; children: React.ReactNode }) => (puede(a)
+    ? <button type="button" className="tab-ver" onClick={() => setScreen(a)}>{children} <Icon name="chevronRight" /></button>
+    : null)
 
   return (
     <div className="tablero" data-testid="tablero-almacen">
@@ -137,7 +148,7 @@ export function TableroAlmacen({ k }: { k: ReturnType<typeof useKpisAlmacen> }) 
         </section>
 
         {/* COSTOS · lo cobrado al cliente contra lo pagado; la diferencia es la cifra principal. */}
-        <section className="card tab-card" data-testid="tab-costos">
+        {verCostos && <section className="card tab-card" data-testid="tab-costos">
           <div className="tab-card-h"><h4>Costos de envío</h4><Ver a="costos_envio">Ver detalle</Ver></div>
           {costos === 'cargando' ? <div className="tab-vacio">Cargando…</div>
             : costos == null ? <div className="tab-vacio">Los costos se ven con los datos reales del sistema.</div>
@@ -154,7 +165,7 @@ export function TableroAlmacen({ k }: { k: ReturnType<typeof useKpisAlmacen> }) 
                   {costos.guias_sin_costo > 0 && <div className="tab-pie tab-aviso">{pl(costos.guias_sin_costo, 'guía sin costo capturado', 'guías sin costo capturado')}: la diferencia puede cambiar.</div>}
                 </>
               })()}
-        </section>
+        </section>}
 
         {/* PRÓXIMAS SALIDAS · Continuidad: los días en orden, de lo atrasado a lo más lejano. */}
         <section className="card tab-card" data-testid="tab-salidas">
