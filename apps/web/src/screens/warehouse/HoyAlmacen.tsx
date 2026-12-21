@@ -20,6 +20,7 @@ import { isSurtible, cantidadQueSale, siFaltaDe } from '../../data/ops/seguimien
 import { AvisoParcial } from '../../app/AvisoParcial'   // ENTREGAS PARCIALES
 import { lugarCorto, orderAddress, formatAddress } from '../../data/ops/shippingAddress'
 import { recoleccionDe } from '../../data/shipping/recoleccion'
+import { GuiaAntesDeEmpacar, guiaAntesDeEmpacar } from '../packing/GuiaAntesDeEmpacar'
 import { AsignarModal, EntregaPill, conGuiaSinSalida, entregaDe, metodoSugerido, ordenarPorSalida } from '../packing/Cola'
 import { textoSiguientePaso } from '../../data/ops/entregarChofer'
 import { AnularGuia, CORREGIR_GUIA_EMPACADO } from '../packing/Guias'
@@ -238,7 +239,9 @@ export function HoyAlmacen({ encabezado }: { encabezado?: (kpis: React.ReactNode
   }
   // AUXILIAR (Blanca): la guía de paquetería la genera Almacén. En vez de un botón que la lleva a un aviso, lo dice aquí.
   const leTocaAAlmacen = (o: Caso) => role === 'packing' && o.__accion.tipo === 'enviar' && metodoSugerido(entregaDe(o)) === 'paqueteria'
-  const pasoDe = (o: Caso) => (leTocaAAlmacen(o) ? { texto: 'Espera la guía', pill: 'p-neu' } : o.__accion.tipo === 'preparar' ? { texto: 'Por preparar', pill: 'p-warn' } : o.__accion.tipo === 'despacho' ? { texto: 'Falta darle salida', pill: 'p-blue' } : o.__accion.tipo === 'salida_guia' ? { texto: 'Con guía · falta salida', pill: 'p-blue' } : o.__accion.tipo === 'extra' ? { texto: 'Falta la guía de otro paquete', pill: 'p-warn' } : { texto: 'Preparado', pill: 'p-ok' })
+  // GUÍA ANTES DE EMPACAR (21 dic 2026, Alberto): la guía del paquete principal ya cargada en un pedido que aún no se empaca.
+  const guiaCargada = (o: Caso) => (o.__accion.tipo === 'preparar' ? guiaAntesDeEmpacar(o, shipments) : null)
+  const pasoDe = (o: Caso) => (leTocaAAlmacen(o) ? { texto: 'Espera la guía', pill: 'p-neu' } : o.__accion.tipo === 'preparar' ? (guiaCargada(o) ? { texto: 'Por preparar · ya tiene guía', pill: 'p-warn' } : { texto: 'Por preparar', pill: 'p-warn' }) : o.__accion.tipo === 'despacho' ? { texto: 'Falta darle salida', pill: 'p-blue' } : o.__accion.tipo === 'salida_guia' ? { texto: 'Con guía · falta salida', pill: 'p-blue' } : o.__accion.tipo === 'extra' ? { texto: 'Falta la guía de otro paquete', pill: 'p-warn' } : { texto: 'Preparado', pill: 'p-ok' })
   // En el celular el detalle es una hoja: se cierra antes de abrir la ventana de la acción (no se enciman dos capas).
   const accion = (o: Caso, que: 'preparar' | 'enviar') => { if (!ancho) setSel(null); if (que === 'preparar') setPreparar(o); else setEnviar(o) }
   const boton = (o: Caso) => {
@@ -271,6 +274,9 @@ export function HoyAlmacen({ encabezado }: { encabezado?: (kpis: React.ReactNode
           <div className="hoy-detalle-sub"><span className="mono">{o.external_ref}</span><span className={'pill ' + paso.pill}>{o.__accion.tipo === 'despacho' ? `Con ${driverName(envio?.driver_id ?? null)} · falta darle salida` : paso.texto}</span></div>
         </div>
         <EntregaPill e={ent} pedidoEl={o.created_at} porDefinir={!!notas[o.id]?.porDefinir} />
+        {/* GUÍA ANTES DE EMPACAR (21 dic 2026, Alberto: «que SOLO a mí me deje subir la guía antes de que se empaque y que a
+            Blanca le salga que ya está cargada»). Solo paquetería y un solo paquete; la auxiliar ve el aviso, no el botón. */}
+        {o.__accion.tipo === 'preparar' && <GuiaAntesDeEmpacar o={o} bloqueado={!!notas[o.id]?.esperar} onCargar={() => accion(o, 'enviar')} />}
         <div className="hoy-detalle-dos">
         {/* 15 dic 2026 (David): las notas van abajo, junto a los productos (al lado de la dirección o los paquetes), para ver todo el pedido de una. */}
         <div className="hoy-detalle-col">

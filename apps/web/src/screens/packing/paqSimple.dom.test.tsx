@@ -94,3 +94,22 @@ describe('PAQ-SIMPLE · guía manual de Estafeta (reglas)', () => {
     expect(crear).toHaveBeenCalledWith(expect.objectContaining({ provider: 'estafeta', carrier: 'Estafeta', provider_cost: null, currency: null, estimated_delivery_at: null, provider_meta: expect.objectContaining({ manual: true }) }))
   })
 })
+
+// GUÍA ANTES DE EMPACAR (21 dic 2026, Alberto): la guía por API de un pedido que aún no se empaca NO lo marca enviado.
+describe('Guía antes de empacar', () => {
+  it('DHL por API en un pedido pagado sin empacar: se genera la guía, el pedido NO se marca enviado y lo dice', async () => {
+    srv.quote.mockResolvedValue([{ id: '1', serviceCode: '1', carrier: 'DHL', service: 'EXPRESS 12:00', amount: 420, currency: 'MXN', etaDays: 1 }])
+    srv.create.mockResolvedValue({ label: { provider: 'dhl', ambiente: 'production', carrier: 'DHL', service: 'EXPRESS 12:00', serviceCode: '1', tracking: '777', labelUrl: 'https://x/l.pdf', amount: 420, etaDays: 1, estimatedDeliveryAt: '2026-11-24T19:00:00Z' } })
+    render(<AsignarModal order={{ ...(pedido('dhl') as object), status: 'paid' } as never} onClose={() => {}} />)
+    expect(screen.getByText(/Cargar la guía antes de empacar · S100010/)).toBeTruthy()
+    expect(screen.queryByTestId('metodos-salida')).toBeNull()
+    medir()
+    fireEvent.click(screen.getByRole('button', { name: /Cotizar envío/ }))
+    fireEvent.click((await screen.findByText(/EXPRESS 12:00/)).closest('label')!.querySelector('input')!)
+    fireEvent.click(screen.getByRole('button', { name: /Generar guía/ }))
+    await waitFor(() => expect(srv.create).toHaveBeenCalledTimes(1))
+    expect(await screen.findByTestId('guia-antes-ok')).toHaveTextContent('La guía quedó cargada')
+    expect(srv.markShipped).not.toHaveBeenCalled()
+  })
+})
+

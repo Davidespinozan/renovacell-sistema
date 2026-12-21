@@ -285,3 +285,36 @@ describe('<HoyAlmacen> · agendado con todo su detalle', () => {
     expect(within(d).getByTestId('hoy-agendado-preparar-o9')).toHaveTextContent('Preparar antes de tiempo')
   })
 })
+
+// GUÍA ANTES DE EMPACAR (21 dic 2026, Alberto: «que SOLO a mí me deje subir la guía antes de que se empaque un pedido y que
+// a Blanca le salga que ya está cargada la guía»).
+describe('<HoyAlmacen> · guía antes de empacar', () => {
+  it('Almacén (Alberto) ve «Cargar la guía antes de empacar» en un pedido de paquetería por preparar, y abre la ventana de la guía', () => {
+    render(<HoyAlmacen />)
+    fireEvent.click(screen.getByTestId('guia-antes-o1'))
+    expect(screen.getByText(/Cargar la guía antes de empacar · S1/)).toBeTruthy()
+    expect(screen.queryByTestId('metodos-salida')).toBeNull()      // solo paquetería: nada de chofer ni «recoge»
+  })
+  it('la auxiliar (Blanca) no tiene el botón', () => {
+    h.role = 'packing'
+    render(<HoyAlmacen />)
+    expect(screen.getByTestId('hoy-preparar-o1')).toBeTruthy()
+    expect(screen.queryByTestId('guia-antes-o1')).toBeNull()
+  })
+  it('con la guía ya cargada, a Blanca le sale el aviso con la guía y el renglón lo dice; sigue para preparar', () => {
+    h.role = 'packing'
+    h.envios = [...h.envios, { id: 'e1', order_id: 'o1', driver_id: null, status: 'in_transit', created_at: `${HOY}T09:00:00Z`, carrier: 'DHL', tracking_number: '3029102230' }]
+    render(<HoyAlmacen />)
+    expect(screen.getByTestId('guia-cargada-o1')).toHaveTextContent('La guía ya está cargada · DHL 3029102230')
+    expect(within(screen.getByTestId('hoy-caso-o1')).getByTestId('hoy-paso')).toHaveTextContent('Por preparar · ya tiene guía')
+    expect(screen.getByTestId('hoy-preparar-o1')).toHaveTextContent('Preparar pedido')
+    expect(screen.queryByTestId('guia-antes-o1')).toBeNull()
+  })
+  it('un pedido de chofer no ofrece guía antes de empacar', () => {
+    h.orders = [{ ...base('o9', 'S9', 'Dr. Paz'), status: 'paid', shipping_meta: meta('Dr. Paz', LOCAL) }]
+    render(<HoyAlmacen />)
+    expect(screen.getByTestId('hoy-preparar-o9')).toBeTruthy()
+    expect(screen.queryByTestId('guia-antes-o9')).toBeNull()
+  })
+})
+

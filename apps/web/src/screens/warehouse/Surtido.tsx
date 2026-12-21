@@ -35,7 +35,9 @@ import { cantidadVista, esMediaCaja, numeroVista } from '../../lib/cajas'
 import { clienteDePedido } from '../../data/mock/profiles'   // el nombre del cliente junto al folio (Almacén lo pidió)
 import { ocultoEnAlmacen, useNotasAbiertas } from '../../data/ops/notasPedido'
 import { MarcaNota, NotasDelPedido } from '../../app/NotasDelPedido'
-import { EntregaPill, ordenarPorSalida } from '../packing/Cola'   // HORA DE SALIDA (26 nov 2026): cuándo sale cada pedido, lo primero arriba
+import { EntregaPill, ordenarPorSalida } from '../packing/Cola'
+import { GuiaAntesDeEmpacar, guiaAntesDeEmpacar } from '../packing/GuiaAntesDeEmpacar'
+import { useShipments } from '../../data/hooks/useShipments'   // HORA DE SALIDA (26 nov 2026): cuándo sale cada pedido, lo primero arriba
 // SOBRE PEDIDO (26 nov 2026): el pedido se vendió sin existencia y espera mercancía.
 const CLAVE_PROG_ABIERTO = 'rc_surtido_agendados_abierto'
 const esSobrePedido = (o: { shipping_meta?: unknown }) => (((o.shipping_meta as { sobre_pedido?: unknown[] } | null)?.sobre_pedido) ?? []).length > 0
@@ -46,6 +48,7 @@ export function Surtido() {
   const { data: products } = useProducts()
   const { data: lots } = useLots()
   const [active, setActive] = useState<OrderWithItems | null>(null)
+  const { data: envios } = useShipments()   // GUÍA ANTES DE EMPACAR · saber si ya trae guía
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [batchResult, setBatchResult] = useState<{ ok: number; fail: number; errors: string[] } | null>(null)
   const [batchBusy, setBatchBusy] = useState(false)
@@ -154,6 +157,8 @@ export function Surtido() {
           </div>
         </div>
         <EntregaPill e={entregaDelPedido(o.shipping_meta)} pedidoEl={o.created_at} porDefinir={!!notas[o.id]?.porDefinir} />
+        {/* GUÍA ANTES DE EMPACAR (21 dic 2026, Alberto): él la carga aquí; a Blanca le sale que ya está cargada. */}
+        <GuiaAntesDeEmpacar o={o} bloqueado={!!notas[o.id]?.esperar} />
         <div className="hoy-detalle-dos">
         {/* 15 dic 2026 (David): las notas van abajo, junto a los productos (al lado de la dirección o los paquetes), para ver todo el pedido de una. */}
         <div className="hoy-detalle-col">
@@ -255,7 +260,7 @@ export function Surtido() {
                 // 15 dic 2026 (David): el grupo ya dice paquetería y cuándo sale; el renglón no lo repite (2 renglones, no 3).
                 nota: undefined,
                 aviso: sal?.cuando === 'atrasado',
-                pill: notas[o.id]?.esperar ? { texto: 'No darle salida', clase: 'p-dang' } : !canDo ? (esSobrePedido(o) ? { texto: 'Espera mercancía', clase: 'p-warn' } : { texto: 'Sin stock', clase: 'p-dang' }) : { texto: 'Por preparar', clase: 'p-warn' },
+                pill: notas[o.id]?.esperar ? { texto: 'No darle salida', clase: 'p-dang' } : !canDo ? (esSobrePedido(o) ? { texto: 'Espera mercancía', clase: 'p-warn' } : { texto: 'Sin stock', clase: 'p-dang' }) : guiaAntesDeEmpacar(o, envios) ? { texto: 'Por preparar · ya tiene guía', clase: 'p-warn' } : { texto: 'Por preparar', clase: 'p-warn' },
                 antes: canDo && !notas[o.id]?.esperar ? <input type="checkbox" checked={selected.has(o.id)} onChange={() => toggle(o.id)} aria-label={`Seleccionar ${o.external_ref}`} className="md-casilla" /> : <span className="md-casilla md-casilla--no" aria-hidden />,
               }
             }}

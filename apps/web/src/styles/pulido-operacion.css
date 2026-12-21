@@ -564,3 +564,8 @@
 .seg-ficha.is-abierta { box-shadow: 0 0 0 1.5px var(--green, #007311), 0 4px 14px rgba(0,0,0,.06); }
 .seg-ficha-der { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 @media (prefers-reduced-motion: reduce) { .seg-card.is-abrible { transition: none; } }
+
+/* 21 dic 2026 · Guía cargada antes de empacar (la ve Blanca en «Preparar»). */
+.hoy-guia-cargada { display: flex; gap: 8px; align-items: flex-start; padding: 9px 12px; border-radius: 10px; background: var(--ok-bg); border: 1px solid var(--ok-line); color: var(--green-deep); font-size: 13.5px; line-height: 1.4; }
+.hoy-guia-cargada svg { flex: none; margin-top: 2px; }
+.hoy-guia-antes { display: flex; }

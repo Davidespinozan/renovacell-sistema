@@ -323,7 +323,11 @@ export function AsignarModal({ order, onClose, paquete = 0, guiaCliente = false,
   const entregaPedido = useMemo(() => entregaDe(order), [order])
   const sugerido = metodoSugerido(entregaPedido)
   const puedeRecoger = !entregaPedido || entregaPedido.tipo === 'recoge' || entregaPedido.tipo === 'mostrador' || !!entregaPedido.lleva_asesor
-  const [method, setMethod] = useState<Method>(paquete > 0 ? 'paqueteria' : sugerido)   // ENT-3 · lo que se vendió manda; Empaque puede cambiarlo a sabiendas
+  // GUÍA ANTES DE EMPACAR (21 dic 2026, Alberto: «que SOLO a mí me deje subir la guía antes de que se empaque un pedido y
+  // que a Blanca le salga que ya está cargada»). Solo paquetería; la guía se guarda SIN dar salida ni marcar enviado: cuando
+  // Blanca lo empaque, pasa a «Con guía · falta salida» y se le da salida como siempre. La auxiliar no hace guías (puedeGuia).
+  const antesDeEmpacar = paquete === 0 && !['packed', 'shipped', 'delivered', 'fulfilled'].includes(order.status ?? '')
+  const [method, setMethod] = useState<Method>(paquete > 0 || antesDeEmpacar ? 'paqueteria' : sugerido)   // ENT-3 · lo que se vendió manda; Empaque puede cambiarlo a sabiendas
   // PAQ-SIMPLE (23 nov 2026) · con qué se genera la guía: la paquetería que se vendió (DHL o Estafeta) viene preseleccionada;
   // Almacén puede cambiarla. T1 cotiza varias paqueterías a la vez. Estafeta, por ahora, es guía MANUAL (sin API).
   const [proveedor, setProveedor] = useState<GuiaCon>(entregaPedido?.paqueteria === 't1' ? 't1' : esPaqManual(entregaPedido?.paqueteria) ? entregaPedido!.paqueteria as PaqManual : 'dhl')
@@ -448,6 +452,8 @@ export function AsignarModal({ order, onClose, paquete = 0, guiaCliente = false,
       }
       // ENVÍOS EXTRA · la guía de un extra no cambia el pedido (su aviso al cliente lo manda el servidor con esta guía)
       if (paquete > 0) { setResult(label); setBusy(false); return }
+      // GUÍA ANTES DE EMPACAR · todavía no está empacado: la guía queda guardada y el pedido NO se marca enviado.
+      if (antesDeEmpacar) { setResult({ ...label, sinSalida: true }); setBusy(false); return }
       const enviado = await markShipped(order.id, { method: 'paqueteria', carrier: label.carrier, tracking: label.tracking, label_url: label.labelUrl })
       // La guía YA existe aunque el pedido no haya cambiado de estado: se muestra
       // siempre, para que el operador no pierda el número de rastreo, y se le dice
@@ -539,7 +545,7 @@ export function AsignarModal({ order, onClose, paquete = 0, guiaCliente = false,
               <p>
                 <b>{order.external_ref}</b> va por <b>{result.carrier} · {result.service}</b>.{result.ambiente === 'test' && <> <span className="pill p-warn" data-testid="guia-sandbox">{result.carrier} · ambiente de pruebas: no es un envío real</span></>}
                 Guía <b className="mono">{result.tracking}</b>{result.estimatedDeliveryAt ? <> · entrega estimada {fmtDate(result.estimatedDeliveryAt)}</> : null}.
-                {!error && result.ambiente !== 'test' && (result.sinSalida ? <> Quedó <b>con guía</b>; cuando se lo lleve la paquetería, dale salida con «Ya se lo llevó: dar salida».</> : <> El doctor ya la ve en su seguimiento.</>)}
+                {!error && result.ambiente !== 'test' && (result.sinSalida && antesDeEmpacar ? <span data-testid="guia-antes-ok"> La guía quedó <b>cargada</b>. Falta prepararlo: Blanca verá en el pedido que ya tiene guía y, ya empacado, se le da salida con «Ya se lo llevó: dar salida».</span> : result.sinSalida ? <> Quedó <b>con guía</b>; cuando se lo lleve la paquetería, dale salida con «Ya se lo llevó: dar salida».</> : <> El doctor ya la ve en su seguimiento.</>)}
               </p>
               {error && <div className="sysnote" style={{ marginTop: 10, background: 'var(--warn-bg)', borderColor: '#EEDDB6', color: 'var(--warn)' }} data-testid="guia-aviso">{error}</div>}
               <div style={{ display: 'flex', gap: 10, justifyContent: 'center', marginTop: 16, flexWrap: 'wrap' }}>
@@ -589,8 +595,8 @@ export function AsignarModal({ order, onClose, paquete = 0, guiaCliente = false,
           <>
             <div className="mhead">
               <div>
-                <h3>{paquete > 0 ? `Envío extra ${paquete}` : textoSiguientePaso(entregaPedido ? method : null)} · {order.external_ref}</h3>
-                <div className="ms">{paquete > 0 ? `Guía de paquetería a ${lugarDe(receiver.address as EnvioExtra['address'])}. El envío principal no cambia.` : 'Genera la guía con la paquetería o asígnalo a un chofer propio.'}</div>
+                <h3>{paquete > 0 ? `Envío extra ${paquete}` : antesDeEmpacar ? 'Cargar la guía antes de empacar' : textoSiguientePaso(entregaPedido ? method : null)} · {order.external_ref}</h3>
+                <div className="ms">{antesDeEmpacar ? 'La guía se guarda en el pedido; no le da salida. Se empaca después, como siempre.' : paquete > 0 ? `Guía de paquetería a ${lugarDe(receiver.address as EnvioExtra['address'])}. El envío principal no cambia.` : 'Genera la guía con la paquetería o asígnalo a un chofer propio.'}</div>
               </div>
               <button className="mclose" type="button" onClick={onClose}><Icon name="x" /></button>
             </div>
@@ -604,7 +610,7 @@ export function AsignarModal({ order, onClose, paquete = 0, guiaCliente = false,
                     {method !== sugerido && <span style={{ color: 'var(--warn)' }}> Estás eligiendo otro método: el cliente espera lo prometido.</span>}</span>
                 </div>
               )}
-              {paquete === 0 && <div className="seg" style={{ marginBottom: 16 }} data-testid="metodos-salida">
+              {paquete === 0 && !antesDeEmpacar && <div className="seg" style={{ marginBottom: 16 }} data-testid="metodos-salida">
                 <button type="button" className={method === 'paqueteria' ? 'active' : undefined} onClick={() => setMethod('paqueteria')}>
                   <Icon name="truck" /> Paquetería
                 </button>
@@ -717,7 +723,7 @@ export function AsignarModal({ order, onClose, paquete = 0, guiaCliente = false,
                       <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
                         <button className="btn ghost" type="button" onClick={onClose}>Cancelar</button>
                         <button className="btn" type="button" onClick={() => void guardarGuiaEstafeta()} disabled={busy === 'label' || !guiaManual.guia.trim()} data-testid="estafeta-guardar">
-                          {busy === 'label' ? 'Guardando…' : <><Icon name="check" /> Guardar guía y enviar</>}
+                          {busy === 'label' ? 'Guardando…' : <><Icon name="check" /> {antesDeEmpacar ? 'Guardar guía' : 'Guardar guía y enviar'}</>}
                         </button>
                       </div>
                     </div>
