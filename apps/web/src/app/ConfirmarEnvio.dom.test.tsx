@@ -74,3 +74,12 @@ describe('Detención y recordatorios', () => {
     expect(puedeLiberar('warehouse')).toBe(false); expect(puedeLiberar('packing')).toBe(false)
   })
 })
+
+// 21 dic 2026 (Alejandra, S850175): «Confirmar envío» borraba los otros domicilios y «Lo llevo yo».
+import conservaSql from '../../../../supabase/migrations/20270415620000_salida_conserva_extras.sql?raw'
+describe('Confirmar envío conserva los otros domicilios', () => {
+  it('entrega_salida_programar vuelve a poner extras, su costo y lleva_asesor', () => {
+    expect(conservaSql).toMatch(/entrega_salida_programar\(uuid,date,jsonb,text\)/)
+    expect(conservaSql).toMatch(/'extras', e -> 'extras', 'extras_flete', e -> 'extras_flete', 'lleva_asesor', e -> 'lleva_asesor'/)
+  })
+})
