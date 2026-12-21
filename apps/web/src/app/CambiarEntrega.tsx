@@ -6,7 +6,7 @@ import { Icon } from './icons'
 import { money } from '../lib/format'
 import { hasSupabase } from '../lib/supabase'
 import { SelectorEntrega, eleccionCompleta } from './SelectorEntrega'
-import { entregaDelPedido, fechaCorta, fleteDeEleccion, opcionDe, promesaDe, type EleccionEntregaServidor, type OpcionesEntrega } from '../data/ops/entrega'
+import { entregaDelPedido, fechaCorta, fleteDeEleccion, opcionDe, promesaDe, requiereDireccion, type EleccionEntregaServidor, type OpcionesEntrega } from '../data/ops/entrega'
 import { cambiarEntregaPedido, entregaCambiable, type ResultadoCambioEntrega } from '../data/ops/cambiarEntrega'
 import { reloadOrders } from '../data/store/ordersStore'
 import { destinoDeDireccion, direccionTerminal, faltantesTerminal, paqAutobus, terminalCompleta, type DestinoTerminal } from '../data/ops/terminalAutobus'   // AUTOBÚS SOLO CIUDAD
@@ -17,6 +17,9 @@ import { hoyNegocio, sumarDias } from '../data/periodo'
 import { EnviosExtra } from '../screens/sales/EnviosExtra'   // OTROS DOMICILIOS (21 dic 2026, Alejandra)
 import { COSTO_ENVIO_EXTRA, borradoresDe, costoDeExtras, esPaqueteriaExtra, extrasParaServidor, faltaEnExtras, type EnvioExtraBorrador, type PaqueteriaExtra } from '../data/ops/enviosExtra'
 import { useProducts } from '../data/hooks/useProducts'
+import { DomicilioClientePicker, type DomicilioElegido } from './DomicilioClientePicker'   // DOMICILIO (21 dic 2026, Alejandra)
+import { DeliveryLocationPicker, type DeliveryChoice } from './DeliveryLocationPicker'
+import { formatAddress, type ShippingAddress } from '../data/ops/shippingAddress'
 import { cantidadVista } from '../lib/cajas'
 
 type Props = {
@@ -58,6 +61,13 @@ export function ModalCambiarEntrega({ order, cambiar = cambiarEntregaPedido, sel
   const subtotal = useMemo(() => order.items.reduce((s, i) => s + i.qty * Number(i.unit_price ?? 0), 0), [order])
   const piezas = useMemo(() => order.items.filter((i) => i.unit_price != null).reduce((s, i) => s + i.qty, 0), [order])
   const dom = (order.shipping_meta as { address?: { cp?: string | null; city?: string | null; state?: string | null } } | null)?.address ?? null
+  // DOMICILIO (21 dic 2026, Alejandra, S303405: se levantó en mostrador sin domicilio y luego va por Estafeta; «lo puse en
+  // su perfil de clienta, pero no lo toma de ahí»). Aquí se elige el domicilio (de la ficha del cliente u otro); sin
+  // domicilio en el pedido, el selector ya viene abierto. Lo que se elija queda como domicilio del pedido.
+  const domPedido = dom && (dom as ShippingAddress).line1 && /^\d{5}$/.test(String(dom.cp ?? '')) && (dom as { tipo?: string }).tipo !== 'terminal' ? dom as ShippingAddress : null
+  const [cambiaDom, setCambiaDom] = useState(!domPedido)
+  const [nuevoDom, setNuevoDom] = useState<DomicilioElegido | DeliveryChoice | null>(null)
+  const domEfectivo: ShippingAddress | null = cambiaDom ? nuevoDom?.address ?? null : domPedido
   const [entrega, setEntrega] = useState<EleccionEntregaServidor | null>(actual?.opcion ? { opcion: actual.opcion } : null)
   const [ops, setOps] = useState<OpcionesEntrega | null>(null)
   const [motivo, setMotivo] = useState('')
@@ -87,8 +97,10 @@ export function ModalCambiarEntrega({ order, cambiar = cambiarEntregaPedido, sel
   })
   const paqBus = paqAutobus(entrega?.opcion)
   const terminalOk = !paqBus || terminalCompleta(terminal)
-  const listo = !!entrega?.opcion && (!hasSupabase || eleccionCompleta(entrega, ops)) && tipo !== 'mostrador' && terminalOk && !faltaExtras && motivo.trim().length >= 3
-  const falta = faltaExtras ? faltaExtras : !entrega?.opcion ? 'Elige cómo se entrega.' : tipo === 'mostrador' ? 'Para que lo recoja, elige «Recoger en sucursal».' : hasSupabase && !eleccionCompleta(entrega, ops) ? 'Completa la entrega (horario o motivo).' : !terminalOk ? `Falta para la terminal: ${faltantesTerminal(terminal).join(', ')}.` : motivo.trim().length < 3 ? 'Escribe por qué se cambia.' : null
+  const pideDom = !paqBus && requiereDireccion(tipo)
+  const domOk = !pideDom || (!!domEfectivo?.line1 && /^\d{5}$/.test(String(domEfectivo.cp ?? '')))
+  const listo = !!entrega?.opcion && (!hasSupabase || eleccionCompleta(entrega, ops)) && tipo !== 'mostrador' && terminalOk && domOk && !faltaExtras && motivo.trim().length >= 3
+  const falta = faltaExtras ? faltaExtras : entrega?.opcion && !domOk ? 'Falta el domicilio de entrega (con calle y código postal).' : !entrega?.opcion ? 'Elige cómo se entrega.' : tipo === 'mostrador' ? 'Para que lo recoja, elige «Recoger en sucursal».' : hasSupabase && !eleccionCompleta(entrega, ops) ? 'Completa la entrega (horario o motivo).' : !terminalOk ? `Falta para la terminal: ${faltantesTerminal(terminal).join(', ')}.` : motivo.trim().length < 3 ? 'Escribe por qué se cambia.' : null
   // ENVÍO POR DEFINIR (16 dic 2026, Toño: «quisimos cambiarla y no apareció por definir»): no cambia la entrega; deja el
   // pedido detenido («No darle salida») hasta que el vendedor confirme fecha, domicilio y quién recibe.
   const [porDefinir, setPorDefinir] = useState<string | null>(null)
@@ -111,7 +123,8 @@ export function ModalCambiarEntrega({ order, cambiar = cambiarEntregaPedido, sel
   const guardar = async () => {
     if (busy || !listo || !entrega) return
     setBusy(true); setErr(null)
-    const base = paqBus ? { ...entrega, terminal: direccionTerminal(terminal, paqBus) } : entrega
+    const base = paqBus ? { ...entrega, terminal: direccionTerminal(terminal, paqBus) }
+      : pideDom && cambiaDom && domEfectivo ? { ...entrega, address: domEfectivo } as EleccionEntregaServidor : entrega
     const r = await cambiar(order.id, conExtras && extrasTocados ? { ...base, extras: extrasParaServidor(extras) } as EleccionEntregaServidor : base, motivo)
     setBusy(false)
     if (!r.ok) { setErr(r.error); return }
@@ -132,7 +145,22 @@ export function ModalCambiarEntrega({ order, cambiar = cambiarEntregaPedido, sel
             </>
           ) : <>
           {actual && <div className="sysnote" style={{ marginBottom: 12 }} data-testid="cambiar-entrega-actual"><span>Ahora: <b>{actual.texto}</b>{promesaDe(actual) ? ` · ${promesaDe(actual)}` : ''}</span></div>}
-          <Selector subtotal={subtotal} cp={dom?.cp ?? null} piezas={piezas} destino={{ ciudad: dom?.city, estado: dom?.state }} value={entrega} onChange={(e, o) => { setEntrega(e); setOps(o); setErr(null) }} />
+          {!paqBus && (
+            <div style={{ marginBottom: 12 }} data-testid="cambiar-entrega-domicilio">
+              <div className="mod-lbl" style={{ marginTop: 0 }}>¿A dónde va?{tipo && !requiereDireccion(tipo) ? <span className="ms"> · no hace falta para esta entrega</span> : null}</div>
+              {!cambiaDom && domPedido
+                ? <div style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13 }}>
+                    <span style={{ flex: 1, minWidth: 0 }} data-testid="cambiar-entrega-domicilio-actual">{formatAddress(domPedido)}</span>
+                    <button type="button" className="btn ghost sm" onClick={() => { setCambiaDom(true); setErr(null) }} data-testid="cambiar-entrega-domicilio-cambiar">Cambiar domicilio</button>
+                  </div>
+                : order.customer_id
+                  ? <DomicilioClientePicker customerId={order.customer_id} telefonoRespaldo={(order.shipping_meta as { customer?: { phone?: string | null } } | null)?.customer?.phone ?? null} onChange={(d) => { setNuevoDom(d); setErr(null) }} />
+                  : order.doctor_id
+                    ? <DeliveryLocationPicker doctorId={order.doctor_id} legacyBase={null} allowManage={false} onChange={(d) => { setNuevoDom(d); setErr(null) }} />
+                    : <div className="ms">El pedido no tiene cliente ligado: captura el domicilio en la ficha del cliente.</div>}
+            </div>
+          )}
+          <Selector subtotal={subtotal} cp={paqBus ? dom?.cp ?? null : domEfectivo?.cp ?? null} piezas={piezas} destino={paqBus ? { ciudad: dom?.city, estado: dom?.state } : { ciudad: domEfectivo?.city, estado: domEfectivo?.state }} value={entrega} onChange={(e, o) => { setEntrega(e); setOps(o); setErr(null) }} />
           {paqBus && <div style={{ marginTop: 10 }}><DestinoTerminalForm paqueteria={paqBus} value={terminal} onChange={(t) => { setTerminal(t); setErr(null) }} cargarCiudades={cargarCiudades} testId="cambiar-entrega-terminal" /></div>}
           {conExtras && (
             <div style={{ marginTop: 12 }} data-testid="cambiar-entrega-extras">

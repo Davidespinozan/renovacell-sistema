@@ -12,7 +12,7 @@ import { BotonCambiarEntrega } from './CambiarEntrega'
 import { entregaCambiable, cambiarEntregaPedido } from '../data/ops/cambiarEntrega'
 
 const pedido = (x: Record<string, unknown> = {}) => ({ id: 'o1', external_ref: 'S212218', status: 'paid', payment_status: 'paid', total: 2400, shipping_cost: 0,
-  customer_id: 'c1', doctor_id: null, shipping_meta: { address: { cp: '80189', city: 'Culiacán', state: 'Sinaloa' },
+  customer_id: 'c1', doctor_id: null, shipping_meta: { address: { line1: 'Av. Obregón 100', cp: '80189', city: 'Culiacán', state: 'Sinaloa' },
     entrega: { opcion: 'local_chofer', tipo: 'local', paqueteria: 'chofer', texto: 'Entrega local (chofer de Renovacell)', flete: 0, salida: '2026-12-04', llega_desde: '2026-12-04', llega_hasta: '2026-12-04', horario: { fecha: '2026-12-04', inicio: '11:00', fin: '11:30' } } },
   items: [{ id: 'i1', product_id: 'p1', qty: 1, unit_price: 2400, lot_id: null }], ...x }) as never
 
@@ -107,7 +107,7 @@ import extrasSql from '../../../../supabase/migrations/20270415600000_cambiar_en
 import { borradoresDe } from '../data/ops/enviosExtra'
 describe('Cambiar entrega · otros domicilios', () => {
   const foraneo = (extras: unknown[] = []) => pedido({ status: 'pending_payment', payment_status: 'pending', total: 40000, shipping_cost: extras.length * 600,
-    shipping_meta: { address: { cp: '31063', city: 'Chihuahua', state: 'Chihuahua' }, customer: { id: 'c1', name: 'Beatriz', phone: '6481051682' },
+    shipping_meta: { address: { line1: 'Av. Nueva España 2300', cp: '31063', city: 'Chihuahua', state: 'Chihuahua' }, customer: { id: 'c1', name: 'Beatriz', phone: '6481051682' },
       entrega: { opcion: 'foraneo_estafeta', tipo: 'foraneo', paqueteria: 'estafeta', texto: 'Envío por Estafeta', flete: 0, extras, extras_flete: extras.length * 600 } },
     items: [{ id: 'i1', product_id: 'p1', qty: 50, unit_price: 800, lot_id: null }] })
   const extra = { paquete: 1, address: { line1: 'Calle 1', cp: '64000', city: 'Monterrey', state: 'Nuevo León' }, contacto: 'Ana', lineas: [{ product_id: 'p1', qty: 20 }], flete: 600, paqueteria: 'dhl' }
@@ -146,5 +146,41 @@ describe('Cambiar entrega · otros domicilios', () => {
     expect(extrasSql).toMatch(/public\._entrega_extras\('staff'/)
     expect(extrasSql).toMatch(/ENVIO_EXTRA_SOLO_FORANEO/)
     expect(extrasSql).toMatch(/elsif v_ant \? 'extras'/)
+  })
+})
+
+// DOMICILIO AL CAMBIAR LA ENTREGA (21 dic 2026, Alejandra, S303405: mostrador sin domicilio → Estafeta a Mexicali).
+import domSql from '../../../../supabase/migrations/20270415610000_cambiar_entrega_domicilio.sql?raw'
+vi.mock('./DomicilioClientePicker', () => ({ DomicilioClientePicker: (p: { customerId: string; onChange: (d: unknown) => void }) => (
+  <button type="button" data-testid="dom-stub" data-cliente={p.customerId} onClick={() => p.onChange({ address: { line1: 'Blvd. Lázaro Cárdenas', cp: '21330', city: 'Mexicali', state: 'Baja California' }, locationId: 'l1' })}>Ocurre Estafeta</button>
+) }))
+describe('Cambiar entrega · domicilio', () => {
+  const mostrador = () => pedido({ external_ref: 'S303405', total: 6000, shipping_meta: { customer: { id: 'c1', name: 'Daniela', phone: '6862256290' },
+    entrega: { opcion: 'mostrador', tipo: 'mostrador', texto: 'Entrega en mostrador', flete: 0 } } })
+  it('sin domicilio en el pedido: abre los domicilios del cliente, no deja guardar sin uno y lo manda con la entrega', async () => {
+    const cambiar = vi.fn(async () => ({ ok: true as const, data: { folio: 'S303405', entrega: { texto: 'Envío por Estafeta' }, envio_antes: 0, envio: 0, total_antes: 6000, total: 6000, estado_pago: 'paid' } }))
+    render(<BotonCambiarEntrega order={mostrador()} cambiar={cambiar as never} selector={Selector} />)
+    fireEvent.click(screen.getByTestId('cambiar-entrega-abrir'))
+    expect(screen.getByTestId('dom-stub').getAttribute('data-cliente')).toBe('c1')
+    fireEvent.click(screen.getByTestId('sel-estafeta'))
+    fireEvent.change(screen.getByTestId('cambiar-entrega-motivo'), { target: { value: 'ya tengo su domicilio' } })
+    expect(screen.getByTestId('cambiar-entrega-falta')).toHaveTextContent('Falta el domicilio de entrega')
+    fireEvent.click(screen.getByTestId('dom-stub'))
+    expect(screen.getByTestId('sel-stub').getAttribute('data-cp')).toBe('21330')
+    fireEvent.click(screen.getByTestId('cambiar-entrega-guardar'))
+    await waitFor(() => expect(cambiar).toHaveBeenCalledWith('o1', { opcion: 'foraneo_estafeta', address: { line1: 'Blvd. Lázaro Cárdenas', cp: '21330', city: 'Mexicali', state: 'Baja California' } }, 'ya tengo su domicilio'))
+  })
+  it('con domicilio: se ve y no se manda salvo que se toque «Cambiar domicilio»', async () => {
+    render(<BotonCambiarEntrega order={pedido()} cambiar={vi.fn()} selector={Selector} />)
+    fireEvent.click(screen.getByTestId('cambiar-entrega-abrir'))
+    expect(screen.getByTestId('cambiar-entrega-domicilio-actual')).toHaveTextContent('Av. Obregón 100')
+    expect(screen.queryByTestId('dom-stub')).toBeNull()
+    fireEvent.click(screen.getByTestId('cambiar-entrega-domicilio-cambiar'))
+    expect(screen.getByTestId('dom-stub')).toBeTruthy()
+  })
+  it('servidor: valida el domicilio como al pasar a envío y lo deja en el pedido', () => {
+    expect(domSql).toMatch(/_cc_chk_direccion_snapshot\(p_entrega -> 'address'\)/)
+    expect(domSql).toMatch(/ENTREGA_SIN_DIRECCION/)
+    expect(domSql).toMatch(/or v_dir is not null then/)
   })
 })
