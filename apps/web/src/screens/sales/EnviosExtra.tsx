@@ -6,6 +6,7 @@ import { Minus, Plus, X } from 'lucide-react'
 import { money } from '../../lib/format'
 import { DomicilioClientePicker } from '../../app/DomicilioClientePicker'
 import { DeliveryLocationPicker } from '../../app/DeliveryLocationPicker'
+import { formatAddress } from '../../data/ops/shippingAddress'
 import { COSTO_ENVIO_EXTRA, MAX_ENVIOS_EXTRA, PAQUETERIAS_EXTRA, restoPrincipal, type EnvioExtraBorrador, type PaqueteriaExtra } from '../../data/ops/enviosExtra'
 
 export function EnviosExtra({ cart, nombreDe, vista, value, onChange, customer, doctorId, paqueterias, paqueteriaPrincipal }: {
@@ -43,7 +44,13 @@ export function EnviosExtra({ cart, nombreDe, vista, value, onChange, customer, 
             <button type="button" className="btn ghost sm" style={{ marginLeft: 'auto' }} aria-label={`Quitar envío extra ${i + 1}`} onClick={() => onChange(value.filter((_, j) => j !== i))} data-testid={`envio-extra-quitar-${i + 1}`}><X size={14} /></button>
           </div>
           <div style={{ fontSize: 12, color: 'var(--ink-3)', marginBottom: 4 }}>¿A dónde va?</div>
-          {customer
+          {/* Ya guardado (al cambiar la entrega, 21 dic 2026): se ve el domicilio y se cambia solo si se pide. */}
+          {x.fijo && x.address
+            ? <div style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13 }} data-testid={`envio-extra-${i + 1}-domicilio`}>
+                <span style={{ flex: 1, minWidth: 0 }}>{formatAddress(x.address)}</span>
+                <button type="button" className="btn ghost sm" onClick={() => cambiar(i, { fijo: false, address: null })} data-testid={`envio-extra-${i + 1}-cambiar-domicilio`}>Cambiar domicilio</button>
+              </div>
+            : customer
             ? <DomicilioClientePicker customerId={customer.id} telefonoRespaldo={customer.phone ?? null} onChange={(d) => cambiar(i, { address: d?.address ?? null })} />
             : <DeliveryLocationPicker doctorId={doctorId} legacyBase={null} allowManage={false} onChange={(c) => cambiar(i, { address: c?.address ?? null })} />}
           <div style={{ fontSize: 12, color: 'var(--ink-3)', margin: '10px 0 4px' }}>¿Con qué paquetería va?</div>

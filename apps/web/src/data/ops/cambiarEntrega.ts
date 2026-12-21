@@ -22,6 +22,7 @@ const MENSAJES: Array<[RegExp, string]> = [
   [/ENTREGA_TERMINAL_TELEFONO/, 'El teléfono de quien recoge debe tener 10 dígitos.'],
   [/ENTREGA_CON_GUIA/, 'El pedido ya tiene guía o salida registrada; anúlala primero en Guías.'],
   [/NO_AUTORIZADO/, 'Solo Dirección, Almacén o la vendedora del pedido pueden cambiar la entrega.'],
+  [/ENVIO_EXTRA_SOLO_FORANEO/, 'Los envíos a otro domicilio son solo por paquetería: elige DHL, Estafeta o autobús, o quita los otros domicilios.'],
 ]
 const limpio = (m: string | undefined) => {
   const conocido = MENSAJES.find(([r]) => r.test(m ?? ''))?.[1]

@@ -101,3 +101,50 @@ describe('servidor', () => {
     expect(notas.v).toHaveLength(1); expect(String(notas.v[0][1])).toMatch(/^Guardado por ahora/); expect(notas.v[0][2]).toBe(true)
   })
 })
+
+// OTROS DOMICILIOS (21 dic 2026, Alejandra, S850175: «cuando lo ingresé no sabía direcciones, pero son 2»).
+import extrasSql from '../../../../supabase/migrations/20270415600000_cambiar_entrega_con_extras.sql?raw'
+import { borradoresDe } from '../data/ops/enviosExtra'
+describe('Cambiar entrega · otros domicilios', () => {
+  const foraneo = (extras: unknown[] = []) => pedido({ status: 'pending_payment', payment_status: 'pending', total: 40000, shipping_cost: extras.length * 600,
+    shipping_meta: { address: { cp: '31063', city: 'Chihuahua', state: 'Chihuahua' }, customer: { id: 'c1', name: 'Beatriz', phone: '6481051682' },
+      entrega: { opcion: 'foraneo_estafeta', tipo: 'foraneo', paqueteria: 'estafeta', texto: 'Envío por Estafeta', flete: 0, extras, extras_flete: extras.length * 600 } },
+    items: [{ id: 'i1', product_id: 'p1', qty: 50, unit_price: 800, lot_id: null }] })
+  const extra = { paquete: 1, address: { line1: 'Calle 1', cp: '64000', city: 'Monterrey', state: 'Nuevo León' }, contacto: 'Ana', lineas: [{ product_id: 'p1', qty: 20 }], flete: 600, paqueteria: 'dhl' }
+  it('con paquetería se puede agregar otro domicilio; con chofer o recoger no sale', () => {
+    render(<BotonCambiarEntrega order={foraneo()} cambiar={vi.fn()} selector={Selector} />)
+    fireEvent.click(screen.getByTestId('cambiar-entrega-abrir'))
+    fireEvent.click(screen.getByTestId('sel-estafeta'))
+    expect(screen.getByTestId('cambiar-entrega-extras')).toHaveTextContent('¿Va a más de un domicilio?')
+    expect(screen.getByTestId('envio-extra-agregar')).toBeTruthy()
+    fireEvent.click(screen.getByTestId('sel-recoge'))
+    expect(screen.queryByTestId('cambiar-entrega-extras')).toBeNull()
+  })
+  it('los que ya tiene vienen cargados; quitar uno manda la lista vacía al servidor', async () => {
+    const cambiar = vi.fn(async () => ({ ok: true as const, data: { folio: 'S850175', entrega: { texto: 'Envío por Estafeta' }, envio_antes: 600, envio: 0, total_antes: 40600, total: 40000, estado_pago: 'pending' } }))
+    render(<BotonCambiarEntrega order={foraneo([extra])} cambiar={cambiar as never} selector={Selector} />)
+    fireEvent.click(screen.getByTestId('cambiar-entrega-abrir'))
+    fireEvent.click(screen.getByTestId('sel-estafeta'))
+    expect(screen.getByTestId('envio-extra-1')).toBeTruthy()
+    fireEvent.click(screen.getByTestId('envio-extra-quitar-1'))
+    fireEvent.change(screen.getByTestId('cambiar-entrega-motivo'), { target: { value: 'ya no va a Monterrey' } })
+    fireEvent.click(screen.getByTestId('cambiar-entrega-guardar'))
+    await waitFor(() => expect(cambiar).toHaveBeenCalledWith('o1', { opcion: 'foraneo_estafeta', extras: [] }, 'ya no va a Monterrey'))
+  })
+  it('sin tocarlos no se mandan (el servidor los conserva); el borrador sale de lo guardado', async () => {
+    expect(borradoresDe(foraneo([extra]) as never)).toEqual([{ address: extra.address, fijo: true, lineas: { p1: 20 }, paqueteria: 'dhl' }])
+    const cambiar = vi.fn(async () => ({ ok: false as const, error: 'x' }))
+    render(<BotonCambiarEntrega order={foraneo([extra])} cambiar={cambiar as never} selector={Selector} />)
+    fireEvent.click(screen.getByTestId('cambiar-entrega-abrir'))
+    fireEvent.click(screen.getByTestId('sel-estafeta'))
+    fireEvent.change(screen.getByTestId('cambiar-entrega-motivo'), { target: { value: 'otra fecha' } })
+    fireEvent.click(screen.getByTestId('cambiar-entrega-guardar'))
+    await waitFor(() => expect(cambiar).toHaveBeenCalledWith('o1', { opcion: 'foraneo_estafeta' }, 'otra fecha'))
+  })
+  it('servidor: mismas reglas que al levantar (_entrega_extras) y solo paquetería', () => {
+    expect(extrasSql).toMatch(/pedido_cambiar_entrega\(uuid,jsonb,text\)/)
+    expect(extrasSql).toMatch(/public\._entrega_extras\('staff'/)
+    expect(extrasSql).toMatch(/ENVIO_EXTRA_SOLO_FORANEO/)
+    expect(extrasSql).toMatch(/elsif v_ant \? 'extras'/)
+  })
+})

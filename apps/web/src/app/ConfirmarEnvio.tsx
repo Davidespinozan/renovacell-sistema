@@ -15,6 +15,7 @@ import { notify } from '../data/store/notificationsStore'
 import { hasSupabase } from '../lib/supabase'
 import { useRoleOpcional } from '../auth/RoleContext'
 import type { OrderWithItems } from '../data/hooks/useOrders'
+import { extrasDe, lugarDe } from '../data/ops/enviosExtra'   // OTROS DOMICILIOS (21 dic 2026)
 
 type Programar = typeof programarSalida
 
@@ -94,6 +95,7 @@ export function ModalConfirmarEnvio({ order, onClose, onListo, programar }: {
               <b>{entrega?.texto ?? 'Entrega'}</b><br />
               {recoge ? 'Lo recoge en sucursal.' : dir ? formatAddress(dir) : <span style={{ color: 'var(--warn)' }}>Sin domicilio en el pedido</span>}<br />
               Recibe: <b>{recibe}</b>
+              {extrasDe(order).map((x) => <React.Fragment key={x.paquete}><br />Otro envío {x.paquete}: {lugarDe(x.address)}{x.contacto ? ` · recibe ${x.contacto}` : ''}</React.Fragment>)}
             </span>
           </div>
           {empacado ? <div className="ms" data-testid="confirmar-envio-empacado">Ya está empacado: al confirmarlo, Almacén lo manda en su siguiente salida.</div> : <>
@@ -109,7 +111,7 @@ export function ModalConfirmarEnvio({ order, onClose, onListo, programar }: {
           )}
           <label className="notas-pedido-check" style={{ marginTop: 14 }}>
             <input type="checkbox" checked={datosOk} onChange={(e) => setDatosOk(e.target.checked)} data-testid="confirmar-envio-datos-ok" />
-            <span>Ya confirmé con el cliente el <b>domicilio</b> y <b>quién recibe</b>. Si algo cambió, cancela y corrígelo con «Cambiar entrega u horario».</span>
+            <span>Ya confirmé con el cliente el <b>domicilio</b> y <b>quién recibe</b>. Si algo cambió o va a más de un domicilio, cancela y corrígelo con «Cambiar entrega u horario».</span>
           </label>
           {error && <div className="sysnote" role="alert" style={{ marginTop: 12, background: 'var(--danger-bg)', borderColor: 'var(--danger-line)', color: 'var(--danger)' }} data-testid="confirmar-envio-error"><span>{error}</span></div>}
           {!error && falta && <div className="ms" style={{ marginTop: 10 }} data-testid="confirmar-envio-falta">{falta}</div>}

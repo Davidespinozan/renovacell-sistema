@@ -21,7 +21,8 @@ export const nombrePaqueteriaExtra = (x: string | null | undefined): string | nu
 
 export interface EnvioExtra { paquete: number; address: ShippingAddress & { cp?: string; state?: string; colonia?: string; refs?: string }; contacto?: string | null; lineas: LineaExtra[]; flete: number; paqueteria?: PaqueteriaExtra | null; guia_cliente?: boolean; guia_cliente_pdf?: string | null }
 /** Lo que la vendedora captura (antes de crear el pedido). */
-export interface EnvioExtraBorrador { address: EnvioExtra['address'] | null; lineas: Record<string, number>; paqueteria?: PaqueteriaExtra | null; guia_cliente?: boolean }
+export interface EnvioExtraBorrador { address: EnvioExtra['address'] | null; lineas: Record<string, number>; paqueteria?: PaqueteriaExtra | null; guia_cliente?: boolean
+  /** Ya guardado en el pedido: se muestra el domicilio como texto (el selector, al abrirse, lo cambiaría solo). */ fijo?: boolean }
 /** GUÍA DEL CLIENTE (14 dic 2026, Roberto) · lo que se cobra por los envíos extra: los que traen guía del cliente van sin costo. */
 export const costoDeExtras = (extras: EnvioExtraBorrador[], costo: number): number => extras.filter((x) => !x.guia_cliente).length * costo
 
@@ -51,6 +52,13 @@ export function pedidoDePaquete(o: OrderWithItems, x: EnvioExtra): OrderWithItem
 
 export const lugarDe = (a: EnvioExtra['address'] | null | undefined): string =>
   !a ? '' : [a.city, a.state].filter(Boolean).join(', ') || a.line1 || ''
+
+/** OTROS DOMICILIOS AL CAMBIAR LA ENTREGA (21 dic 2026, Alejandra) · los envíos extra que ya tiene el pedido, como borrador
+ *  para editarlos (agregar otro domicilio, quitar uno o repartir distinto). */
+export function borradoresDe(o: Pick<OrderWithItems, 'shipping_meta'>): EnvioExtraBorrador[] {
+  return extrasDe(o).map((x) => ({ address: x.address, fijo: true, lineas: Object.fromEntries(x.lineas.map((l) => [l.product_id, l.qty])),
+    paqueteria: esPaqueteriaExtra(x.paqueteria) ? x.paqueteria : null, ...(x.guia_cliente ? { guia_cliente: true } : {}) }))
+}
 
 /** Piezas que quedan para el envío principal después de repartir los extras (por producto). */
 export function restoPrincipal(cart: Record<string, number>, extras: EnvioExtraBorrador[]): Record<string, number> {

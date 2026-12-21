@@ -14,6 +14,10 @@ import { DestinoTerminalForm, destinoVacio } from './DestinoTerminalForm'
 import type { OrderWithItems } from '../data/hooks/useOrders'
 import { agregarNota, textoGuardado, textoPorConfirmar, type TipoDetencion } from '../data/ops/notasPedido'   // ENVÍO POR DEFINIR (16 dic) · DETENIDOS (18 dic)
 import { hoyNegocio, sumarDias } from '../data/periodo'
+import { EnviosExtra } from '../screens/sales/EnviosExtra'   // OTROS DOMICILIOS (21 dic 2026, Alejandra)
+import { COSTO_ENVIO_EXTRA, borradoresDe, costoDeExtras, esPaqueteriaExtra, extrasParaServidor, faltaEnExtras, type EnvioExtraBorrador, type PaqueteriaExtra } from '../data/ops/enviosExtra'
+import { useProducts } from '../data/hooks/useProducts'
+import { cantidadVista } from '../lib/cajas'
 
 type Props = {
   order: OrderWithItems
@@ -60,7 +64,15 @@ export function ModalCambiarEntrega({ order, cambiar = cambiarEntregaPedido, sel
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const tipo = opcionDe(ops, entrega?.opcion)?.tipo ?? null
-  const flete = fleteDeEleccion(entrega, ops)
+  // OTROS DOMICILIOS (21 dic 2026, Alejandra, S850175: «cuando lo ingresé no sabía direcciones, pero son 2»): aquí también
+  // se agregan, cambian o quitan los envíos a otro domicilio (solo paquetería), igual que al levantar el pedido.
+  const { data: productos } = useProducts()
+  const [extras, setExtras] = useState<EnvioExtraBorrador[]>(() => borradoresDe(order))
+  const [extrasTocados, setExtrasTocados] = useState(false)
+  const carrito = useMemo(() => order.items.reduce<Record<string, number>>((m, i) => (i.product_id ? { ...m, [i.product_id]: (m[i.product_id] ?? 0) + i.qty } : m), {}), [order])
+  const conExtras = tipo === 'foraneo'
+  const faltaExtras = conExtras && extrasTocados && extras.length ? faltaEnExtras(carrito, extras, () => false) : null
+  const flete = fleteDeEleccion(entrega, ops) + (conExtras ? costoDeExtras(extras, COSTO_ENVIO_EXTRA) : Number((order.shipping_meta as { entrega?: { extras_flete?: number } } | null)?.entrega?.extras_flete ?? 0))
   const fleteAntes = Number((order as { shipping_cost?: number | null }).shipping_cost ?? 0)
   // COMPLEMENTO (10 dic 2026, Alberto): el «-2» / «-C<n>» conserva su envío al cambiar la entrega (el servidor no recalcula).
   const complemento = (order.shipping_meta as { complemento_de?: string | null } | null)?.complemento_de ? ((order.external_ref ?? '').replace(/-(\d+|C\d+)$/, '') || 'otro pedido') : null
@@ -75,8 +87,8 @@ export function ModalCambiarEntrega({ order, cambiar = cambiarEntregaPedido, sel
   })
   const paqBus = paqAutobus(entrega?.opcion)
   const terminalOk = !paqBus || terminalCompleta(terminal)
-  const listo = !!entrega?.opcion && (!hasSupabase || eleccionCompleta(entrega, ops)) && tipo !== 'mostrador' && terminalOk && motivo.trim().length >= 3
-  const falta = !entrega?.opcion ? 'Elige cómo se entrega.' : tipo === 'mostrador' ? 'Para que lo recoja, elige «Recoger en sucursal».' : hasSupabase && !eleccionCompleta(entrega, ops) ? 'Completa la entrega (horario o motivo).' : !terminalOk ? `Falta para la terminal: ${faltantesTerminal(terminal).join(', ')}.` : motivo.trim().length < 3 ? 'Escribe por qué se cambia.' : null
+  const listo = !!entrega?.opcion && (!hasSupabase || eleccionCompleta(entrega, ops)) && tipo !== 'mostrador' && terminalOk && !faltaExtras && motivo.trim().length >= 3
+  const falta = faltaExtras ? faltaExtras : !entrega?.opcion ? 'Elige cómo se entrega.' : tipo === 'mostrador' ? 'Para que lo recoja, elige «Recoger en sucursal».' : hasSupabase && !eleccionCompleta(entrega, ops) ? 'Completa la entrega (horario o motivo).' : !terminalOk ? `Falta para la terminal: ${faltantesTerminal(terminal).join(', ')}.` : motivo.trim().length < 3 ? 'Escribe por qué se cambia.' : null
   // ENVÍO POR DEFINIR (16 dic 2026, Toño: «quisimos cambiarla y no apareció por definir»): no cambia la entrega; deja el
   // pedido detenido («No darle salida») hasta que el vendedor confirme fecha, domicilio y quién recibe.
   const [porDefinir, setPorDefinir] = useState<string | null>(null)
@@ -99,7 +111,8 @@ export function ModalCambiarEntrega({ order, cambiar = cambiarEntregaPedido, sel
   const guardar = async () => {
     if (busy || !listo || !entrega) return
     setBusy(true); setErr(null)
-    const r = await cambiar(order.id, paqBus ? { ...entrega, terminal: direccionTerminal(terminal, paqBus) } : entrega, motivo)
+    const base = paqBus ? { ...entrega, terminal: direccionTerminal(terminal, paqBus) } : entrega
+    const r = await cambiar(order.id, conExtras && extrasTocados ? { ...base, extras: extrasParaServidor(extras) } as EleccionEntregaServidor : base, motivo)
     setBusy(false)
     if (!r.ok) { setErr(r.error); return }
     onHecho(r.data)
@@ -108,7 +121,7 @@ export function ModalCambiarEntrega({ order, cambiar = cambiarEntregaPedido, sel
     <div className="overlay" onClick={busy ? undefined : onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()} data-testid="cambiar-entrega">
         <div className="mhead">
-          <div><h3>Cambiar entrega · {order.external_ref}</h3><div className="ms">Cambia el tipo de entrega (chofer, recoger en sucursal o paquetería), el día o el horario. Se puede mientras el pedido no salga de Almacén.</div></div>
+          <div><h3>Cambiar entrega · {order.external_ref}</h3><div className="ms">Cambia el tipo de entrega (chofer, recoger en sucursal o paquetería), el día, el horario o agrega otro domicilio. Se puede mientras el pedido no salga de Almacén.</div></div>
           <button className="mclose" type="button" aria-label="Cerrar" onClick={onClose}><Icon name="x" /></button>
         </div>
         <div className="mbody">
@@ -121,6 +134,18 @@ export function ModalCambiarEntrega({ order, cambiar = cambiarEntregaPedido, sel
           {actual && <div className="sysnote" style={{ marginBottom: 12 }} data-testid="cambiar-entrega-actual"><span>Ahora: <b>{actual.texto}</b>{promesaDe(actual) ? ` · ${promesaDe(actual)}` : ''}</span></div>}
           <Selector subtotal={subtotal} cp={dom?.cp ?? null} piezas={piezas} destino={{ ciudad: dom?.city, estado: dom?.state }} value={entrega} onChange={(e, o) => { setEntrega(e); setOps(o); setErr(null) }} />
           {paqBus && <div style={{ marginTop: 10 }}><DestinoTerminalForm paqueteria={paqBus} value={terminal} onChange={(t) => { setTerminal(t); setErr(null) }} cargarCiudades={cargarCiudades} testId="cambiar-entrega-terminal" /></div>}
+          {conExtras && (
+            <div style={{ marginTop: 12 }} data-testid="cambiar-entrega-extras">
+              <div className="mod-lbl" style={{ marginTop: 0 }}>¿Va a más de un domicilio?</div>
+              <div className="ms">El domicilio principal es el del pedido. Si una parte va a otro lugar, agrega otro envío y di qué productos van ahí.</div>
+              <EnviosExtra cart={carrito} value={extras} onChange={(v) => { setExtras(v); setExtrasTocados(true); setErr(null) }}
+                paqueterias={(ops?.opciones ?? []).filter((o) => o.tipo === 'foraneo' && o.disponible && esPaqueteriaExtra(o.paqueteria)).map((o) => o.paqueteria as PaqueteriaExtra)}
+                paqueteriaPrincipal={esPaqueteriaExtra(opcionDe(ops, entrega?.opcion)?.paqueteria) ? opcionDe(ops, entrega?.opcion)!.paqueteria as PaqueteriaExtra : null}
+                nombreDe={(id) => productos.find((p) => p.id === id)?.name ?? 'Producto'}
+                vista={(id, q) => cantidadVista(productos.find((p) => p.id === id), q)}
+                {...(order.customer_id ? { customer: { id: order.customer_id, phone: (order.shipping_meta as { customer?: { phone?: string | null } } | null)?.customer?.phone ?? null } } : order.doctor_id ? { doctorId: order.doctor_id } : {})} />
+            </div>
+          )}
           {complemento && entrega?.opcion && <div className="mod-total" data-testid="cambiar-entrega-complemento">Envío: <b className="mono">{money(fleteAntes)}</b> <span className="ms">· es complemento de {complemento}: el envío ya va incluido y no cambia.</span></div>}
           {!complemento && flete !== fleteAntes && entrega?.opcion && <div className="mod-total" data-testid="cambiar-entrega-flete">Envío: {money(fleteAntes)} → <b className="mono">{money(flete)}</b> <span className="ms">· el total del pedido cambia; si ya estaba pagado y sube, el cliente debe la diferencia.</span></div>}
           <label className="mod-lbl" htmlFor="cambiar-entrega-motivo">¿Por qué se cambia?</label>
