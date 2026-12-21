@@ -9,7 +9,8 @@ import { OtrosNombresProducto } from '../../app/OtrosNombresProducto'   // 18 di
 import React, { useEffect, useMemo, useState } from 'react'
 import { toast } from '../../app/Toast'
 import { avisar, confirmar } from '../../app/dialogos'   // CALIDAD VISUAL · diálogos del sistema
-import { Plus, X, Eye, EyeOff, Pencil, Trash2, RotateCcw } from 'lucide-react'
+import { Plus, X, Eye, EyeOff, Pencil, Trash2, RotateCcw, LayoutGrid, List, Search } from 'lucide-react'
+import { TarjetaProducto } from './CatalogoCuadricula'
 import { money } from '../../lib/format'
 import { PageHead } from '../../app/PageHead'
 import { ExportButton } from '../../app/ExportButton'
@@ -66,12 +67,25 @@ function ProductsEditor() {
   // no existe aparece al final para reacomodarlo.
   const lineas = useLineas()
   const [verLineas, setVerLineas] = useState(false)
+  // CUADRÍCULA (21 dic 2026, Alberto): por omisión se ven las fotos; «Lista» deja la tabla de antes. Se recuerda.
+  const [vista, setVista] = useState<'cuadricula' | 'lista'>(() => (typeof localStorage !== 'undefined' && localStorage.getItem('catalogo.vista') === 'lista' ? 'lista' : 'cuadricula'))
+  const cambiarVista = (v: 'cuadricula' | 'lista') => { setVista(v); try { localStorage.setItem('catalogo.vista', v) } catch { /* sin almacenamiento */ } }
+  const [filtro, setFiltro] = useState<'todos' | 'sinfoto' | 'ocultos'>('todos')
+  const [busca, setBusca] = useState('')
+  const sinFoto = useMemo(() => data.filter((p) => !p.image_url).length, [data])
+  const ocultos = useMemo(() => data.filter((p) => p.active === false).length, [data])
+  const visibles = useMemo(() => {
+    const q = busca.trim().toLowerCase()
+    return data.filter((p) => (filtro === 'sinfoto' ? !p.image_url : filtro === 'ocultos' ? p.active === false : true)
+      && (!q || [p.name, p.sku, p.category].some((x) => (x ?? '').toLowerCase().includes(q))))
+  }, [data, filtro, busca])
   const groups = useMemo(() => {
     const conocidas = new Set(lineas.map((l) => l.clave))
-    const secciones = lineas.map((l) => ({ clave: l.clave, titulo: l.nombre, items: data.filter((p) => (p.line ?? 'cosm') === l.clave) }))
-    const sueltos = data.filter((p) => !conocidas.has(p.line ?? 'cosm'))
+    const secciones = lineas.map((l) => ({ clave: l.clave, titulo: l.nombre, items: visibles.filter((p) => (p.line ?? 'cosm') === l.clave) }))
+    const sueltos = visibles.filter((p) => !conocidas.has(p.line ?? 'cosm'))
     return sueltos.length ? [...secciones, { clave: '_', titulo: 'Sin línea', items: sueltos }] : secciones
-  }, [data, lineas])
+  }, [visibles, lineas])
+  const toggle = async (id: string) => { const r = await toggleActive(id); if (!r.ok) void avisar(r.error ?? 'No se pudo cambiar.') }
   const moverUno = async (p: ProductSafe, linea: string) => {
     const r = await moverALinea(linea, { ids: [p.id] })
     if (!r.ok) { void avisar(r.error ?? 'No se pudo mover.'); return }
@@ -81,9 +95,13 @@ function ProductsEditor() {
 
   return (
     <div className="grid" style={{ gap: 16 }}>
-      <div style={{ display: 'flex', alignItems: 'center' }}>
-        <div className="eyebrow" style={{ margin: 0 }}>{data.length} productos</div>
-        <ExportButton name="catalogo" rows={data} style={{ marginLeft: 'auto', marginRight: 10 }} columns={[
+      <div className="cat-cabeza">
+        <div className="eyebrow" style={{ margin: 0, whiteSpace: 'nowrap' }}>{data.length} productos</div>
+        <div className="seg cat-vista" role="group" aria-label="Cómo ver el catálogo">
+          <button type="button" aria-pressed={vista === 'cuadricula'} onClick={() => cambiarVista('cuadricula')} data-testid="cat-vista-cuadricula"><LayoutGrid size={14} aria-hidden /> Cuadrícula</button>
+          <button type="button" aria-pressed={vista === 'lista'} onClick={() => cambiarVista('lista')} data-testid="cat-vista-lista"><List size={14} aria-hidden /> Lista</button>
+        </div>
+        <ExportButton name="catalogo" rows={data} style={{ marginLeft: 'auto' }} columns={[
           { key: 'sku', label: 'SKU' },
           { key: 'name', label: 'Nombre' },
           { key: 'line', label: 'Línea', format: (v) => nombreLinea(lineas, v as string) },
@@ -91,11 +109,40 @@ function ProductsEditor() {
           { key: 'price', label: 'Precio', format: (v) => money(v as number) },
           { key: 'active', label: 'Estado', format: (v) => (v ? 'Visible' : 'Oculto') },
         ]} />
-        <button className="btn ghost sm" type="button" style={{ marginRight: 8 }} onClick={() => setVerLineas(true)} data-testid="catalogo-lineas">Líneas</button>
+        <button className="btn ghost sm" type="button" onClick={() => setVerLineas(true)} data-testid="catalogo-lineas">Líneas</button>
         <button className="btn sm" type="button" onClick={() => setEditing('new')}><Plus size={14} /> Nuevo producto</button>
       </div>
 
-      {groups.map((g) => <Section key={g.clave} title={g.titulo} items={g.items} onEdit={setEditing} onToggle={toggleActive} onDelete={onDelete} lineas={lineas} onMover={(p, l) => void moverUno(p, l)} />)}
+      <div className="cat-barra">
+        <label className="cat-busca">
+          <Search size={15} aria-hidden />
+          <input className="input" type="search" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar por nombre, SKU o categoría" aria-label="Buscar producto" />
+        </label>
+        <div className="seg cat-filtros" role="group" aria-label="Filtrar productos">
+          <button type="button" aria-pressed={filtro === 'todos'} onClick={() => setFiltro('todos')}>Todos · {data.length}</button>
+          <button type="button" aria-pressed={filtro === 'sinfoto'} onClick={() => setFiltro('sinfoto')} data-testid="cat-filtro-sinfoto">Sin foto · {sinFoto}</button>
+          <button type="button" aria-pressed={filtro === 'ocultos'} onClick={() => setFiltro('ocultos')}>Ocultos · {ocultos}</button>
+        </div>
+      </div>
+
+      {visibles.length === 0 && (
+        <div className="card" style={{ textAlign: 'center', color: 'var(--ink-3)' }}>
+          {filtro === 'sinfoto' && !busca.trim() ? 'Todos los productos ya tienen foto.' : 'Ningún producto coincide.'}
+        </div>
+      )}
+      {vista === 'cuadricula'
+        ? groups.filter((g) => g.items.length > 0).map((g) => (
+          <section key={g.clave} className="cat-seccion" aria-label={g.titulo}>
+            <div className="cat-seccion-head"><h3>{g.titulo}</h3><span>{g.items.length} {g.items.length === 1 ? 'producto' : 'productos'}</span></div>
+            <div className="cat-grid">
+              {g.items.map((p) => (
+                <TarjetaProducto key={p.id} p={p} lineas={lineas} onEdit={setEditing} onToggle={(id) => void toggle(id)} onDelete={(x) => void onDelete(x)}
+                  onMover={(x, l) => void moverUno(x, l)} onFoto={(id, url) => updateProduct(id, { image_url: url })} />
+              ))}
+            </div>
+          </section>
+        ))
+        : groups.map((g) => <Section key={g.clave} title={g.titulo} items={g.items} onEdit={setEditing} onToggle={toggleActive} onDelete={onDelete} lineas={lineas} onMover={(p, l) => void moverUno(p, l)} />)}
       {verLineas && <LineasProductoModal productos={data} onClose={() => setVerLineas(false)} />}
 
       {editing && (

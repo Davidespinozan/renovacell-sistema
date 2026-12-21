@@ -543,3 +543,66 @@ input.sw-in{height:42px}
 .dq{display:inline-grid;gap:4px}
 .dq select{font:inherit;font-size:13px;min-height:34px;padding:4px 8px;border:1px solid var(--ds-border,var(--line));border-radius:10px;background:var(--cp-surface);max-width:190px}
 @media (max-width:700px){.fin2-sep{grid-template-columns:minmax(0,1fr);padding:2px 16px 14px}.fin2-sec-head{flex-wrap:wrap}.fin2-acc{margin-left:0;justify-content:flex-start}}
+
+/* ── CATÁLOGO EN CUADRÍCULA (21 dic 2026, Alberto) ─────────────────────────────────────────────────────────────
+   Figura-fondo: la foto manda (marco 5:4 blanco, igual al del doctor). Similitud + región común: todas las tarjetas
+   iguales, agrupadas por línea. Cierre: sin foto, el marco punteado pide la pieza que falta. Proximidad: el botón
+   «Cambiar foto» vive sobre la foto; las acciones del producto, abajo, juntas. */
+.cat-cabeza{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.cat-barra{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.cat-busca{position:relative;flex:1 1 240px;min-width:200px;display:block}
+.cat-busca svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--ink-3);pointer-events:none}
+.cat-busca .input{width:100%;padding-left:36px;min-height:40px}
+.cat-filtros,.cat-vista{display:flex;flex-wrap:wrap}
+.cat-vista{margin-left:6px}
+.cat-filtros button,.cat-vista button{min-height:36px;display:inline-flex;align-items:center;gap:6px}
+.cat-seccion{display:grid;gap:10px}
+.cat-seccion-head{display:flex;align-items:baseline;gap:10px;padding:0 2px}
+.cat-seccion-head h3{margin:0;font-size:15px;font-weight:700;color:var(--ink)}
+.cat-seccion-head span{font-size:12.5px;color:var(--ink-3)}
+.cat-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px}
+.cat-tarjeta{display:flex;flex-direction:column;background:var(--cp-surface,#fff);border:1px solid var(--line);border-radius:16px;overflow:hidden;transition:border-color .15s,box-shadow .15s}
+.cat-tarjeta:hover{border-color:var(--green-soft,#9cc9a5);box-shadow:0 6px 18px rgba(15,40,25,.07)}
+.cat-tarjeta.is-oculto .cat-foto img,.cat-tarjeta.is-oculto .cat-cuerpo{opacity:.55}
+.cat-foto{position:relative;display:grid;place-items:center;aspect-ratio:5/4;background:#fff;border-bottom:1px solid var(--line);cursor:pointer;overflow:hidden;margin:0}
+.cat-foto img{width:100%;height:100%;object-fit:contain;padding:8px}
+.cat-tarjeta.is-sinfoto .cat-foto{background:var(--ds-surface-2,#f4f7f3);border:2px dashed var(--green-soft,#9cc9a5);border-radius:12px;margin:8px 8px 0;aspect-ratio:5/4}
+.cat-foto-vacia{display:grid;justify-items:center;gap:4px;text-align:center;color:var(--ink-3);padding:10px}
+.cat-foto-vacia svg{color:var(--green,#2f7d4a);opacity:.7}
+.cat-foto-vacia b{font-size:13px;color:var(--ink-2)}
+.cat-foto-vacia small{font-size:11.5px;line-height:1.35}
+.cat-foto-btn{position:absolute;right:8px;bottom:8px;display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 11px;border-radius:999px;background:rgba(255,255,255,.94);border:1px solid var(--line);color:var(--green-deep);font-size:12px;font-weight:600;box-shadow:0 2px 6px rgba(0,0,0,.08);transition:background .15s,color .15s}
+.cat-foto:hover .cat-foto-btn,.cat-foto:focus-within .cat-foto-btn{background:var(--green-deep);color:#fff;border-color:var(--green-deep)}
+.cat-foto:focus-within{outline:2px solid var(--green-deep);outline-offset:-2px}
+.cat-foto.is-encima{outline:3px dashed var(--green-deep);outline-offset:-6px;background:var(--ok-bg,#eaf5ec)}
+.cat-foto.is-subiendo{cursor:wait}
+.cat-foto.is-subiendo img{opacity:.35}
+.cat-foto-input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.cat-foto-estado{position:absolute;left:8px;top:8px;padding:3px 9px;border-radius:999px;background:var(--ink-2,#444);color:#fff;font-size:11px;font-weight:600}
+.cat-foto-marco{position:relative}
+.cat-aviso{position:absolute;left:6px;right:6px;bottom:6px;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:4px 6px 4px 10px;border-radius:10px;background:var(--ok-bg,#eaf5ec);color:var(--green-deep);font-size:12px;line-height:1.3;border:1px solid var(--ok-line,#cfe6d4);box-shadow:0 2px 8px rgba(0,0,0,.08)}
+.cat-aviso.is-error{background:var(--danger-bg);color:var(--danger);border-color:transparent}
+.cat-aviso-btn{border:0;background:none;padding:6px 4px;font:inherit;font-weight:700;color:inherit;text-decoration:underline;cursor:pointer;min-height:32px}
+.cat-cuerpo{display:grid;gap:4px;padding:11px 12px 6px;flex:1}
+.cat-cat{font-size:11px;font-weight:600;letter-spacing:.03em;color:var(--ink-3);text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cat-nombre{margin:0;font-size:14px;font-weight:700;line-height:1.25;color:var(--ink);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.5em}
+.cat-meta{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:12px;color:var(--ink-3)}
+.cat-meta b{font-size:14px;color:var(--ink)}
+.cat-linea{min-height:32px !important;padding:4px 8px !important;font-size:12.5px !important;margin-top:4px;width:100%}
+.cat-acciones{display:flex;gap:6px;padding:8px 10px 10px;border-top:1px solid var(--line)}
+.cat-acciones .btn{flex:1 1 0;min-width:0;justify-content:center;min-height:36px;padding:0 8px;gap:5px}
+.cat-acciones .cat-borrar{flex:0 0 36px;width:36px;padding:0;color:var(--danger)}
+@media (max-width:560px){
+  .cat-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .cat-cabeza .eyebrow{flex-basis:100%}
+  .cat-vista{margin-left:0}
+  .cat-vista button{padding:0 9px}
+  .cat-foto-vacia small{display:none}
+  .cat-acciones .btn:not(.cat-borrar) svg{display:none}
+  .cat-foto-btn{font-size:11px;padding:0 9px;right:6px;bottom:6px}
+  .cat-acciones{gap:4px;padding:8px}
+  .cat-acciones .btn{min-height:40px;font-size:12px;padding:0 4px}
+  .cat-acciones .cat-borrar{flex-basis:40px;width:40px}
+  .cat-cuerpo{padding:9px 10px 6px}
+}
+@media (prefers-reduced-motion:reduce){.cat-tarjeta,.cat-foto-btn{transition:none}}
