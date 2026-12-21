@@ -557,3 +557,10 @@
   .seg-ficha-caja dd { margin-bottom: 6px; }
   .seg-avance { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+/* 21 dic 2026 · En la lista, el renglón se abre en su ficha al darle clic. */
+.seg-card.is-abrible { cursor: pointer; transition: box-shadow .15s ease; }
+.seg-card.is-abrible:hover { box-shadow: 0 0 0 1px var(--green, #007311) inset, 0 1px 3px rgba(0,0,0,.06); }
+.seg-ficha.is-abierta { box-shadow: 0 0 0 1.5px var(--green, #007311), 0 4px 14px rgba(0,0,0,.06); }
+.seg-ficha-der { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+@media (prefers-reduced-motion: reduce) { .seg-card.is-abrible { transition: none; } }

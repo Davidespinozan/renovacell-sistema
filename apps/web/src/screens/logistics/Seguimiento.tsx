@@ -367,7 +367,8 @@ function ShipmentRow({ row, prodName, vista = null, hoy, ficha = false }: { row:
   const deliv = deliveryOf(order) // dirección de ENTREGA del pedido (respaldo al perfil)
   const items = order.items.filter((it) => it.unit_price != null)
   const recoge = esRecoge(order)
-  const [verDetalle, setVerDetalle] = useState(false)
+  // 21 dic 2026 (Alberto): en la lista cada pedido es un renglón corto; al darle clic se abre aquí mismo la ficha completa.
+  const [abierta, setAbierta] = useState(false)
   const nombreProd = (id: string | null | undefined) => prodName[id ?? ''] ?? 'Producto'
   const resumenProductos = items.length === 0 ? 'sin productos' : items.length === 1
     ? `${nombreProd(items[0].product_id)} ×${cantidadVista(products.find((p) => p.id === items[0].product_id), items[0].qty)}`
@@ -490,7 +491,7 @@ function ShipmentRow({ row, prodName, vista = null, hoy, ficha = false }: { row:
   // FICHA DEL PEDIDO (19 dic 2026, Alberto: «cuando busco un pedido me manda a esto… le falta información y acomodo»).
   // Desde el buscador, el pedido se abre completo: arriba lo urgente con sus botones, el avance, la entrega (con
   // referencias y quién recibe), lo que va en el paquete (sin precios), el rastreo y las notas. Sin teléfono ni costos.
-  if (ficha) {
+  if (ficha || abierta) {
     const dir = orderAddress(order.shipping_meta, null)
     const llega = llegadaDe(order, shipment)
     const tarde = order.status === 'shipped' && llega ? diasTarde(llega, hoy ?? '') : 0
@@ -509,13 +510,16 @@ function ShipmentRow({ row, prodName, vista = null, hoy, ficha = false }: { row:
     const lineas = order.items.filter((it) => cantidadQueSale(order, it) > 0)
     const aviso = !entregadoEl && (tarde > 0 || stuck)
     return (
-      <div className="card seg-ficha" data-testid={`seg-fila-${order.external_ref ?? order.id}`} data-medio={row.medio ?? ''} data-etapa={row.etapa}>
+      <div className={'card seg-ficha' + (abierta && !ficha ? ' is-abierta' : '')} data-testid={`seg-fila-${order.external_ref ?? order.id}`} data-medio={row.medio ?? ''} data-etapa={row.etapa}>
         <div className="seg-ficha-cab">
           <div>
             <h2 className="seg-ficha-nombre" data-testid="seg-ficha-nombre">{capitalizarNombre(client.name)}{client.clinic ? <span> · {client.clinic}</span> : null}</h2>
             <div className="seg-ficha-sub"><span className="mono">{order.external_ref}</span> · pedido el {fmtDate(order.created_at)}{vendio ? ` · vendió ${vendio}` : ''}</div>
           </div>
-          <span className={'pill ' + (aviso ? 'p-dang' : statusPill)} data-testid="seg-ficha-estado"><span className="d" /> {statusLabel}{tarde > 0 ? ` · ${tarde} ${tarde === 1 ? 'día' : 'días'} tarde` : ''}</span>
+          <span className="seg-ficha-der">
+            <span className={'pill ' + (aviso ? 'p-dang' : statusPill)} data-testid="seg-ficha-estado"><span className="d" /> {statusLabel}{tarde > 0 ? ` · ${tarde} ${tarde === 1 ? 'día' : 'días'} tarde` : ''}</span>
+            {abierta && !ficha && <button className="btn ghost sm" type="button" onClick={() => setAbierta(false)} data-testid="seg-ficha-cerrar" aria-label="Cerrar la ficha del pedido"><Icon name="x" /> Cerrar</button>}
+          </span>
         </div>
 
         {(aviso || (tieneGuia && shipment?.status !== 'delivered') || cierreEnLinea || deshacible(order, role)) && (
@@ -570,7 +574,9 @@ function ShipmentRow({ row, prodName, vista = null, hoy, ficha = false }: { row:
     )
   }
   return (
-    <div className="card seg-card" style={{ padding: '10px 14px', ...(stuck ? { borderLeft: '4px solid var(--danger)' } : {}) }} data-testid={`seg-fila-${order.external_ref ?? order.id}`} data-medio={row.medio ?? ''} data-etapa={row.etapa}>
+    <div className="card seg-card is-abrible" style={{ padding: '10px 14px', ...(stuck ? { borderLeft: '4px solid var(--danger)' } : {}) }}
+      onClick={(e) => { if ((e.target as HTMLElement).closest('button,a,select,input,textarea,label,[role="button"],[role="dialog"]') || window.getSelection()?.toString()) return; setAbierta(true) }}
+      data-testid={`seg-fila-${order.external_ref ?? order.id}`} data-medio={row.medio ?? ''} data-etapa={row.etapa}>
       {/* RENGLÓN COMPACTO (28 nov 2026, «como Guías»): cliente arriba; folio, productos, destino y cómo va debajo. */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
         <b style={{ fontSize: 14.5 }}>{capitalizarNombre(client.name)}{client.clinic ? <span style={{ fontWeight: 400, color: 'var(--ink-3)' }}> · {client.clinic}</span> : null}</b>
@@ -611,19 +617,11 @@ function ShipmentRow({ row, prodName, vista = null, hoy, ficha = false }: { row:
         {row.etapa === 'por_preparar' && row.salida && !stuck && <span data-testid="seg-salida">· {row.salida}</span>}
         {vista === 'entregados' && quienRecibio(order, shipment) && <span data-testid="seg-recibio">· {recoge ? 'Lo recogió' : 'Recibió'} {quienRecibio(order, shipment)}</span>}
         {vista === 'entregados' && tienePrueba && <button type="button" className="rc-link" onClick={abrirPrueba} data-testid="seg-prueba">ver prueba</button>}
-        <button type="button" className="rc-link" onClick={() => setVerDetalle((v) => !v)} data-testid="seg-ver-detalle">{verDetalle ? 'ocultar detalle' : 'ver detalle'}</button>
+        <button type="button" className="rc-link" onClick={() => setAbierta(true)} data-testid="seg-ver-detalle">ver detalle</button>
         {tieneGuia && (rastreo || consultando) && <span className="seg-sep" aria-hidden>|</span>}
         {tieneGuia && <RastreoEnvio enLinea rastreo={rastreo} cargando={consultando} />}
         {stuck && vista !== 'camino' && !(tieneGuia && rastreo?.retraso) && <span style={{ color: 'var(--danger)', fontWeight: 600 }} data-testid="seg-motivo">· {reason}</span>}
       </div>
-      {verDetalle && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))', gap: 10, fontSize: 12.5, marginTop: 8, paddingTop: 8, borderTop: '1px solid var(--line)' }}>
-          <div><div className="lt" style={{ color: 'var(--ink-3)', fontSize: 11 }}>Dirección</div>{recoge ? 'Recoge en sucursal' : deliv.addr}</div>
-          <div><div className="lt" style={{ color: 'var(--ink-3)', fontSize: 11 }}>Productos</div>{items.map((it) => `${prodName[it.product_id ?? ''] ?? 'Producto'} ×${cantidadVista(products.find((p) => p.id === it.product_id), it.qty)}`).join(', ')}</div>
-        </div>
-      )}
-
-
       {fichaAbajo()}
     </div>
   )

@@ -3,7 +3,7 @@
 // acomodo»; «el contacto de llamar y WhatsApp no lo debería de ver yo, ni el costo, solo lo que va en el paquete»).
 import React from 'react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, cleanup, within } from '@testing-library/react'
+import { render, screen, cleanup, within, fireEvent } from '@testing-library/react'
 
 const h = vi.hoisted(() => ({ orders: [] as unknown[], envios: [] as unknown[] }))
 vi.mock('../../auth/RoleContext', () => ({ useRole: () => ({ role: 'warehouse', setScreen: vi.fn(), user: { name: 'Alberto', email: 'a@x' } }), useRoleOpcional: () => ({ role: 'warehouse', user: { name: 'Alberto' } }) }))
@@ -59,5 +59,23 @@ describe('<Seguimiento> · ficha del pedido desde el buscador', () => {
     expect(ficha.textContent).not.toMatch(/\$|62,400|62400|1,200|1,600/)
     expect(ficha.textContent).not.toMatch(/662\s?123\s?4567|6621234567/)
     expect(screen.queryByRole('button', { name: /Llamar|WhatsApp/ })).toBeNull()
+  })
+  // 21 dic 2026 (Alberto): «que me lo muestre como lo diseñaste, la diferencia que me lo muestre al momento de darle clic».
+  it('en la lista el pedido es un renglón; al darle clic se abre su ficha y «Cerrar» lo regresa', () => {
+    render(<Seguimiento />)
+    const fila = screen.getByTestId('seg-fila-S083145')
+    expect(screen.queryByTestId('seg-ficha-nombre')).toBeNull()
+    // Un clic en un botón del renglón no abre la ficha.
+    fireEvent.click(within(fila).getByTestId('rastreo-actualizar'))
+    expect(screen.queryByTestId('seg-ficha-nombre')).toBeNull()
+    fireEvent.click(within(fila).getByText('Luz Valeria Guerrero Angulo'))
+    expect(screen.getByTestId('seg-ficha-nombre')).toHaveTextContent('Luz Valeria Guerrero Angulo')
+    expect(screen.getByTestId('seg-ficha-productos')).toHaveTextContent('×44')
+    expect(screen.getByTestId('seg-fila-S083145').textContent).not.toMatch(/\$|62,400/)
+    fireEvent.click(screen.getByTestId('seg-ficha-cerrar'))
+    expect(screen.queryByTestId('seg-ficha-nombre')).toBeNull()
+    // «ver detalle» también la abre (con teclado).
+    fireEvent.click(screen.getByTestId('seg-ver-detalle'))
+    expect(screen.getByTestId('seg-ficha-nombre')).toBeTruthy()
   })
 })
