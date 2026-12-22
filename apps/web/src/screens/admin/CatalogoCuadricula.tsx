@@ -16,10 +16,11 @@ export function TarjetaProducto({ p, lineas, onFoto, onEdit, onToggle, onDelete,
   p: ProductSafe
   lineas: Linea[]
   onFoto: (id: string, url: string | null) => Promise<Escritura>
-  onEdit: (p: ProductSafe) => void
-  onToggle: (id: string) => void
-  onDelete: (p: ProductSafe) => void
-  onMover: (p: ProductSafe, linea: string) => void
+  // Sin estas acciones (Almacén) la tarjeta solo cambia la foto: no se muestra lo que no se puede guardar.
+  onEdit?: (p: ProductSafe) => void
+  onToggle?: (id: string) => void
+  onDelete?: (p: ProductSafe) => void
+  onMover?: (p: ProductSafe, linea: string) => void
 }) {
   const oculto = p.active === false
   const [subiendo, setSubiendo] = useState(false)
@@ -99,20 +100,22 @@ export function TarjetaProducto({ p, lineas, onFoto, onEdit, onToggle, onDelete,
         <div className="cat-cat">{p.category?.trim() || '—'}</div>
         <h4 className="cat-nombre">{p.name}</h4>
         <div className="cat-meta"><span className="mono">{p.sku}</span><b className="mono">{precio}</b></div>
-        <select className="input cat-linea" value={p.line ?? 'cosm'} aria-label={`Línea de ${p.name}`} data-testid="producto-linea-select"
-          onChange={(e) => onMover(p, e.target.value)}>
-          {!lineas.some((l) => l.clave === (p.line ?? 'cosm')) && <option value={p.line ?? 'cosm'}>Sin línea</option>}
-          {lineas.map((l) => <option key={l.clave} value={l.clave}>{l.nombre}</option>)}
-        </select>
+        {onMover
+          ? <select className="input cat-linea" value={p.line ?? 'cosm'} aria-label={`Línea de ${p.name}`} data-testid="producto-linea-select"
+            onChange={(e) => onMover(p, e.target.value)}>
+            {!lineas.some((l) => l.clave === (p.line ?? 'cosm')) && <option value={p.line ?? 'cosm'}>Sin línea</option>}
+            {lineas.map((l) => <option key={l.clave} value={l.clave}>{l.nombre}</option>)}
+          </select>
+          : <div className="cat-cat">{lineas.find((l) => l.clave === (p.line ?? 'cosm'))?.nombre ?? 'Sin línea'}</div>}
       </div>
 
-      <div className="cat-acciones">
-        <button className="btn ghost sm" type="button" onClick={() => onEdit(p)}><Pencil size={14} aria-hidden /> Editar</button>
-        <button className="btn ghost sm" type="button" onClick={() => onToggle(p.id)} data-testid={`cat-visible-${p.id}`}>
+      {(onEdit || onToggle || onDelete) && <div className="cat-acciones">
+        {onEdit && <button className="btn ghost sm" type="button" onClick={() => onEdit(p)}><Pencil size={14} aria-hidden /> Editar</button>}
+        {onToggle && <button className="btn ghost sm" type="button" onClick={() => onToggle(p.id)} data-testid={`cat-visible-${p.id}`}>
           {oculto ? <><Eye size={14} aria-hidden /> Mostrar</> : <><EyeOff size={14} aria-hidden /> Ocultar</>}
-        </button>
-        <button className="btn ghost sm cat-borrar" type="button" aria-label={`Eliminar ${p.name}`} title="Eliminar producto" onClick={() => onDelete(p)}><Trash2 size={14} aria-hidden /></button>
-      </div>
+        </button>}
+        {onDelete && <button className="btn ghost sm cat-borrar" type="button" aria-label={`Eliminar ${p.name}`} title="Eliminar producto" onClick={() => onDelete(p)}><Trash2 size={14} aria-hidden /></button>}
+      </div>}
     </article>
   )
 }

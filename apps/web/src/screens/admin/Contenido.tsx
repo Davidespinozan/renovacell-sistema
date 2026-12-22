@@ -16,6 +16,7 @@ import { PageHead } from '../../app/PageHead'
 import { ExportButton } from '../../app/ExportButton'
 import { ImageField } from '../../app/ImageField'
 import { useCatalogAdmin, type ProductInput } from '../../data/hooks/useProducts'
+import { useRoleOpcional } from '../../auth/RoleContext'
 import { getProductCost, setProductCost } from '../../data/store/productsStore'
 import { reloadInventory } from '../../data/store/lotsStore'
 import { useLanding, type LandingContent, type HeroSlide } from '../../data/hooks/useLanding'
@@ -50,6 +51,11 @@ export function SitioWeb() {
 function ProductsEditor() {
   const { data, createProduct, updateProduct, toggleActive, deleteProduct, cambiarFotoProducto } = useCatalogAdmin()
   const [editing, setEditing] = useState<ProductSafe | 'new' | null>(null)
+  // SOLO FOTOS (21 dic 2026, David: «¿por qué le aparecía para subir y cambiar foto si no tenía el permiso?»). Los datos
+  // del producto (crear, editar, ocultar, eliminar, línea) solo los guarda Dirección; a Almacén no se le muestra lo que
+  // no puede hacer: ve la cuadrícula y cambia fotos (producto_cambiar_foto), nada más.
+  const sesion = useRoleOpcional()
+  const soloFotos = !!sesion && sesion.role !== 'admin'
   // Las presentaciones que el catálogo ya usa: capturar reutilizando evita que
   // "Caja/20 pzas" y "caja 20 piezas" convivan como si fueran cosas distintas.
   const unidadesEnUso = useMemo(
@@ -97,10 +103,11 @@ function ProductsEditor() {
     <div className="grid" style={{ gap: 16 }}>
       <div className="cat-cabeza">
         <div className="eyebrow" style={{ margin: 0, whiteSpace: 'nowrap' }}>{data.length} productos</div>
-        <div className="seg cat-vista" role="group" aria-label="Cómo ver el catálogo">
+        {!soloFotos && <div className="seg cat-vista" role="group" aria-label="Cómo ver el catálogo">
           <button type="button" aria-pressed={vista === 'cuadricula'} onClick={() => cambiarVista('cuadricula')} data-testid="cat-vista-cuadricula"><LayoutGrid size={14} aria-hidden /> Cuadrícula</button>
           <button type="button" aria-pressed={vista === 'lista'} onClick={() => cambiarVista('lista')} data-testid="cat-vista-lista"><List size={14} aria-hidden /> Lista</button>
-        </div>
+        </div>}
+        {soloFotos && <span className="ms" data-testid="cat-solo-fotos">Aquí cambias las fotos. Los datos, precios y visibilidad los cambia Dirección.</span>}
         <ExportButton name="catalogo" rows={data} style={{ marginLeft: 'auto' }} columns={[
           { key: 'sku', label: 'SKU' },
           { key: 'name', label: 'Nombre' },
@@ -109,8 +116,8 @@ function ProductsEditor() {
           { key: 'price', label: 'Precio', format: (v) => money(v as number) },
           { key: 'active', label: 'Estado', format: (v) => (v ? 'Visible' : 'Oculto') },
         ]} />
-        <button className="btn ghost sm" type="button" onClick={() => setVerLineas(true)} data-testid="catalogo-lineas">Líneas</button>
-        <button className="btn sm" type="button" onClick={() => setEditing('new')}><Plus size={14} /> Nuevo producto</button>
+        {!soloFotos && <button className="btn ghost sm" type="button" onClick={() => setVerLineas(true)} data-testid="catalogo-lineas">Líneas</button>}
+        {!soloFotos && <button className="btn sm" type="button" onClick={() => setEditing('new')}><Plus size={14} /> Nuevo producto</button>}
       </div>
 
       <div className="cat-barra">
@@ -130,14 +137,16 @@ function ProductsEditor() {
           {filtro === 'sinfoto' && !busca.trim() ? 'Todos los productos ya tienen foto.' : 'Ningún producto coincide.'}
         </div>
       )}
-      {vista === 'cuadricula'
+      {vista === 'cuadricula' || soloFotos
         ? groups.filter((g) => g.items.length > 0).map((g) => (
           <section key={g.clave} className="cat-seccion" aria-label={g.titulo}>
             <div className="cat-seccion-head"><h3>{g.titulo}</h3><span>{g.items.length} {g.items.length === 1 ? 'producto' : 'productos'}</span></div>
             <div className="cat-grid">
               {g.items.map((p) => (
-                <TarjetaProducto key={p.id} p={p} lineas={lineas} onEdit={setEditing} onToggle={(id) => void toggle(id)} onDelete={(x) => void onDelete(x)}
-                  onMover={(x, l) => void moverUno(x, l)} onFoto={(id, url) => cambiarFotoProducto(id, url)} />
+                soloFotos
+                  ? <TarjetaProducto key={p.id} p={p} lineas={lineas} onFoto={(id, url) => cambiarFotoProducto(id, url)} />
+                  : <TarjetaProducto key={p.id} p={p} lineas={lineas} onEdit={setEditing} onToggle={(id) => void toggle(id)} onDelete={(x) => void onDelete(x)}
+                    onMover={(x, l) => void moverUno(x, l)} onFoto={(id, url) => cambiarFotoProducto(id, url)} />
               ))}
             </div>
           </section>

@@ -19,6 +19,8 @@ const updateProduct = vi.fn(async (id: string, patch: Partial<ProductSafe>) => {
 })
 // La foto va por su propio comando (Almacén no escribe `products`): 21 dic, «las fotos no se guardan».
 const cambiarFotoProducto = vi.fn(async (id: string, url: string | null) => updateProduct(id, { image_url: url }))
+let rolSesion: string | null = null
+vi.mock('../../auth/RoleContext', () => ({ useRoleOpcional: () => (rolSesion ? { role: rolSesion } : null) }))
 vi.mock('../../data/hooks/useProducts', () => ({
   useCatalogAdmin: () => ({ data: productos, createProduct: vi.fn(), updateProduct, cambiarFotoProducto, toggleActive: vi.fn(async () => ({ ok: true })), deleteProduct: vi.fn() }),
 }))
@@ -28,7 +30,7 @@ import fotoSql from '../../../../../supabase/migrations/20270415630000_producto_
 
 const foto = () => new File([new Uint8Array([1, 2, 3])], 'foto.png', { type: 'image/png' })
 
-beforeEach(() => { cleanup(); uploadImage.mockClear(); updateProduct.mockClear(); cambiarFotoProducto.mockClear(); localStorage.clear() })
+beforeEach(() => { cleanup(); uploadImage.mockClear(); updateProduct.mockClear(); cambiarFotoProducto.mockClear(); localStorage.clear(); rolSesion = null })
 
 describe('Catálogo en cuadrícula', () => {
   it('muestra cada producto con su foto y, sin foto, el marco «Sin foto»', () => {
@@ -82,5 +84,32 @@ describe('la foto la puede guardar Almacén', () => {
     const sql = fotoSql
     expect(sql).toMatch(/v_rol not in \('admin', 'warehouse'\)/)
     expect(sql).toMatch(/update public\.products set image_url = v_url where id = p_product_id/)
+  })
+})
+
+describe('Almacén solo ve lo que puede hacer', () => {
+  it('Alberto (Almacén) cambia fotos, pero no ve Editar, Ocultar, Eliminar, línea, Líneas ni Nuevo producto', async () => {
+    rolSesion = 'warehouse'
+    render(<CatalogoAdmin />)
+    const a = screen.getByTestId('cat-tarjeta-a')
+    expect(within(a).getByLabelText('Cambiar foto de Golden Placenta')).toBeInTheDocument()
+    expect(within(a).queryByRole('button', { name: /Editar/ })).toBeNull()
+    expect(within(a).queryByTestId('cat-visible-a')).toBeNull()
+    expect(within(a).queryByLabelText('Eliminar Golden Placenta')).toBeNull()
+    expect(within(a).queryByTestId('producto-linea-select')).toBeNull()
+    expect(screen.queryByTestId('catalogo-lineas')).toBeNull()
+    expect(screen.queryByText('Nuevo producto')).toBeNull()
+    expect(screen.queryByTestId('cat-vista-lista')).toBeNull()
+    expect(screen.getByTestId('cat-solo-fotos')).toHaveTextContent('Aquí cambias las fotos')
+    fireEvent.change(within(a).getByLabelText('Cambiar foto de Golden Placenta'), { target: { files: [foto()] } })
+    await waitFor(() => expect(cambiarFotoProducto).toHaveBeenCalledWith('a', 'https://media/catalog/nueva.png'))
+  })
+
+  it('Dirección sigue viendo todo', () => {
+    rolSesion = 'admin'
+    render(<CatalogoAdmin />)
+    const a = screen.getByTestId('cat-tarjeta-a')
+    expect(within(a).getByRole('button', { name: /Editar/ })).toBeInTheDocument()
+    expect(screen.getByText('Nuevo producto')).toBeInTheDocument()
   })
 })
