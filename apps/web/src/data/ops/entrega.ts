@@ -1,3 +1,4 @@
+import type { ShippingAddress } from './shippingAddress'
 // ENT-0 · Entrega del pedido: lo que el SERVIDOR decide (opciones permitidas, flete por regla, promesa de llegada con el
 // corte de las 15:30) y lo que aquí solo se muestra. El cliente nunca manda el flete: manda el id de la opción elegida.
 import { hasSupabase, supabase } from '../../lib/supabase'
@@ -332,6 +333,14 @@ export async function reprogramarHorarioEntrega(orderId: string, horario: Horari
   const { data, error } = await supabase.rpc('entrega_horario_reprogramar', { p_order: orderId, p_fecha: horario.fecha, p_inicio: horario.inicio, p_motivo: motivo })
   if (error) return { ok: false, error: textoErrorHorario(error.message) }
   return { ok: true, data: data as unknown as { order_id: string; folio: string | null; horario: HorarioEntrega; anterior: HorarioEntrega | null } }
+}
+/** DOMICILIO EN RUTA (21 dic 2026, Toño · S182512): la clienta cambió el domicilio cuando el chofer ya iba. Solo
+ *  entregas LOCALES por chofer aún no entregadas; el código postal tiene que ser de entrega local. */
+export async function cambiarDomicilioEnRuta(orderId: string, address: ShippingAddress, motivo: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!hasSupabase) return { ok: false, error: 'Sin conexión con el servidor.' }
+  const { error } = await supabase.rpc('entrega_domicilio_en_ruta' as never, { p_order: orderId, p_address: address, p_motivo: motivo } as never)
+  if (error) return { ok: false, error: error.message.replace(/^[A-Z_]+:\s*/, '') }
+  return { ok: true }
 }
 /** Mensaje en palabras para los errores del servidor sobre horarios (códigos HORARIO_*, MOTIVO_REQUERIDO…). */
 export function textoErrorHorario(msg: string): string {

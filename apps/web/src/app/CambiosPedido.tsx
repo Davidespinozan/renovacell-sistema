@@ -11,6 +11,10 @@ import { cambios as clienteCambios, cambioPosible, TEXTO_COBRO, TEXTO_REGRESO, t
 import { reloadOrders } from '../data/store/ordersStore'
 import { useAllOrders, type OrderWithItems } from '../data/hooks/useOrders'
 import { useRoleOpcional } from '../auth/RoleContext'
+import { entregaDelPedido, esAutobusConChofer, fechaCorta, programarSalida, type HorarioElegido } from '../data/ops/entrega'
+import { hoyNegocio, sumarDias } from '../data/periodo'
+import { HorarioEntregaPicker } from './HorarioEntregaPicker'
+import { ProgramarSalida } from './ProgramarSalida'
 
 type Cliente = ReturnType<typeof clienteCambios>
 const porDefecto = clienteCambios()
@@ -52,6 +56,7 @@ export function TrazaCambios({ orderId, cliente = porDefecto }: { orderId: strin
               </div>
             ))}
             {c.nota && <div style={{ fontSize: 12, color: 'var(--ink-3)', marginTop: 4 }}>{c.nota}</div>}
+            {r && !c.junto_con && ['draft', 'pending_payment', 'paid', 'picking'].includes(r.status ?? '') && <SalidaReenvio reenvioId={r.id} folio={r.folio} />}
           </div>
         )
       })}
@@ -61,6 +66,20 @@ export function TrazaCambios({ orderId, cliente = porDefecto }: { orderId: strin
           <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>Se había autorizado{a.usuario ? ` por ${a.usuario}` : ''}{a.motivo ? ` («${a.motivo}»)` : ''}; nunca salió el dinero. {a.motivo_anulacion}</div>
         </div>
       ))}
+    </div>
+  )
+}
+
+/** Fecha de salida del reenvío desde la historia del cambio (21 dic 2026, Toño · S755848). */
+function SalidaReenvio({ reenvioId, folio }: { reenvioId: string; folio: string | null }) {
+  const { data: todos } = useAllOrders()
+  const o = (todos ?? []).find((x) => x.id === reenvioId)
+  const entrega = o ? entregaDelPedido(o.shipping_meta) : null
+  if (!entrega) return null
+  return (
+    <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 6, fontSize: 12.5 }} data-testid="cambio-salida-reenvio">
+      <span>{entrega.programada ? `El reenvío sale el ${fechaCorta(entrega.salida)}.` : 'El reenvío sale lo antes posible.'}</span>
+      <ProgramarSalida orderId={reenvioId} folio={folio} entrega={entrega} onListo={() => { reloadOrders(); avisarCambios() }} />
     </div>
   )
 }
@@ -76,8 +95,9 @@ export function VerHistoriaCambio({ orderId, cliente = porDefecto }: { orderId: 
   )
 }
 
-export function BotonCambioProducto({ order, pedidos, cliente = porDefecto, className = 'btn ghost sm', nombreProducto = {} }: {
+export function BotonCambioProducto({ order, pedidos, cliente = porDefecto, className = 'btn ghost sm', nombreProducto = {}, programar }: {
   order: OrderWithItems; pedidos?: OrderWithItems[]; cliente?: Cliente; className?: string; nombreProducto?: Record<string, string>
+  programar?: typeof programarSalida
 }) {
   const [abierto, setAbierto] = useState(false)
   const [hecho, setHecho] = useState<string | null>(null)
@@ -86,14 +106,15 @@ export function BotonCambioProducto({ order, pedidos, cliente = porDefecto, clas
     <>
       <button type="button" className={className} onClick={() => { setHecho(null); setAbierto(true) }} data-testid="cambio-abrir"><Repeat size={14} aria-hidden style={{ verticalAlign: '-2px', marginRight: 5 }} />Cambio de producto</button>
       {hecho && <div className="sysnote" role="status" style={{ background: 'var(--ok-bg)', color: 'var(--green-deep)' }} data-testid="cambio-hecho"><span>{hecho}</span></div>}
-      {abierto && <FormCambio order={order} pedidos={pedidos} cliente={cliente} nombreProducto={nombreProducto} onClose={() => setAbierto(false)}
+      {abierto && <FormCambio order={order} pedidos={pedidos} cliente={cliente} nombreProducto={nombreProducto} programar={programar} onClose={() => setAbierto(false)}
         onHecho={(t) => { setAbierto(false); setHecho(t); avisarCambios(); reloadOrders() }} />}
     </>
   )
 }
 
-function FormCambio({ order, pedidos: dados, cliente, nombreProducto, onClose, onHecho }: {
+function FormCambio({ order, pedidos: dados, cliente, nombreProducto, onClose, onHecho, programar = programarSalida }: {
   order: OrderWithItems; pedidos?: OrderWithItems[]; cliente: Cliente; nombreProducto: Record<string, string>; onClose: () => void; onHecho: (t: string) => void
+  programar?: typeof programarSalida
 }) {
   const { data: todos } = useAllOrders()
   // 11 dic 2026: Almacén registra el cambio, pero cobrar el envío lo decide Ventas o Dirección (el servidor lo exige).
@@ -105,6 +126,12 @@ function FormCambio({ order, pedidos: dados, cliente, nombreProducto, onClose, o
   const [cobro, setCobro] = useState<'gratis' | 'cobrar' | 'cortesia'>('gratis')
   const [flete, setFlete] = useState('')
   const [juntoCon, setJuntoCon] = useState('')
+  // CUÁNDO SALE EL REENVÍO (21 dic 2026, Toño · S755848: «la doctora lo ocupa el 4 de enero… que cuando hagamos un cambio
+  // podamos indicar cuándo quiere el cliente el paquete de reposición»). Vacío = sale lo antes posible.
+  const [salida, setSalida] = useState('')
+  const [horario, setHorario] = useState<HorarioElegido | null>(null)
+  const entregaOriginal = entregaDelPedido(order.shipping_meta)
+  const conChofer = !!entregaOriginal && ((entregaOriginal.tipo === 'local' && entregaOriginal.paqueteria === 'chofer') || esAutobusConChofer(entregaOriginal))
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const [opId] = useState(() => crypto.randomUUID())
@@ -115,16 +142,22 @@ function FormCambio({ order, pedidos: dados, cliente, nombreProducto, onClose, o
   const yaSalio = (p: { status?: string | null }) => ['shipped', 'delivered', 'fulfilled'].includes(p.status ?? '')
   const items = order.items.filter((i) => (qty[i.id] ?? 0) > 0).map((i) => ({ order_item_id: i.id, qty: qty[i.id] }))
   const monto = cobro === 'cobrar' ? Number(flete.replace(/[$,\s]/g, '')) : 0
-  const listo = items.length > 0 && motivo.trim().length > 2 && (cobro !== 'cobrar' || (Number.isFinite(monto) && monto > 0))
+  const conFecha = !!salida && !juntoCon
+  const listo = items.length > 0 && motivo.trim().length > 2 && (cobro !== 'cobrar' || (Number.isFinite(monto) && monto > 0)) && (!conFecha || !conChofer || !!horario)
 
   const guardar = async () => {
     if (!listo || busy) return
     setBusy(true); setErr(null)
     const r = await cliente.crear({ orderId: order.id, items, motivo, regresoPaga: regreso, flete: monto, cortesia: cobro === 'cortesia', juntoCon: juntoCon || null }, opId)
+    if (!r.ok) { setBusy(false); setErr(r.error); return }
+    let cuando = ''
+    if (conFecha && r.data.reenvioId) {
+      const p = await programar(r.data.reenvioId, salida, conChofer ? horario : null, 'Cambio de producto: el cliente lo quiere para esa fecha')
+      cuando = p.ok ? ` · sale el ${fechaCorta(p.entrega.salida)}` : ` · OJO: no se pudo agendar la salida (${p.error}); agéndala en la historia del cambio`
+    }
     setBusy(false)
-    if (!r.ok) { setErr(r.error); return }
     const h = candidatos.find((c) => c.id === juntoCon)
-    onHecho(`Listo: reenvío ${r.data.folio}${h ? ` · va en la misma caja que ${h.external_ref}` : ''}${r.data.flete > 0 ? ` · envío por cobrar ${money(r.data.flete)}` : ' · sin costo'}. Cuando regrese el producto, Almacén lo recibe en Devoluciones.`)
+    onHecho(`Listo: reenvío ${r.data.folio}${h ? ` · va en la misma caja que ${h.external_ref}` : ''}${r.data.flete > 0 ? ` · envío por cobrar ${money(r.data.flete)}` : ' · sin costo'}${cuando}. Cuando regrese el producto, Almacén lo recibe en Devoluciones.`)
   }
 
   // 10 dic 2026 · David: «quedó muy compactado». Más aire: cada pregunta en su bloque, campos más altos y ayudas abajo.
@@ -180,6 +213,15 @@ function FormCambio({ order, pedidos: dados, cliente, nombreProducto, onClose, o
           </select>
           {candidatos.length === 0 && <small style={ayuda}>Este cliente no tiene otro pedido vigente.</small>}
         </label>
+        {!juntoCon && (
+          <div style={campo} data-testid="cambio-cuando">
+            <b>¿Cuándo sale el producto nuevo?</b>
+            <input type="date" value={salida} min={hoyNegocio()} max={sumarDias(hoyNegocio(), 90)} onChange={(e) => { setSalida(e.target.value); setHorario(null) }} style={fld} aria-label="Fecha de salida del reenvío" data-testid="cambio-salida" />
+            {salida && conChofer && <HorarioEntregaPicker value={horario} onChange={setHorario} compacto desde={salida} central={!!entregaOriginal && esAutobusConChofer(entregaOriginal)} />}
+            <small style={ayuda}>{salida ? `Almacén lo prepara un día antes y sale el ${fechaCorta(salida)}. Si el cliente lo quiere para cierto día, ponle la salida unos días antes (la paquetería tarda).` : 'Déjalo vacío para que salga lo antes posible.'}</small>
+            {salida && <button type="button" className="btn ghost sm" style={{ justifySelf: 'start' }} onClick={() => { setSalida(''); setHorario(null) }}>Que salga lo antes posible</button>}
+          </div>
+        )}
         {err && <div className="pce-error" role="alert">{err}</div>}
       </div>
     </Hoja>

@@ -21,7 +21,8 @@ import {
 import { Vacio, Cargando } from '../../app/EmptyState'
 import { aInterno, aVista, cantidadVista, esMediaCaja } from '../../lib/cajas'
 import { TrazaCambios, BotonCambioProducto, alRegistrarCambio } from '../../app/CambiosPedido'
-import { cambios as clienteCambios, cambiosPorRecibir, piezasDelCambioPorLote, type CambioRegistrado } from '../../data/ops/cambios'
+import { Seccion } from '../home/primitives'
+import { cambios as clienteCambios, cambiosPorRecibir, piezasDelCambioPorLote, PAQUETERIAS_REGRESO, type CambioRegistrado } from '../../data/ops/cambios'
 import { fmtDate, money } from '../../lib/format'
 
 const fld: React.CSSProperties = { width: '100%', padding: '9px 11px', border: '1px solid var(--line)', borderRadius: 14, fontFamily: 'inherit', fontSize: 14, outline: 'none', backgroundColor: 'var(--cp-surface)' }
@@ -70,7 +71,7 @@ export function Devoluciones() {
           : reingresos.map((r) => <ReingresoCard key={r.id} ret={r} names={names} />)}
       </div>
 
-      <CambiosPorRecibir pendientes={porRecibir} names={names} onRecibir={(folio) => setPedir((p) => ({ folio, n: (p?.n ?? 0) + 1 }))} />
+      <CambiosPorRecibir pendientes={porRecibir} names={names} onRecibir={(folio) => setPedir((p) => ({ folio, n: (p?.n ?? 0) + 1 }))} onGuia={() => void cargarCambios()} />
 
       <RecibirDevolucion names={names} pedir={pedir} cambiosPendientes={porRecibir} />
 
@@ -142,22 +143,66 @@ function ReingresoCard({ ret, names }: { ret: StockReturn; names: ReturnType<typ
 
 // 11 dic 2026 · Alberto: «no me salió nada para devolver el producto». Los cambios de producto registrados (por
 // Ventas, Dirección o Almacén) cuyo producto todavía no se recibe aparecen aquí con un botón que abre la recepción.
-function CambiosPorRecibir({ pendientes, names, onRecibir }: { pendientes: CambioRegistrado[]; names: ReturnType<typeof useNames>; onRecibir: (folio: string) => void }) {
+function CambiosPorRecibir({ pendientes, names, onRecibir, onGuia }: { pendientes: CambioRegistrado[]; names: ReturnType<typeof useNames>; onRecibir: (folio: string) => void; onGuia?: () => void }) {
   if (pendientes.length === 0) return null
   return (
     <div className="card" data-testid="cambios-por-recibir">
       <div className="eyebrow">Cambios de producto · producto por recibir</div>
-      <p style={{ margin: '4px 0 8px', fontSize: 12.5, color: 'var(--ink-3)' }}>Al cliente se le manda otro igual; cuando llegue lo que regresa, recíbelo aquí.</p>
+      <p style={{ margin: '4px 0 8px', fontSize: 12.5, color: 'var(--ink-3)' }}>Al cliente se le manda otro igual. Anota la <b>guía de regreso</b> cuando la tengas y, cuando llegue lo que regresa, recíbelo aquí.</p>
       {pendientes.map((c) => {
         const folio = names.ord.get(c.order_id)?.external_ref ?? c.order_id.slice(0, 8)
         return (
-          <div key={c.id} style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '8px 0', borderTop: '1px solid var(--line)', flexWrap: 'wrap' }}>
-            <span style={{ flex: 1, minWidth: 200 }}><b>{folio}</b> · {(c.items ?? []).map((i) => `${i.qty} × ${i.producto}`).join(' · ')}
-              <small style={{ display: 'block', color: 'var(--ink-3)' }}>Registrado el {fmtDate(c.created_at)} · {c.motivo}</small></span>
-            <button type="button" className="btn ghost sm" onClick={() => onRecibir(folio)} data-testid="cambio-recibir">Recibir</button>
+          <div key={c.id} style={{ display: 'grid', gap: 8, padding: '10px 0', borderTop: '1px solid var(--line)' }} data-testid={`cambio-pendiente-${c.id}`}>
+            <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+              <span style={{ flex: 1, minWidth: 200 }}><b>{folio}</b> · {(c.items ?? []).map((i) => `${i.qty} × ${i.producto}`).join(' · ')}
+                <small style={{ display: 'block', color: 'var(--ink-3)' }}>Registrado el {fmtDate(c.created_at)} · {c.motivo} · {c.regreso_paga === 'empresa' ? 'la guía de regreso la pagamos nosotros' : 'la guía de regreso la paga el cliente'}</small></span>
+              <button type="button" className="btn ghost sm" onClick={() => onRecibir(folio)} data-testid="cambio-recibir">Recibir</button>
+            </div>
+            <GuiaRegreso cambio={c} onListo={onGuia} />
           </div>
         )
       })}
+    </div>
+  )
+}
+
+const clienteCambiosFijo2 = clienteCambios()
+/** GUÍA DE REGRESO (21 dic 2026, Toño · S755848: «a Alberto no le apareció para ingresar la guía de retorno»). */
+export function GuiaRegreso({ cambio, onListo, cliente = clienteCambiosFijo2 }: { cambio: CambioRegistrado; onListo?: () => void; cliente?: ReturnType<typeof clienteCambios> }) {
+  const [editar, setEditar] = useState(!cambio.regreso_guia)
+  const [paq, setPaq] = useState(cambio.regreso_paqueteria ?? '')
+  const [guia, setGuia] = useState(cambio.regreso_guia ?? '')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  const [hecho, setHecho] = useState<{ paqueteria: string; guia: string } | null>(cambio.regreso_guia ? { paqueteria: cambio.regreso_paqueteria ?? '', guia: cambio.regreso_guia } : null)
+  const listo = !!paq && guia.replace(/\s+/g, '').length >= 4 && !busy
+  const guardar = async () => {
+    if (!listo) return
+    setBusy(true); setErr(null)
+    const r = await cliente.guiaRegreso(cambio.id, paq, guia)
+    setBusy(false)
+    if (!r.ok) { setErr(r.error); return }
+    setHecho(r.data); setEditar(false); onListo?.()
+  }
+  if (!editar && hecho) {
+    return (
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', fontSize: 13 }} data-testid="guia-regreso-lista">
+        <span>Guía de regreso: <b>{hecho.paqueteria}</b> · <span className="mono">{hecho.guia}</span></span>
+        <button type="button" className="btn ghost sm" onClick={() => setEditar(true)}>Corregir</button>
+      </div>
+    )
+  }
+  return (
+    <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }} data-testid="guia-regreso-form">
+      <span style={{ fontSize: 13, fontWeight: 600 }}>Guía de regreso</span>
+      <select value={paq} onChange={(e) => setPaq(e.target.value)} style={{ ...fld, width: 'auto' }} aria-label="Paquetería de la guía de regreso" data-testid="guia-regreso-paq">
+        <option value="">Paquetería…</option>
+        {PAQUETERIAS_REGRESO.map((p) => <option key={p} value={p}>{p}</option>)}
+      </select>
+      <input value={guia} onChange={(e) => setGuia(e.target.value)} placeholder="Número de guía" style={{ ...fld, width: 'min(100%, 220px)' }} aria-label="Número de guía de regreso" data-testid="guia-regreso-num" />
+      <button type="button" className="btn sm" disabled={!listo} onClick={() => void guardar()} data-testid="guia-regreso-guardar">{busy ? 'Guardando…' : 'Guardar guía'}</button>
+      {hecho && <button type="button" className="btn ghost sm" onClick={() => setEditar(false)}>Cancelar</button>}
+      {err && <div role="alert" style={{ flexBasis: '100%', color: 'var(--danger)', fontSize: 12.5 }}>{err}</div>}
     </div>
   )
 }
@@ -311,5 +356,33 @@ function VentanaDevolucion({ folio, onClose }: { folio: string; onClose: () => v
         <div className="mbody">{listo ? <RecibirDevolucion names={names} pedir={{ folio, n: 1 }} /> : <Cargando />}</div>
       </div>
     </div>
+  )
+}
+
+/** En «Hoy» de Almacén (21 dic 2026, Toño · S755848: «a Alberto no le apareció»): los cambios cuyo producto va a
+ *  regresar, con su guía de regreso o «falta la guía», y el botón para ir a Devoluciones. */
+const clienteCambiosFijo = clienteCambios()
+export function CambiosQueRegresan({ onAbrir, cliente = clienteCambiosFijo }: { onAbrir: () => void; cliente?: ReturnType<typeof clienteCambios> }) {
+  const { data: orders } = useAllOrders()
+  const [lista, setLista] = useState<CambioRegistrado[] | null>(null)
+  const cargar = useCallback(async () => { const r = await cliente.conRegreso(); if (r.ok) setLista(cambiosPorRecibir(r.data.cambios, r.data.recibidos)) }, [cliente])
+  useEffect(() => { void cargar(); return alRegistrarCambio(() => { void cargar() }) }, [cargar])
+  if (!lista || lista.length === 0) return null
+  const folio = (id: string) => orders.find((o) => o.id === id)?.external_ref ?? id.slice(0, 8)
+  return (
+    <Seccion titulo="Cambios: producto que regresa" nivel={lista.some((c) => !c.regreso_guia) ? 'atencion' : 'info'} conteo={lista.length} id="cambios-regresan" accion={{ label: 'Ir a Devoluciones', onClick: onAbrir }}>
+      <div className="tasklist" data-testid="hoy-cambios-regresan">
+        {lista.slice(0, 5).map((c) => (
+          <button key={c.id} type="button" className="taskrow hoy-renglon" onClick={onAbrir} data-testid={`hoy-cambio-${c.id}`}>
+            <span className="taskrow-tx">
+              <span className="taskrow-t"><b className="mono">{folio(c.order_id)}</b> · {(c.items ?? []).map((i) => `${i.qty} × ${i.producto}`).join(' · ')}</span>
+              <span className="taskrow-d">{c.regreso_guia ? `Guía de regreso ${c.regreso_paqueteria ?? ''} ${c.regreso_guia}` : 'Falta anotar la guía de regreso'}</span>
+            </span>
+            <span className={'pill ' + (c.regreso_guia ? 'p-blue' : 'p-warn')}>{c.regreso_guia ? 'Viene en camino' : 'Falta guía'}</span>
+          </button>
+        ))}
+        {lista.length > 5 && <button type="button" className="taskrow hoy-renglon" onClick={onAbrir}><span className="taskrow-d">Ver los {lista.length - 5} restantes en Devoluciones</span></button>}
+      </div>
+    </Seccion>
   )
 }

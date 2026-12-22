@@ -73,3 +73,28 @@ describe('Cambio de producto', () => {
     rol.role = 'admin'
   })
 })
+
+describe('Fecha del reenvío (21 dic 2026, Toño · S755848: «la doctora lo ocupa el 4 de enero»)', () => {
+  const foraneo = { entrega: { tipo: 'foraneo', opcion: 'foraneo_estafeta', paqueteria: 'estafeta', salida: '2026-12-14', cp: '30700', flete: 600 } }
+  it('al registrar el cambio se agenda la salida del reenvío en la fecha elegida', async () => {
+    const crear = vi.fn(async () => ({ ok: true as const, data: { folio: 'S755848-C1', flete: 0, reenvioId: 'r9' } }))
+    const programar = vi.fn(async () => ({ ok: true as const, entrega: { salida: '2027-01-02', programada: true } as never }))
+    render(<BotonCambioProducto order={pedido({ shipping_meta: foraneo })} cliente={{ traza: vi.fn(), crear, anularReembolso: vi.fn() } as never} programar={programar} nombreProducto={{ p1: 'Wondertox' }} />)
+    fireEvent.click(screen.getByTestId('cambio-abrir'))
+    fireEvent.change(screen.getByTestId('cambio-motivo'), { target: { value: 'Llegó tarde y ya no lo pudo recoger' } })
+    fireEvent.change(screen.getByTestId('cambio-salida'), { target: { value: '2027-01-02' } })
+    fireEvent.click(screen.getByTestId('cambio-guardar'))
+    await waitFor(() => expect(programar).toHaveBeenCalledWith('r9', '2027-01-02', null, expect.stringMatching(/cliente lo quiere/)))
+    expect((await screen.findByTestId('cambio-hecho')).textContent).toMatch(/sale el/)
+  })
+  it('sin fecha sale lo antes posible y no se agenda nada', async () => {
+    const crear = vi.fn(async () => ({ ok: true as const, data: { folio: 'S755848-C1', flete: 0, reenvioId: 'r9' } }))
+    const programar = vi.fn()
+    render(<BotonCambioProducto order={pedido({ shipping_meta: foraneo })} cliente={{ traza: vi.fn(), crear, anularReembolso: vi.fn() } as never} programar={programar as never} />)
+    fireEvent.click(screen.getByTestId('cambio-abrir'))
+    fireEvent.change(screen.getByTestId('cambio-motivo'), { target: { value: 'Llegó tarde' } })
+    fireEvent.click(screen.getByTestId('cambio-guardar'))
+    await screen.findByTestId('cambio-hecho')
+    expect(programar).not.toHaveBeenCalled()
+  })
+})

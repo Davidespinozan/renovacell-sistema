@@ -7,6 +7,8 @@ import { Icon } from '../../app/icons'
 import { PageHead } from '../../app/PageHead'
 import { Vacio } from '../../app/EmptyState'
 import { HorarioEntregaPicker } from '../../app/HorarioEntregaPicker'
+import { DomicilioClientePicker } from '../../app/DomicilioClientePicker'   // 21 dic · Toño S182512: cambió el domicilio
+import type { ShippingAddress } from '../../data/ops/shippingAddress'
 import { BotonCambiarEntrega } from '../../app/CambiarEntrega'   // 3 dic · Toño: «además de cambiar horario, cambiar entrega»
 import { useRole } from '../../auth/RoleContext'
 import { money } from '../../lib/format'
@@ -24,7 +26,7 @@ import { cantidadVista } from '../../lib/cajas'
 import { signedProofUrl } from '../../lib/uploads'
 import { hoyNegocio, sumarDias } from '../../data/periodo'
 import { paqAutobus } from '../../data/ops/terminalAutobus'   // AUTOBÚS CON HORARIO
-import { agendaEntregasLocales, textoLlevarACentral, NOMBRE_PAQUETERIA, fechaCorta, reprogramarHorarioEntrega, type AgendaEntregas as Agenda, type DiaAgenda, type HorarioElegido, type PedidoAgendado, type SlotAgenda } from '../../data/ops/entrega'
+import { agendaEntregasLocales, textoLlevarACentral, NOMBRE_PAQUETERIA, fechaCorta, reprogramarHorarioEntrega, cambiarDomicilioEnRuta, type AgendaEntregas as Agenda, type DiaAgenda, type HorarioElegido, type PedidoAgendado, type SlotAgenda } from '../../data/ops/entrega'
 
 // Pedido de la agenda que aún no está en la lista de pedidos: se relee la lista (como mucho una vez por minuto).
 let pedidosPedidosEn = 0
@@ -100,34 +102,56 @@ function agrupar(slots: SlotAgenda[]): Bloque[] {
   return out
 }
 
-function Reprogramar({ pedido, actual, onListo, onCancelar, reprogramar = reprogramarHorarioEntrega, cargarHorarios }: {
+function Reprogramar({ pedido, actual, onListo, onCancelar, reprogramar = reprogramarHorarioEntrega, cargarHorarios, customerId, telefono, cambiarDomicilio = cambiarDomicilioEnRuta }: {
   pedido: PedidoAgendado; actual: HorarioElegido; onListo: (msg: string) => void; onCancelar: () => void
   reprogramar?: typeof reprogramarHorarioEntrega; cargarHorarios?: React.ComponentProps<typeof HorarioEntregaPicker>['cargar']
+  /** DOMICILIO EN RUTA (21 dic 2026, Toño · S182512): con cliente, también se le cambia el domicilio (solo entrega local). */
+  customerId?: string | null; telefono?: string | null; cambiarDomicilio?: typeof cambiarDomicilioEnRuta
 }) {
   const [h, setH] = useState<HorarioElegido | null>(null)
   const [motivo, setMotivo] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [ocupado, setOcupado] = useState(false)
-  const puede = !!h && motivo.trim().length >= 3 && !ocupado
+  const [cambiaDom, setCambiaDom] = useState(false)
+  const [dom, setDom] = useState<ShippingAddress | null>(null)
+  const domOk = !cambiaDom || (!!dom?.line1 && /^\d{5}$/.test(String(dom?.cp ?? '')))
+  const puede = (!!h || (cambiaDom && !!dom)) && domOk && motivo.trim().length >= 3 && !ocupado
   const enviar = async () => {
-    if (!puede || !h) return
+    if (!puede) return
     setOcupado(true); setError(null)
+    if (cambiaDom && dom) {
+      const d = await cambiarDomicilio(pedido.order_id, dom, motivo.trim())
+      if (!d.ok) { setOcupado(false); setError(d.error); return }
+    }
+    if (!h) { setOcupado(false); reloadOrders(); onListo(`${pedido.folio ?? 'Pedido'}: domicilio cambiado a ${dom?.line1 ?? ''}. Sigue en el mismo horario.`); return }
     const r = await reprogramar(pedido.order_id, h, motivo.trim())
     setOcupado(false)
-    if (!r.ok) { setError(r.error); return }
-    onListo(`${pedido.folio ?? 'Pedido'} ahora se entrega el ${fechaCorta(r.data.horario.fecha)} a las ${r.data.horario.inicio}.`)
+    if (!r.ok) { setError(cambiaDom ? `El domicilio ya se cambió, pero el horario no: ${r.error}` : r.error); return }
+    reloadOrders()
+    onListo(`${pedido.folio ?? 'Pedido'} ahora se entrega el ${fechaCorta(r.data.horario.fecha)} a las ${r.data.horario.inicio}${cambiaDom && dom ? ` en ${dom.line1}` : ''}.`)
   }
+  const central = autobusDe(pedido) != null
   return (
     <div style={{ marginTop: 10, padding: 12, border: '1px solid var(--line)', borderRadius: 12, background: 'var(--surface-2, #fafafa)', display: 'grid', gap: 10 }} data-testid={`reprogramar-${pedido.order_id}`}>
       <div className="eyebrow" style={{ margin: 0 }}>Cambiar el horario de {pedido.folio ?? 'este pedido'}</div>
-      <HorarioEntregaPicker value={h} onChange={setH} excluir={actual} cargar={cargarHorarios} compacto central={autobusDe(pedido) != null} />
+      <HorarioEntregaPicker value={h} onChange={setH} excluir={actual} cargar={cargarHorarios} compacto central={central} />
+      {customerId && !central && (
+        <div style={{ display: 'grid', gap: 8 }} data-testid="reprogramar-domicilio">
+          <label style={{ fontSize: 12.5, display: 'flex', gap: 6, alignItems: 'center' }}>
+            <input type="checkbox" checked={cambiaDom} onChange={(e) => { setCambiaDom(e.target.checked); setDom(null); setError(null) }} data-testid="reprogramar-cambia-domicilio" />
+            ¿Cambió el domicilio? (aunque el chofer ya lo traiga)
+          </label>
+          {cambiaDom && <DomicilioClientePicker customerId={customerId} telefonoRespaldo={telefono ?? null} onChange={(d) => { setDom(d?.address ?? null); setError(null) }} />}
+          {cambiaDom && !domOk && dom && <div className="ms" style={{ color: 'var(--danger)' }}>Falta calle y código postal de 5 dígitos.</div>}
+        </div>
+      )}
       <label style={{ fontSize: 12.5 }}>Motivo del cambio
         <input type="text" maxLength={200} value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="p. ej. el cliente pidió más tarde" style={{ marginLeft: 8, width: 'min(100%, 340px)' }} data-testid="reprogramar-motivo" />
       </label>
       {error && <div role="alert" className="ms" style={{ color: 'var(--danger)' }} data-testid="reprogramar-error">{error}</div>}
       <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
         <button type="button" className="btn ghost sm" onClick={onCancelar}>Cancelar</button>
-        <button type="button" className="btn sm" disabled={!puede} style={!puede ? { opacity: 0.5, cursor: 'not-allowed' } : undefined} onClick={enviar} data-testid="reprogramar-confirmar"><Icon name="check" /> {ocupado ? 'Guardando…' : 'Mover entrega'}</button>
+        <button type="button" className="btn sm" disabled={!puede} style={!puede ? { opacity: 0.5, cursor: 'not-allowed' } : undefined} onClick={enviar} data-testid="reprogramar-confirmar"><Icon name="check" /> {ocupado ? 'Guardando…' : h ? 'Mover entrega' : 'Guardar domicilio'}</button>
       </div>
     </div>
   )
@@ -227,7 +251,7 @@ function Slot({ dia, slot, puedeReprogramar, abierto, onAbrir, onCerrar, onListo
               )}
               {puedeReprogramar && o && abierto !== p.order_id && <BotonCambiarEntrega order={o} alListo={onListo} />}
             </div>
-            {abierto === p.order_id && <div className="ag-repro"><Reprogramar pedido={p} actual={{ fecha: dia.fecha, inicio: slot.inicio }} onListo={onListo} onCancelar={onCerrar} reprogramar={reprogramar} cargarHorarios={cargarHorarios} /></div>}
+            {abierto === p.order_id && <div className="ag-repro"><Reprogramar pedido={p} actual={{ fecha: dia.fecha, inicio: slot.inicio }} onListo={onListo} onCancelar={onCerrar} reprogramar={reprogramar} cargarHorarios={cargarHorarios} customerId={(o as { customer_id?: string | null } | undefined)?.customer_id ?? null} telefono={p.telefono ?? null} /></div>}
           </div>
           )
         })}

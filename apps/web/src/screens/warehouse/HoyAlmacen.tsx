@@ -33,6 +33,7 @@ import { markShipped } from '../../data/store/ordersStore'
 import { driverName } from '../../data/mock/shipments'
 import { FilaRecoger, paraRecoger } from '../logistics/ParaRecoger'
 import { SurtirModal } from './Surtido'
+import { CambiosQueRegresan } from './Devoluciones'   // 21 dic · Toño S755848: el producto del cambio que regresa, a la vista
 import { EntregarLote } from './EntregarLote'
 import { autobusDe, useAgendaEntregas } from '../logistics/AgendaEntregas'
 import { useRole } from '../../auth/RoleContext'
@@ -540,6 +541,7 @@ export function HoyAlmacen({ encabezado }: { encabezado?: (kpis: React.ReactNode
         </Hoja>
       )}
 
+      <CambiosQueRegresan onAbrir={() => setScreen('devoluciones')} />
       {/* 15 dic 2026 (David): las que ya están en la fila de arriba no se repiten aquí; quedan las que ya salieron o se entregaron. */}
       {!cargando && fueraDeFila.length > 0 && (
       <Seccion titulo="Entregas locales de hoy" nivel="info" conteo={fueraDeFila.length} id="entregas-hoy" accion={{ label: 'Ver horarios de la semana', onClick: () => setScreen('agenda_entregas') }}>

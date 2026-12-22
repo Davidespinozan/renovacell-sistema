@@ -41,15 +41,15 @@ export const cambios = (rpc: Rpc = rpcPorDefecto) => ({
       return { ok: true, data: { cambios: d.cambios ?? [], reembolsos_anulados: d.reembolsos_anulados ?? [] } }
     } catch { return { ok: false, error: 'Sin conexión: revisa tu señal y vuelve a intentarlo.' } }
   },
-  crear: async (c: NuevoCambio, opId: string = crypto.randomUUID()): Promise<Res<{ folio: string; flete: number }>> => {
+  crear: async (c: NuevoCambio, opId: string = crypto.randomUUID()): Promise<Res<{ folio: string; flete: number; reenvioId: string | null }>> => {
     try {
       const { data, error } = await rpc('cambio_crear', {
         p_op_id: opId, p_order: c.orderId, p_items: c.items, p_motivo: c.motivo.trim(), p_regreso_paga: c.regresoPaga,
         p_flete: c.flete, p_cortesia: c.cortesia, p_junto_con: c.juntoCon, p_nota: c.nota?.trim() || null,
       })
       if (error) return { ok: false, error: mensajeCambio(error.message) }
-      const d = (data ?? {}) as { folio?: string; flete?: number }
-      return { ok: true, data: { folio: d.folio ?? '', flete: Number(d.flete ?? 0) } }
+      const d = (data ?? {}) as { folio?: string; flete?: number; reenvio_id?: string | null }
+      return { ok: true, data: { folio: d.folio ?? '', flete: Number(d.flete ?? 0), reenvioId: d.reenvio_id ?? null } }
     } catch { return { ok: false, error: 'Sin conexión: revisa tu señal y vuelve a intentarlo.' } }
   },
   /** Cambios cuyo producto debe regresar (para Almacén · Devoluciones). */
@@ -58,12 +58,21 @@ export const cambios = (rpc: Rpc = rpcPorDefecto) => ({
     try {
       const tabla = (supabase.from as unknown as (t: string) => { select: (c: string) => PromiseLike<{ data: unknown[] | null; error: { message?: string } | null }> & { neq: (c: string, v: string) => { order: (c: string, o: { ascending: boolean }) => { limit: (n: number) => PromiseLike<{ data: unknown[] | null; error: { message?: string } | null }> } } } })
       const [c, l] = await Promise.all([
-        tabla('order_cambios').select('id, order_id, items, regreso_paga, created_at, motivo').neq('regreso_paga', 'sin_regreso').order('created_at', { ascending: false }).limit(200),
+        tabla('order_cambios').select('id, order_id, items, regreso_paga, created_at, motivo, regreso_paqueteria, regreso_guia').neq('regreso_paga', 'sin_regreso').order('created_at', { ascending: false }).limit(200),
         tabla('cambio_devoluciones').select('cambio_id'),
       ])
       if (c.error) return { ok: false, error: mensajeCambio(c.error.message) }
       if (l.error) return { ok: false, error: mensajeCambio(l.error.message) }
       return { ok: true, data: { cambios: (c.data ?? []) as CambioRegistrado[], recibidos: ((l.data ?? []) as Array<{ cambio_id: string }>).map((x) => x.cambio_id) } }
+    } catch { return { ok: false, error: 'Sin conexión: revisa tu señal y vuelve a intentarlo.' } }
+  },
+  /** Anota la guía con que regresa el producto del cambio (paquetería + número). */
+  guiaRegreso: async (cambioId: string, paqueteria: string, guia: string): Promise<Res<{ paqueteria: string; guia: string }>> => {
+    try {
+      const { data, error } = await rpc('cambio_guia_regreso', { p_cambio: cambioId, p_paqueteria: paqueteria, p_guia: guia })
+      if (error) return { ok: false, error: mensajeCambio(error.message) }
+      const d = (data ?? {}) as { paqueteria?: string; guia?: string }
+      return { ok: true, data: { paqueteria: d.paqueteria ?? paqueteria, guia: d.guia ?? guia } }
     } catch { return { ok: false, error: 'Sin conexión: revisa tu señal y vuelve a intentarlo.' } }
   },
   anularReembolso: async (refundId: string, motivo: string): Promise<Res<{ monto: number }>> => {
@@ -90,7 +99,10 @@ export const TEXTO_COBRO: Record<CambioPedido['reenvio_cobro'], string> = { grat
 
 // 11 dic 2026 · Alberto: «no me salió nada para devolver el producto». Cambios cuyo producto aún no se recibe en
 // Almacén: ninguna devolución está LIGADA al cambio (tabla cambio_devoluciones; se liga al recibirla con cambio_recibir).
-export interface CambioRegistrado { id: string; order_id: string; items: Array<{ product_id?: string; producto: string; qty: number }>; regreso_paga: CambioPedido['regreso_paga']; created_at: string; motivo: string }
+export interface CambioRegistrado { id: string; order_id: string; items: Array<{ product_id?: string; producto: string; qty: number }>; regreso_paga: CambioPedido['regreso_paga']; created_at: string; motivo: string
+  /** GUÍA DE REGRESO (21 dic 2026, Toño · S755848): la anota Almacén, Ventas o Dirección. */
+  regreso_paqueteria?: string | null; regreso_guia?: string | null }
+export const PAQUETERIAS_REGRESO = ['Estafeta', 'DHL', 'FedEx', 'Paquetexpress', 'Otra'] as const
 export function cambiosPorRecibir(lista: CambioRegistrado[], recibidos: string[]): CambioRegistrado[] {
   const ya = new Set(recibidos)
   return lista.filter((c) => c.regreso_paga !== 'sin_regreso' && !ya.has(c.id))
