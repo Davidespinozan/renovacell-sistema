@@ -17,15 +17,18 @@ const updateProduct = vi.fn(async (id: string, patch: Partial<ProductSafe>) => {
   const p = productos.find((x) => x.id === id); if (p) Object.assign(p, patch)
   return { ok: true }
 })
+// La foto va por su propio comando (Almacén no escribe `products`): 21 dic, «las fotos no se guardan».
+const cambiarFotoProducto = vi.fn(async (id: string, url: string | null) => updateProduct(id, { image_url: url }))
 vi.mock('../../data/hooks/useProducts', () => ({
-  useCatalogAdmin: () => ({ data: productos, createProduct: vi.fn(), updateProduct, toggleActive: vi.fn(async () => ({ ok: true })), deleteProduct: vi.fn() }),
+  useCatalogAdmin: () => ({ data: productos, createProduct: vi.fn(), updateProduct, cambiarFotoProducto, toggleActive: vi.fn(async () => ({ ok: true })), deleteProduct: vi.fn() }),
 }))
 
 import { CatalogoAdmin } from './Contenido'
+import fotoSql from '../../../../../supabase/migrations/20270415630000_producto_cambiar_foto.sql?raw'
 
 const foto = () => new File([new Uint8Array([1, 2, 3])], 'foto.png', { type: 'image/png' })
 
-beforeEach(() => { cleanup(); uploadImage.mockClear(); updateProduct.mockClear(); localStorage.clear() })
+beforeEach(() => { cleanup(); uploadImage.mockClear(); updateProduct.mockClear(); cambiarFotoProducto.mockClear(); localStorage.clear() })
 
 describe('Catálogo en cuadrícula', () => {
   it('muestra cada producto con su foto y, sin foto, el marco «Sin foto»', () => {
@@ -42,10 +45,10 @@ describe('Catálogo en cuadrícula', () => {
     fireEvent.change(screen.getByLabelText('Cambiar foto de Golden Placenta'), { target: { files: [foto()] } })
     await screen.findByTestId('cat-foto-lista-a')
     expect(uploadImage).toHaveBeenCalledWith(expect.any(File), 'catalog')
-    expect(updateProduct).toHaveBeenCalledWith('a', { image_url: 'https://media/catalog/nueva.png' })
+    expect(cambiarFotoProducto).toHaveBeenCalledWith('a', 'https://media/catalog/nueva.png')
     expect(screen.queryByText('Editar producto')).toBeNull()
     fireEvent.click(within(screen.getByTestId('cat-foto-lista-a')).getByRole('button', { name: 'Deshacer' }))
-    await waitFor(() => expect(updateProduct).toHaveBeenLastCalledWith('a', { image_url: 'https://media/catalog/vieja.png' }))
+    await waitFor(() => expect(cambiarFotoProducto).toHaveBeenLastCalledWith('a', 'https://media/catalog/vieja.png'))
   })
 
   it('arrastrar una imagen sobre la foto también la cambia; un archivo que no es imagen se rechaza', async () => {
@@ -55,7 +58,7 @@ describe('Catálogo en cuadrícula', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('no es una imagen')
     expect(uploadImage).not.toHaveBeenCalled()
     fireEvent.drop(marco, { dataTransfer: { files: [foto()] } })
-    await waitFor(() => expect(updateProduct).toHaveBeenCalledWith('b', { image_url: 'https://media/catalog/nueva.png' }))
+    await waitFor(() => expect(cambiarFotoProducto).toHaveBeenCalledWith('b', 'https://media/catalog/nueva.png'))
   })
 
   it('«Sin foto» y «Ocultos» filtran; «Lista» deja la tabla de antes y se recuerda', () => {
@@ -71,5 +74,13 @@ describe('Catálogo en cuadrícula', () => {
     expect(screen.queryByTestId('cat-tarjeta-c')).toBeNull()
     expect(screen.getByRole('table')).toHaveTextContent('Crema Noche')
     expect(localStorage.getItem('catalogo.vista')).toBe('lista')
+  })
+})
+
+describe('la foto la puede guardar Almacén', () => {
+  it('va por el comando producto_cambiar_foto (Dirección y Almacén), no por un UPDATE a products que Almacén no puede escribir', () => {
+    const sql = fotoSql
+    expect(sql).toMatch(/v_rol not in \('admin', 'warehouse'\)/)
+    expect(sql).toMatch(/update public\.products set image_url = v_url where id = p_product_id/)
   })
 })

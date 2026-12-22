@@ -6,7 +6,7 @@ import type { ProductSafe, QueryResult } from '../types'
 import { hasSupabase } from '../../lib/supabase'
 import {
   subscribe, getSnapshot, ready,
-  createProduct, updateProduct, toggleActive, deleteProduct, type ProductInput,
+  createProduct, updateProduct, toggleActive, deleteProduct, cambiarFotoProducto, type ProductInput,
 } from '../store/productsStore'
 
 // Catálogo completo (incluye ocultos) — se usa para resolver nombres de
@@ -28,7 +28,7 @@ export const isPortalProduct = (p: ProductSafe): boolean =>
 // Catálogo COMPLETO (Admin/Contenido): incluye los ocultos + mutaciones.
 export function useCatalogAdmin() {
   const data = useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
-  return { data, createProduct, updateProduct, toggleActive, deleteProduct }
+  return { data, createProduct, updateProduct, toggleActive, deleteProduct, cambiarFotoProducto }
 }
 
 export type { ProductInput }

@@ -118,14 +118,34 @@ export async function setBasePrice(id: string, price: number, name?: string): Pr
   return { ok: true }
 }
 
+const SIN_PERMISO_PRODUCTO = 'No se guardó: solo Dirección puede cambiar los datos del producto.'
+
+// FOTO DEL PRODUCTO (21 dic 2026, Alberto: «las fotos no se guardan»). Almacén no escribe `products` (RLS solo
+// Dirección): el UPDATE pasaba sin tocar nada y la pantalla decía «Foto guardada». La foto va por un comando
+// que permite Dirección y Almacén y SOLO cambia image_url.
+export async function cambiarFotoProducto(id: string, url: string | null): Promise<Escritura> {
+  const before = live.current().find((p) => p.id === id)
+  if (hasSupabase) {
+    const r = await confirmar(`cambiar la foto de "${before?.name ?? 'el producto'}"`,
+      supabase.rpc('producto_cambiar_foto' as never, { p_product_id: id, p_url: url } as never), { origen: 'comando' })
+    if (!r.ok) return r
+  }
+  live.setLocal(live.current().map((p) => (p.id === id ? { ...p, image_url: url } : p)))
+  return { ok: true }
+}
+
 export async function updateProduct(id: string, patch: Partial<ProductInput>): Promise<Escritura> {
   const before = live.current().find((p) => p.id === id)
   // `cost` no es columna de products (va a product_costs, lo maneja el modal aparte);
   // se excluye del UPDATE para no romper el escritura con una columna inexistente.
   const { cost: _cost, ...cols } = patch
   if (hasSupabase) {
-    const r = await confirmar(`guardar los cambios de "${before?.name ?? 'el producto'}"`, supabase.from('products').update(cols).eq('id', id))
+    // .select('id'): si la base no tocó ningún renglón (sin permiso por RLS) NO es «guardado» (21 dic, fotos de Alberto).
+    let tocados = -1
+    const r = await confirmar(`guardar los cambios de "${before?.name ?? 'el producto'}"`,
+      supabase.from('products').update(cols).eq('id', id).select('id').then((res) => { tocados = res.data?.length ?? 0; return res }))
     if (!r.ok) return r
+    if (tocados === 0) return { ok: false, error: SIN_PERMISO_PRODUCTO, ambiguous: false }
   }
   live.setLocal(live.current().map((p) => (p.id === id ? { ...p, ...cols } : p)))
   if (before) logAudit({ actor: 'Administración', action: 'Producto editado', resource: before.name })
@@ -136,8 +156,11 @@ export async function toggleActive(id: string): Promise<Escritura> {
   const cur = live.current().find((p) => p.id === id)
   const now = !(cur?.active !== false)
   if (hasSupabase) {
-    const r = await confirmar(`${now ? 'mostrar' : 'ocultar'} "${cur?.name ?? 'el producto'}"`, supabase.from('products').update({ active: now }).eq('id', id))
+    let tocados = -1
+    const r = await confirmar(`${now ? 'mostrar' : 'ocultar'} "${cur?.name ?? 'el producto'}"`,
+      supabase.from('products').update({ active: now }).eq('id', id).select('id').then((res) => { tocados = res.data?.length ?? 0; return res }))
     if (!r.ok) return r
+    if (tocados === 0) return { ok: false, error: SIN_PERMISO_PRODUCTO, ambiguous: false }
   }
   live.setLocal(live.current().map((p) => (p.id === id ? { ...p, active: now } : p)))
   logAudit({ actor: 'Administración', action: now ? 'Producto activado' : 'Producto ocultado', resource: cur?.name ?? '' })

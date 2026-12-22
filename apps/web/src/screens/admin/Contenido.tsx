@@ -48,7 +48,7 @@ export function SitioWeb() {
 }
 
 function ProductsEditor() {
-  const { data, createProduct, updateProduct, toggleActive, deleteProduct } = useCatalogAdmin()
+  const { data, createProduct, updateProduct, toggleActive, deleteProduct, cambiarFotoProducto } = useCatalogAdmin()
   const [editing, setEditing] = useState<ProductSafe | 'new' | null>(null)
   // Las presentaciones que el catálogo ya usa: capturar reutilizando evita que
   // "Caja/20 pzas" y "caja 20 piezas" convivan como si fueran cosas distintas.
@@ -137,7 +137,7 @@ function ProductsEditor() {
             <div className="cat-grid">
               {g.items.map((p) => (
                 <TarjetaProducto key={p.id} p={p} lineas={lineas} onEdit={setEditing} onToggle={(id) => void toggle(id)} onDelete={(x) => void onDelete(x)}
-                  onMover={(x, l) => void moverUno(x, l)} onFoto={(id, url) => updateProduct(id, { image_url: url })} />
+                  onMover={(x, l) => void moverUno(x, l)} onFoto={(id, url) => cambiarFotoProducto(id, url)} />
               ))}
             </div>
           </section>
