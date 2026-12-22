@@ -10,8 +10,11 @@ const h = vi.hoisted(() => ({ llamadas: [] as Array<Record<string, unknown>> }))
 vi.mock('../../data/ops/compraFactura', async (orig) => ({ ...(await orig<object>()),
   leerEquivalencias: async () => [],
   crearCompra: async (_op: string, c: unknown, r: unknown[]) => { h.llamadas.push({ c, r }); return { ok: true, renglones: r.length } } }))
+// 21 dic 2026 (Claudia): el IVA de la compra sin factura sale de la ficha fiscal de cada producto (p2 = tasa cero).
+const tasas = vi.hoisted(() => ({ v: {} as Record<string, number> }))
+vi.mock('../../data/ops/fiscalCatalogo', async (orig) => ({ ...(await orig<object>()), cargarTasasIva: async () => tasas.v }))
 import { RegistrarCompraModal, buscarProductos } from './RegistrarCompraModal'
-beforeEach(() => { cleanup(); h.llamadas = []; localStorage.clear() })
+beforeEach(() => { cleanup(); h.llamadas = []; localStorage.clear(); tasas.v = {} })
 
 const productos = [{ id: 'p1', name: 'NABOTA 100 UI', sku: 'TOX-007', active: true }, { id: 'p2', name: 'Botox 100 UI', sku: 'TOX-001', active: true },
   { id: 'p3', name: 'Golden Placenta Hidrolizado', sku: 'GP-1', active: true }] as never
@@ -83,5 +86,20 @@ describe('registrar compra a mano', () => {
     expect(screen.getAllByTestId('compra-renglon')[0]).toHaveTextContent('repartidos 60 de 90')
     fireEvent.change(screen.getAllByTestId('compra-cantidad')[1], { target: { value: '30' } })
     expect(screen.getAllByTestId('compra-renglon')[1]).toHaveTextContent('repartidos 90 de 90')
+  })
+})
+
+describe('IVA según cada producto (21 dic 2026, Claudia: «pone IVA si el producto no tiene IVA»)', () => {
+  it('un producto de tasa cero no suma IVA; uno gravado sí', async () => {
+    tasas.v = { p1: 0.16, p2: 0 }
+    render(<RegistrarCompraModal productos={productos} onClose={() => {}} onHecho={() => {}} />)
+    fireEvent.change(screen.getByTestId('compra-proveedor'), { target: { value: 'Farmacon' } })
+    fireEvent.click(screen.getByTestId('compra-agregar'))
+    const cant = screen.getAllByTestId('compra-cantidad'); const costo = screen.getAllByTestId('compra-costo')
+    elegir(0, 'nabota', /NABOTA/); fireEvent.change(cant[0], { target: { value: '20' } }); fireEvent.change(costo[0], { target: { value: '900' } })
+    elegir(1, 'botox', /Botox/); fireEvent.change(cant[1], { target: { value: '5' } }); fireEvent.change(costo[1], { target: { value: '3200' } })
+    // 18,000 + 16% = 20,880 ; 16,000 sin IVA → total 36,880
+    await waitFor(() => expect((screen.getByTestId('compra-total-pagar') as HTMLInputElement).value).toBe('36880.00'))
+    expect(screen.getByTestId('compra-iva-monto')).toHaveTextContent('$2,880')
   })
 })

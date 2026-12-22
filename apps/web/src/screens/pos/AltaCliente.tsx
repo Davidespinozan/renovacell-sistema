@@ -18,6 +18,7 @@ import { FiscalFields } from '../../app/FiscalFields'
 import { emptyFiscalProfile, validateFiscalProfile, type FiscalProfile } from '../../data/ops/fiscal'
 import { TIPOS_DOMICILIO } from '../../data/ops/doctorLocation'
 import { cedulaCanonica, MENSAJE_CEDULA } from '../../../../../supabase/functions/_shared/cedula'   // CÉDULA ÚNICA
+import { useAutollenarCP, PistaCP } from '../../data/ops/codigoPostal'   // 21 dic · CP → estado y ciudad (Claudia)
 
 type Rpc = Parameters<typeof crearProspecto>[1]
 export interface AltaResultado extends ProspectoCreado { faltas: string[] }
@@ -63,6 +64,8 @@ export function AltaClienteForm({ onListo, onCancelar, rpc, c360 = c360PorDefect
   const [ocupado, setOcupado] = useState(false)
   useEffect(() => { if (esDireccion) void atencion.vendedores().then((r) => { if (r.ok) setVendedores(r.data) }) }, [esDireccion, atencion])
   const elegibles = useMemo(() => (vendedores ?? []).filter((v) => v.activo && v.elegible_nuevos), [vendedores])
+  // 21 dic 2026 (Claudia): con el C.P. se ponen solos estado y ciudad (y la colonia si solo hay una).
+  const cpAlta = useAutollenarCP(dom.postal_code, (d) => setDom((x) => ({ ...x, city: d.ciudad, state: d.estado, neighborhood: x.neighborhood.trim() || (d.colonias.length === 1 ? d.colonias[0] : '') })))
   const campoDom = (k: keyof Dom) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setDom((d) => ({ ...d, [k]: e.target.value }))
 
   const enviar = async (e: FormEvent) => {
@@ -84,7 +87,7 @@ export function AltaClienteForm({ onListo, onCancelar, rpc, c360 = c360PorDefect
     if (esp) await paso('Especialidad', () => perfil.guardar(id, f.tipo, esp, esp === 'otra' ? (espOtra.trim() || null) : null))
     if (cedula.trim()) await paso('Cédula', () => c360.guardarCedula(id, digitos(cedula)))
     if (tel2.trim()) await paso('Otro teléfono', () => c360.guardarTelefono(id, null, tel2.trim(), tel2Etq, false))
-    if (hayDom(dom)) await paso('Domicilio', () => c360.guardarDomicilio(id, null, { ...dom, name: TIPOS_DOMICILIO.find((t) => t.key === dom.tipo)?.label ?? 'Principal', municipio: '', country: 'México', contact_name: '', contact_phone: f.celular.trim() }, true))
+    if (hayDom(dom)) await paso('Domicilio', () => c360.guardarDomicilio(id, null, { ...dom, name: TIPOS_DOMICILIO.find((t) => t.key === dom.tipo)?.label ?? 'Principal', municipio: cpAlta.datos?.municipio ?? '', country: 'México', contact_name: '', contact_phone: f.celular.trim() }, true))
     if (esDireccion && fiscal.rfc.trim()) await paso('Facturación', () => c360.guardarFiscal(id, null, { ...fiscal, alias: fiscal.razon_social || f.nombre }, true))
     if (esDireccion && vendedor) await paso('Vendedora', () => c360.asignarVendedor(id, vendedor, 'Asignada al darlo de alta'))
     if (nota.trim()) await paso('Nota', () => c360.agregarNota(id, nota.trim()))
@@ -136,10 +139,11 @@ export function AltaClienteForm({ onListo, onCancelar, rpc, c360 = c360PorDefect
         <div className="alta-fila">
           <label>Núm. ext.<input value={dom.exterior_number} onChange={campoDom('exterior_number')} maxLength={80} /></label>
           <label>Núm. int.<input value={dom.interior_number} onChange={campoDom('interior_number')} maxLength={80} /></label>
-          <label>Colonia<input value={dom.neighborhood} onChange={campoDom('neighborhood')} maxLength={80} /></label>
+          <label>Colonia<input value={dom.neighborhood} onChange={campoDom('neighborhood')} maxLength={80} list={cpAlta.datos ? 'alta-colonias-cp' : undefined} /></label>
+          {cpAlta.datos && <datalist id="alta-colonias-cp">{cpAlta.datos.colonias.map((c) => <option key={c} value={c} />)}</datalist>}
         </div>
         <div className="alta-fila">
-          <label>C.P.<input value={dom.postal_code} onChange={campoDom('postal_code')} inputMode="numeric" maxLength={5} data-testid="alta-cp" /></label>
+          <label>C.P.<input value={dom.postal_code} onChange={campoDom('postal_code')} inputMode="numeric" maxLength={5} data-testid="alta-cp" /><PistaCP {...cpAlta} /></label>
           <label>Ciudad<input value={dom.city} onChange={campoDom('city')} maxLength={80} data-testid="alta-ciudad-dom" /></label>
           <label>Estado<input value={dom.state} onChange={campoDom('state')} maxLength={80} data-testid="alta-estado" /></label>
         </div>

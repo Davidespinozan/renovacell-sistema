@@ -111,6 +111,16 @@ export async function cargarFichaFiscal(productId: string): Promise<FichaFiscal 
   return { fuente: data.fuente ?? null, notas: data.notas ?? null }
 }
 
+/** IVA de cada producto (ficha fiscal): 0.16 gravado, 0 tasa cero. Para proponer el IVA de una compra sin factura
+ *  (21 dic 2026, Claudia: «pone IVA si el producto no tiene IVA»). Sin ficha, el producto no aparece. */
+export async function cargarTasasIva(): Promise<Record<string, number>> {
+  if (!hasSupabase) return {}
+  const { data, error } = await supabase.from('product_fiscal').select('product_id, iva_tasa')
+  if (error || !data) return {}
+  return Object.fromEntries((data as Array<{ product_id: string; iva_tasa: number | string | null }>)
+    .filter((r) => r.iva_tasa != null).map((r) => [r.product_id, Number(r.iva_tasa)]))
+}
+
 export interface DefaultCategoria {
   categoria: string
   clave_prod_serv: string | null

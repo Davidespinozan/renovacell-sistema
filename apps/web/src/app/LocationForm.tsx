@@ -4,6 +4,7 @@
 import React, { useState } from 'react'
 import { esCpValido, esTelefonoEntregaValido } from '../data/ops/shippingAddress'
 import type { LocationFields } from '../data/store/doctorLocationsStore'
+import { useAutollenarCP, PistaCP } from '../data/ops/codigoPostal'   // 21 dic · CP → estado y ciudad (Claudia)
 
 const input: React.CSSProperties = { width: '100%', padding: '9px 11px', border: '1px solid var(--line)', borderRadius: 14, fontFamily: 'inherit', fontSize: 13.5, outline: 'none', backgroundColor: 'var(--cp-surface)', marginTop: 5 }
 const label: React.CSSProperties = { display: 'block', fontSize: 10.5, fontWeight: 700, letterSpacing: '.04em', textTransform: 'uppercase', color: 'var(--ink-3)', marginTop: 10 }
@@ -25,6 +26,8 @@ export function isLocationValid(f: LocationFields): boolean {
 export function LocationForm({ value, onChange }: { value: LocationFields; onChange: (f: LocationFields) => void }) {
   const set = (patch: Partial<LocationFields>) => onChange({ ...value, ...patch })
   const s = (v: string | null | undefined) => v ?? ''
+  // 21 dic 2026 (Claudia): con el C.P. se ponen solos estado y ciudad (y la colonia si solo hay una).
+  const cp = useAutollenarCP(value.postal_code, (d) => onChange({ ...value, city: d.ciudad, state: d.estado, ...(d.colonias.length === 1 && !(value.neighborhood ?? '').trim() ? { neighborhood: d.colonias[0] } : {}) }))
   return (
     <div>
       <label style={label}>Nombre / alias *</label>
@@ -36,9 +39,10 @@ export function LocationForm({ value, onChange }: { value: LocationFields; onCha
         <div><label style={label}>Núm. interior</label><input style={input} value={s(value.interior_number)} onChange={(e) => set({ interior_number: e.target.value })} /></div>
       </div>
       <label style={label}>Colonia</label>
-      <input style={input} value={s(value.neighborhood)} onChange={(e) => set({ neighborhood: e.target.value })} />
+      <input style={input} value={s(value.neighborhood)} onChange={(e) => set({ neighborhood: e.target.value })} list={cp.datos ? 'colonias-cp' : undefined} />
+      {cp.datos && <datalist id="colonias-cp">{cp.datos.colonias.map((c) => <option key={c} value={c} />)}</datalist>}
       <div className="par-corto" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-        <div><label style={label}>C.P. *</label><input style={input} inputMode="numeric" value={s(value.postal_code)} onChange={(e) => set({ postal_code: e.target.value })} /></div>
+        <div><label style={label}>C.P. *</label><input style={input} inputMode="numeric" maxLength={5} value={s(value.postal_code)} onChange={(e) => set({ postal_code: e.target.value.replace(/\D/g, '') })} data-testid="location-cp" /><PistaCP {...cp} /></div>
         <div><label style={label}>Ciudad *</label><input style={input} value={s(value.city)} onChange={(e) => set({ city: e.target.value })} /></div>
       </div>
       <div className="par-corto" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>

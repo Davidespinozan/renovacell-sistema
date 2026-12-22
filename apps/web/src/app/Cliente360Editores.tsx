@@ -11,6 +11,7 @@ import { TIPOS_DOMICILIO, type DoctorLocation } from '../data/ops/doctorLocation
 import { ConfirmModal } from './ConfirmModal'
 import { nombreRegimen } from '../data/sat/regimenesFiscales'
 import { nombreUsoCfdi } from '../data/sat/usosCfdi'
+import { AutollenarCP } from '../data/ops/codigoPostal'   // 21 dic · CP → estado y ciudad (Claudia)
 
 const campo: React.CSSProperties = { padding: '8px 10px', border: '1px solid var(--line)', borderRadius: 12, fontFamily: 'inherit', fontSize: 13.5, width: '100%' }
 const fila: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 10, padding: '8px 10px', border: '1px solid var(--line)', borderRadius: 12, flexWrap: 'wrap' }
@@ -99,8 +100,10 @@ export function DomiciliosEditor({ customerId, lista, archivados = 0, alta, edit
             <label style={{ fontSize: 12, gridColumn: 'span 2' }}>Calle<input style={campo} value={form.d.line1} onChange={set('line1')} aria-label="Calle" /></label>
             <label style={{ fontSize: 12 }}>Núm. exterior<input style={campo} value={form.d.exterior_number} onChange={set('exterior_number')} /></label>
             <label style={{ fontSize: 12 }}>Núm. interior<input style={campo} value={form.d.interior_number} onChange={set('interior_number')} /></label>
-            <label style={{ fontSize: 12 }}>Colonia<input style={campo} value={form.d.neighborhood} onChange={set('neighborhood')} /></label>
-            <label style={{ fontSize: 12 }}>C.P.<input style={campo} value={form.d.postal_code} onChange={set('postal_code')} inputMode="numeric" maxLength={5} aria-label="CP" /></label>
+            <label style={{ fontSize: 12 }}>Colonia<input style={campo} value={form.d.neighborhood} onChange={set('neighborhood')} list="c360-colonias-cp" /></label>
+            <label style={{ fontSize: 12 }}>C.P.<input style={campo} value={form.d.postal_code} onChange={set('postal_code')} inputMode="numeric" maxLength={5} aria-label="CP" />
+              {/* 21 dic 2026 (Claudia): con el C.P. se ponen solos municipio, ciudad y estado (y la colonia si solo hay una). */}
+              <AutollenarCP cp={form.d.postal_code} listaId="c360-colonias-cp" aplicar={(d) => setForm((f) => f && ({ ...f, d: { ...f.d, municipio: d.municipio, city: d.ciudad, state: d.estado, neighborhood: f.d.neighborhood.trim() || (d.colonias.length === 1 ? d.colonias[0] : '') } }))} /></label>
             <label style={{ fontSize: 12 }}>Municipio / alcaldía<input style={campo} value={form.d.municipio} onChange={set('municipio')} aria-label="Municipio" /></label>
             <label style={{ fontSize: 12 }}>Ciudad / localidad<input style={campo} value={form.d.city} onChange={set('city')} aria-label="Ciudad" /></label>
             <label style={{ fontSize: 12 }}>Estado<input style={campo} value={form.d.state} onChange={set('state')} aria-label="Estado" /></label>
