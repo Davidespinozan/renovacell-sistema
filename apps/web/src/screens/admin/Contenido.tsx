@@ -51,11 +51,10 @@ export function SitioWeb() {
 function ProductsEditor() {
   const { data, createProduct, updateProduct, toggleActive, deleteProduct, cambiarFotoProducto } = useCatalogAdmin()
   const [editing, setEditing] = useState<ProductSafe | 'new' | null>(null)
-  // SOLO FOTOS (21 dic 2026, David: «¿por qué le aparecía para subir y cambiar foto si no tenía el permiso?»). Los datos
-  // del producto (crear, editar, ocultar, eliminar, línea) solo los guarda Dirección; a Almacén no se le muestra lo que
-  // no puede hacer: ve la cuadrícula y cambia fotos (producto_cambiar_foto), nada más.
+  // ALMACÉN EDITA EL CATÁLOGO (21 dic 2026, David: «sí, Alberto puede editar el sitio web y el catálogo»). Ve todo lo
+  // de Dirección salvo el PRECIO (se cambia en Precios) y el COSTO (Dirección y Facturación); el servidor lo respeta.
   const sesion = useRoleOpcional()
-  const soloFotos = !!sesion && sesion.role !== 'admin'
+  const sinPrecio = !!sesion && sesion.role !== 'admin'
   // Las presentaciones que el catálogo ya usa: capturar reutilizando evita que
   // "Caja/20 pzas" y "caja 20 piezas" convivan como si fueran cosas distintas.
   const unidadesEnUso = useMemo(
@@ -103,11 +102,10 @@ function ProductsEditor() {
     <div className="grid" style={{ gap: 16 }}>
       <div className="cat-cabeza">
         <div className="eyebrow" style={{ margin: 0, whiteSpace: 'nowrap' }}>{data.length} productos</div>
-        {!soloFotos && <div className="seg cat-vista" role="group" aria-label="Cómo ver el catálogo">
+        <div className="seg cat-vista" role="group" aria-label="Cómo ver el catálogo">
           <button type="button" aria-pressed={vista === 'cuadricula'} onClick={() => cambiarVista('cuadricula')} data-testid="cat-vista-cuadricula"><LayoutGrid size={14} aria-hidden /> Cuadrícula</button>
           <button type="button" aria-pressed={vista === 'lista'} onClick={() => cambiarVista('lista')} data-testid="cat-vista-lista"><List size={14} aria-hidden /> Lista</button>
-        </div>}
-        {soloFotos && <span className="ms" data-testid="cat-solo-fotos">Aquí cambias las fotos. Los datos, precios y visibilidad los cambia Dirección.</span>}
+        </div>
         <ExportButton name="catalogo" rows={data} style={{ marginLeft: 'auto' }} columns={[
           { key: 'sku', label: 'SKU' },
           { key: 'name', label: 'Nombre' },
@@ -116,8 +114,8 @@ function ProductsEditor() {
           { key: 'price', label: 'Precio', format: (v) => money(v as number) },
           { key: 'active', label: 'Estado', format: (v) => (v ? 'Visible' : 'Oculto') },
         ]} />
-        {!soloFotos && <button className="btn ghost sm" type="button" onClick={() => setVerLineas(true)} data-testid="catalogo-lineas">Líneas</button>}
-        {!soloFotos && <button className="btn sm" type="button" onClick={() => setEditing('new')}><Plus size={14} /> Nuevo producto</button>}
+        <button className="btn ghost sm" type="button" onClick={() => setVerLineas(true)} data-testid="catalogo-lineas">Líneas</button>
+        <button className="btn sm" type="button" onClick={() => setEditing('new')}><Plus size={14} /> Nuevo producto</button>
       </div>
 
       <div className="cat-barra">
@@ -137,16 +135,14 @@ function ProductsEditor() {
           {filtro === 'sinfoto' && !busca.trim() ? 'Todos los productos ya tienen foto.' : 'Ningún producto coincide.'}
         </div>
       )}
-      {vista === 'cuadricula' || soloFotos
+      {vista === 'cuadricula'
         ? groups.filter((g) => g.items.length > 0).map((g) => (
           <section key={g.clave} className="cat-seccion" aria-label={g.titulo}>
             <div className="cat-seccion-head"><h3>{g.titulo}</h3><span>{g.items.length} {g.items.length === 1 ? 'producto' : 'productos'}</span></div>
             <div className="cat-grid">
               {g.items.map((p) => (
-                soloFotos
-                  ? <TarjetaProducto key={p.id} p={p} lineas={lineas} onFoto={(id, url) => cambiarFotoProducto(id, url)} />
-                  : <TarjetaProducto key={p.id} p={p} lineas={lineas} onEdit={setEditing} onToggle={(id) => void toggle(id)} onDelete={(x) => void onDelete(x)}
-                    onMover={(x, l) => void moverUno(x, l)} onFoto={(id, url) => cambiarFotoProducto(id, url)} />
+                <TarjetaProducto key={p.id} p={p} lineas={lineas} onEdit={setEditing} onToggle={(id) => void toggle(id)} onDelete={(x) => void onDelete(x)}
+                  onMover={(x, l) => void moverUno(x, l)} onFoto={(id, url) => cambiarFotoProducto(id, url)} />
               ))}
             </div>
           </section>
@@ -156,6 +152,7 @@ function ProductsEditor() {
 
       {editing && (
         <ProductModal
+          sinPrecio={sinPrecio}
           unidadesUsadas={unidadesEnUso}
           product={editing === 'new' ? null : editing}
           onClose={() => setEditing(null)}
@@ -221,8 +218,10 @@ function Section({ title, items, onEdit, onToggle, onDelete, lineas, onMover }: 
   )
 }
 
-function ProductModal({ product, unidadesUsadas, onClose, onSave }: {
+function ProductModal({ product, unidadesUsadas, onClose, onSave, sinPrecio = false }: {
   product: ProductSafe | null
+  /** Almacén: el precio se ve pero no se cambia (lo pone Dirección en Precios) y el costo no aparece. */
+  sinPrecio?: boolean
   unidadesUsadas: string[]
   onClose: () => void
   onSave: (input: ProductInput) => Promise<{ ok: boolean; error?: string }>
@@ -246,11 +245,11 @@ function ProductModal({ product, unidadesUsadas, onClose, onSave }: {
   const [cost, setCost] = useState('')
   const [costLoading, setCostLoading] = useState(Boolean(product))
   useEffect(() => {
-    if (!product) { setCostLoading(false); return }
+    if (!product || sinPrecio) { setCostLoading(false); return }
     let vivo = true
     getProductCost(product.id).then((c) => { if (vivo) { setCost(c == null ? '' : String(c)); setCostLoading(false) } })
     return () => { vivo = false }
-  }, [product])
+  }, [product, sinPrecio])
 
   const input: React.CSSProperties = { width: '100%', padding: '10px 12px', border: '1px solid var(--line)', borderRadius: 14, fontFamily: 'inherit', fontSize: 13.5, outline: 'none', backgroundColor: 'var(--cp-surface)', marginTop: 6 }
   const label: React.CSSProperties = { display: 'block', fontSize: 11, fontWeight: 700, letterSpacing: '.04em', textTransform: 'uppercase', color: 'var(--ink-3)', marginTop: 14 }
@@ -289,9 +288,12 @@ function ProductModal({ product, unidadesUsadas, onClose, onSave }: {
             </div>
             <div>
               <label style={label}>Precio (MXN)</label>
-              <input style={input} type="number" min="0" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="0" />
+              <input style={input} type="number" min="0" value={price} onChange={(e) => setPrice(e.target.value)} placeholder={sinPrecio ? 'Lo pone Dirección' : '0'}
+                disabled={sinPrecio} data-testid="producto-precio" />
               <div data-testid="producto-nota-precio" style={{ fontSize: 11.5, color: 'var(--ink-3)', marginTop: 4, lineHeight: 1.4 }}>
-                Es el precio normal. El medio mayoreo y el mayoreo se ponen en <b>Catálogo → Precios</b>.
+                {sinPrecio
+                  ? <>El precio lo pone Dirección en <b>Catálogo → Precios</b>.</>
+                  : <>Es el precio normal. El medio mayoreo y el mayoreo se ponen en <b>Catálogo → Precios</b>.</>}
               </div>
             </div>
           </div>
@@ -311,7 +313,7 @@ function ProductModal({ product, unidadesUsadas, onClose, onSave }: {
             </div>
           </div>
 
-          <div className="form-grid-2">
+          {!sinPrecio && <div className="form-grid-2">
             <div>
               <label style={label}>Costo (MXN)</label>
               <input style={input} type="number" min="0" value={cost} onChange={(e) => setCost(e.target.value)}
@@ -320,7 +322,7 @@ function ProductModal({ product, unidadesUsadas, onClose, onSave }: {
                 Solo lo ven Dirección y Facturación. Alimenta el margen en Finanzas; el doctor nunca lo ve.
               </div>
             </div>
-          </div>
+          </div>}
 
           <div style={{ marginTop: 14 }}>
             <ImageField label="Imagen del producto" value={imageUrl} onChange={setImageUrl} folder="catalog" ratio="4 / 3"
@@ -375,11 +377,11 @@ function ProductModal({ product, unidadesUsadas, onClose, onSave }: {
             <button className="btn" type="button" disabled={!valid || guardando} style={!valid || guardando ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}
               onClick={async () => {
                 const c = cost.trim() === '' ? null : Number(cost)
-                const cValid = c == null || Number.isFinite(c)
+                const cValid = !sinPrecio && (c == null || Number.isFinite(c))
                 setGuardando(true); setErrorGuardar(null)
                 // El costo va a `product_costs`, no a `products`: se guarda aparte. Al CREAR,
                 // createProduct lo persiste con el id real; al EDITAR, aquí con setProductCost.
-                const r = await onSave({ name: name.trim(), sku: sku.trim(), line, category: category.trim(), unit: unit.trim() || null, description: description.trim(), price: priceNum, image_url: imageUrl.trim() || null, active, show_landing: showLanding, show_portal: showPortal, sobre_pedido: sobrePedido, cost: cValid ? c : undefined })
+                const r = await onSave({ name: name.trim(), sku: sku.trim(), line, category: category.trim(), unit: unit.trim() || null, description: description.trim(), price: sinPrecio ? (product?.price ?? null) : priceNum, image_url: imageUrl.trim() || null, active, show_landing: showLanding, show_portal: showPortal, sobre_pedido: sobrePedido, cost: cValid ? c : undefined })
                 setGuardando(false)
                 if (!r.ok) { setErrorGuardar(r.error ?? 'No se pudo guardar el producto.'); return }
                 if (product && cValid) {
