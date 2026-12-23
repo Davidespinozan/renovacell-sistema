@@ -22,7 +22,10 @@
     X-Content-Type-Options = "nosniff"
     Referrer-Policy = "strict-origin-when-cross-origin"
     Strict-Transport-Security = "max-age=31536000; includeSubDomains"
-    Permissions-Policy = "geolocation=(), microphone=(), camera=(self)"
+    # GPS EN LA ENTREGA (22 dic 2026): geolocation=() apagaba la ubicación en todo el sitio. Chrome (Android) lo
+    # respeta y la negaba sin preguntar («sin permiso» aunque el chofer la tuviera activada); Safari (iPhone) no lo
+    # aplica y por eso ahí sí funcionaba. (self) la permite solo a nuestra propia página, nunca a un iframe ajeno.
+    Permissions-Policy = "geolocation=(self), microphone=(), camera=(self)"
     Content-Security-Policy = "frame-ancestors 'self'; object-src 'none'; base-uri 'self'"
 
 # ── Enrutado por HOSTNAME → Edge Function `host-router` ───────────────────────
