@@ -257,8 +257,22 @@ export function MisEntregas() {
                   {/* El nombre, quién recibe y la dirección ya están arriba, en la tarjeta; aquí no se repiten. */}
                   {client.clinic && <><dt>Clínica</dt><dd>{client.clinic}</dd></>}
                   {deliv.phone && <><dt>Teléfono</dt><dd>{deliv.phone}</dd></>}
-                  <dt>Lleva</dt><dd>{/* CAJAS-MEDIOS */}{items.map((it) => `${prodName[it.product_id ?? ''] ?? 'Producto'} ×${cantidadVista(products.find((p) => p.id === it.product_id), it.qty)}`).join(' · ') || 'Sin productos'}</dd>
                 </dl>
+                {/* LO QUE LLEVA (22 dic 2026, Alberto: «hay que mejorar el listado de productos, no se entiende bien»): un producto
+                    por renglón con la cantidad grande a la izquierda, en vez de todo seguido en un párrafo. */}
+                <div className="ch-lleva" data-testid="parada-lleva">
+                  <div className="ch-lleva-t">Lleva{items.length ? ` · ${items.length} ${items.length === 1 ? 'producto' : 'productos'}` : ''}</div>
+                  {items.length === 0 ? <div className="ch-lleva-vacio">Sin productos</div> : (
+                    <ul>
+                      {items.map((it, i) => (
+                        <li key={it.id ?? i} data-testid="parada-lleva-item">
+                          <b className="mono">{/* CAJAS-MEDIOS */}{cantidadVista(products.find((p) => p.id === it.product_id), it.qty)}</b>
+                          <span>{prodName[it.product_id ?? ''] ?? 'Producto'}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
                 {/* AUDITORÍA CHOFER · antes de tocar la puerta: ¿está pagado o hay que cobrar? */}
                 {central ? <div className="parada-pago parada-pago--ok" data-testid="parada-pago">Se deja en la central · aquí no se cobra</div> : <div className={'parada-pago ' + (order.payment_status === 'paid' ? 'parada-pago--ok' : 'parada-pago--cobrar')} data-testid="parada-pago">
                   {order.payment_status === 'paid' ? 'Pagado · solo entregar'

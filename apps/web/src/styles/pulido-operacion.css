@@ -515,6 +515,15 @@
 .ch-info dt{color:var(--ink-3);font-size:12px;padding-top:1px}
 .ch-info dd{margin:0;color:var(--ink);overflow-wrap:anywhere}
 .ch-info small{color:var(--ink-3)}
+/* LO QUE LLEVA (22 dic 2026, Alberto): un producto por renglón, cantidad a la izquierda. */
+.ch-lleva{margin:0 0 10px;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.ch-lleva-t{font-size:12px;color:var(--ink-3);padding:8px 12px;background:var(--bg-2, #f6f7f5);border-bottom:1px solid var(--line)}
+.ch-lleva ul{list-style:none;margin:0;padding:0}
+.ch-lleva li{display:grid;grid-template-columns:minmax(34px,max-content) minmax(0,1fr);gap:10px;align-items:baseline;padding:9px 12px;font-size:14px;line-height:1.35}
+.ch-lleva li+li{border-top:1px solid var(--line)}
+.ch-lleva li b{font-size:16px;text-align:right;color:var(--ink)}
+.ch-lleva li span{overflow-wrap:anywhere}
+.ch-lleva-vacio{padding:9px 12px;font-size:13.5px;color:var(--ink-3)}
 .ch-falla{width:100%;justify-content:center;min-height:48px;margin-top:4px;color:var(--danger);border-color:var(--danger-line, var(--line))}
 .ch-falla-form{display:grid;gap:8px;margin-top:6px;padding:12px;border-radius:12px;border:1px solid var(--danger-line, var(--line));background:var(--danger-bg)}
 
