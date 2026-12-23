@@ -12,7 +12,8 @@ import { PageHead } from '../../app/PageHead'
 import { money } from '../../lib/format'
 import { useProducts, isActiveProduct } from '../../data/hooks/useProducts'
 import { useVolumePrices } from '../../data/hooks/useVolumePrices'
-import { setBasePrice, getAllProductCosts } from '../../data/store/productsStore'
+import { setBasePrice, getAllProductCosts, setProductCost } from '../../data/store/productsStore'
+import { useCompras } from '../../data/hooks/useCompras'   // 22 dic 2026 · el costo real sale de las facturas de compra
 import { usePricing } from '../../data/hooks/usePricing'
 import { LISTA_PUBLICO, setListPrice } from '../../data/store/pricingStore'
 import { volumeTiers, tierDiscountPct, nombreNivel, type VolumeRule } from '../../data/ops/volumePricing'
@@ -56,18 +57,40 @@ export function Precios() {
 function CostosTab({ skus }: { skus: ProductSafe[] }) {
   const [q, setQ] = useState('')
   const [costos, setCostos] = useState<Record<string, number> | null>(null)
-  React.useEffect(() => { void getAllProductCosts().then(setCostos) }, [])
+  const { data: compras } = useCompras()
+  const recargar = () => { void getAllProductCosts().then(setCostos) }
+  React.useEffect(recargar, [])
+
+  // ÚLTIMO COSTO PAGADO · de los renglones de compra con costo (con o sin factura), el más reciente por producto.
+  // OJO CAJAS-MEDIOS: en Compras el costo se captura POR CAJA y en product_costs se guarda por media caja; por eso el
+  // del catálogo se muestra con precioVista (que lo pasa a caja) y así los dos números son comparables.
+  const ultimos = useMemo(() => {
+    const m: Record<string, { costo: number; fecha: string; proveedor: string | null }> = {}
+    for (const c of compras) {
+      if (!c.product_id || !(c.unit_cost > 0)) continue
+      const prev = m[c.product_id]
+      if (!prev || c.created_at > prev.fecha) m[c.product_id] = { costo: c.unit_cost, fecha: c.created_at, proveedor: c.supplier ?? null }
+    }
+    return m
+  }, [compras])
+
   const list = useMemo(() => {
-    const s = q.trim().toLowerCase()
-    return (s ? skus.filter((p) => `${p.sku} ${p.name}`.toLowerCase().includes(s)) : skus)
+    const t = q.trim().toLowerCase()
+    return (t ? skus.filter((p) => `${p.sku} ${p.name}`.toLowerCase().includes(t)) : skus)
       .map((p) => {
-        const costo = costos?.[p.id] ?? null
-        const precio = p.price ?? null
-        const util = costo != null && precio != null ? precio - costo : null
-        return { p, costo, precio, util, pct: util != null && precio ? (util / precio) * 100 : null }
+        const cat = costos?.[p.id] != null ? precioVista(p, costos![p.id]) : null   // costo del catálogo, por caja
+        const u = ultimos[p.id] ?? null
+        const base = u?.costo ?? cat                                                 // para la utilidad manda el real
+        const precio = p.price != null ? precioVista(p, p.price) : null
+        const util = base != null && precio != null ? precio - base : null
+        const difiere = cat != null && u != null && Math.abs(cat - u.costo) >= 0.01
+        return { p, cat, u, precio, util, pct: util != null && precio ? (util / precio) * 100 : null, difiere }
       })
-  }, [skus, q, costos])
-  const sinCosto = list.filter((x) => x.costo == null).length
+  }, [skus, q, costos, ultimos])
+
+  const sinNada = list.filter((x) => x.cat == null && x.u == null).length
+  const difieren = list.filter((x) => x.difiere).length
+
   return (
     <div className="card" style={{ padding: 0 }}>
       <div className="filters" style={{ padding: '14px 16px', gap: 12 }}>
@@ -76,22 +99,33 @@ function CostosTab({ skus }: { skus: ProductSafe[] }) {
           style={{ marginLeft: 'var(--filters-end, auto)', padding: '8px 11px', border: '1px solid var(--line)', borderRadius: 14, fontFamily: 'inherit', fontSize: 13, outline: 'none' }} />
       </div>
       <div style={{ padding: '0 16px 12px', fontSize: 12.5, color: 'var(--ink-3)', lineHeight: 1.45 }} data-testid="costos-nota">
-        Lo que te costó cada producto y lo que deja al precio general. El costo se captura al abrir el producto en <b>Productos</b>.
-        Lo que pagaste de verdad por cada factura está en <b>Compras a proveedores</b>.
-        {sinCosto > 0 && <><br /><b>{sinCosto}</b> {sinCosto === 1 ? 'producto no tiene' : 'productos no tienen'} costo capturado: de esos no se puede saber la utilidad.</>}
+        <b>Último pagado</b> es lo que costó la última vez que lo compraste, tomado de la factura o de la compra que se capturó: ese cambia con cada compra y es el que manda para la utilidad.
+        <b> Catálogo</b> es el costo fijo que alguien escribió al dar de alta el producto; sirve de referencia mientras no haya compras.
+        {difieren > 0 && <><br /><b>{difieren}</b> {difieren === 1 ? 'producto tiene' : 'productos tienen'} el costo del catálogo distinto al que pagaste. Puedes igualarlos con <b>Usar</b>.</>}
+        {sinNada > 0 && <><br /><b>{sinNada}</b> {sinNada === 1 ? 'producto no tiene' : 'productos no tienen'} ningún costo: de esos no se puede saber la utilidad.</>}
       </div>
       <div className="tbl-scroll">
         <table className="tbl-cards">
-          <thead><tr><th>Producto</th><th style={{ textAlign: 'right' }}>Costo</th><th style={{ textAlign: 'right' }}>Precio</th><th style={{ textAlign: 'right' }}>Deja</th></tr></thead>
+          <thead><tr><th>Producto</th><th style={{ textAlign: 'right' }}>Último pagado</th><th style={{ textAlign: 'right' }}>Catálogo</th><th style={{ textAlign: 'right' }}>Precio</th><th style={{ textAlign: 'right' }}>Deja</th></tr></thead>
           <tbody>
-            {costos === null && <tr><td colSpan={4} style={{ color: 'var(--ink-3)', fontSize: 13 }}>Cargando costos…</td></tr>}
-            {costos !== null && list.map(({ p, costo, precio, util, pct }) => (
+            {costos === null && <tr><td colSpan={5} style={{ color: 'var(--ink-3)', fontSize: 13 }}>Cargando costos…</td></tr>}
+            {costos !== null && list.map(({ p, cat, u, precio, util, pct, difiere }) => (
               <tr key={p.id} data-testid="costos-fila">
                 <td data-label="Producto"><b>{p.name}</b>{esMediaCaja(p) && <small style={{ display: 'block', color: 'var(--ink-3)' }}>{NOTA_CAJAS}</small>}</td>
-                <td data-label="Costo" style={{ textAlign: 'right' }} className="mono">{costo == null ? <span style={{ color: 'var(--ink-3)' }}>sin capturar</span> : money(precioVista(p, costo))}</td>
-                <td data-label="Precio" style={{ textAlign: 'right' }} className="mono">{precio == null ? '—' : money(precioVista(p, precio))}</td>
+                <td data-label="Último pagado" style={{ textAlign: 'right' }} className="mono" data-testid="costos-ultimo">
+                  {u == null ? <span style={{ color: 'var(--ink-3)' }}>sin compras</span>
+                    : <>{money(u.costo)}<small style={{ display: 'block', color: 'var(--ink-3)', fontWeight: 400 }}>{new Date(u.fecha).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' })}{u.proveedor ? ` · ${u.proveedor}` : ''}</small></>}
+                </td>
+                <td data-label="Catálogo" style={{ textAlign: 'right' }} className="mono">
+                  {cat == null ? <span style={{ color: 'var(--ink-3)' }}>sin capturar</span> : money(cat)}
+                  {difiere && u != null && (
+                    <button type="button" className="btn ghost" style={{ marginLeft: 8, padding: '2px 8px', fontSize: 11 }} data-testid="costos-usar"
+                      onClick={() => { void setProductCost(p.id, precioInterno(p, u.costo), p.name).then(recargar) }}>Usar</button>
+                  )}
+                </td>
+                <td data-label="Precio" style={{ textAlign: 'right' }} className="mono">{precio == null ? '—' : money(precio)}</td>
                 <td data-label="Deja" style={{ textAlign: 'right' }} className="mono" data-testid="costos-utilidad">
-                  {util == null ? '—' : <b style={{ color: util <= 0 ? 'var(--dang)' : undefined }}>{money(precioVista(p, util))}{pct != null && <small style={{ color: 'var(--ink-3)', fontWeight: 400 }}> · {pct.toFixed(0)}%</small>}</b>}
+                  {util == null ? '—' : <b style={{ color: util <= 0 ? 'var(--dang)' : undefined }}>{money(util)}{pct != null && <small style={{ color: 'var(--ink-3)', fontWeight: 400 }}> · {pct.toFixed(0)}%</small>}</b>}
                 </td>
               </tr>
             ))}
