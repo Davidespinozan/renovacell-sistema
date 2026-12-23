@@ -38,11 +38,11 @@ export function EfectivoChoferes({ alRecibir }: { alRecibir?: () => void }) {
     alRecibir?.()
   }
 
-  if (error) return <div className="card"><div className="eyebrow">Efectivo de choferes</div><div className="lt">{error}</div></div>
+  if (error) return <div className="card"><div className="eyebrow">Efectivo de choferes y repartidores</div><div className="lt">{error}</div></div>
   if (!lista || lista.length === 0) return null
   return (
     <div className="card" data-testid="efectivo-choferes">
-      <div className="eyebrow">Efectivo de choferes</div>
+      <div className="eyebrow">Efectivo de choferes y repartidores</div>
       <div className="lt" style={{ marginBottom: 8 }}>Lo que cobraron al entregar y todavía no entregan en la oficina. Al recibirlo, pasa a la caja del día.</div>
       {lista.map((c) => (
         <div key={c.driver_id} className="lrow">

@@ -521,7 +521,7 @@ export function MisEntregas() {
         <div className={'card sig' + (incidencias ? ' dang' : '')}><div className="chip"><Icon name="clock" /></div><div className="v">{incidencias}</div><div className="k">Con incidencia</div><div className="s">requieren atención</div></div>
       </div>
 
-      {(role === 'driver' || comoDueno) && <MiEfectivo recarga={entregadas.length} />}   {/* el efectivo del repartidor del equipo entra a la caja del día */}
+      <MiEfectivo recarga={entregadas.length} />   {/* 22 dic 2026 (Claudia): el repartidor del equipo también ve el efectivo que trae y lo entrega en la oficina */}
 
       {routeUrl && (
         <a className="btn" href={routeUrl} target="_blank" rel="noreferrer" style={{ justifyContent: 'center' }}>

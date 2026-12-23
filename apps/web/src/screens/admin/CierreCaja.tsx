@@ -282,7 +282,7 @@ export function CierreCaja() {
                   <tr key={c.id} style={muerto ? { opacity: 0.55 } : undefined}>
                     <td data-label="Fecha" style={{ whiteSpace: 'nowrap' }}>{fmtDate(c.fecha)}</td>
                     <td data-label="Alcance" className="pa-alcance">
-                      {c.alcance === 'cajero' ? 'Por cajero' : c.alcance === 'dia' ? 'Caja del día' : c.alcance}
+                      {c.alcance === 'cajero' ? 'Por cajero' : c.alcance === 'dia' ? 'Caja del día' : c.alcance === 'ruta' ? 'Efectivo de entrega (equipo)' : c.alcance}
                       {esAnulacion && <span className="pill p-neu" style={{ marginLeft: 6, fontSize: 10 }}>anulación</span>}
                       {muerto && !esAnulacion && <span className="pill p-dang" style={{ marginLeft: 6, fontSize: 10 }}>anulado</span>}
                       {(c.void_reason || c.motivo) && <div style={{ fontSize: 11, color: 'var(--ink-3)' }}>{c.void_reason ?? c.motivo}</div>}
