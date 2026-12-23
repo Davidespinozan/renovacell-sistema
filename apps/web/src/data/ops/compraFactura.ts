@@ -70,7 +70,9 @@ export async function leerPdfFactura(path: string): Promise<{ ok: true; factura:
 }
 
 export interface RenglonCompra { product_id: string | null; qty: number; unit_cost: number; descripcion?: string | null; clave?: string | null }
-export interface CabeceraCompra { proveedor: string; proveedor_rfc?: string | null; factura_folio?: string | null; factura_uuid?: string | null; factura_fecha?: string | null; subtotal?: number | null; total?: number | null; origen: 'xml' | 'pdf' | 'manual'; archivo_path?: string | null; notas?: string | null }
+export interface CabeceraCompra { proveedor: string; proveedor_rfc?: string | null; factura_folio?: string | null; factura_uuid?: string | null; factura_fecha?: string | null; subtotal?: number | null; total?: number | null; origen: 'xml' | 'pdf' | 'manual'; archivo_path?: string | null; notas?: string | null
+  /** 22 dic 2026 (Roberto): cuándo llega aprox., para que Ventas sepa qué viene en camino. */
+  llega_estimada?: string | null }
 
 export async function crearCompra(opId: string, c: CabeceraCompra, renglones: RenglonCompra[]): Promise<{ ok: true; renglones: number } | { ok: false; error: string }> {
   const { data, error } = await (supabase.rpc as unknown as Rpc)('crear_compra', { p_op_id: opId, p_compra: c, p_renglones: renglones })
@@ -91,4 +93,12 @@ export async function corregirProductoCompra(replenishmentId: string, productId:
       : /MOTIVO_REQUERIDO/.test(m) ? 'Escribe por qué se corrige.' : /NO_AUTORIZADO/.test(m) ? 'Solo Dirección o Facturación corrigen compras.'
       : /PRODUCTO_INVALIDO/.test(m) ? 'Ese producto no existe o no está activo.' : 'No se pudo corregir. Intenta de nuevo.' }
   } catch { return { ok: false, error: 'No hay conexión con el servidor. Intenta de nuevo.' } }
+}
+
+/** FECHA ESTIMADA DE LLEGADA (22 dic 2026, Roberto): se corrige después; aplica a toda la factura. */
+export async function fechaLlegadaCompra(replenishmentId: string, fecha: string | null): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!hasSupabase) return { ok: false, error: 'Requiere conexión con el servidor.' }
+  const { error } = await supabase.rpc('compra_fecha_llegada' as never, { p_replenishment: replenishmentId, p_fecha: fecha } as never)
+  if (error) return { ok: false, error: (error.message ?? '').replace(/^.*?[A-Z_]{4,}:\s*/, '') || 'No se pudo guardar la fecha.' }
+  return { ok: true }
 }

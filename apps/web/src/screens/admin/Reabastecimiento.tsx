@@ -29,7 +29,7 @@ import { RecibirMercanciaModal, STATUS_LABEL, STATUS_PILL, TIPO_LABEL } from '..
 import type { ProductSafe } from '../../data/types'
 import { aInterno, aVista, cantidadVista, esMediaCaja, factor, precioVista } from '../../lib/cajas'
 import { RegistrarCompraModal, BuscarProducto } from './RegistrarCompraModal'
-import { corregirProductoCompra } from '../../data/ops/compraFactura'   // COMPRA CON FACTURA (26 nov 2026)
+import { corregirProductoCompra, fechaLlegadaCompra } from '../../data/ops/compraFactura'   // COMPRA CON FACTURA (26 nov 2026)
 import { reloadCompras } from '../../data/store/comprasStore'
 
 // NIVELES POR PRODUCTO (27 nov 2026, dueño: «Dirección no puede ajustar el inventario sugerido, y si el stock es
@@ -261,7 +261,8 @@ export function Reabastecimiento() {
                   <td data-label="Recibido" className="mono">{cantidadVista(prodById[o.product_id], o.received_qty ?? 0, 'u')}</td>
                   <td data-label="Pendiente" className="mono" style={pendingQty(o) > 0 && isOpen(o) ? { color: 'var(--warn)', fontWeight: 700 } : { color: 'var(--ink-3)' }}>{isOpen(o) ? cantidadVista(prodById[o.product_id], pendingQty(o), 'u') : '—'}</td>
                   <td data-label="Costo unit." className="mono">{money2(precioVista(prodById[o.product_id], o.unit_cost))}{esMediaCaja(prodById[o.product_id]) ? ' /caja' : ''}</td>
-                  <td data-label="Fecha">{fmtDate(o.created_at)}</td>
+                  <td data-label="Fecha">{fmtDate(o.created_at)}
+                    {isOpen(o) && o.kind === 'compra' && <FechaLlegada o={o} puede={['admin', 'billing', 'warehouse'].includes(role)} />}</td>
                   <td data-label="Estado"><span className={'pill ' + STATUS_PILL[o.status]} title={o.close_reason ?? undefined}>{STATUS_LABEL[o.status]}</span></td>
                   <td data-label="">
                     <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -535,6 +536,37 @@ function NivelesModal({ product, nivel, existencia, onClose, onHecho }: {
           </div>
         </div>
       </div>
+    </div>
+  )
+}
+
+/** FECHA ESTIMADA DE LLEGADA (22 dic 2026, Roberto: Ventas debe saber cuándo llega lo que viene en camino). */
+function FechaLlegada({ o, puede }: { o: PurchaseOrder; puede: boolean }) {
+  const [editar, setEditar] = useState(false)
+  const [fecha, setFecha] = useState(o.llega_estimada ?? '')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  const guardar = async () => {
+    setBusy(true); setErr(null)
+    const r = await fechaLlegadaCompra(o.id, fecha || null)
+    setBusy(false)
+    if (!r.ok) { setErr(r.error); return }
+    setEditar(false); reloadCompras()
+  }
+  if (!editar) {
+    return (
+      <div style={{ fontSize: 11.5, marginTop: 3 }} data-testid="compra-llega-texto">
+        <span style={{ color: o.llega_estimada ? 'var(--ink-2)' : 'var(--warn)' }}>{o.llega_estimada ? `Llega aprox. ${fmtDate(o.llega_estimada)}` : 'Sin fecha de llegada'}</span>
+        {puede && <button type="button" className="linkbtn" style={{ marginLeft: 6, background: 'none', border: 0, padding: 0, color: 'var(--green-deep)', textDecoration: 'underline', cursor: 'pointer', font: 'inherit' }} onClick={() => setEditar(true)} data-testid="compra-llega-cambiar">{o.llega_estimada ? 'Cambiar' : 'Poner fecha'}</button>}
+      </div>
+    )
+  }
+  return (
+    <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', marginTop: 4 }}>
+      <input type="date" value={fecha} min={hoyNegocio()} onChange={(e) => setFecha(e.target.value)} style={{ fontSize: 12, padding: '3px 6px' }} aria-label="Fecha estimada de llegada" data-testid="compra-llega-fecha" />
+      <button type="button" className="btn sm" disabled={busy} onClick={() => void guardar()} data-testid="compra-llega-guardar">{busy ? '…' : 'Guardar'}</button>
+      <button type="button" className="btn ghost sm" onClick={() => setEditar(false)}>Cancelar</button>
+      {err && <div role="alert" style={{ flexBasis: '100%', color: 'var(--danger)', fontSize: 11.5 }}>{err}</div>}
     </div>
   )
 }

@@ -120,7 +120,7 @@ export function RegistrarCompraModal({ productos, onClose, onHecho, inicial, onP
   const set = (k: string, patch: Partial<Fila>) => setFilas((xs) => xs.map((f) => (f.key === k ? { ...f, ...patch } : f)))
 
   const aplicar = (f: FacturaLeida, origen: 'xml' | 'pdf', path: string) => {
-    setCab((c) => ({ ...c, proveedor: f.proveedor || c.proveedor, proveedor_rfc: f.rfc, factura_folio: f.folio, factura_uuid: f.uuid, factura_fecha: f.fecha, subtotal: f.subtotal, total: f.total, origen, archivo_path: path }))
+    setCab((c) => ({ ...c, llega_estimada: c.llega_estimada ?? null, proveedor: f.proveedor || c.proveedor, proveedor_rfc: f.rfc, factura_folio: f.folio, factura_uuid: f.uuid, factura_fecha: f.fecha, subtotal: f.subtotal, total: f.total, origen, archivo_path: path }))
     if (f.renglones.length) {
       setFilas(f.renglones.map((r) => ({ key: crypto.randomUUID(), product_id: sugerirProducto(r, f.rfc, catalogo, equiv) ?? '', qty: String(Math.round(r.cantidad)), unit_cost: r.costo_unitario ? String(r.costo_unitario) : '', descripcion: r.descripcion, clave: r.clave, facturaQty: Math.round(r.cantidad) })))
     }
@@ -189,6 +189,8 @@ export function RegistrarCompraModal({ productos, onClose, onHecho, inicial, onP
             <label style={{ fontSize: 12 }}>RFC<input style={inp} value={cab.proveedor_rfc ?? ''} onChange={(e) => setCab({ ...cab, proveedor_rfc: e.target.value.toUpperCase() || null })} /></label>
             <label style={{ fontSize: 12 }}>Folio de la factura<input style={inp} value={cab.factura_folio ?? ''} onChange={(e) => setCab({ ...cab, factura_folio: e.target.value || null })} /></label>
             <label style={{ fontSize: 12 }}>Fecha<input type="date" style={inp} value={cab.factura_fecha ?? ''} onChange={(e) => setCab({ ...cab, factura_fecha: e.target.value || null })} /></label>
+            {/* 22 dic 2026 (Roberto): Ventas ve cuándo llega lo que viene en camino. */}
+            <label style={{ fontSize: 12 }}>¿Cuándo llega? (aprox.)<input type="date" style={inp} value={cab.llega_estimada ?? ''} onChange={(e) => setCab({ ...cab, llega_estimada: e.target.value || null })} data-testid="compra-llega" /></label>
           </div>
           {cab.factura_uuid && <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>Folio fiscal: <span className="mono">{cab.factura_uuid}</span></div>}
 

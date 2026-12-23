@@ -27,7 +27,7 @@ import { cantidadesVolumen, effectiveUnitPrice, etiquetaNivel, volumeSavings, vo
 import { useInfoMayoreo } from '../../data/hooks/useInfoMayoreo'
 import { AvisoAhorroVolumen } from '../../app/AvisoAhorroVolumen'
 import { stockByProduct, stockInfoFor } from '../../data/ops/stock'
-import { useEnCamino, textoEnCamino } from '../../data/ops/enCamino'   // 15 dic · cuántas vienen de proveedor
+import { useEnCamino, textoEnCamino, disponibilidad } from '../../data/ops/enCamino'   // 15 dic · cuántas vienen de proveedor
 import { DeliveryLocationPicker, type DeliveryChoice } from '../../app/DeliveryLocationPicker'
 import { DomicilioClientePicker, type DomicilioElegido } from '../../app/DomicilioClientePicker'
 import { SelectorEntrega, eleccionCompleta } from '../../app/SelectorEntrega'
@@ -458,9 +458,16 @@ export function NuevoPedido({ doctor, customer, placedBy, onClose, initialCart, 
                         <div style={{ fontWeight: 600, fontSize: 13.5 }}>{p.name}</div>
                         <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>
                           {/* CAJAS-MEDIOS: precio por caja y existencias en cajas para la media caja */}
-                          {pubOf(p.id) != null ? <b data-testid="np-precio-publico">{money(precioVista(p, pubOf(p.id) ?? 0))} · público</b> : qty > 0 && (effOf(p, qty) ?? 0) < (p.price ?? 0) ? <b style={{ color: 'var(--green-deep)' }}>{money(precioVista(p, effOf(p, qty) ?? 0))}</b> : money(p.price == null ? p.price : precioVista(p, p.price))}{esMediaCaja(p) ? ' por caja' : ''}{out ? ' · Agotado' : sp && sinStock ? ' · Sin existencia: se vende sobre pedido' : stock.status === 'low' ? ` · Quedan ${cantidadVista(p, stock.qty)}` : ''}
+                          {pubOf(p.id) != null ? <b data-testid="np-precio-publico">{money(precioVista(p, pubOf(p.id) ?? 0))} · público</b> : qty > 0 && (effOf(p, qty) ?? 0) < (p.price ?? 0) ? <b style={{ color: 'var(--green-deep)' }}>{money(precioVista(p, effOf(p, qty) ?? 0))}</b> : money(p.price == null ? p.price : precioVista(p, p.price))}{esMediaCaja(p) ? ' por caja' : ''}{out ? ' · Agotado' : sp && sinStock ? ' · se vende sobre pedido' : stock.status === 'low' ? ` · Quedan ${cantidadVista(p, stock.qty)}` : ''}
                         </div>
-                        {sp && (sinStock || faltanSP > 0) && (() => { const ec = enCamino[p.id]; const t = textoEnCamino(ec, (q) => numeroVista(p, q)); if (!t) return <div style={{ fontSize: 11, color: 'var(--danger)', fontWeight: 600 }} data-testid="np-en-camino">No hay compra a proveedor en camino</div>; const pasa = !!ec && faltanSP > ec.libres; return <div style={{ fontSize: 11, color: pasa ? 'var(--danger)' : 'var(--ink-2)', fontWeight: 600 }} data-testid="np-en-camino">{t}{pasa ? ' · pide más de lo que viene libre' : ''}</div> })()}
+                        {/* ANTES DE OFRECER (22 dic 2026, David/Roberto): siempre se ve si hay, si viene en camino y cuándo llega. */}
+                        {(() => {
+                          const ec = enCamino[p.id]
+                          const d = disponibilidad(stock.tracked ? stock.qty : 0, ec, (q) => numeroVista(p, q))
+                          const pasa = sinStock && !!ec && faltanSP > ec.libres
+                          const color = d.tono === 'ok' ? 'var(--green-deep)' : d.tono === 'aviso' ? 'var(--warn)' : 'var(--danger)'
+                          return <div style={{ fontSize: 11.5, color: pasa ? 'var(--danger)' : color, fontWeight: 600 }} data-testid="np-en-camino" data-tono={d.tono}>{d.texto}{pasa ? ' · pide más de lo que viene libre' : ''}</div>
+                        })()}
                         {faltanSP > 0 && <div style={{ fontSize: 11, color: 'var(--warn)', fontWeight: 600 }} data-testid="np-sobre-pedido">{stock.tracked && stock.qty > 0 ? `Hay ${numeroVista(p, stock.qty)} para entrega inmediata · ` : 'No hay para entrega inmediata · '}{numeroVista(p, faltanSP)} sobre pedido (se envían cuando lleguen y se facturan al surtir)</div>}
                         {(() => { const promo = etiquetaNivel(p.price, volRules, p.id, qty, vq[p.id]) ?? volumePromoLabel(p.price, volRules, p.id); return promo ? <div style={{ fontSize: 11, color: 'var(--green-deep)', fontWeight: 600 }}>{promo}</div> : null })()}
                       </div>

@@ -9,7 +9,7 @@ import { useProducts, isActiveProduct } from '../../data/hooks/useProducts'
 import { useLots } from '../../data/hooks/useLots'
 import { stockByProduct, stockInfoFor } from '../../data/ops/stock'
 import { numeroVista } from '../../lib/cajas'
-import { useEnCamino, textoEnCamino } from '../../data/ops/enCamino'   // 15 dic · lo que viene de proveedor
+import { useEnCamino, textoEnCamino, disponibilidad } from '../../data/ops/enCamino'   // 15 dic · lo que viene de proveedor
 
 const sinAcentos = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
 
@@ -53,7 +53,8 @@ export function Existencias() {
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontWeight: 600, fontSize: 14 }}>{p.name}</div>
                 {p.category && <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>{p.category}</div>}
-                {(() => { const t = textoEnCamino(enCamino[p.id], (q) => numeroVista(p, q)); return t ? <div style={{ fontSize: 12, color: 'var(--ink-2)', fontWeight: 600 }} data-testid="existencias-en-camino">{t}</div> : null })()}
+                {/* 22 dic 2026 (David/Roberto): en los que no hay, siempre si viene compra en camino y cuándo llega. */}
+                {(() => { const t = hay > 0 ? textoEnCamino(enCamino[p.id], (q) => numeroVista(p, q)) : disponibilidad(0, enCamino[p.id], (q) => numeroVista(p, q)).texto; return t ? <div style={{ fontSize: 12, color: hay > 0 ? 'var(--ink-2)' : enCamino[p.id]?.en_camino ? 'var(--warn)' : 'var(--danger)', fontWeight: 600 }} data-testid="existencias-en-camino">{t}</div> : null })()}
                 {(apartados[p.id]?.apartado ?? 0) > 0 && <div style={{ fontSize: 12, color: 'var(--ink-3)' }} data-testid="existencias-apartado">{numeroVista(p, apartados[p.id].apartado)} ya vendidas, por salir de Almacén{apartados[p.id].existencia > 0 ? ` · ${numeroVista(p, apartados[p.id].existencia)} en almacén` : ''}</div>}
               </div>
               {hay > 0
