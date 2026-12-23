@@ -12,7 +12,7 @@ import { PageHead } from '../../app/PageHead'
 import { money } from '../../lib/format'
 import { useProducts, isActiveProduct } from '../../data/hooks/useProducts'
 import { useVolumePrices } from '../../data/hooks/useVolumePrices'
-import { setBasePrice } from '../../data/store/productsStore'
+import { setBasePrice, getAllProductCosts } from '../../data/store/productsStore'
 import { usePricing } from '../../data/hooks/usePricing'
 import { LISTA_PUBLICO, setListPrice } from '../../data/store/pricingStore'
 import { volumeTiers, tierDiscountPct, nombreNivel, type VolumeRule } from '../../data/ops/volumePricing'
@@ -24,7 +24,7 @@ import { aInterno, aVista, esMediaCaja, factor, numeroVista, precioVista } from 
 const precioInterno = (p: ProductSafe, porCaja: number): number => Math.round((porCaja / factor(p)) * 100) / 100
 const NOTA_CAJAS = 'Se vende por media caja; aquí en cajas.'
 
-type Tab = 'general' | 'volumen'
+type Tab = 'general' | 'volumen' | 'costos'
 // SKU comercial = producto vendible (no tarjeta visual/variante padre) y activo.
 const isSellableSku = (p: ProductSafe): boolean => isActiveProduct(p) && p.sellable !== false
 
@@ -40,10 +40,64 @@ export function Precios() {
         <b> medio mayoreo</b> y el <b>mayoreo</b>, desde N piezas del mismo producto. Reglas del pedido: con 50 cajas en el pedido (juntando productos distintos) o si un producto llega a su mayoreo, todo el pedido va a mayoreo (no cuentan microagujas H24/H36/HR ni Mounjaro, Wegovy y Saxenda); los productos con medio mayoreo de 10 piezas se pueden juntar (5 + 5) para el medio mayoreo.
       </PageHead>
 
-      <Vistas etiqueta="Precios" valor={tab} onCambio={setTab} opciones={[['general', 'General'], ['volumen', 'Descuentos por cantidad']] as const} />
+      <Vistas etiqueta="Precios" valor={tab} onCambio={setTab} opciones={[['general', 'General'], ['volumen', 'Descuentos por cantidad'], ['costos', 'Costos']] as const} />
 
       {tab === 'general' && <GeneralTab skus={skus} />}
       {tab === 'volumen' && <VolumenTab skus={skus} />}
+      {tab === 'costos' && <CostosTab skus={skus} />}
+    </div>
+  )
+}
+
+// ============================ COSTOS ============================
+// 22 dic 2026 (Toño: «¿dónde puedo ver los costos de los productos para saber cuánto me costaron?»). Hasta hoy el costo
+// solo se veía abriendo producto por producto en el Catálogo. Aquí está la lista completa, con lo que deja cada uno.
+// Solo lectura y solo Dirección/Facturación: la RLS de product_costs es la autoridad (a nadie más le llega un número).
+function CostosTab({ skus }: { skus: ProductSafe[] }) {
+  const [q, setQ] = useState('')
+  const [costos, setCostos] = useState<Record<string, number> | null>(null)
+  React.useEffect(() => { void getAllProductCosts().then(setCostos) }, [])
+  const list = useMemo(() => {
+    const s = q.trim().toLowerCase()
+    return (s ? skus.filter((p) => `${p.sku} ${p.name}`.toLowerCase().includes(s)) : skus)
+      .map((p) => {
+        const costo = costos?.[p.id] ?? null
+        const precio = p.price ?? null
+        const util = costo != null && precio != null ? precio - costo : null
+        return { p, costo, precio, util, pct: util != null && precio ? (util / precio) * 100 : null }
+      })
+  }, [skus, q, costos])
+  const sinCosto = list.filter((x) => x.costo == null).length
+  return (
+    <div className="card" style={{ padding: 0 }}>
+      <div className="filters" style={{ padding: '14px 16px', gap: 12 }}>
+        <div className="eyebrow" style={{ margin: 0 }}><DollarSign size={13} /> Costo por producto · {list.length}</div>
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar SKU o producto"
+          style={{ marginLeft: 'var(--filters-end, auto)', padding: '8px 11px', border: '1px solid var(--line)', borderRadius: 14, fontFamily: 'inherit', fontSize: 13, outline: 'none' }} />
+      </div>
+      <div style={{ padding: '0 16px 12px', fontSize: 12.5, color: 'var(--ink-3)', lineHeight: 1.45 }} data-testid="costos-nota">
+        Lo que te costó cada producto y lo que deja al precio general. El costo se captura al abrir el producto en <b>Productos</b>.
+        Lo que pagaste de verdad por cada factura está en <b>Compras a proveedores</b>.
+        {sinCosto > 0 && <><br /><b>{sinCosto}</b> {sinCosto === 1 ? 'producto no tiene' : 'productos no tienen'} costo capturado: de esos no se puede saber la utilidad.</>}
+      </div>
+      <div className="tbl-scroll">
+        <table className="tbl-cards">
+          <thead><tr><th>Producto</th><th style={{ textAlign: 'right' }}>Costo</th><th style={{ textAlign: 'right' }}>Precio</th><th style={{ textAlign: 'right' }}>Deja</th></tr></thead>
+          <tbody>
+            {costos === null && <tr><td colSpan={4} style={{ color: 'var(--ink-3)', fontSize: 13 }}>Cargando costos…</td></tr>}
+            {costos !== null && list.map(({ p, costo, precio, util, pct }) => (
+              <tr key={p.id} data-testid="costos-fila">
+                <td data-label="Producto"><b>{p.name}</b>{esMediaCaja(p) && <small style={{ display: 'block', color: 'var(--ink-3)' }}>{NOTA_CAJAS}</small>}</td>
+                <td data-label="Costo" style={{ textAlign: 'right' }} className="mono">{costo == null ? <span style={{ color: 'var(--ink-3)' }}>sin capturar</span> : money(precioVista(p, costo))}</td>
+                <td data-label="Precio" style={{ textAlign: 'right' }} className="mono">{precio == null ? '—' : money(precioVista(p, precio))}</td>
+                <td data-label="Deja" style={{ textAlign: 'right' }} className="mono" data-testid="costos-utilidad">
+                  {util == null ? '—' : <b style={{ color: util <= 0 ? 'var(--dang)' : undefined }}>{money(precioVista(p, util))}{pct != null && <small style={{ color: 'var(--ink-3)', fontWeight: 400 }}> · {pct.toFixed(0)}%</small>}</b>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   )
 }

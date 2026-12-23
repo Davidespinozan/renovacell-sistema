@@ -26,6 +26,21 @@ export async function uploadImage(file: File, folder = 'misc'): Promise<string> 
   return supabase.storage.from('media').getPublicUrl(path).data.publicUrl
 }
 
+/** Sube un archivo de la biblioteca o un recurso de diseño (imagen, video o PDF) al bucket público `media`, SIN caer
+ *  a data-URI (22 dic 2026, Alberto: «subí un video y no se ve» — el video se rechazó y se guardó en la base). */
+export const MAX_MEDIA_MB = 50
+export async function subirArchivo(file: File, folder = 'library'): Promise<{ ok: true; url: string } | { ok: false; error: string }> {
+  if (!hasSupabase) return { ok: true, url: await toDataUrl(file) }
+  if (file.size > MAX_MEDIA_MB * 1024 * 1024) return { ok: false, error: `El archivo pesa más de ${MAX_MEDIA_MB} MB. Compártelo más ligero (por ejemplo, el video en menor calidad).` }
+  const ext = (file.name.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '') || 'bin'
+  const path = `${folder}/${uuid()}.${ext}`
+  const { error } = await supabase.storage.from('media').upload(path, file, { contentType: file.type || undefined, upsert: false })
+  if (error) return { ok: false, error: /mime|type/i.test(error.message) ? 'Ese tipo de archivo no se puede subir: usa imagen, video (mp4, mov) o PDF.' : 'No se pudo subir el archivo. Revisa tu conexión e intenta de nuevo.' }
+  return { ok: true, url: supabase.storage.from('media').getPublicUrl(path).data.publicUrl }
+}
+export const esVideo = (url: string | null | undefined): boolean => !!url && (url.startsWith('data:video') || /\.(mp4|mov|webm|3gp|m4v)(\?|$)/i.test(url))
+export const esImagenUrl = (url: string | null | undefined): boolean => !!url && (url.startsWith('data:image') || /\.(png|jpe?g|gif|webp|heic|heif|avif|svg)(\?|$)/i.test(url))
+
 // Sube EVIDENCIA sensible (prueba de entrega) al bucket PRIVADO `proofs`. Devuelve
 // la RUTA (no una URL pública); para verla se genera una URL firmada temporal.
 export async function uploadPrivate(file: File, folder = 'proofs', limiteMs = 30_000): Promise<string | null> {

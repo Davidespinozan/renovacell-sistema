@@ -13,7 +13,7 @@ import { useAssets, type AssetInput } from '../data/hooks/useAssets'
 import { useResources } from '../data/hooks/useResources'
 import { timeAgo } from '../lib/format'
 import { cuandoPublicado } from '../lib/cuando'
-import { uploadImage } from '../lib/uploads'
+import { subirArchivo, esVideo, esImagenUrl } from '../lib/uploads'
 import { ElegirAdjuntos, VerAdjuntos } from '../app/AdjuntosRecurso'   // 18 dic 2026 (Roberto): adjuntar formatos o referencias
 import type { AdjuntoRecurso } from '../data/store/resourcesStore'
 import { UserAvatar } from '../app/UserAvatar'
@@ -154,7 +154,10 @@ export function CommonView() {
                 <Trash2 size={15} color="var(--danger)" />
               </button>
             )}
-            {as.url && (as.url.startsWith('data:image') || /^https?:\/\//.test(as.url)) ? (
+            {/* VIDEOS (22 dic 2026, Alberto: «subí un video y no se ve»): un video se reproduce aquí mismo. */}
+            {as.url && esVideo(as.url) ? (
+              <video src={as.url} controls preload="metadata" playsInline style={{ width: '100%', height: 120, objectFit: 'cover', display: 'block', background: '#000' }} data-testid="lib-video" />
+            ) : as.url && (esImagenUrl(as.url) || (/^https?:\/\//.test(as.url) && !/\.pdf(\?|$)/i.test(as.url))) ? (
               <img src={as.url} alt={as.key ?? ''} style={{ width: '100%', height: 120, objectFit: 'cover', display: 'block' }} />
             ) : (
               <div className="libtile"><ImageIcon /></div>
@@ -297,6 +300,7 @@ function ResourceRequestModal({ onClose, onSave }: { onClose: () => void; onSave
 function AssetUploadModal({ onClose, onSave }: { onClose: () => void; onSave: (input: AssetInput) => void }) {
   const [key, setKey] = useState('')
   const [dataUrl, setDataUrl] = useState('') // preview local
+  const [err, setErr] = useState<string | null>(null)
   const [file, setFile] = useState<File | null>(null)
   const [fileName, setFileName] = useState('')
   const [tags, setTags] = useState('')
@@ -307,6 +311,9 @@ function AssetUploadModal({ onClose, onSave }: { onClose: () => void; onSave: (i
     if (!f) return
     setFile(f)
     setFileName(f.name)
+    setErr(null)
+    // Video o PDF: no se lee en memoria (un video de 40 MB congela la pantalla); basta el nombre.
+    if (!f.type.startsWith('image/')) { setDataUrl(''); return }
     const r = new FileReader()
     r.onload = () => setDataUrl(String(r.result))
     r.readAsDataURL(f)
@@ -315,7 +322,13 @@ function AssetUploadModal({ onClose, onSave }: { onClose: () => void; onSave: (i
     if (!key.trim() || (!file && !dataUrl) || busy) return // sin imagen no se sube (evita asset muerto)
     setBusy(true)
     // Sube la imagen a Storage y guarda su URL (no el data-URI).
-    const url = file ? await uploadImage(file, 'library') : dataUrl
+    setErr(null)
+    let url = dataUrl
+    if (file) {
+      const r = await subirArchivo(file, 'library')
+      if (!r.ok) { setErr(r.error); setBusy(false); return }
+      url = r.url
+    }
     onSave({ key: key.trim(), url, tags: tags.split(',').map((t) => t.trim()).filter(Boolean) })
     setBusy(false)
   }
@@ -324,7 +337,7 @@ function AssetUploadModal({ onClose, onSave }: { onClose: () => void; onSave: (i
     <div className="overlay" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <div className="mhead">
-          <div><h3>Subir material</h3><div className="ms">Logo, imagen o documento para el equipo.</div></div>
+          <div><h3>Subir material</h3><div className="ms">Logo, imagen, video o PDF para el equipo (hasta 50 MB).</div></div>
           <button className="mclose" type="button" onClick={onClose}><X size={16} /></button>
         </div>
         <div className="mbody">
@@ -334,13 +347,14 @@ function AssetUploadModal({ onClose, onSave }: { onClose: () => void; onSave: (i
           <label style={{ display: 'block', fontSize: 11, fontWeight: 700, letterSpacing: '.04em', textTransform: 'uppercase', color: 'var(--ink-3)', marginTop: 14 }}>Imagen / archivo</label>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 6 }}>
             <label className="btn ghost sm" style={{ cursor: 'pointer' }}>
-              <Upload size={14} /> {dataUrl ? 'Cambiar' : 'Elegir imagen'}
-              <input type="file" accept="image/*" style={{ display: 'none' }} onChange={(e) => onFile(e.target.files?.[0])} />
+              <Upload size={14} /> {file ? 'Cambiar' : 'Elegir archivo'}
+              <input type="file" accept="image/*,video/*,application/pdf" style={{ display: 'none' }} onChange={(e) => onFile(e.target.files?.[0])} data-testid="lib-archivo" />
             </label>
             {dataUrl && <img src={dataUrl} alt="preview" style={{ width: 46, height: 46, borderRadius: 10, objectFit: 'cover', border: '1px solid var(--line)' }} />}
             {fileName && <span style={{ fontSize: 12, color: 'var(--ink-3)' }}>{fileName}</span>}
           </div>
 
+          {err && <div role="alert" style={{ marginTop: 10, color: 'var(--danger)', fontSize: 12.5 }} data-testid="lib-error">{err}</div>}
           <label style={{ display: 'block', fontSize: 11, fontWeight: 700, letterSpacing: '.04em', textTransform: 'uppercase', color: 'var(--ink-3)', marginTop: 14 }}>Etiquetas (coma)</label>
           <input style={input} value={tags} onChange={(e) => setTags(e.target.value)} placeholder="logo, marca" />
 

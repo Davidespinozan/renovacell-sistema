@@ -4,6 +4,7 @@
 // propio «Capturar lote» en vez de «Invalid Date». Las reglas (FEFO, física vs disponible, merma, ajuste) no cambian.
 import { useLineas, nombreLinea } from '../../data/ops/lineas'   // 18 dic 2026: líneas editables
 import { useApartados } from '../../data/ops/apartados'
+import { useEnCamino, type EnCamino } from '../../data/ops/enCamino'   // 22 dic 2026 (Toño): lo que viene de compras también se ve en Inventario
 import { GuiaInventario } from '../../app/GuiaInventario'
 import { Vacio } from '../../app/EmptyState'
 import React, { useMemo, useState } from 'react'
@@ -48,6 +49,9 @@ export function Existencias() {
   // 18 dic 2026 (Toño: «me sigue apareciendo el inventario sin descontar lo que ya se vendió; a Alejandra y Roberto sí les
   // sale»): la misma cuenta que ve Ventas en Herramientas (servidor: apartados_productos), y el número grande es lo disponible.
   const apartadosSrv = useApartados()
+  // EN CAMINO EN INVENTARIO (22 dic 2026, Toño: «metimos una factura de un producto que viene pero no me aparece a mi en
+  // inventarios esos productos que vienen por llegar; a los vendedores si les aparece»). Misma cuenta que ve Ventas.
+  const enCamino = useEnCamino()
   const apartadas = useMemo(() => {
     const m: Record<string, number> = {}
     for (const [pid, a] of Object.entries(apartadosSrv)) if (a.apartado > 0) m[pid] = a.apartado
@@ -138,7 +142,7 @@ export function Existencias() {
       {filtro !== 'agotados' && visibles.length > 0 && (
         <div className="inv-lista card" data-testid="inv-lista">
           {visibles.map((g) => (
-            <ProductStock key={g.product.id} product={g.product} lots={g.lots} apartadas={apartadas[g.product.id] ?? 0} abierto={abiertos.has(g.product.id) || !!t}
+            <ProductStock key={g.product.id} product={g.product} lots={g.lots} apartadas={apartadas[g.product.id] ?? 0} camino={enCamino[g.product.id]} abierto={abiertos.has(g.product.id) || !!t}
               onAlternar={() => alternar(g.product.id)} onMerma={setMermaLot} onAjuste={setAjusteLot} onCorregir={(l) => { setHecho(null); setCorregir(l) }} />
           ))}
         </div>
@@ -147,7 +151,7 @@ export function Existencias() {
         <div className="inv-lista card" data-testid="inv-agotados">
           {agotadosVis.map((p) => (
             <div key={p.id} className="inv-row inv-row--cero">
-              <div className="inv-row-main"><div className="inv-row-nom">{p.name}</div><div className="inv-row-sub">{nombreLinea(lineasLista, p.line)} · sin existencia · entra al recibir una compra</div></div>
+              <div className="inv-row-main"><div className="inv-row-nom">{p.name}</div><div className="inv-row-sub">{nombreLinea(lineasLista, p.line)} · sin existencia · {(() => { const c = enCamino[p.id]; return c && c.en_camino > 0 ? <b data-testid="inv-agotado-camino">vienen {numeroVista(p, c.en_camino)} en camino{c.vendidas > 0 ? ` (${numeroVista(p, c.vendidas)} ya vendidas)` : ''}</b> : 'no hay compra en camino' })()}</div></div>
               <div className="inv-row-tot"><b>0</b></div>
             </div>
           ))}
@@ -166,7 +170,7 @@ export function Existencias() {
   )
 }
 
-function ProductStock({ product, lots, apartadas = 0, abierto, onAlternar, onMerma, onAjuste, onCorregir }: { product: ProductSafe; lots: Lot[]; apartadas?: number; abierto: boolean; onAlternar: () => void; onMerma: (l: MermaLot) => void; onAjuste: (l: MermaLot) => void; onCorregir: (l: LoteACorregir) => void }) {
+function ProductStock({ product, lots, apartadas = 0, camino, abierto, onAlternar, onMerma, onAjuste, onCorregir }: { product: ProductSafe; lots: Lot[]; apartadas?: number; camino?: EnCamino; abierto: boolean; onAlternar: () => void; onMerma: (l: MermaLot) => void; onAjuste: (l: MermaLot) => void; onCorregir: (l: LoteACorregir) => void }) {
   const rol = useRoleOpcional()?.role
   const puedeCorregir = rol === 'admin' || rol === 'warehouse'
   // Existencia FÍSICA = todo (incl. caducado, trazable). DISPONIBLE = no caducado (misma semántica que product_stock).
@@ -186,7 +190,8 @@ function ProductStock({ product, lots, apartadas = 0, abierto, onAlternar, onMer
   const sub = [`${conStock.length || lots.length} lote${(conStock.length || lots.length) === 1 ? '' : 's'}`,
     dFefo != null ? <span key="c" className={cadAviso ? 'inv-row-aviso ' + sevPill(severity(dFefo)) : undefined}>el próximo {etiquetaCaducidad(dFefo, fefo?.expiry_date).replace(/^Caduca/, 'caduca')}</span> : null,
     caducado > 0 ? <span key="x" className="inv-row-aviso p-dang">caducado {numeroVista(product, caducado)}</span> : null,
-    capturar > 0 ? <span key="p" className="inv-row-aviso p-warn">{capturar === conStock.length ? 'lote por capturar' : `${capturar} por capturar`}</span> : null].filter(Boolean).flatMap((x, i) => (i ? [' · ', x] : [x]))
+    capturar > 0 ? <span key="p" className="inv-row-aviso p-warn">{capturar === conStock.length ? 'lote por capturar' : `${capturar} por capturar`}</span> : null,
+    camino && camino.en_camino > 0 ? <span key="cam" data-testid="inv-row-camino"><b>vienen {numeroVista(product, camino.en_camino)} en camino</b></span> : null].filter(Boolean).flatMap((x, i) => (i ? [' · ', x] : [x]))
 
   return (
     <div className={'inv-prod' + (abierto ? ' is-open' : '')} data-testid="inv-prod">

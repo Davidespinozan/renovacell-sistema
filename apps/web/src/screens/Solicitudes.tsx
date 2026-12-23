@@ -7,7 +7,7 @@ import { Vacio } from '../app/EmptyState'
 import React, { useState } from 'react'
 import { Play, Check, Upload, Eye, Plus, Sparkles, X } from 'lucide-react'
 import { fmtDate } from '../lib/format'
-import { uploadImage } from '../lib/uploads'
+import { subirArchivo } from '../lib/uploads'
 import { useResources, type ResourceStatus } from '../data/hooks/useResources'
 import { useAssets } from '../data/hooks/useAssets'
 import { useRole } from '../auth/RoleContext'
@@ -30,7 +30,10 @@ export function Solicitudes() {
   const onDeliver = async (id: string, file: File | undefined) => {
     if (!file) return
     // Sube el recurso a Storage y guarda su URL (no data-URI).
-    const url = await uploadImage(file, 'design')
+    // 22 dic 2026 (Alberto: «subí un video y no se ve»): sin data-URI; si no se sube, se avisa.
+    const r = await subirArchivo(file, 'design')
+    if (!r.ok) { flash(r.error); return }
+    const url = r.url
     deliver(id, url)
     // El recurso entregado también entra a la Biblioteca de la Vista Común.
     const req = data.find((x) => x.id === id)
@@ -102,7 +105,7 @@ export function Solicitudes() {
                   {r.status === 'en_proceso' && (
                     <label className="btn btn-primary sm" style={{ cursor: 'pointer' }}>
                       <Upload size={14} /> Subir y entregar
-                      <input type="file" style={{ display: 'none' }} onChange={(e) => onDeliver(r.id, e.target.files?.[0])} />
+                      <input type="file" accept="image/*,video/*,application/pdf" style={{ display: 'none' }} onChange={(e) => onDeliver(r.id, e.target.files?.[0])} />
                     </label>
                   )}
                   {r.status === 'entregado' && (r.assetUrl

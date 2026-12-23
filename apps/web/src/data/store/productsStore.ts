@@ -236,6 +236,20 @@ export async function getProductCost(productId: string): Promise<number | null> 
   return data?.unit_cost ?? null
 }
 
+/** COSTOS DE TODOS LOS PRODUCTOS (22 dic 2026, Toño: «¿dónde puedo ver los costos de los productos para saber cuánto me
+ *  costaron?»). Una sola lectura para la vista Costos de Precios. La RLS de product_costs (Dirección y Facturación)
+ *  sigue siendo la autoridad: a quien no le toca, le devuelve vacío. */
+export async function getAllProductCosts(): Promise<Record<string, number>> {
+  if (!hasSupabase) return {}
+  const { data, error } = await supabase.from('product_costs').select('product_id, unit_cost')
+  if (error) { console.warn('[costos] leer todos', error.message); return {} }
+  const m: Record<string, number> = {}
+  for (const r of (data ?? []) as { product_id: string; unit_cost: number | null }[]) {
+    if (r.unit_cost != null) m[r.product_id] = Number(r.unit_cost)
+  }
+  return m
+}
+
 export async function setProductCost(productId: string, cost: number | null, productName = ''): Promise<void> {
   if (!hasSupabase || !isUuidP(productId)) return
   const q = cost == null
