@@ -2,13 +2,14 @@
 // responsabilidad de Diseño atiende aquí lo que el equipo pide desde la Vista
 // Común Y ADEMÁS puede crear sus propios pendientes (planear diseños por
 // iniciativa propia, sin que nadie los haya solicitado).
-import { VerAdjuntos } from '../app/AdjuntosRecurso'   // 18 dic 2026: formatos o referencias que manda quien pide
+import { VerAdjuntos, entregablesDe } from '../app/AdjuntosRecurso'   // 18 dic 2026: formatos o referencias que manda quien pide
 import { Vacio } from '../app/EmptyState'
 import React, { useState } from 'react'
-import { Play, Check, Upload, Eye, Plus, Sparkles, X } from 'lucide-react'
+import { Play, Check, Upload, Plus, Sparkles, X } from 'lucide-react'
 import { fmtDate } from '../lib/format'
 import { subirArchivo } from '../lib/uploads'
 import { useResources, type ResourceStatus } from '../data/hooks/useResources'
+import { etiquetaEntrega } from '../data/store/resourcesStore'
 import { useAssets } from '../data/hooks/useAssets'
 import { useRole } from '../auth/RoleContext'
 
@@ -20,25 +21,36 @@ const META: Record<ResourceStatus, { label: string; pill: string }> = {
 
 export function Solicitudes() {
   const { data, addRequest, setStatus, deliver } = useResources()
-  const { create: addAsset } = useAssets()
+  const { data: biblioteca, create: addAsset } = useAssets()
   const { user } = useRole()
   const [toast, setToast] = useState<string | null>(null)
   const [nuevo, setNuevo] = useState(false)
 
   const flash = (m: string) => { setToast(m); window.setTimeout(() => setToast(null), 2600) }
 
-  const onDeliver = async (id: string, file: File | undefined) => {
-    if (!file) return
-    // Sube el recurso a Storage y guarda su URL (no data-URI).
-    // 22 dic 2026 (Alberto: «subí un video y no se ve»): sin data-URI; si no se sube, se avisa.
-    const r = await subirArchivo(file, 'design')
-    if (!r.ok) { flash(r.error); return }
-    const url = r.url
-    deliver(id, url)
-    // El recurso entregado también entra a la Biblioteca de la Vista Común.
+  // VARIOS ARCHIVOS (23 dic 2026, Alberto: «no puedo subir más de una imagen»): se eligen varios a la vez y, ya entregada,
+  // «Agregar más» suma los que falten. Cada uno entra a la Biblioteca con la etiqueta de su solicitud.
+  const [subiendo, setSubiendo] = useState<{ id: string; n: number; de: number } | null>(null)
+  const onDeliver = async (id: string, files: FileList | null, yaEntregada = false) => {
+    const lista = Array.from(files ?? [])
+    if (!lista.length || subiendo) return
     const req = data.find((x) => x.id === id)
-    addAsset({ key: req?.title ?? 'Recurso', url, tags: ['recurso'] })
-    flash('Recurso entregado · disponible en la Biblioteca.')
+    const urls: string[] = []
+    let error: string | null = null
+    for (let i = 0; i < lista.length; i++) {
+      setSubiendo({ id, n: i + 1, de: lista.length })
+      // 22 dic 2026 (Alberto: «subí un video y no se ve»): a Storage, sin data-URI; si no se sube, se avisa.
+      const r = await subirArchivo(lista[i], 'design')
+      if (r.ok) { urls.push(r.url); addAsset({ key: req?.title ?? 'Recurso', url: r.url, tags: ['recurso', etiquetaEntrega(id)] }) }
+      else error = r.error
+    }
+    setSubiendo(null)
+    if (!urls.length) { flash(error ?? 'No se pudo subir.'); return }
+    if (!yaEntregada) deliver(id, urls[0])
+    const fallaron = lista.length - urls.length
+    const hecho = yaEntregada ? (urls.length === 1 ? 'Archivo agregado' : `${urls.length} archivos agregados`)
+      : urls.length === 1 ? 'Recurso entregado' : `${urls.length} archivos entregados`
+    flash(fallaron ? `${hecho} · ${fallaron === 1 ? 'uno no se pudo subir' : `${fallaron} no se pudieron subir`}: vuelve a intentarlo.` : `${hecho} · disponible en la Biblioteca.`)
   }
 
   const onCrearPendiente = (title: string, description: string) => {
@@ -86,7 +98,9 @@ export function Solicitudes() {
           {visibles.map((r) => {
             const m = META[r.status]
             const propio = r.origin === 'propio'
-            const esImagen = !!r.assetUrl && /\.(png|jpe?g|webp|gif)(\?|$)/i.test(r.assetUrl)
+            const entregados = r.status === 'entregado' ? entregablesDe(r, biblioteca) : []
+            const esteSube = subiendo?.id === r.id
+            const textoSubiendo = esteSube && subiendo ? (subiendo.de > 1 ? `Subiendo ${subiendo.n} de ${subiendo.de}…` : 'Subiendo…') : null
             return (
               <div key={r.id} className={'sol-fila sol-' + r.status} data-testid="sol-fila">
                 <div className="sol-cuerpo">
@@ -97,20 +111,26 @@ export function Solicitudes() {
                   </div>
                   {r.description && <div className="sol-desc">{r.description}</div>}
                   {r.adjuntos && r.adjuntos.length > 0 && <VerAdjuntos adjuntos={r.adjuntos} />}
+                  {entregados.length > 0 && <div className="sol-entregados" data-testid="sol-entregados"><span className="sol-entregados-t">Entregado{entregados.length > 1 ? ` · ${entregados.length} archivos` : ''}</span><VerAdjuntos adjuntos={entregados} /></div>}
                   <div className="sol-meta">{propio ? 'Plan propio' : `Pidió ${r.requestedBy}`} · {fmtDate(r.at)}</div>
                 </div>
-                {r.status === 'entregado' && esImagen && <a href={r.assetUrl} target="_blank" rel="noreferrer" className="sol-mini"><img src={r.assetUrl} alt="" loading="lazy" /></a>}
                 <div className="sol-accion">
                   {r.status === 'solicitado' && <button className="btn btn-primary sm" type="button" onClick={() => setStatus(r.id, 'en_proceso')}><Play size={14} /> Tomar</button>}
                   {r.status === 'en_proceso' && (
-                    <label className="btn btn-primary sm" style={{ cursor: 'pointer' }}>
-                      <Upload size={14} /> Subir y entregar
-                      <input type="file" accept="image/*,video/*,application/pdf" style={{ display: 'none' }} onChange={(e) => onDeliver(r.id, e.target.files?.[0])} />
+                    <label className="btn btn-primary sm" style={{ cursor: subiendo ? 'wait' : 'pointer', opacity: subiendo && !esteSube ? 0.6 : 1 }} title="Puedes elegir varios archivos a la vez">
+                      <Upload size={14} /> {textoSubiendo ?? 'Subir y entregar'}
+                      <input type="file" multiple accept="image/*,video/*,application/pdf" disabled={!!subiendo} style={{ display: 'none' }} data-testid="sol-entregar"
+                        onChange={(e) => { void onDeliver(r.id, e.target.files); e.target.value = '' }} />
                     </label>
                   )}
-                  {r.status === 'entregado' && (r.assetUrl
-                    ? <a className="btn ghost sm" href={r.assetUrl} target="_blank" rel="noreferrer" download><Eye size={14} /> Ver recurso</a>
-                    : <span className="pill p-ok"><Check size={12} /> Listo</span>)}
+                  {r.status === 'entregado' && (
+                    <label className="btn ghost sm" style={{ cursor: subiendo ? 'wait' : 'pointer', opacity: subiendo && !esteSube ? 0.6 : 1 }} title="Sumar otros archivos a esta entrega">
+                      <Plus size={14} /> {textoSubiendo ?? 'Agregar más'}
+                      <input type="file" multiple accept="image/*,video/*,application/pdf" disabled={!!subiendo} style={{ display: 'none' }} data-testid="sol-agregar"
+                        onChange={(e) => { void onDeliver(r.id, e.target.files, true); e.target.value = '' }} />
+                    </label>
+                  )}
+                  {r.status === 'entregado' && entregados.length === 0 && <span className="pill p-ok"><Check size={12} /> Listo</span>}
                 </div>
               </div>
             )

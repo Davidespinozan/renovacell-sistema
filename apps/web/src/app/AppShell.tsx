@@ -26,6 +26,7 @@ import { CURRENT_USER } from '../data/store/chatStore'
 import { currentUserId } from '../lib/supabase'
 import { getRole } from './roles'
 import { useMenuOculto } from './menuOculto'
+import { useAvisoDisenoEnVivo, useDisenoPorTomar, useTieneDiseno } from './avisoDiseno'
 
 /** Número en el ícono de la app instalada (Dock en Mac, pantalla de inicio). Donde el navegador no lo permite, nada. */
 export function ponerInsignia(n: number): void {
@@ -49,10 +50,14 @@ export function AppShell() {
   // CHAT DEL EQUIPO · NO LEÍDOS (18 dic 2026, Alberto: «no hay ningún cambio en el ícono que me diga que tengo un
   // mensaje»): el número va en la pestaña del navegador «(3) Renovacell…» y en el ícono de la app instalada (Dock).
   const chatN = useNoLeidosEquipo(role && getRole(role).isStaff ? (currentUserId() ?? CURRENT_USER.id) : null)
+  // AVISO DE DISEÑO (23 dic 2026): las solicitudes por tomar se suman al número, como los mensajes, y avisan al llegar.
+  const disenoN = useDisenoPorTomar()
+  useAvisoDisenoEnVivo(useTieneDiseno())
+  const pendientesN = chatN + disenoN
   useEffect(() => {
-    document.title = (chatN > 0 ? `(${chatN > 99 ? '99+' : chatN}) ` : '') + tituloPestana(role)
-    ponerInsignia(chatN)
-  }, [role, chatN])
+    document.title = (pendientesN > 0 ? `(${pendientesN > 99 ? '99+' : pendientesN}) ` : '') + tituloPestana(role)
+    ponerInsignia(pendientesN)
+  }, [role, pendientesN])
   // GUARDAR EL MENÚ · oculto en computadora (preferencia de este navegador); el doctor tiene su propia cabecera.
   const menuOculto = useMenuOculto() && role !== 'doctor'
   useEffect(() => {

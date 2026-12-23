@@ -47,10 +47,17 @@ const live = makeLive<ResourceRequest>(async () => {
     at: r.created_at ?? '', assetUrl: r.asset_url ?? undefined, requestedById: (r as { requested_by_id?: string | null }).requested_by_id ?? null,
     adjuntos: Array.isArray((r as { adjuntos?: unknown }).adjuntos) ? (r as unknown as { adjuntos: AdjuntoRecurso[] }).adjuntos : [],
   }))
-}, SEED)
+}, SEED, { refrescarAlVolver: 60_000 })   // AVISO DE DISEÑO (23 dic 2026): el número del menú se pone al día al volver
 
 export const subscribe = live.subscribe
 export const getSnapshot = live.getSnapshot
+export const reload = live.reload
+
+// AVISO DE DISEÑO (23 dic 2026, Alberto: «no me notifica cuando hay una, que me notifique y que marque así como los
+// mensajes»): lo que el equipo pidió y nadie ha tomado. Es el número de Diseño en el menú, la pestaña y el ícono.
+export const porTomar = (lista: ResourceRequest[]): number => lista.filter((r) => r.status === 'solicitado' && r.origin === 'equipo').length
+/** Etiqueta con la que cada archivo entregado entra a la Biblioteca: así una solicitud puede tener varios. */
+export const etiquetaEntrega = (id: string): string => `sol:${id}`
 
 export function addRequest(input: { title: string; description: string; requestedBy: string; origin?: ResourceOrigin; status?: ResourceStatus; adjuntos?: AdjuntoRecurso[] }): ResourceRequest {
   const origin = input.origin ?? 'equipo'

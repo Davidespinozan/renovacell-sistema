@@ -547,6 +547,8 @@ button.cifra-v{cursor:pointer}
 
 /* POR CONFIRMAR (26 nov 2026) · contador de pedidos por confirmar junto a «Cobrar pedidos» en el menú */
 .nav a .nav-n{margin-left:auto;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--ds-danger);color:var(--ds-on-ink);font:700 11px/18px var(--ds-font);text-align:center}
+/* AVISO DE DISEÑO (23 dic 2026) · con la sección cerrada el número va en su encabezado, igual que en el enlace. */
+.nav .grp-btn .grp-n{margin-left:auto;margin-right:6px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--ds-danger);color:var(--ds-on-ink);font:700 11px/18px var(--ds-font);letter-spacing:0;text-transform:none;text-align:center}
 
 /* BUSCADOR EN EL CELULAR (27 nov 2026) · la lupa abre la caja de búsqueda bajo la barra de arriba; en computadora no cambia. */
 .top-buscar-movil{display:none}

@@ -4,11 +4,31 @@ import { useState } from 'react'
 import { FileText, Paperclip, X } from 'lucide-react'
 import { hasSupabase, supabase } from '../lib/supabase'
 import { comprimirImagen } from '../lib/uploads'
-import type { AdjuntoRecurso } from '../data/store/resourcesStore'
+import { etiquetaEntrega, type AdjuntoRecurso, type ResourceRequest } from '../data/store/resourcesStore'
 
 export const MAX_ADJUNTOS = 5
 const ACEPTA = 'image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf'
 export const esImagenAdjunto = (a: AdjuntoRecurso): boolean => a.tipo.startsWith('image/')
+
+// VARIOS ARCHIVOS EN LA ENTREGA (23 dic 2026, Alberto: «no puedo subir más de una imagen»). Cada archivo entregado entra a
+// la Biblioteca con la etiqueta de su solicitud; las entregas de antes (un solo archivo) se leen de asset_url.
+const tipoPorUrl = (url: string): string => {
+  const data = /^data:([a-z]+\/[^;,]+)/i.exec(url)   // sin servidor (demo) el archivo viaja como data-URI
+  if (data) return data[1]
+  return /\.(png|jpe?g|gif|webp|heic|heif|avif|svg)(\?|$)/i.test(url) ? 'image/*'
+    : /\.(mp4|mov|webm|3gp|m4v)(\?|$)/i.test(url) ? 'video/*' : /\.pdf(\?|$)/i.test(url) ? 'application/pdf' : ''
+}
+const nombrePorTipo = (tipo: string, i: number): string =>
+  `${tipo.startsWith('image/') ? 'Imagen' : tipo.startsWith('video/') ? 'Video' : tipo === 'application/pdf' ? 'PDF' : 'Archivo'} ${i + 1}`
+/** Archivos entregados de una solicitud, en el orden en que se subieron. */
+export function entregablesDe(r: Pick<ResourceRequest, 'id' | 'title' | 'assetUrl'>, biblioteca: Array<{ url: string | null; tags?: string[] | null; created_at?: string | null }>): AdjuntoRecurso[] {
+  const etiqueta = etiquetaEntrega(r.id)
+  const propios = biblioteca.filter((a) => (a.tags ?? []).includes(etiqueta))
+    .sort((a, b) => (a.created_at ?? '').localeCompare(b.created_at ?? ''))
+  const urls = propios.map((a) => a.url).filter((u): u is string => !!u)
+  if (r.assetUrl && !urls.includes(r.assetUrl)) urls.unshift(r.assetUrl)
+  return urls.map((url, i) => { const tipo = tipoPorUrl(url); return { url, nombre: nombrePorTipo(tipo, i), tipo } })
+}
 
 /** Sube al bucket público `media` (carpeta solicitudes). Devuelve null si no se pudo; nunca guarda el archivo dentro de la fila. */
 export async function subirAdjuntoRecurso(file: File): Promise<AdjuntoRecurso | null> {

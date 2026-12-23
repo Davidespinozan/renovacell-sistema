@@ -18,6 +18,7 @@ import { useNoLeidosEquipo } from '../data/store/chatLeido'   // CHAT DEL EQUIPO
 import { currentUserId } from '../lib/supabase'
 import { CURRENT_USER } from '../data/store/chatStore'
 import { ocultarMenu, useMenuOculto } from './menuOculto'
+import { PANTALLAS_DISENO, useDisenoPorTomar } from './avisoDiseno'   // AVISO DE DISEÑO · solicitudes por tomar
 
 // SECCIONES PLEGABLES (como en CuboPolar): se pica el encabezado y se abre o se cierra; la preferencia se recuerda en
 // este navegador. La sección de la pantalla activa se abre sola. Sin preferencia guardada, Dirección arranca con lo de
@@ -82,13 +83,16 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const CON_CONTADOR = new Set(['links_pago', 'g_cobros'])
   // CHAT DEL EQUIPO (18 dic 2026, Alberto: «no hay ningún cambio que me diga que tengo un mensaje»): sus no leídos.
   const chatN = useNoLeidosEquipo(r.isStaff ? (currentUserId() ?? CURRENT_USER.id) : null)
+  // AVISO DE DISEÑO (23 dic 2026, Alberto: «que marque así como los mensajes»): solicitudes del equipo por tomar.
+  const disenoN = useDisenoPorTomar()
+  const tituloDiseno = `${disenoN} ${disenoN === 1 ? 'solicitud de diseño por tomar' : 'solicitudes de diseño por tomar'}`
   const Link = (s: ScreenDef) => (
     // R-36/R-24: enlaces sin href → damos foco por teclado (role=button, tabIndex) y activación
     // con Enter/Espacio; antes no recibían foco ni respondían al teclado.
     <a
       key={s.key} role="button" tabIndex={0} aria-current={s.key === screen ? 'page' : undefined}
       className={s.key === screen ? 'on' : undefined}
-      title={compacto ? (s.key === 'chat' && chatN > 0 ? `${s.label} · ${chatN} sin leer` : s.label) : undefined}
+      title={compacto ? (s.key === 'chat' && chatN > 0 ? `${s.label} · ${chatN} sin leer` : PANTALLAS_DISENO.has(s.key) && disenoN > 0 ? `${s.label} · ${tituloDiseno}` : s.label) : undefined}
       onClick={() => go(s.key)}
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(s.key) } }}
     >
@@ -96,6 +100,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
       <span>{s.label}</span>
       {CON_CONTADOR.has(s.key) && porConfirmarN > 0 && <span className="nav-n" title={`${porConfirmarN} por confirmar`} data-testid="menu-por-confirmar">{porConfirmarN}</span>}
       {s.key === 'chat' && chatN > 0 && <span className="nav-n" title={`${chatN} ${chatN === 1 ? 'mensaje sin leer' : 'mensajes sin leer'}`} data-testid="menu-chat-no-leidos">{chatN > 99 ? '99+' : chatN}</span>}
+      {PANTALLAS_DISENO.has(s.key) && disenoN > 0 && <span className="nav-n" title={tituloDiseno} data-testid="menu-diseno-por-tomar">{disenoN > 99 ? '99+' : disenoN}</span>}
     </a>
   )
 
@@ -136,8 +141,12 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
             encabezado plegable, aunque tenga una sola opción. */}
         {groups.map((g) => (
           <React.Fragment key={g.header}>
-            <button type="button" className={`grp grp-btn${estaAbierta(g.header) ? ' abierta' : ''}`} aria-expanded={estaAbierta(g.header)} onClick={() => alternar(g.header)} data-testid={`seccion-${g.header}`}>
-              <span>{g.header}</span><ChevronRight size={13} aria-hidden="true" />
+            <button type="button" className={`grp grp-btn${estaAbierta(g.header) ? ' abierta' : ''}`} aria-expanded={estaAbierta(g.header)} onClick={() => alternar(g.header)} data-testid={`seccion-${g.header}`}
+              aria-label={!estaAbierta(g.header) && disenoN > 0 && g.items.some((i) => PANTALLAS_DISENO.has(i.key)) ? `${g.header} · ${tituloDiseno}` : undefined}>
+              <span>{g.header}</span>
+              {/* Sección cerrada (p. ej. «Más» de Almacén): el número sube al encabezado para que no se pierda. */}
+              {!estaAbierta(g.header) && disenoN > 0 && g.items.some((i) => PANTALLAS_DISENO.has(i.key)) && <span className="nav-n grp-n" title={tituloDiseno} data-testid="seccion-diseno-por-tomar">{disenoN > 99 ? '99+' : disenoN}</span>}
+              <ChevronRight size={13} aria-hidden="true" />
             </button>
             {estaAbierta(g.header) && g.items.map(Link)}
           </React.Fragment>

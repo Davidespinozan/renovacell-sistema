@@ -14,7 +14,7 @@ import { useResources } from '../data/hooks/useResources'
 import { timeAgo } from '../lib/format'
 import { cuandoPublicado } from '../lib/cuando'
 import { subirArchivo, esVideo, esImagenUrl } from '../lib/uploads'
-import { ElegirAdjuntos, VerAdjuntos } from '../app/AdjuntosRecurso'   // 18 dic 2026 (Roberto): adjuntar formatos o referencias
+import { ElegirAdjuntos, VerAdjuntos, entregablesDe } from '../app/AdjuntosRecurso'   // 18 dic 2026 (Roberto): adjuntar formatos o referencias
 import type { AdjuntoRecurso } from '../data/store/resourcesStore'
 import { UserAvatar } from '../app/UserAvatar'
 import { useUsers } from '../data/hooks/useUsers'
@@ -194,17 +194,21 @@ export function CommonView() {
         {resources.data.map((rr) => {
           const pill = rr.status === 'entregado' ? 'p-ok' : rr.status === 'en_proceso' ? 'p-blue' : 'p-warn'
           const lbl = rr.status === 'entregado' ? 'Entregado' : rr.status === 'en_proceso' ? 'En proceso' : 'Solicitado'
+          // VARIOS ARCHIVOS (23 dic 2026): lo entregado se ve completo aquí; con uno solo sigue el botón «Ver».
+          const entregados = rr.status === 'entregado' ? entregablesDe(rr, assets.data) : []
+          const yaEnBiblioteca = entregados.length > 0 && assets.data.some((a) => a.url === entregados[0].url)
           return (
             <div key={rr.id} className="av-sol">
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontWeight: 600, fontSize: 14 }}>{rr.title}</div>
                 <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>Pidió {rr.requestedBy}</div>
                 {rr.adjuntos && rr.adjuntos.length > 0 && <VerAdjuntos adjuntos={rr.adjuntos} />}
+                {entregados.length > 1 && <div className="sol-entregados" data-testid="av-entregados"><span className="sol-entregados-t">Te entregaron {entregados.length} archivos</span><VerAdjuntos adjuntos={entregados} /></div>}
               </div>
-              {rr.status === 'entregado' && rr.assetUrl && (
-                <a className="btn ghost sm" href={rr.assetUrl} target="_blank" rel="noreferrer" download><Eye size={14} /> Ver</a>
+              {entregados.length === 1 && (
+                <a className="btn ghost sm" href={entregados[0].url} target="_blank" rel="noreferrer" download><Eye size={14} /> Ver</a>
               )}
-              {canDesign && rr.status === 'entregado' && rr.assetUrl && (
+              {canDesign && rr.status === 'entregado' && rr.assetUrl && !yaEnBiblioteca && (
                 <button className="btn sm" type="button" title="Pasar a la Biblioteca" onClick={() => toLibrary(rr)}>
                   <ImageIcon size={14} /> A biblioteca
                 </button>

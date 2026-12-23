@@ -606,3 +606,8 @@ input.sw-in{height:42px}
   .cat-cuerpo{padding:9px 10px 6px}
 }
 @media (prefers-reduced-motion:reduce){.cat-tarjeta,.cat-foto-btn{transition:none}}
+
+/* VARIOS ARCHIVOS EN LA ENTREGA (23 dic 2026) · lo entregado va junto a la solicitud, debajo de lo que mandó quien pide. */
+.sol-entregados{margin-top:8px}
+.sol-entregados-t{display:block;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--st-ok,var(--green-deep))}
+.sol-entregados [data-testid="rr-adjuntos-lista"]{margin-top:4px}
