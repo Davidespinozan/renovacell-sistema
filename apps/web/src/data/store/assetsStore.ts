@@ -21,20 +21,37 @@ const live = makeLive<Asset>(async () => {
 export const subscribe = live.subscribe
 export const getSnapshot = live.getSnapshot
 
+// NOMBRE ÚNICO (24 dic 2026, Alberto: «No se guardó: guardar el recurso · Ya existe un registro con esos datos»). En la
+// Biblioteca el nombre (key) no se repite; al entregar varios archivos de una solicitud todos llevaban su título y del
+// segundo en adelante se rechazaban. Si el nombre ya está, se guarda como «nombre · 2», «nombre · 3»…
+export function nombreLibre(base: string, usados: Iterable<string | null>): string {
+  const set = new Set(usados)
+  if (!set.has(base)) return base
+  for (let n = 2; ; n++) { const k = `${base} · ${n}`; if (!set.has(k)) return k }
+}
+
 let seq = 0
 export function create(input: AssetInput): Asset {
   seq += 1
+  const key = nombreLibre(input.key, live.current().map((a) => a.key))
   const row: Asset = {
     id: hasSupabase ? (globalThis.crypto?.randomUUID?.() ?? `as-${seq}`) : `as-${seq}`,
-    key: input.key, url: input.url, uploaded_by: hasSupabase ? currentUserId() : null,
+    key, url: input.url, uploaded_by: hasSupabase ? currentUserId() : null,
     tags: input.tags, metadata: { type: 'image' }, created_at: new Date().toISOString(),
   }
   live.setLocal([row, ...live.current()])
   if (hasSupabase) {
-    supabase.from('assets').insert({
-      id: row.id, key: input.key, url: input.url, uploaded_by: currentUserId(),
+    const insertar = (k: string) => supabase.from('assets').insert({
+      id: row.id, key: k, url: input.url, uploaded_by: currentUserId(),
       tags: input.tags, metadata: { type: 'image' } as unknown as Json,
-    }).then(({ error }) => { if (error) reportarFallo('guardar el recurso', mensajeDeError(error)); live.reload() })
+    })
+    void (async () => {
+      let { error } = await insertar(key)
+      // otro lo tomó en ese instante (o la lista local iba atrasada): reintenta con una marca corta que no se repite
+      if (error?.code === '23505') ({ error } = await insertar(`${key} · ${Date.now().toString(36).slice(-5)}`))
+      if (error) reportarFallo('guardar el recurso', mensajeDeError(error))
+      live.reload()
+    })()
   }
   return row
 }
