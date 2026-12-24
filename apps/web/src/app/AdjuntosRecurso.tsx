@@ -6,7 +6,7 @@ import { hasSupabase, supabase } from '../lib/supabase'
 import { comprimirImagen } from '../lib/uploads'
 import { etiquetaEntrega, type AdjuntoRecurso, type ResourceRequest } from '../data/store/resourcesStore'
 
-export const MAX_ADJUNTOS = 5
+export const MAX_ADJUNTOS = 10   // 24 dic 2026, Alberto: «que se puedan subir más archivos» (antes 5)
 const ACEPTA = 'image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf'
 export const esImagenAdjunto = (a: AdjuntoRecurso): boolean => a.tipo.startsWith('image/')
 
@@ -48,7 +48,9 @@ export function ElegirAdjuntos({ value, onChange, onSubiendo }: { value: Adjunto
   const elegir = async (files: FileList | null) => {
     if (!files?.length) return
     setError(null)
-    const lista = Array.from(files).slice(0, MAX_ADJUNTOS - value.length)
+    const todos = Array.from(files)
+    const lista = todos.slice(0, MAX_ADJUNTOS - value.length)
+    const sobran = todos.length - lista.length
     setSubiendo(true); onSubiendo?.(true)
     const subidos: AdjuntoRecurso[] = []
     let fallas = 0
@@ -59,7 +61,10 @@ export function ElegirAdjuntos({ value, onChange, onSubiendo }: { value: Adjunto
     }
     setSubiendo(false); onSubiendo?.(false)
     onChange([...value, ...subidos])
-    if (fallas) setError(fallas === 1 ? 'Un archivo no se pudo subir (solo imágenes o PDF de hasta 10 MB).' : `${fallas} archivos no se pudieron subir (solo imágenes o PDF de hasta 10 MB).`)
+    const avisos: string[] = []
+    if (fallas) avisos.push(fallas === 1 ? 'Un archivo no se pudo subir (solo imágenes o PDF de hasta 10 MB).' : `${fallas} archivos no se pudieron subir (solo imágenes o PDF de hasta 10 MB).`)
+    if (sobran > 0) avisos.push(`Caben hasta ${MAX_ADJUNTOS} archivos: ${sobran === 1 ? 'uno se quedó fuera' : `${sobran} se quedaron fuera`}.`)
+    if (avisos.length) setError(avisos.join(' '))
   }
   return (
     <div data-testid="rr-adjuntos">

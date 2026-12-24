@@ -35,4 +35,12 @@ describe('Adjuntar archivos a una solicitud de recurso', () => {
     await waitFor(() => expect(screen.getByTestId('rr-adjuntos-error').textContent).toMatch(/10 MB/))
     expect(screen.queryAllByTestId('rr-adjunto')).toHaveLength(0)
   })
+  it('acepta hasta 10 archivos de una vez y avisa de los que no caben', async () => {
+    render(<Prueba />)
+    const muchos = Array.from({ length: 12 }, (_, i) => new File(['x'], `ref${i + 1}.png`, { type: 'image/png' }))
+    fireEvent.change(screen.getByTestId('rr-adjuntar'), { target: { files: muchos } })
+    await waitFor(() => expect(screen.getAllByTestId('rr-adjunto')).toHaveLength(10))
+    expect(screen.getByTestId('rr-adjuntos-error').textContent).toMatch(/hasta 10 archivos: 2 se quedaron fuera/)
+    expect(screen.queryByTestId('rr-adjuntar')).toBeNull()
+  })
 })
