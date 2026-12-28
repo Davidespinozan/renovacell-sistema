@@ -20,7 +20,7 @@ import { AvisosDelPedido } from '../../app/AvisosDelPedido'
 import { BotonModificarPedido } from '../../app/ModificarPedido'
 import { BotonCambiarRecibe } from '../../app/CambiarRecibe'   // 14 dic · Roberto: otro nombre para recoger
 import { BotonCambiarEntrega } from '../../app/CambiarEntrega'
-import { SolicitarCancelacion } from '../../app/Cancelacion'
+import { RevivirPedido, SolicitarCancelacion } from '../../app/Cancelacion'
 import { loCobraChofer } from '../../data/ops/porConfirmar'
 import { descuentoDelPedido } from '../../data/ops/descuentos'   // DESCUENTOS (8 dic 2026)
 import { solicitudDe, useSolicitudesCancelacion } from '../../data/ops/cancelacionSolicitud'
@@ -218,6 +218,8 @@ function TablaVentas({ lista, seg, nombreProducto, abierto, setAbierto, capturad
 const CANCELABLE = new Set(['draft', 'pending_payment', 'paid', 'picking', 'packed'])
 function CancelarDesdeMisVentas({ o }: { o: OrderWithItems }) {
   const solicitudes = useSolicitudesCancelacion()
+  // REVIVIR (28 dic 2026, David): el vendedor deshace él mismo una cancelación, aquí donde la pidió.
+  if (o.status === 'cancelled') return <RevivirPedido orderId={o.id} folio={o.external_ref ?? o.id} status={o.status} />
   if (!CANCELABLE.has(o.status ?? '')) return null
   if (solicitudDe(solicitudes, o.id)) return <span className="pill p-dang" data-testid="mv-cancelacion-solicitada">Cancelación solicitada</span>
   return <SolicitarCancelacion orderId={o.id} folio={o.external_ref ?? o.id} className="btn ghost sm" />

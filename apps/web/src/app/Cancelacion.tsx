@@ -4,7 +4,8 @@
 import React, { useState } from 'react'
 import { Icon } from './icons'
 import { fmtDate, money } from '../lib/format'
-import { ROL_SOLICITA, resolverSolicitud, solicitarCancelacion, useSolicitudesCancelacion, type SolicitudCancelacion } from '../data/ops/cancelacionSolicitud'
+import { ROL_SOLICITA, resolverSolicitud, retirarSolicitud, revivirPedido, solicitarCancelacion, useSolicitudesCancelacion, type SolicitudCancelacion } from '../data/ops/cancelacionSolicitud'
+import { currentUserId } from '../lib/supabase'
 import { useAllOrders } from '../data/hooks/useOrders'
 import { useProducts } from '../data/hooks/useProducts'
 import { clienteDePedido } from '../data/mock/profiles'
@@ -61,6 +62,7 @@ export function SolicitarCancelacion({ orderId, folio, className = 'btn ghost sm
 
 /** Franja sobre el pedido: "Cancelación solicitada por …". Dirección la resuelve ahí mismo. */
 export function AvisoCancelacion({ solicitud, esDireccion }: { solicitud: SolicitudCancelacion; esDireccion: boolean }) {
+  const mia = !!solicitud.requested_by && solicitud.requested_by === currentUserId()
   const [rechazando, setRechazando] = useState(false)
   const [nota, setNota] = useState('')
   const [ocupado, setOcupado] = useState(false)
@@ -85,6 +87,9 @@ export function AvisoCancelacion({ solicitud, esDireccion }: { solicitud: Solici
           </>)}
         </div>
       ) : <div style={{ fontSize: 12, color: 'var(--ink-3)', marginTop: 6 }}>Dirección decide. Mientras, no se envía.</div>}
+      {/* RETIRAR LA PROPIA (28 dic 2026, David) · se arrepintió antes de que Dirección decidiera. Mientras la solicitud
+          esté viva el pedido no se puede enviar, así que quien la pidió la quita él mismo y Dirección se entera. */}
+      {mia && <RetirarSolicitud solicitud={solicitud} />}
       {error && <div role="alert" style={{ color: 'var(--danger)', fontSize: 12.5, marginTop: 6 }}>{error}</div>}
     </div>
   )
@@ -118,5 +123,96 @@ export function SolicitudesCancelacionPendientes() {
         )
       })}
     </div>
+  )
+}
+
+/** Quien pidió la cancelación la retira: el pedido se descongela y sigue su curso. */
+function RetirarSolicitud({ solicitud }: { solicitud: SolicitudCancelacion }) {
+  const [abierto, setAbierto] = useState(false)
+  const [motivo, setMotivo] = useState('')
+  const [ocupado, setOcupado] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const retirar = async () => {
+    if (ocupado) return
+    setOcupado(true); setError(null)
+    const r = await retirarSolicitud(solicitud.id, motivo)
+    setOcupado(false)
+    if (!r.ok) { setError(r.mensaje); return }
+    setAbierto(false)
+  }
+  if (!abierto) {
+    return (
+      <button type="button" className="btn ghost sm" style={{ marginTop: 8 }} onClick={() => setAbierto(true)} data-testid="retirar-cancelacion">
+        Ya no la cancelo
+      </button>
+    )
+  }
+  return (
+    <div style={{ marginTop: 8 }}>
+      <div style={{ fontSize: 12.5, color: 'var(--ink-2)' }}>El pedido sigue su curso y Dirección se entera de que la quitaste.</div>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: 6 }}>
+        <input value={motivo} onChange={(e) => setMotivo(e.target.value)} maxLength={300} placeholder="Por qué ya no (opcional)" aria-label="Por qué ya no se cancela"
+          style={{ ...campo, marginTop: 0, width: 'auto', flex: 1, minWidth: 180, padding: '7px 10px' }} data-testid="motivo-retiro" />
+        <button type="button" className="btn sm" disabled={ocupado} onClick={() => void retirar()} data-testid="confirmar-retiro">{ocupado ? 'Quitando…' : 'Quitar la solicitud'}</button>
+        <button type="button" className="btn ghost sm" onClick={() => setAbierto(false)}>Mejor no</button>
+      </div>
+      {error && <div role="alert" style={{ color: 'var(--danger)', fontSize: 12.5, marginTop: 6 }}>{error}</div>}
+    </div>
+  )
+}
+
+// REVIVIR UN PEDIDO CANCELADO (28 dic 2026, David: «necesito que los vendedores puedan resolver el anular una
+// cancelación»). El servidor decide qué se puede revivir: lo que se canceló ANTES de empacar y sin reembolso vuelve
+// solo al estado en que estaba. Lo que ya estaba empacado no, porque la mercancía volvió al almacén.
+const ESTADO_REVIVIDO: Record<string, string> = {
+  draft: 'borrador', pending_payment: 'pendiente de pago', paid: 'pagado', picking: 'en surtido', packed: 'empacado',
+}
+export function RevivirPedido({ orderId, folio, status, className = 'btn ghost sm' }: { orderId: string; folio: string; status: string | null | undefined; className?: string }) {
+  const [abierto, setAbierto] = useState(false)
+  const [motivo, setMotivo] = useState('')
+  const [ocupado, setOcupado] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [listo, setListo] = useState<{ estado: string; factura: boolean } | null>(null)
+  if (status !== 'cancelled') return null
+  const revivir = async () => {
+    if (ocupado || motivo.trim().length < 5) return
+    setOcupado(true); setError(null)
+    const r = await revivirPedido(orderId, motivo.trim())
+    setOcupado(false)
+    if (!r.ok) { setError(r.mensaje); return }
+    setListo({ estado: ESTADO_REVIVIDO[r.data.estado] ?? r.data.estado, factura: r.data.factura_cancelada })
+  }
+  return (
+    <>
+      <button type="button" className={className} onClick={() => { setAbierto(true); setListo(null); setError(null) }} data-testid="btn-revivir-pedido">Revivir pedido</button>
+      {abierto && (
+        <div className="overlay" onClick={() => setAbierto(false)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 460 }}>
+            <div className="mhead"><div><h3>Revivir el pedido</h3><div className="ms">{folio} · se deshace la cancelación</div></div>
+              <button className="mclose" type="button" onClick={() => setAbierto(false)}><Icon name="x" /></button></div>
+            <div className="mbody">
+              {listo ? (
+                <div data-testid="revivir-listo">
+                  <div style={{ fontSize: 13.5 }}>Listo: <b>{folio}</b> volvió a <b>{listo.estado}</b>, tal como estaba antes de cancelarse.</div>
+                  {listo.factura && <div style={{ fontSize: 12.5, color: 'var(--warn, #b45309)', marginTop: 8 }}>Su factura se había cancelado: hay que volver a timbrarla.</div>}
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 14 }}>
+                    <button type="button" className="btn" onClick={() => setAbierto(false)}>Entendido</button>
+                  </div>
+                </div>
+              ) : (<>
+                <div style={{ fontSize: 13, color: 'var(--ink-2)' }}>El pedido vuelve al estado en el que estaba antes de cancelarse, con su mismo folio. Dirección se entera.</div>
+                <div style={{ fontSize: 12, color: 'var(--ink-3)', marginTop: 6 }}>Si ya estaba empacado cuando se canceló, o si ya se le devolvió el dinero, no se puede: hay que levantarlo de nuevo.</div>
+                <textarea value={motivo} onChange={(e) => setMotivo(e.target.value)} rows={3} maxLength={500} placeholder="Por qué se revive" aria-label="Por qué se revive el pedido" style={{ ...campo, resize: 'vertical' }} data-testid="motivo-revivir" />
+                {error && <div role="alert" style={{ color: 'var(--danger)', fontSize: 12.5, marginTop: 8 }}>{error}</div>}
+                <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 14 }}>
+                  <button type="button" className="btn ghost" onClick={() => setAbierto(false)}>Cancelar</button>
+                  <button type="button" className="btn" disabled={ocupado || motivo.trim().length < 5} onClick={() => void revivir()} data-testid="confirmar-revivir">{ocupado ? 'Reviviendo…' : 'Revivir pedido'}</button>
+                </div>
+              </>)}
+            </div>
+          </div>
+        </div>
+      )}
+    </>
   )
 }

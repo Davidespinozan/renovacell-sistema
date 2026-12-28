@@ -17,7 +17,7 @@ import { money, fmtDate, fmtDateHora } from '../../lib/format'
 import { cantidadVista, esMediaCaja, numeroVista, precioVista } from '../../lib/cajas'   // CAJAS-MEDIOS
 import { useAllOrders, isCancelable, type OrderWithItems } from '../../data/hooks/useOrders'
 import { useProducts } from '../../data/hooks/useProducts'
-import { SolicitarCancelacion } from '../../app/Cancelacion'
+import { RevivirPedido, SolicitarCancelacion } from '../../app/Cancelacion'
 import { useDoctors } from '../../data/hooks/useDoctors'
 import { useTeam } from '../../data/hooks/useTeam'
 import { nombreVendedorDe, ventasPorVendedor } from '../../data/comisiones'   // VENTAS POR VENDEDOR
@@ -601,6 +601,8 @@ function SaleDetail({ order, productsById, clientName, channel, dinero = null, o
                 {isCancelable(order.status) && (esVendedor
                   ? <SolicitarCancelacion orderId={order.id} folio={order.external_ref ?? 'este pedido'} className="btn ghost sm vd2-peligro" />
                   : <button className="btn ghost sm vd2-peligro" type="button" onClick={onCancel}>Cancelar pedido</button>)}
+                {/* REVIVIR (28 dic 2026, David): deshacer una cancelación sin tener que levantar el pedido otra vez. */}
+                <RevivirPedido orderId={order.id} folio={order.external_ref ?? 'este pedido'} status={order.status} />
               </div>
             </section>
           )}

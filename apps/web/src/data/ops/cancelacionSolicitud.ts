@@ -6,7 +6,7 @@ import { hasSupabase, supabase } from '../../lib/supabase'
 import { reloadOrders } from '../store/ordersStore'
 import { alLlegarAviso } from '../store/notificationsStore'
 
-export interface SolicitudCancelacion { id: string; order_id: string; requester_role: string; reason: string; created_at: string; solicitante_nombre?: string | null }
+export interface SolicitudCancelacion { id: string; order_id: string; requester_role: string; reason: string; created_at: string; solicitante_nombre?: string | null; requested_by?: string | null }
 export type Resultado = { ok: true } | { ok: false; mensaje: string }
 
 export const ROL_SOLICITA: Record<string, string> = { pos: 'Ventas', warehouse: 'Almacén', packing: 'Empaque', billing: 'Facturación' }
@@ -20,7 +20,7 @@ const avisar = () => oyentes.forEach((f) => f())
 
 export async function recargarSolicitudes(): Promise<void> {
   if (!hasSupabase) return
-  const { data, error } = await supabase.from('order_cancel_requests').select('id, order_id, requester_role, reason, created_at, solicitante_nombre').eq('status', 'pendiente').order('created_at', { ascending: false })
+  const { data, error } = await supabase.from('order_cancel_requests').select('id, order_id, requester_role, reason, created_at, solicitante_nombre, requested_by').eq('status', 'pendiente').order('created_at', { ascending: false })
   if (error) return
   pendientes = (data ?? []) as unknown as SolicitudCancelacion[]
   avisar()
@@ -50,6 +50,15 @@ const MENSAJES: Array<[RegExp, string]> = [
   [/NOTA_REQUERIDA/, 'Escribe por qué no se cancela.'],
   [/GUIA_ACTIVA/, 'El pedido tiene una guía activa: anúlala primero en Guías.'],
   [/CFDI_VIGENTE/, 'El pedido tiene factura vigente: primero cancela la factura en Facturación («Cancelar CFDI»).'],
+  [/NO_AUTORIZADO: solo quien pidió/, 'Esta cancelación la pidió otra persona: que la retire ella o Dirección.'],
+  [/NO_AUTORIZADO: solo Ventas o Dirección/, 'Solo Ventas o Dirección reviven un pedido.'],
+  [/SOLICITUD_INEXISTENTE/, 'Esa solicitud ya no existe.'],
+  // REVIVIR (28 dic 2026): lo que el servidor NO deja revivir, dicho como lo entiende quien vende.
+  [/REVIVIR_EMPACADO/, 'Este pedido ya estaba empacado cuando se canceló: la mercancía volvió al almacén. Levántalo de nuevo.'],
+  [/REVIVIR_CON_REEMBOLSO/, 'Este pedido ya tiene un reembolso registrado: lo tiene que ver Dirección.'],
+  [/REVIVIR_VIEJO/, 'Se canceló hace más de una semana: pídeselo a Dirección.'],
+  [/NO_ESTA_CANCELADO/, 'Este pedido ya no está cancelado.'],
+  [/SIN_CANCELACION/, 'No hay una cancelación que revivir en este pedido.'],
   [/NO_AUTORIZADO/, 'Tu rol no puede hacer esto.'],
 ]
 const traducir = (m?: string): string => MENSAJES.find(([r]) => r.test(m ?? ''))?.[1] ?? 'No se pudo completar. Intenta de nuevo.'
@@ -66,4 +75,27 @@ export async function resolverSolicitud(id: string, aprobar: boolean, nota: stri
   const { error } = await rpc('resolver_solicitud_cancelacion', { p_request: id, p_aprobar: aprobar, p_nota: nota?.trim() || null })
   if (error) return { ok: false, mensaje: traducir(error.message) }
   await recargarSolicitudes(); reloadOrders(); return { ok: true }
+}
+
+// RETIRAR LA PROPIA SOLICITUD (28 dic 2026, David: «que los vendedores puedan resolver el anular una cancelación»).
+// Pidió cancelar y se arrepintió antes de que Dirección decidiera: mientras la solicitud esté pendiente el pedido no se
+// puede enviar, así que quien la pidió la retira él mismo y a Dirección le llega el aviso.
+export async function retirarSolicitud(id: string, motivo: string | null): Promise<Resultado> {
+  if (!hasSupabase) return { ok: false, mensaje: 'Requiere conexión con el servidor.' }
+  const { error } = await rpc('retirar_solicitud_cancelacion', { p_request: id, p_motivo: motivo?.trim() || null })
+  if (error) return { ok: false, mensaje: traducir(error.message) }
+  await recargarSolicitudes(); reloadOrders(); return { ok: true }
+}
+
+// REVIVIR UN PEDIDO CANCELADO (28 dic 2026). El servidor decide qué se puede: lo que se canceló antes de empacar y sin
+// reembolso vuelve solo al estado en que estaba; lo demás lo ve Dirección.
+export interface Revivido { estado: string; folio: string; tenia_pago: boolean; factura_cancelada: boolean }
+export async function revivirPedido(orderId: string, motivo: string): Promise<{ ok: true; data: Revivido } | { ok: false; mensaje: string }> {
+  if (!hasSupabase) return { ok: false, mensaje: 'Requiere conexión con el servidor.' }
+  const opId = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`
+  const { data, error } = await rpc('revivir_pedido', { p_op_id: opId, p_order: orderId, p_motivo: motivo.trim() })
+  if (error) return { ok: false, mensaje: traducir(error.message) }
+  await recargarSolicitudes(); reloadOrders()
+  const d = (data ?? {}) as Partial<Revivido>
+  return { ok: true, data: { estado: String(d.estado ?? ''), folio: String(d.folio ?? ''), tenia_pago: !!d.tenia_pago, factura_cancelada: !!d.factura_cancelada } }
 }
