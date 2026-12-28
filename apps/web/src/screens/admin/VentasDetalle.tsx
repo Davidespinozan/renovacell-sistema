@@ -18,6 +18,7 @@ import { cantidadVista, esMediaCaja, numeroVista, precioVista } from '../../lib/
 import { useAllOrders, isCancelable, type OrderWithItems } from '../../data/hooks/useOrders'
 import { useProducts } from '../../data/hooks/useProducts'
 import { RevivirPedido, SolicitarCancelacion } from '../../app/Cancelacion'
+import { ComoMandar } from '../../app/ComoMandar'
 import { useDoctors } from '../../data/hooks/useDoctors'
 import { useTeam } from '../../data/hooks/useTeam'
 import { nombreVendedorDe, ventasPorVendedor } from '../../data/comisiones'   // VENTAS POR VENDEDOR
@@ -585,6 +586,9 @@ function SaleDetail({ order, productsById, clientName, channel, dinero = null, o
               <DevolverForm order={order} restante={topeReembolso} usuario={user?.name ?? 'Administración'} productsById={productsById} onClose={() => setShowForm(false)} />
             )}
           </section>
+
+          {/* ESPERANDO MERCANCÍA (28 dic 2026, David) · la decisión de mandar lo que hay o esperar, mientras el pedido vive. */}
+          {!soloLectura && <ComoMandar order={order} />}
 
           <section className="vd2-sec">
             <h4>Notas y avisos al cliente</h4>
