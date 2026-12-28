@@ -7,6 +7,7 @@ import { ContactoCliente } from '../../app/ContactoCliente'
 import { clienteDePedido } from '../../data/mock/profiles'   // nombre del cliente junto al folio
 import { choferSugerido, leerUltimoChofer, recordarChofer, textoSiguientePaso } from '../../data/ops/entregarChofer'   // ALMACÉN · entregar al chofer en un paso
 import { Vacio } from '../../app/EmptyState'
+import { ListaInicio } from '../home/primitives'   // 15 dic · listas sin scroll interno: 5 y «Ver los N restantes»
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { Icon } from '../../app/icons'
 import { fmtDate, money } from '../../lib/format'
@@ -324,7 +325,9 @@ export function Cola() {
             No hace falta esperar a que estén listos para hacerles la guía: se carga ahora y queda guardada en el pedido,
             sin darle salida. Quien empaca la ve aquí y la imprime para pegarla a la caja.
           </div>
-          <div className="grid" style={{ gap: 10 }}>
+          {/* 15 dic · regla de David: sin scroll interno; salen 5 y «Ver los N restantes» abre todas. Hoy hay 26 pedidos
+              en empaque contra 0 preparados, así que sin esto la sección de abajo se comía la pantalla. */}
+          <ListaInicio inicial={5} testid="cola-empacando-lista">
             {empacando.map((o) => (
               <div key={o.id} className="cola-empacando-fila" style={{ borderTop: '1px solid var(--line)', paddingTop: 10 }}>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'baseline' }}>
@@ -335,7 +338,7 @@ export function Cola() {
                 <Suspense fallback={null}><GuiaAntesDeEmpacar o={o} bloqueado={!!notasPD[o.id]?.esperar} /></Suspense>
               </div>
             ))}
-          </div>
+          </ListaInicio>
         </section>
       )}
       {cancelando && <CancelOrderModal orderId={cancelando.id} folio={cancelando.external_ref ?? cancelando.id} requireReason actor="Administración" onClose={() => setCancelando(null)} />}
