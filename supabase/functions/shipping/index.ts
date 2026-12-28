@@ -41,6 +41,18 @@ const cors = {
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } })
 
+// 28 dic 2026 (Alberto: «me marca que otra solicitud está creando la guía, pero nadie más la está haciendo»). Antes cualquier
+// error al apartar el intento decía «Otra solicitud…». Solo el choque del índice único (23505) es otra solicitud en curso;
+// lo demás (pedido no empacado, cancelado, cancelación por resolver, falla de la base) se dice tal cual.
+function rechazoClaim(err: { code?: string; message?: string } | null | undefined): Response {
+  if (!err || err.code === '23505') return json(409, { error: 'in_progress', message: 'Otra solicitud está creando la guía de este pedido. Espera unos segundos y vuelve a intentar.' })
+  const m = String(err.message ?? '')
+  console.warn('[shipping] claim rechazado', err.code, m.slice(0, 200))
+  const texto = m.replace(/^[A-Z][A-Z0-9_]{4,}:\s*/, '')
+  if (/^(PEDIDO_NO_EMPACADO|PEDIDO_CANCELADO|CANCELACION_SOLICITADA)/.test(m)) return json(409, { error: 'pedido_no_listo', message: texto })
+  return json(503, { error: 'claim_fallido', message: 'No se pudo apartar la guía en este momento (' + (texto || 'error de la base') + '). Vuelve a intentar en un minuto; no se generó ninguna guía.' })
+}
+
 const LABELS_BUCKET = 'shipping-labels'
 const SIGNED_TTL = 3600 // 1 h; label_path persiste → se puede re-firmar luego
 
@@ -605,7 +617,7 @@ Deno.serve(conCors(async (req) => {
       const { data: claim, error: claimErr } = await admin.from('shipping_attempts')
         .insert({ order_id: orderId, paquete, provider: 't1', idempotency_key: idemKey, service_code: serviceCode, request_fingerprint: fingerprint, external_reference: msgRef, status: 'pending' })
         .select('id').single()
-      if (claimErr || !claim) return json(409, { error: 'in_progress', message: 'Otra solicitud está creando la guía de este pedido.' })
+      if (claimErr || !claim) return rechazoClaim(claimErr)
       const attemptId = claim.id as string
       // 3) Re-cotización server-side (flujo explícito para un token fresco; el de la primera cotización puede haber vencido).
       //    El servicio debe ser EXACTAMENTE el elegido y el total de T1 el mismo que vio el operador; si no, nueva confirmación.
@@ -768,7 +780,7 @@ Deno.serve(conCors(async (req) => {
     const { data: claim, error: claimErr } = await admin.from('shipping_attempts')
       .insert({ order_id: orderId, paquete, provider: 'estafeta', idempotency_key: idemKey, service_code: servicio.id, request_fingerprint: fingerprint, external_reference: msgRef, status: 'pending' })
       .select('id').single()
-    if (claimErr || !claim) return json(409, { error: 'in_progress', message: 'Otra solicitud está creando la guía de este pedido.' })
+    if (claimErr || !claim) return rechazoClaim(claimErr)
     const attemptId = claim.id as string
     const auth = await cabecerasEstafeta(cfg, fetch)
     if (!auth.ok) { await failAttempt(admin, attemptId, auth.mensaje); obs('estafeta', 'rejected', { code: 'auth', mensaje: describirEstafeta(cfg) }); return json(502, { error: 'estafeta_autenticacion', message: auth.mensaje }) }
@@ -983,7 +995,7 @@ Deno.serve(conCors(async (req) => {
       const { data: claim, error: claimErr } = await admin.from('shipping_attempts')
         .insert({ id: attemptId, order_id: orderId, paquete, provider: 'dhl', idempotency_key: idemKey, service_code: productCode, request_fingerprint: fingerprint, external_reference: msgRef, status: 'pending', request: { shipper, receiver, pkg, productCode, orderRef } })
         .select('id').single()
-      if (claimErr || !claim) return json(409, { error: 'in_progress', message: 'Otra solicitud está creando la guía de este pedido.' })
+      if (claimErr || !claim) return rechazoClaim(claimErr)
 
       // 3) RE-COTIZACIÓN server-side = AUTORIDAD del precio/servicio/ETA (liga el precio al paquete real;
       //    ignora cualquier amount/etaDays del cliente). Falla aquí = solo cotización → safe retry.

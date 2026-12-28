@@ -56,7 +56,9 @@ describe('edge create_shipment — orden e invariantes', () => {
     expect(createPost).toBeGreaterThan(claim) // el claim ocurre antes del POST de creación
   })
   it('carrera perdida (claimErr) → in_progress, sin llamar a DHL', () => {
-    expect(edgeSrc).toMatch(/if \(claimErr \|\| !claim\) return json\(409, \{ error: 'in_progress'/)
+    // 28 dic 2026: el claim fallido nunca llama al proveedor; solo el 23505 es «otra solicitud», lo demás dice su motivo.
+    expect(edgeSrc).toMatch(/if \(claimErr \|\| !claim\) return rechazoClaim\(claimErr\)/)
+    expect(edgeSrc).toMatch(/err\.code === '23505'\) return json\(409, \{ error: 'in_progress'/)
   })
   it('P0-B: re-cotización server-side es autoridad; ignora amount/eta del cliente', () => {
     expect(edgeSrc).toMatch(/serverRate = sinServiciosExcluidos\(parseRates\(rd\)\)\.find/)   // PAQ-SIMPLE · sin ECONOMY SELECT
