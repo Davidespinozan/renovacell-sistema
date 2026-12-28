@@ -26,7 +26,7 @@ export const CATEGORIAS_INSUMO: CategoriaInsumo[] = ['caja', 'hielera', 'gel', '
 export const UNIDADES_INSUMO: UnidadInsumo[] = ['pieza', 'rollo', 'kg', 'metro', 'paquete']
 
 const mensaje = (m: string) =>
-  /NO_AUTORIZADO/.test(m) ? 'Los insumos los administra Dirección (Almacén puede contar y registrar lo que llegó).'
+  /NO_AUTORIZADO/.test(m) ? 'El catálogo de insumos lo administran Dirección y Almacén; el gasto del mes lo captura Dirección.'
   : /INSUMO_MENSUAL/.test(m) ? 'Este insumo no se cuenta por pieza: captura su gasto del mes.'
   : /NO_ALCANZA/.test(m) ? m.replace(/^.*NO_ALCANZA: /, 'No alcanza: ')
   : /CANTIDAD_INVALIDA/.test(m) ? 'Escribe cuántas piezas.'

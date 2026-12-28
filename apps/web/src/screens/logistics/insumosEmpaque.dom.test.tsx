@@ -100,12 +100,24 @@ describe('insumos de empaque', () => {
     expect(h.gasto.mock.calls[0][0]).toMatchObject({ categoria: 'Insumos', monto: 900, insumo_id: 'm2' })
   })
 
-  it('Almacén cuenta y registra lo que llegó, pero no toca el catálogo ni los gastos', async () => {
+  it('Almacén cuenta, registra lo que llegó Y da de alta insumos; los gastos no', async () => {
     rol.v = 'warehouse'
     pintar()
     expect((await screen.findAllByTestId('insumo-llego')).length).toBe(2)
-    expect(screen.queryByTestId('insumo-nuevo')).toBeNull()
-    expect(screen.queryByTestId('insumo-gasto-mes')).toBeNull()
+    expect(screen.getByTestId('insumo-nuevo')).toBeTruthy()          // 28 dic: Alberto también da de alta
+    expect(screen.queryByTestId('insumo-gasto-mes')).toBeNull()      // el gasto del mes lo captura Dirección
+    fireEvent.click(screen.getByTestId('insumo-nuevo'))
+    expect(screen.getByTestId('insumo-editar').textContent).toContain('Dirección es quien captura')
+    fireEvent.change(screen.getByTestId('insumo-nombre'), { target: { value: 'Caja nueva' } })
+    fireEvent.click(screen.getByTestId('insumo-guardar'))
+    await waitFor(() => expect(h.guardar).toHaveBeenCalled())
+    expect(h.guardar.mock.calls[0][0]).toMatchObject({ nombre: 'Caja nueva', control: 'pieza' })
+  })
+
+  it('Ventas no administra el catálogo (lo cierra el servidor)', () => {
+    const mig = fs.readFileSync(path.join(__dirname, '../../../../../supabase/migrations/20270415940000_insumos_alta_almacen.sql'), 'utf8')
+    expect(mig).toContain("not in (''admin'', ''warehouse'')")
+    expect(mig.replace(/\n--\s*/g, ' ')).toContain('los gastos los captura Dirección')
   })
 
   it('el servidor manda: catálogo solo Dirección, movimientos Dirección o Almacén, y la bitácora no se edita', () => {

@@ -27,6 +27,9 @@ export function InsumosEmpaque({ desde, hasta }: { desde: string; hasta: string 
   const rol = useRoleOpcional()?.role
   const esDireccion = rol === 'admin'
   const puedeMover = rol === 'admin' || rol === 'warehouse'
+  // ALTA TAMBIÉN DE ALMACÉN (28 dic 2026, David): Alberto es quien ve llegar una caja nueva. El gasto del mes no: ese
+  // es un gasto, y los gastos los captura Dirección.
+  const puedeCatalogo = rol === 'admin' || rol === 'warehouse'
   const [insumos, setInsumos] = useState<Insumo[] | null>(null)
   const [res, setRes] = useState<ResumenInsumos | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -50,7 +53,7 @@ export function InsumosEmpaque({ desde, hasta }: { desde: string; hasta: string 
     <section className="card fin2-sec" style={{ padding: 0 }} data-testid="insumos-empaque">
       <div className="fin2-sec-head">
         <h3 className="fin2-tit" style={{ margin: 0 }}>Insumos de empaque</h3>
-        {esDireccion && <button className="btn sm" type="button" style={{ marginLeft: 'auto' }} onClick={() => setEdit({ control: 'pieza', categoria: 'caja', unidad: 'pieza' })} data-testid="insumo-nuevo"><Plus size={14} /> Agregar insumo</button>}
+        {puedeCatalogo && <button className="btn sm" type="button" style={{ marginLeft: 'auto' }} onClick={() => setEdit({ control: 'pieza', categoria: 'caja', unidad: 'pieza' })} data-testid="insumo-nuevo"><Plus size={14} /> Agregar insumo</button>}
       </div>
       <p style={{ fontSize: 12.5, color: 'var(--ink-3)', margin: '0 20px 10px' }}>
         Lo que cuesta mandar un pedido además de la guía. Los cartones, las hieleras y los geles <b>se cuentan por pieza</b>:
@@ -97,7 +100,7 @@ export function InsumosEmpaque({ desde, hasta }: { desde: string; hasta: string 
                   {puedeMover && <button className="btn sm" type="button" onClick={() => setMover({ i, tipo: 'entrada' })} data-testid="insumo-llego">Llegó</button>}{' '}
                   {puedeMover && <button className="btn ghost sm" type="button" onClick={() => setMover({ i, tipo: 'salida' })}>Se usó</button>}{' '}
                   {puedeMover && <button className="btn ghost sm" type="button" onClick={() => setMover({ i, tipo: 'conteo' })} data-testid="insumo-conteo">Conteo</button>}{' '}
-                  {esDireccion && <button className="btn ghost sm" type="button" onClick={() => setEdit(i)}>Editar</button>}
+                  {puedeCatalogo && <button className="btn ghost sm" type="button" onClick={() => setEdit(i)}>Editar</button>}
                 </td>
               </tr>
             ))}
@@ -111,7 +114,7 @@ export function InsumosEmpaque({ desde, hasta }: { desde: string; hasta: string 
                   <td data-label="Valor">{ya > 0 ? money(ya) : <span style={{ color: 'var(--ink-3)' }}>sin capturar</span>}</td>
                   <td data-label="">
                     {esDireccion && <button className={ya > 0 ? 'btn ghost sm' : 'btn sm'} type="button" onClick={() => setGasto(i)} data-testid="insumo-gasto-mes">{ya > 0 ? 'Capturar otro' : 'Capturar gasto'}</button>}{' '}
-                    {esDireccion && <button className="btn ghost sm" type="button" onClick={() => setEdit(i)}>Editar</button>}
+                    {puedeCatalogo && <button className="btn ghost sm" type="button" onClick={() => setEdit(i)}>Editar</button>}
                   </td>
                 </tr>
               )
@@ -129,6 +132,7 @@ export function InsumosEmpaque({ desde, hasta }: { desde: string; hasta: string 
 }
 
 function EditarInsumo({ d, onCerrar, onListo }: { d: InsumoDatos; onCerrar: () => void; onListo: (t: string) => void }) {
+  const esDireccion = useRoleOpcional()?.role === 'admin'
   const [v, setV] = useState<InsumoDatos>(d)
   const [error, setError] = useState<string | null>(null)
   const [ocupado, setOcupado] = useState(false)
@@ -146,6 +150,7 @@ function EditarInsumo({ d, onCerrar, onListo }: { d: InsumoDatos; onCerrar: () =
       pie={<><button className="btn" type="button" disabled={ocupado || !(v.nombre ?? '').trim()} onClick={() => void guardar()} data-testid="insumo-guardar">Guardar</button><button className="btn ghost" type="button" onClick={onCerrar}>Cancelar</button></>}>
       <div className="grid" style={{ gap: 10 }}>
         <label>Nombre<input style={input} value={v.nombre ?? ''} maxLength={120} onChange={(e) => setV({ ...v, nombre: e.target.value })} placeholder="p. ej. Cartón 23×17×15" data-testid="insumo-nombre" /></label>
+        {!esDireccion && <div style={{ fontSize: 12.5, color: 'var(--ink-3)' }}>Si va por gasto del mes, Dirección es quien captura cuánto se gastó.</div>}
         <label>¿Cómo se controla?
           <select style={input} value={v.control ?? 'pieza'} onChange={(e) => setV({ ...v, control: e.target.value as InsumoDatos['control'] })} data-testid="insumo-control">
             <option value="pieza">Por pieza (se cuenta: cartones, hieleras, geles)</option>
