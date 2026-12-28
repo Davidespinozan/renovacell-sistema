@@ -34,7 +34,7 @@ Renovacell es una distribuidora de productos médicos y antiedad para doctores (
 
 ## Clientes y cartera
 - La cartera es de quién es cada cliente. Dura 6 meses desde la última atención o compra pagada; al vencer, el cliente vuelve al reparto («Por vencer» / «Plazos de cartera»).
-- La ficha del cliente («Ver su ficha» o «Clientes») muestra datos, teléfonos, domicilios, vendedor, pedidos y cotizaciones.
+- La ficha del cliente («Ver su ficha» o «Clientes») muestra datos, teléfonos, domicilios, vendedor, pedidos y cotizaciones. En «Pagos y facturas» están sus facturas: «Ver PDF» la abre ahí mismo en el visor (y desde ahí se descarga o se abre en otra pestaña) y «XML» baja el archivo; es el mismo visor de Facturación, para que funcione igual en el celular (28 dic). Solo las timbradas o canceladas tienen documento: una que se quedó pendiente o falló muestra una raya.
 - Los doctores deben verificarse (solo cédula profesional, revisión manual) para ver precios y comprar en el portal; «Por verificar» muestra los pendientes.
 - Al levantar un pedido o vender en el punto de venta, al cliente NO se le manda nada (ni "recibimos su pedido" ni "confirmamos el pago"). Su primer mensaje, por WhatsApp y correo, le llega cuando el pedido sale a entrega, con su guía si va por paquetería, y después cuando se entrega. Así lo pidió Toño el 16 dic. Los pedidos que el doctor hace solo en su portal sí reciben su confirmación.
 - El vendedor da de alta prospectos con «Nuevo cliente» y los invita al portal con «Invitar». En «Clientes», el botón «Nuevo cliente» está arriba a la derecha (en Dirección, junto a «Exportar»).

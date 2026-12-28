@@ -1,13 +1,24 @@
 // @vitest-environment jsdom
 // C360-F3 · Ficha Customer 360 de página completa: pestañas según lo que el SERVIDOR manda por rol, edición
 // solo por comandos cliente_* y autoservicio del doctor. El RPC se inyecta (sin Supabase, sin red).
-import { describe, it, expect, afterEach } from 'vitest'
+import { describe, it, expect, afterEach, vi } from 'vitest'
 import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react'
 import { Customer360Page } from './Customer360'
 import { AutoservicioCliente } from './AutoservicioCliente'
 import { PerfilesFiscalesEditor } from './Cliente360Editores'
 import { ClienteC360, type Cliente360 } from '../data/ops/customer360'
 import { ClienteAtencion } from '../data/ops/atencion'
+
+// VER LA FACTURA DESDE LA FICHA (28 dic 2026, David: «en clientes no me permite descargar la factura y dentro de
+// facturación sí»): el PDF se abre en el visor, como en Facturación, y desde ahí se descarga.
+const cfdi = {
+  ver: vi.fn(async (_o?: string, _d?: string) => new Blob(['%PDF'], { type: 'application/pdf' }) as Blob | null),
+  bajar: vi.fn(async (_o?: string, _f?: string, _d?: string) => true),
+}
+vi.mock('../data/ops/cfdiDownload', () => ({
+  obtenerCfdiPdf: (o?: string, d?: string) => cfdi.ver(o, d),
+  downloadCfdi: (o?: string, f?: string, d?: string) => cfdi.bajar(o, f, d),
+}))
 
 afterEach(cleanup)
 
@@ -217,5 +228,44 @@ describe('selector de perfil fiscal en checkout', () => {
     expect(elegidos).toEqual(['f2'])
     expect(screen.queryByTestId('fiscal-archivar')).toBeNull()
     expect(llamadas).toEqual([])
+  })
+})
+
+
+describe('la factura desde la ficha del cliente', () => {
+  const conFactura = () => ficha({
+    facturas: [{ order_id: 'O1', doc_id: 'D1', pedido: 'S770586', tipo: 'ingreso', estado: 'timbrado', uuid: 'U-1', serie: 'REN', folio: '278', total: 9000, fecha: '2026-12-28T19:55:12Z' }],
+  })
+  const abrirDinero = async (datos = conFactura()) => {
+    const { c } = falso(datos)
+    render(<Customer360Page customerId="C1" onBack={() => {}} cliente={c} atencion={atencionMuda} />)
+    await screen.findByText('Dra. Ruiz')
+    fireEvent.click(screen.getByTestId('tab-dinero'))
+  }
+
+  it('«Ver PDF» abre la factura en el visor, con su doc, y desde ahí se descarga', async () => {
+    cfdi.ver.mockClear(); cfdi.bajar.mockClear()
+    const url = vi.fn(() => 'blob:factura')
+    Object.defineProperty(URL, 'createObjectURL', { value: url, configurable: true })
+    Object.defineProperty(URL, 'revokeObjectURL', { value: vi.fn(), configurable: true })
+    await abrirDinero()
+    fireEvent.click(await screen.findByTestId('c360-factura-pdf'))
+    await screen.findByTestId('c360-visor')
+    expect(cfdi.ver.mock.calls[0]).toEqual(['O1', 'D1'])          // la factura de ESE pedido y ESE documento
+    fireEvent.click(screen.getByTestId('c360-visor-bajar'))
+    await waitFor(() => expect(cfdi.bajar).toHaveBeenCalledWith('O1', 'pdf', 'D1'))
+  })
+
+  it('si el servidor no la entrega, lo dice en la pantalla en vez de no hacer nada', async () => {
+    cfdi.ver.mockClear(); cfdi.ver.mockResolvedValueOnce(null)
+    await abrirDinero()
+    fireEvent.click(await screen.findByTestId('c360-factura-pdf'))
+    expect((await screen.findByTestId('c360-factura-error')).textContent).toContain('No se pudo abrir la factura')
+  })
+
+  it('una factura que no se timbró no ofrece documento', async () => {
+    await abrirDinero(ficha({ facturas: [{ order_id: 'O1', doc_id: 'D2', pedido: 'S770586', tipo: 'ingreso', estado: 'fallido', uuid: null, serie: null, folio: null, total: 9000, fecha: '2026-12-28T19:52:21Z' }] }))
+    await screen.findByText('Sin facturas.', { exact: false }).catch(() => null)
+    expect(screen.queryByTestId('c360-factura-pdf')).toBeNull()
   })
 })

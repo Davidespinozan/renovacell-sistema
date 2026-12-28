@@ -7,10 +7,10 @@ import { InvitarCliente } from './InvitarCliente'
 import { DescuentosClienteEditor } from './DescuentosClienteEditor'   // DESCUENTOS (8 dic 2026)
 import { PrecioClienteEditor } from './PrecioClienteEditor'   // PRECIO PÚBLICO (14 dic 2026)
 import React, { useEffect, useMemo, useState } from 'react'
-import { ChevronLeft, Mail, Phone, MapPin, UserCheck, UserX, IdCard, Building2, ShoppingBag, Receipt, FileText, Clock, MessageCircle, ShieldCheck } from 'lucide-react'
+import { ChevronLeft, Mail, Phone, MapPin, UserCheck, UserX, IdCard, Building2, ShoppingBag, Receipt, FileText, Clock, MessageCircle, ShieldCheck, X } from 'lucide-react'
 import { initials, avatarColor, money, fmtDate, fmtDateHora } from '../lib/format'
 import { useCustomer360 } from '../data/hooks/useCustomer360'
-import { downloadCfdi } from '../data/ops/cfdiDownload'
+import { downloadCfdi, obtenerCfdiPdf } from '../data/ops/cfdiDownload'
 import {
   cliente360 as clientePorDefecto, pestanasDe, ETIQUETA_PESTANA, ETIQUETA_EVENTO, telefonoPrincipal, domicilioPredeterminado, perfilFiscalPredeterminado,
   estadoVerificacion, lineaDomicilio, type Cliente360, type ClienteC360, type Pestana, type Factura360,
@@ -479,14 +479,45 @@ const Pagos = ({ d }: { d: Cliente360 }) => (
 )
 // VER LA FACTURA (7 dic 2026, Claudia: «se ven las facturas pero direccionar para poder verlas»): cada factura
 // timbrada o cancelada abre su PDF; también el XML. Las que no se timbraron no tienen documento.
-function AbrirFactura({ f }: { f: Factura360 }) {
+function AbrirFactura({ f, folio }: { f: Factura360; folio?: string | null }) {
   const [bajando, setBajando] = useState<'pdf' | 'xml' | null>(null)
+  // VER LA FACTURA AQUÍ MISMO (28 dic 2026, David: «en clientes no me permite descargar la factura y dentro de
+  // facturación sí»). En Facturación la factura se ABRE en un visor y desde ahí se descarga; aquí solo se disparaba
+  // una descarga de archivo, que en el celular muchas veces no hace nada visible y parece que el botón no sirve.
+  // Ahora es el mismo visor: se ve, se abre en otra pestaña y se descarga, y si el servidor la rechaza se dice por qué.
+  const [pdfUrl, setPdfUrl] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => () => { if (pdfUrl) URL.revokeObjectURL(pdfUrl) }, [pdfUrl])
   if (!f.order_id || !f.uuid || (f.estado !== 'timbrado' && f.estado !== 'cancelado')) return <span className="c360-sin-doc">—</span>
-  const bajar = async (fmt: 'pdf' | 'xml') => { setBajando(fmt); try { await downloadCfdi(f.order_id!, fmt, f.doc_id ?? undefined) } finally { setBajando(null) } }
+  const bajar = async (fmt: 'pdf' | 'xml') => { setBajando(fmt); try { const ok = await downloadCfdi(f.order_id!, fmt, f.doc_id ?? undefined); if (!ok) setError('No se pudo bajar el archivo. Ábrela con «Ver PDF» y descárgala desde ahí.') } finally { setBajando(null) } }
+  const ver = async () => {
+    setBajando('pdf'); setError(null)
+    try {
+      const b = await obtenerCfdiPdf(f.order_id!, f.doc_id ?? undefined)
+      if (b) setPdfUrl(URL.createObjectURL(b)); else setError('No se pudo abrir la factura. Vuelve a intentar en un momento.')
+    } finally { setBajando(null) }
+  }
+  const nombre = [f.serie, f.folio].filter(Boolean).join('-') || folio || 'factura'
   return (
     <span className="c360-factura-docs">
-      <button type="button" className="btn ghost sm" disabled={!!bajando} onClick={() => void bajar('pdf')} data-testid="c360-factura-pdf">{bajando === 'pdf' ? 'Abriendo…' : 'Ver PDF'}</button>
+      <button type="button" className="btn ghost sm" disabled={!!bajando} onClick={() => void ver()} data-testid="c360-factura-pdf">{bajando === 'pdf' ? 'Abriendo…' : 'Ver PDF'}</button>
       <button type="button" className="btn ghost sm" disabled={!!bajando} onClick={() => void bajar('xml')}>{bajando === 'xml' ? '…' : 'XML'}</button>
+      {error && <span className="c360-sin-doc" role="alert" data-testid="c360-factura-error">{error}</span>}
+      {pdfUrl && (
+        <div className="overlay fact-visor-fondo" onClick={(e) => { e.stopPropagation(); setPdfUrl(null) }} data-testid="c360-visor">
+          <div className="modal fact-visor" onClick={(e) => e.stopPropagation()}>
+            <div className="mhead">
+              <div><h3>Factura {nombre}</h3><div className="ms">{f.pedido ? `Pedido ${f.pedido}` : ''}</div></div>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                <a className="btn ghost sm" href={pdfUrl} target="_blank" rel="noreferrer">Abrir en otra pestaña</a>
+                <button className="btn ghost sm" type="button" disabled={!!bajando} onClick={() => void bajar('pdf')} data-testid="c360-visor-bajar">Descargar</button>
+                <button className="mclose" type="button" onClick={() => setPdfUrl(null)} aria-label="Cerrar"><X size={16} /></button>
+              </div>
+            </div>
+            <iframe className="fact-visor-pdf" src={pdfUrl} title={`Factura ${nombre}`} />
+          </div>
+        </div>
+      )}
     </span>
   )
 }
