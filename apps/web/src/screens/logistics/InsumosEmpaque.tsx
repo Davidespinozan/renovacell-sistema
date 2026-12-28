@@ -1,0 +1,239 @@
+// INSUMOS DE EMPAQUE (28 dic 2026, David: «cinta, emplaye rollos, cartones 23x17x15, 24.5x22x22, hieleras, geles
+// refrigerantes 100/200/400 gramos, burbuja rollos: estos son costos de los cuales no se lleva control, deberíamos poder
+// llevar control; los que no se pueden medir unitariamente los podemos manejar como gastos mensuales»).
+// Vive dentro de «Costos de envío» porque es la misma pregunta: cuánto cuesta de verdad mandar un pedido.
+//   · Por pieza (cartones, hieleras, geles): se registra lo que llegó con lo que se pagó, lo que se usa y el conteo físico.
+//     El costo unitario es el promedio de lo comprado, así el consumo se valora a lo que de verdad costó.
+//   · Gasto del mes (cinta, emplaye, burbuja): no se pueden medir por pieza; se captura el gasto y entra a Finanzas.
+// Dirección administra el catálogo y captura los gastos; Almacén registra entradas y conteos (tiene las cajas en la mano).
+import React, { useCallback, useEffect, useState } from 'react'
+import { Plus } from 'lucide-react'
+import { Hoja } from '../../app/Hoja'
+import { money, money2 } from '../../lib/format'
+import { hoyNegocio } from '../../data/periodo'
+import { useRoleOpcional } from '../../auth/RoleContext'
+import { addGasto } from '../../data/store/gastosStore'
+import {
+  listarInsumos, guardarInsumo, movimientoInsumo, resumenInsumos,
+  CATEGORIAS_INSUMO, UNIDADES_INSUMO, ETIQUETA_CATEGORIA, ETIQUETA_CONTROL,
+  type Insumo, type InsumoDatos, type ResumenInsumos,
+} from '../../data/ops/insumos'
+
+const input: React.CSSProperties = { padding: '8px 10px', border: '1px solid var(--line)', borderRadius: 10, fontFamily: 'inherit', fontSize: 13, outline: 'none', background: 'var(--card, #fff)', color: 'inherit', width: '100%' }
+const num = (v: string) => v.replace(/[^\d.]/g, '')
+const lista = (xs: string[]) => (xs.length <= 1 ? xs[0] ?? '' : `${xs.slice(0, -1).join(', ')} y ${xs[xs.length - 1]}`)
+
+export function InsumosEmpaque({ desde, hasta }: { desde: string; hasta: string }) {
+  const rol = useRoleOpcional()?.role
+  const esDireccion = rol === 'admin'
+  const puedeMover = rol === 'admin' || rol === 'warehouse'
+  const [insumos, setInsumos] = useState<Insumo[] | null>(null)
+  const [res, setRes] = useState<ResumenInsumos | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [aviso, setAviso] = useState<string | null>(null)
+  const [edit, setEdit] = useState<InsumoDatos | null>(null)
+  const [mover, setMover] = useState<{ i: Insumo; tipo: 'entrada' | 'salida' | 'conteo' } | null>(null)
+  const [gasto, setGasto] = useState<Insumo | null>(null)
+
+  const cargar = useCallback(async () => {
+    const [l, r] = await Promise.all([listarInsumos(true), resumenInsumos(desde, hasta)])
+    if (l.ok) setInsumos(l.data.filter((i) => i.activo)); else setError(l.error)
+    if (r.ok) setRes(r.data)
+  }, [desde, hasta])
+  useEffect(() => { void cargar() }, [cargar])
+
+  const piezas = (insumos ?? []).filter((i) => i.control === 'pieza')
+  const mensuales = (insumos ?? []).filter((i) => i.control === 'mensual')
+  const sinCaptura = res?.mensual_sin_captura ?? []
+
+  return (
+    <section className="card fin2-sec" style={{ padding: 0 }} data-testid="insumos-empaque">
+      <div className="fin2-sec-head">
+        <h3 className="fin2-tit" style={{ margin: 0 }}>Insumos de empaque</h3>
+        {esDireccion && <button className="btn sm" type="button" style={{ marginLeft: 'auto' }} onClick={() => setEdit({ control: 'pieza', categoria: 'caja', unidad: 'pieza' })} data-testid="insumo-nuevo"><Plus size={14} /> Agregar insumo</button>}
+      </div>
+      <p style={{ fontSize: 12.5, color: 'var(--ink-3)', margin: '0 20px 10px' }}>
+        Lo que cuesta mandar un pedido además de la guía. Los cartones, las hieleras y los geles <b>se cuentan por pieza</b>:
+        se registra lo que llegó con lo que se pagó y el conteo de lo que hay. La cinta, el emplaye y la burbuja no se pueden
+        medir así, por eso van como <b>gasto del mes</b> y entran a Finanzas como Insumos.
+      </p>
+      {aviso && <div className="pc-msg ok" role="status" style={{ margin: '0 20px 10px' }}>{aviso}</div>}
+      {error && <div className="pc-msg" role="alert" style={{ margin: '0 20px 10px' }}>{error}</div>}
+
+      <div className="pd-kpis ce-kpis">
+        <div className="pd-kpi"><span className="pd-kpi-t">Empaque en el periodo</span><b className="pd-kpi-v">{money(res?.total ?? 0)}</b><span className="pd-kpi-p">{money(res?.consumo ?? 0)} de piezas usadas + {money(res?.mensual ?? 0)} de gasto del mes</span></div>
+        <div className="pd-kpi"><span className="pd-kpi-t">Por pedido</span><b className="pd-kpi-v">{res?.por_pedido == null ? '—' : money2(res.por_pedido)}</b><span className="pd-kpi-p">{res?.pedidos ?? 0} pedidos en el periodo</span></div>
+        <div className="pd-kpi"><span className="pd-kpi-t">Lo que hay guardado</span><b className="pd-kpi-v">{money(res?.valor_existencia ?? 0)}</b><span className="pd-kpi-p">valor de las piezas en existencia</span></div>
+        <div className="pd-kpi"><span className="pd-kpi-t">Compras del periodo</span><b className="pd-kpi-v">{money(res?.entradas ?? 0)}</b><span className="pd-kpi-p">lo que se pagó por lo que llegó</span></div>
+      </div>
+
+      {res && res.sin_costo > 0 && (
+        <div className="pc-msg" role="status" style={{ margin: '0 20px 10px' }} data-testid="insumos-sin-costo">
+          {res.sin_costo === 1 ? 'Hay 1 insumo sin costo' : `Hay ${res.sin_costo} insumos sin costo`}: mientras no se registre lo que se pagó por ellos, su consumo vale $0 y el costo de empaque sale corto.
+        </div>
+      )}
+      {sinCaptura.length > 0 && (
+        <div className="pc-msg" role="status" style={{ margin: '0 20px 10px' }} data-testid="insumos-falta-gasto">
+          En el periodo no se ha capturado el gasto de {lista(sinCaptura)}.
+        </div>
+      )}
+      {res && res.bajos.length > 0 && (
+        <div className="pc-msg" role="alert" style={{ margin: '0 20px 10px' }} data-testid="insumos-bajos">
+          Se está acabando: {res.bajos.map((b) => `${b.nombre} (quedan ${b.existencia}, mínimo ${b.minimo})`).join(' · ')}
+        </div>
+      )}
+
+      <div style={{ padding: '0 14px 8px' }}>
+        <table className="tbl-cards">
+          <thead><tr><th>Insumo</th><th>Existencia</th><th>Costo</th><th>Valor</th><th></th></tr></thead>
+          <tbody>
+            {piezas.map((i) => (
+              <tr key={i.id} data-testid="insumo-fila">
+                <td data-label="Insumo">{i.nombre}<div style={{ fontSize: 11.5, color: 'var(--ink-3)' }}>{ETIQUETA_CATEGORIA[i.categoria]} · por pieza{i.nota ? ` · ${i.nota}` : ''}</div></td>
+                <td data-label="Existencia">{i.existencia}{i.bajo ? <div style={{ fontSize: 11.5, color: 'var(--danger)' }}>bajo el mínimo ({i.minimo})</div> : null}</td>
+                <td data-label="Costo">{i.costo_unitario == null ? <span style={{ color: 'var(--ink-3)' }}>falta</span> : money2(i.costo_unitario)}</td>
+                <td data-label="Valor">{money(i.existencia * (i.costo_unitario ?? 0))}</td>
+                <td data-label="">
+                  {puedeMover && <button className="btn sm" type="button" onClick={() => setMover({ i, tipo: 'entrada' })} data-testid="insumo-llego">Llegó</button>}{' '}
+                  {puedeMover && <button className="btn ghost sm" type="button" onClick={() => setMover({ i, tipo: 'salida' })}>Se usó</button>}{' '}
+                  {puedeMover && <button className="btn ghost sm" type="button" onClick={() => setMover({ i, tipo: 'conteo' })} data-testid="insumo-conteo">Conteo</button>}{' '}
+                  {esDireccion && <button className="btn ghost sm" type="button" onClick={() => setEdit(i)}>Editar</button>}
+                </td>
+              </tr>
+            ))}
+            {mensuales.map((i) => {
+              const ya = res?.mensual_detalle?.[i.id] ?? 0
+              return (
+                <tr key={i.id} data-testid="insumo-fila">
+                  <td data-label="Insumo">{i.nombre}<div style={{ fontSize: 11.5, color: 'var(--ink-3)' }}>{ETIQUETA_CATEGORIA[i.categoria]} · gasto del mes{i.nota ? ` · ${i.nota}` : ''}</div></td>
+                  <td data-label="Existencia" style={{ color: 'var(--ink-3)' }}>no se cuenta</td>
+                  <td data-label="Costo" style={{ color: 'var(--ink-3)' }}>—</td>
+                  <td data-label="Valor">{ya > 0 ? money(ya) : <span style={{ color: 'var(--ink-3)' }}>sin capturar</span>}</td>
+                  <td data-label="">
+                    {esDireccion && <button className={ya > 0 ? 'btn ghost sm' : 'btn sm'} type="button" onClick={() => setGasto(i)} data-testid="insumo-gasto-mes">{ya > 0 ? 'Capturar otro' : 'Capturar gasto'}</button>}{' '}
+                    {esDireccion && <button className="btn ghost sm" type="button" onClick={() => setEdit(i)}>Editar</button>}
+                  </td>
+                </tr>
+              )
+            })}
+            {insumos && insumos.length === 0 && <tr><td colSpan={5} style={{ color: 'var(--ink-3)' }}>Todavía no hay insumos dados de alta.</td></tr>}
+          </tbody>
+        </table>
+      </div>
+
+      {edit && <EditarInsumo d={edit} onCerrar={() => setEdit(null)} onListo={(t) => { setEdit(null); setAviso(t); void cargar() }} />}
+      {mover && <Movimiento i={mover.i} tipo={mover.tipo} onCerrar={() => setMover(null)} onListo={(t) => { setMover(null); setAviso(t); void cargar() }} />}
+      {gasto && <GastoDelMes i={gasto} onCerrar={() => setGasto(null)} onListo={(t) => { setGasto(null); setAviso(t); void cargar() }} />}
+    </section>
+  )
+}
+
+function EditarInsumo({ d, onCerrar, onListo }: { d: InsumoDatos; onCerrar: () => void; onListo: (t: string) => void }) {
+  const [v, setV] = useState<InsumoDatos>(d)
+  const [error, setError] = useState<string | null>(null)
+  const [ocupado, setOcupado] = useState(false)
+  const nuevo = !d.id
+  const guardar = async () => {
+    if (ocupado) return
+    setOcupado(true); setError(null)
+    const r = await guardarInsumo({ ...v, nombre: v.nombre?.trim() })
+    setOcupado(false)
+    if (!r.ok) { setError(r.error); return }
+    onListo(nuevo ? `Se agregó ${v.nombre?.trim()}.` : `Se guardó ${v.nombre?.trim()}.`)
+  }
+  return (
+    <Hoja abierta onCerrar={onCerrar} titulo={nuevo ? 'Agregar insumo de empaque' : 'Editar insumo'} testid="insumo-editar"
+      pie={<><button className="btn" type="button" disabled={ocupado || !(v.nombre ?? '').trim()} onClick={() => void guardar()} data-testid="insumo-guardar">Guardar</button><button className="btn ghost" type="button" onClick={onCerrar}>Cancelar</button></>}>
+      <div className="grid" style={{ gap: 10 }}>
+        <label>Nombre<input style={input} value={v.nombre ?? ''} maxLength={120} onChange={(e) => setV({ ...v, nombre: e.target.value })} placeholder="p. ej. Cartón 23×17×15" data-testid="insumo-nombre" /></label>
+        <label>¿Cómo se controla?
+          <select style={input} value={v.control ?? 'pieza'} onChange={(e) => setV({ ...v, control: e.target.value as InsumoDatos['control'] })} data-testid="insumo-control">
+            <option value="pieza">Por pieza (se cuenta: cartones, hieleras, geles)</option>
+            <option value="mensual">Gasto del mes (no se puede medir por pieza: cinta, emplaye, burbuja)</option>
+          </select>
+        </label>
+        <div className="ce-2">
+          <label>Tipo<select style={input} value={v.categoria ?? 'otro'} onChange={(e) => setV({ ...v, categoria: e.target.value as InsumoDatos['categoria'] })}>{CATEGORIAS_INSUMO.map((c) => <option key={c} value={c}>{ETIQUETA_CATEGORIA[c]}</option>)}</select></label>
+          <label>Se mide en<select style={input} value={v.unidad ?? 'pieza'} onChange={(e) => setV({ ...v, unidad: e.target.value as InsumoDatos['unidad'] })}>{UNIDADES_INSUMO.map((u) => <option key={u} value={u}>{u}</option>)}</select></label>
+        </div>
+        {(v.control ?? 'pieza') === 'pieza' && (
+          <div className="ce-2">
+            <label>Costo por pieza <small>opcional</small><input style={input} inputMode="decimal" value={v.costo_unitario == null ? '' : String(v.costo_unitario)} onChange={(e) => setV({ ...v, costo_unitario: e.target.value === '' ? null : Number(num(e.target.value)) })} placeholder="se actualiza solo al registrar lo que llegó" /></label>
+            <label>Avisar cuando queden menos de <small>opcional</small><input style={input} inputMode="numeric" value={v.minimo == null ? '' : String(v.minimo)} onChange={(e) => setV({ ...v, minimo: e.target.value === '' ? null : Number(num(e.target.value)) })} placeholder="p. ej. 50" /></label>
+          </div>
+        )}
+        <label>Nota <small>opcional</small><input style={input} value={v.nota ?? ''} maxLength={200} onChange={(e) => setV({ ...v, nota: e.target.value })} /></label>
+        {!nuevo && <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}><input type="checkbox" checked={v.activo !== false} onChange={(e) => setV({ ...v, activo: e.target.checked })} /> Se sigue usando</label>}
+        {error && <div className="pc-msg" role="alert">{error}</div>}
+      </div>
+    </Hoja>
+  )
+}
+
+const TITULO = { entrada: 'Llegó mercancía', salida: 'Se usaron piezas', conteo: 'Conteo de lo que hay' } as const
+
+function Movimiento({ i, tipo, onCerrar, onListo }: { i: Insumo; tipo: 'entrada' | 'salida' | 'conteo'; onCerrar: () => void; onListo: (t: string) => void }) {
+  const [cantidad, setCantidad] = useState('')
+  const [costo, setCosto] = useState('')
+  const [fecha, setFecha] = useState(hoyNegocio())
+  const [nota, setNota] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [ocupado, setOcupado] = useState(false)
+  const n = Number(cantidad)
+  const valido = cantidad !== '' && Number.isFinite(n) && n >= 0 && (tipo !== 'conteo' ? n > 0 : true)
+  const guardar = async () => {
+    if (ocupado || !valido) return
+    setOcupado(true); setError(null)
+    const r = await movimientoInsumo({ insumo_id: i.id, tipo, cantidad: n, costo_total: costo === '' ? null : Number(costo), fecha, nota: nota.trim() || undefined })
+    setOcupado(false)
+    if (!r.ok) { setError(r.error); return }
+    onListo(`${i.nombre}: quedan ${r.data.existencia}${r.data.costo_unitario != null ? ` · costo ${money2(Number(r.data.costo_unitario))} por pieza` : ''}.`)
+  }
+  return (
+    <Hoja abierta onCerrar={onCerrar} titulo={`${TITULO[tipo]} · ${i.nombre}`} testid="insumo-movimiento"
+      pie={<><button className="btn" type="button" disabled={ocupado || !valido} onClick={() => void guardar()} data-testid="insumo-mov-guardar">Guardar</button><button className="btn ghost" type="button" onClick={onCerrar}>Cancelar</button></>}>
+      <div className="grid" style={{ gap: 10 }}>
+        <div style={{ fontSize: 12.5, color: 'var(--ink-3)' }}>
+          {tipo === 'entrada' ? 'Cuántas piezas llegaron y cuánto se pagó por todas. El costo por pieza se recalcula solo con lo que ya había.'
+            : tipo === 'salida' ? 'Cuántas piezas se usaron. Baja la existencia y suma al costo de empaque del periodo.'
+            : `Cuántas hay de verdad, contadas. Hoy el sistema dice ${i.existencia}; la diferencia queda anotada.`}
+        </div>
+        <label>{tipo === 'conteo' ? 'Cuántas hay' : 'Cuántas piezas'}<input style={input} inputMode="numeric" autoFocus value={cantidad} onChange={(e) => setCantidad(num(e.target.value))} data-testid="insumo-mov-cantidad" /></label>
+        {tipo === 'entrada' && <label>Lo que se pagó por todas <small>opcional, pero sin esto no hay costo</small><input style={input} inputMode="decimal" value={costo} onChange={(e) => setCosto(num(e.target.value))} placeholder="$ total de la compra" data-testid="insumo-mov-costo" /></label>}
+        <label>Fecha<input style={input} type="date" value={fecha} max={hoyNegocio()} onChange={(e) => setFecha(e.target.value)} /></label>
+        <label>Nota <small>opcional</small><input style={input} value={nota} maxLength={300} onChange={(e) => setNota(e.target.value)} placeholder={tipo === 'entrada' ? 'p. ej. factura 1024 de Cartonera' : 'p. ej. conteo de fin de mes'} /></label>
+        <small style={{ color: 'var(--ink-3)' }}>Queda anotado quién lo registró y cuándo. La bitácora no se puede borrar ni editar.</small>
+        {error && <div className="pc-msg" role="alert">{error}</div>}
+      </div>
+    </Hoja>
+  )
+}
+
+function GastoDelMes({ i, onCerrar, onListo }: { i: Insumo; onCerrar: () => void; onListo: (t: string) => void }) {
+  const [monto, setMonto] = useState('')
+  const [fecha, setFecha] = useState(hoyNegocio())
+  const [nota, setNota] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [ocupado, setOcupado] = useState(false)
+  const m = Number(monto)
+  const guardar = async () => {
+    if (ocupado || !(m > 0)) return
+    setOcupado(true); setError(null)
+    const r = await addGasto({ fecha, categoria: 'Insumos', concepto: nota.trim() || `${i.nombre} del mes`, monto: m, insumo_id: i.id })
+    setOcupado(false)
+    if (!r.ok) { setError(r.error); return }
+    onListo(`Se registró ${money(m)} de ${i.nombre}. También sale en Finanzas como gasto de Insumos.`)
+  }
+  return (
+    <Hoja abierta onCerrar={onCerrar} titulo={`Gasto del mes · ${i.nombre}`} testid="insumo-gasto"
+      pie={<><button className="btn" type="button" disabled={ocupado || !(m > 0)} onClick={() => void guardar()} data-testid="insumo-gasto-guardar">Guardar</button><button className="btn ghost" type="button" onClick={onCerrar}>Cancelar</button></>}>
+      <div className="grid" style={{ gap: 10 }}>
+        <div style={{ fontSize: 12.5, color: 'var(--ink-3)' }}>{i.nombre} no se mide por pieza: se captura lo que se gastó. Entra al costo de empaque y a Finanzas como gasto de Insumos ({ETIQUETA_CONTROL[i.control].toLowerCase()}).</div>
+        <label>Cuánto se gastó<input style={input} inputMode="decimal" autoFocus value={monto} onChange={(e) => setMonto(num(e.target.value))} placeholder="$" data-testid="insumo-gasto-monto" /></label>
+        <label>Fecha<input style={input} type="date" value={fecha} max={hoyNegocio()} onChange={(e) => setFecha(e.target.value)} /></label>
+        <label>Concepto <small>opcional</small><input style={input} value={nota} maxLength={120} onChange={(e) => setNota(e.target.value)} placeholder={`${i.nombre} del mes`} /></label>
+        {error && <div className="pc-msg" role="alert">{error}</div>}
+      </div>
+    </Hoja>
+  )
+}

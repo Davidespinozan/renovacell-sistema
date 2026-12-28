@@ -34,6 +34,8 @@ export interface Gasto {
   persona?: string | null
   gasto_envio_id?: string | null
   tipo_envio?: string | null
+  // INSUMOS DE EMPAQUE (28 dic 2026): gasto mensual de un insumo que no se mide por pieza (cinta, emplaye, burbuja).
+  insumo_id?: string | null
 }
 
 // Seed de muestra SOLO para modo mock (sin backend). Con backend arranca vacío
@@ -64,13 +66,13 @@ let seq = 100
 // W4: un gasto mueve el estado de resultados. Solo cuenta si el servidor lo guardó.
 export type GastoRegistrado = { ok: true; gasto: Gasto } | { ok: false; error: string; ambiguous: boolean }
 
-export async function addGasto(input: { fecha: string; categoria: GastoCategoria; concepto: string; monto: number; iva?: number | null; pagado_con?: Gasto['pagado_con']; cuenta_id?: string | null; proveedor_id?: string | null; factura?: string | null }): Promise<GastoRegistrado> {
+export async function addGasto(input: { fecha: string; categoria: GastoCategoria; concepto: string; monto: number; iva?: number | null; pagado_con?: Gasto['pagado_con']; cuenta_id?: string | null; proveedor_id?: string | null; factura?: string | null; insumo_id?: string | null }): Promise<GastoRegistrado> {
   seq += 1
   const g: Gasto = { id: hasSupabase ? (globalThis.crypto?.randomUUID?.() ?? `g-${seq}`) : `g-${seq}`, ...input, created_at: new Date().toISOString() }
   if (hasSupabase) {
     const r = await confirmar(`registrar el gasto "${input.concepto}"`,
       supabase.from('expenses').insert({ id: g.id, fecha: input.fecha, categoria: input.categoria, concepto: input.concepto, monto: input.monto, created_by: currentUserId(),
-        iva: input.iva ?? null, pagado_con: input.pagado_con ?? null, cuenta_id: input.cuenta_id ?? null, proveedor_id: input.proveedor_id ?? null, factura: input.factura?.trim() || null } as never))
+        iva: input.iva ?? null, pagado_con: input.pagado_con ?? null, cuenta_id: input.cuenta_id ?? null, proveedor_id: input.proveedor_id ?? null, factura: input.factura?.trim() || null, insumo_id: input.insumo_id ?? null } as never))
     if (!r.ok) return r
   }
   live.setLocal([g, ...live.current()].sort((a, b) => (a.fecha < b.fecha ? 1 : -1)))

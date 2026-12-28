@@ -10,6 +10,7 @@ import { money, money2, fmtDate } from '../../lib/format'
 import { useRoleOpcional } from '../../auth/RoleContext'
 import { esteMes, mesPasado, hoyNegocio } from '../../data/periodo'
 import { DeQuienEs, usePersonasDeGasto } from '../../app/DeQuienEs'
+import { InsumosEmpaque } from './InsumosEmpaque'
 import { costosEnvio, REPETIDO, TIPOS_GASTO, PAGOS, nombreTipo, nombrePago, type ResumenEnvios, type GastoEnvio, type GuiaCosto, type TipoGasto } from '../../data/ops/costosEnvio'
 
 // GASTOS SOLO DIRECCIÓN (28 dic 2026, David): se fue el modo chofer; ya no hay quien capture lo suyo desde la ruta.
@@ -174,6 +175,8 @@ export function CostosEnvio() {
           </tbody>
         </table>
       </div>
+      {/* INSUMOS DE EMPAQUE (28 dic 2026): el otro costo de mandar un pedido, el que no viene en la guía. */}
+      <InsumosEmpaque desde={per.desde!} hasta={per.hasta!} />
       {esDireccion && <RegistrarGasto abierto={registrando} onCerrar={() => setRegistrando(false)} onListo={(t) => { setRegistrando(false); setAviso(t); void cargar() }} />}
     </div>
   )

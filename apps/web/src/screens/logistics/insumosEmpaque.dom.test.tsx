@@ -1,0 +1,123 @@
+// @vitest-environment jsdom
+// INSUMOS DE EMPAQUE (28 dic 2026, David): lo que cuesta mandar un pedido además de la guía. Se prueba que cada rol vea
+// lo suyo, que lo que va por pieza se cuente y lo que no se pueda medir vaya como gasto del mes, y que la pantalla diga
+// cuándo el costo sale corto (insumos sin costo, gasto del mes sin capturar, existencia bajo el mínimo).
+import React from 'react'
+import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react'
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
+import fs from 'node:fs'
+import path from 'node:path'
+
+const rol = { v: 'admin' as string }
+vi.mock('../../auth/RoleContext', () => ({ useRoleOpcional: () => ({ role: rol.v }) }))
+
+const h = {
+  movimiento: vi.fn(async () => ({ ok: true as const, data: { insumo: 'Cartón 23×17×15', existencia: 540, costo_unitario: 8.33 } })),
+  guardar: vi.fn(async () => ({ ok: true as const, data: { id: 'x' } })),
+  gasto: vi.fn(async () => ({ ok: true as const, gasto: {} as never })),
+}
+const INSUMOS = [
+  { id: 'c1', nombre: 'Cartón 23×17×15', categoria: 'caja', unidad: 'pieza', control: 'pieza', costo_unitario: 8.33, existencia: 540, minimo: 50, nota: null, activo: true, orden: 10, bajo: false },
+  { id: 'g1', nombre: 'Gel refrigerante 400 gramos', categoria: 'gel', unidad: 'pieza', control: 'pieza', costo_unitario: null, existencia: 12, minimo: 20, nota: null, activo: true, orden: 32, bajo: true },
+  { id: 'm1', nombre: 'Cinta', categoria: 'proteccion', unidad: 'rollo', control: 'mensual', costo_unitario: null, existencia: 0, minimo: null, nota: null, activo: true, orden: 1, bajo: false },
+  { id: 'm2', nombre: 'Emplaye', categoria: 'proteccion', unidad: 'rollo', control: 'mensual', costo_unitario: null, existencia: 0, minimo: null, nota: null, activo: true, orden: 2, bajo: false },
+]
+const RESUMEN = {
+  consumo: 500, entradas: 5000, mensual: 1200, total: 1700, pedidos: 440, por_pedido: 3.86,
+  valor_existencia: 4499.98, bajos: [{ nombre: 'Gel refrigerante 400 gramos', existencia: 12, minimo: 20 }],
+  sin_costo: 1, mensual_sin_captura: ['Emplaye'], mensual_detalle: { m1: 1200 },
+}
+vi.mock('../../data/ops/insumos', async (orig) => ({
+  ...(await orig<typeof import('../../data/ops/insumos')>()),
+  listarInsumos: async () => ({ ok: true, data: INSUMOS }),
+  resumenInsumos: async () => ({ ok: true, data: RESUMEN }),
+  movimientoInsumo: (...a: unknown[]) => h.movimiento(...(a as [])),
+  guardarInsumo: (...a: unknown[]) => h.guardar(...(a as [])),
+}))
+vi.mock('../../data/store/gastosStore', () => ({ addGasto: (...a: unknown[]) => h.gasto(...(a as [])) }))
+
+import { InsumosEmpaque } from './InsumosEmpaque'
+
+const pintar = () => render(<InsumosEmpaque desde="2026-12-01" hasta="2026-12-31" />)
+beforeEach(() => { h.movimiento.mockClear(); h.guardar.mockClear(); h.gasto.mockClear() })
+afterEach(cleanup)
+
+describe('insumos de empaque', () => {
+  it('Dirección ve el costo del periodo, lo que cuesta por pedido y cada insumo', async () => {
+    rol.v = 'admin'
+    pintar()
+    expect(await screen.findByTestId('insumo-nuevo')).toBeTruthy()
+    const t = (await screen.findByTestId('insumos-empaque')).textContent ?? ''
+    expect(t).toContain('$1,700')        // 500 de piezas + 1,200 de gasto del mes
+    expect(t).toContain('$3.86')         // por pedido
+    expect(t).toContain('Cartón 23×17×15')
+    expect(t).toContain('Cinta')
+    expect(screen.getAllByTestId('insumo-fila')).toHaveLength(4)
+  })
+
+  it('dice cuándo el costo sale corto: sin costo, gasto del mes sin capturar y existencia baja', async () => {
+    rol.v = 'admin'
+    pintar()
+    expect((await screen.findByTestId('insumos-sin-costo')).textContent).toContain('1 insumo sin costo')
+    expect((await screen.findByTestId('insumos-falta-gasto')).textContent).toContain('Emplaye')
+    expect((await screen.findByTestId('insumos-bajos')).textContent).toContain('Gel refrigerante 400 gramos')
+  })
+
+  it('lo que llegó se registra con lo que se pagó (ahí sale el costo por pieza)', async () => {
+    rol.v = 'admin'
+    pintar()
+    fireEvent.click((await screen.findAllByTestId('insumo-llego'))[0])
+    fireEvent.change(screen.getByTestId('insumo-mov-cantidad'), { target: { value: '500' } })
+    fireEvent.change(screen.getByTestId('insumo-mov-costo'), { target: { value: '4000' } })
+    fireEvent.click(screen.getByTestId('insumo-mov-guardar'))
+    await waitFor(() => expect(h.movimiento).toHaveBeenCalled())
+    expect(h.movimiento.mock.calls[0][0]).toMatchObject({ insumo_id: 'c1', tipo: 'entrada', cantidad: 500, costo_total: 4000 })
+    expect((await screen.findAllByRole('status')).map((n) => n.textContent).join(' ')).toContain('quedan 540')
+  })
+
+  it('el conteo dice lo que el sistema cree que hay, para cuadrarlo', async () => {
+    rol.v = 'warehouse'
+    pintar()
+    fireEvent.click((await screen.findAllByTestId('insumo-conteo'))[0])
+    expect(screen.getByTestId('insumo-movimiento').textContent).toContain('el sistema dice 540')
+    fireEvent.change(screen.getByTestId('insumo-mov-cantidad'), { target: { value: '538' } })
+    fireEvent.click(screen.getByTestId('insumo-mov-guardar'))
+    await waitFor(() => expect(h.movimiento).toHaveBeenCalled())
+    expect(h.movimiento.mock.calls[0][0]).toMatchObject({ tipo: 'conteo', cantidad: 538 })
+  })
+
+  it('la cinta y el emplaye no se cuentan: va su gasto del mes, y entra a Finanzas como Insumos', async () => {
+    rol.v = 'admin'
+    pintar()
+    const filas = await screen.findAllByTestId('insumo-fila')
+    expect(filas[2].textContent).toContain('no se cuenta')
+    expect(filas[2].textContent).toContain('$1,200')          // la cinta ya capturada este mes
+    expect(filas[3].textContent).toContain('sin capturar')     // el emplaye no
+    fireEvent.click(screen.getAllByTestId('insumo-gasto-mes')[1])
+    fireEvent.change(screen.getByTestId('insumo-gasto-monto'), { target: { value: '900' } })
+    fireEvent.click(screen.getByTestId('insumo-gasto-guardar'))
+    await waitFor(() => expect(h.gasto).toHaveBeenCalled())
+    expect(h.gasto.mock.calls[0][0]).toMatchObject({ categoria: 'Insumos', monto: 900, insumo_id: 'm2' })
+  })
+
+  it('Almacén cuenta y registra lo que llegó, pero no toca el catálogo ni los gastos', async () => {
+    rol.v = 'warehouse'
+    pintar()
+    expect((await screen.findAllByTestId('insumo-llego')).length).toBe(2)
+    expect(screen.queryByTestId('insumo-nuevo')).toBeNull()
+    expect(screen.queryByTestId('insumo-gasto-mes')).toBeNull()
+  })
+
+  it('el servidor manda: catálogo solo Dirección, movimientos Dirección o Almacén, y la bitácora no se edita', () => {
+    const mig = fs.readFileSync(path.join(__dirname, '../../../../../supabase/migrations/20270415900000_insumos_empaque.sql'), 'utf8')
+    expect(mig).toContain("public.auth_role() <> 'admin'")                              // insumo_guardar
+    expect(mig).toContain("v_rol not in ('admin', 'warehouse')")                        // insumo_movimiento
+    expect(mig).toContain('insumo_movimientos_append_only')
+    expect(mig).toContain('INSUMO_MENSUAL')                                             // la cinta no se cuenta por pieza
+    expect(mig).toContain('NO_ALCANZA')
+    // los 9 que dictó David
+    for (const n of ['Cinta', 'Emplaye', 'Burbuja', 'Cartón 23×17×15', 'Cartón 24.5×22×22', 'Hielera', 'Gel refrigerante 100 gramos', 'Gel refrigerante 200 gramos', 'Gel refrigerante 400 gramos']) {
+      expect(mig).toContain(`'${n}'`)
+    }
+  })
+})
