@@ -47,6 +47,9 @@ import { useCorteEntrega } from '../../data/hooks/useCorteEntrega'
 import { sinServiciosExcluidos } from '../../../../../supabase/functions/_shared/cotizarEnvio'   // PAQ-SIMPLE · la MISMA lista de servicios prohibidos que el servidor
 import { ocultoEnAlmacen, useNotasAbiertas } from '../../data/ops/notasPedido'
 import { leerGuiaPdf, nombreEnGuia, type GuiaLeida } from '../../lib/leerGuiaPdf'   // 4 dic · subir la guía en PDF y que la detecte
+import { SucursalDhlPicker, AvisosRecibe } from '../../app/SucursalDhl'   // QUIÉN RECIBE Y OCURRE (28 dic 2026)
+import { buscarSucursalesDhl, type SucursalDhl } from '../../data/shipping/provider'
+import { revisarQuienRecibe, conSucursal } from '../../../../../supabase/functions/_shared/quienRecibe'
 import { imprimirPdf } from '../../lib/imprimirPdf'   // 7 dic · al subirla sale para imprimir
 // En diferido a propósito: ese archivo importa de aquí (la ventana de la guía), y así no quedan dos módulos
 // importándose en círculo.
@@ -417,10 +420,37 @@ export function AsignarModal({ order, onClose, paquete = 0, guiaCliente = false,
   const faltaEntrega = useMemo(() => faltantesEntrega(destino), [destino])
   const sugerenciaCp = useMemo(() => (faltaEntrega.cp ? cpSugerido(destino) : null), [destino, faltaEntrega.cp])
   const [entrega, setEntrega] = useState({ cp: '', phone: '' })
-  const receiver = useMemo(() => receptorParaGuia(destino, entrega), [destino, entrega])
+  const receiverBase = useMemo(() => receptorParaGuia(destino, entrega), [destino, entrega])
   // 16 dic 2026 (Toño) · cuando recibe otra persona, la guía va a SU nombre, no al del cliente: se avisa en grande.
-  const nombreCliente = ((order.shipping_meta ?? {}) as { customer?: { name?: string } | null }).customer?.name?.trim() ?? ''
-  const recibeOtro = !!receiver.name && !!nombreCliente && !nombreEnGuia(receiver.name, nombreCliente)
+  const clienteMeta = ((order.shipping_meta ?? {}) as { customer?: { name?: string; phone?: string | null } | null }).customer
+  const nombreCliente = clienteMeta?.name?.trim() ?? ''
+  // QUIÉN RECIBE Y OCURRE (28 dic 2026, Alberto: «que el sistema sea inteligente y revise bien…»). La revisión de siempre
+  // (_shared/quienRecibe): una o dos personas («A y/o B»), el nombre escrito en las referencias, el teléfono del cliente
+  // puesto por error a otra persona y el Ocurre. Un Ocurre DHL no se puede hacer sin una sucursal que DHL confirme.
+  const [sucursalGuia, setSucursalGuia] = useState<SucursalDhl | null>(null)
+  const [confirmandoSuc, setConfirmandoSuc] = useState(false)
+  const dirBase = receiverBase.address as typeof receiverBase.address & { contact?: string | null; refs?: string | null; colonia?: string | null }
+  const rev = useMemo(() => revisarQuienRecibe({
+    contacto: dirBase.contact ?? null, telefono: dirBase.phone ?? null, refs: dirBase.refs ?? null, line1: dirBase.line1, colonia: dirBase.colonia ?? null,
+    cliente: nombreCliente, telCliente: clienteMeta?.phone ?? null, paqueteria: proveedor, sucursal: proveedor === 'dhl' ? sucursalGuia : null,
+  }), [dirBase, nombreCliente, clienteMeta?.phone, proveedor, sucursalGuia])
+  const ocurreDhl = rev.ocurre.es && proveedor === 'dhl' && !esTerminal(receiverBase.address)
+  const bloqueaRecibe = rev.avisos.some((a) => a.nivel === 'bloquea')
+  // La sucursal que Ventas eligió al vender trae su ID: se confirma con DHL en cuanto se abre la ventana.
+  useEffect(() => {
+    const id = rev.ocurre.sucursalId
+    if (!ocurreDhl || !id || sucursalGuia) return
+    let vivo = true
+    setConfirmandoSuc(true)
+    void buscarSucursalesDhl({ id }).then((l) => { if (vivo) setSucursalGuia(l.find((x) => x.id === id) ?? null) }).catch(() => {}).finally(() => { if (vivo) setConfirmandoSuc(false) })
+    return () => { vivo = false }
+  }, [ocurreDhl, rev.ocurre.sucursalId])   // eslint-disable-line react-hooks/exhaustive-deps
+  // El destinatario que de verdad va en la guía: el nombre revisado y, en Ocurre DHL, la dirección de la sucursal.
+  const receiver = useMemo(() => {
+    const r = { ...receiverBase, name: rev.nombreGuia || receiverBase.name }
+    return ocurreDhl && sucursalGuia ? { ...r, address: conSucursal(r.address, sucursalGuia) } : r
+  }, [receiverBase, rev.nombreGuia, ocurreDhl, sucursalGuia])
+  const recibeOtro = rev.recibeOtro && rev.personas.length < 2
   const shipperInfo = useMemo(() => shipperFromCompany(currentCompany()), [])
   // Paquete FÍSICO final: se captura en empaque. SIN defaults silenciosos (vacío
   // hasta que el operador lo mida). pieces por defecto 1 (bulto único).
@@ -474,7 +504,7 @@ export function AsignarModal({ order, onClose, paquete = 0, guiaCliente = false,
 
   const cotizar = async () => {
     setError(null)
-    if (missing.length) return
+    if (missing.length || bloqueaRecibe) return
     setBusy('quote'); setRates(null); setRateId('')
     try {
       if (manual) return
@@ -488,12 +518,13 @@ export function AsignarModal({ order, onClose, paquete = 0, guiaCliente = false,
   const generarGuia = async () => {
     const rate = rates?.find((r) => r.id === rateId)
     if (!rate || busy || manual) return
-    if (missing.length) return
+    if (missing.length || bloqueaRecibe) return
     setBusy('label'); setError(null)
     try {
       const { label } = await createShipmentReal({
         order_id: order.id, orderRef, idempotencyKey: paquete > 0 ? `${order.id}:p${paquete}:${rate.id}` : `${order.id}:${rate.id}`,
         shipper: shipperInfo.config, receiver, pkg, rate, provider: proveedor as ProveedorPaqueteria, ...(paquete > 0 ? { paquete } : {}),
+        ...(ocurreDhl && sucursalGuia ? { sucursal_dhl: sucursalGuia.id } : {}),
       })
       // DHL persiste el shipment server-side (idempotente). Solo el mock inserta en cliente.
       if (label.provider === 'mock' || !label.provider) {
@@ -526,7 +557,7 @@ export function AsignarModal({ order, onClose, paquete = 0, guiaCliente = false,
 
   // PAQ-SIMPLE · Estafeta MANUAL: se registra la guía hecha en el portal de Estafeta y sigue el flujo normal (En camino).
   const guardarGuiaEstafeta = async () => {
-    if (busy) return
+    if (busy || bloqueaRecibe) return
     if (!manual && !fuera) return
     const g = manual ? validarGuiaManual(manual, guiaManual.guia) : validarGuiaFuera(fuera!, guiaManual.guia)
     if (!g.ok) { setError(g.error); return }
@@ -730,6 +761,16 @@ export function AsignarModal({ order, onClose, paquete = 0, guiaCliente = false,
                       <b>Origen:</b> {shipperInfo.config.city || '—'}{shipperInfo.config.cp ? ` (C.P. ${shipperInfo.config.cp})` : ''}.
                     </span>
                   </div>
+                  {/* QUIÉN RECIBE Y OCURRE · mismo dibujo por nivel (Similitud); la sucursal en su propia caja (Región común) */}
+                  {!esTerminal(receiverBase.address) && <AvisosRecibe avisos={rev.avisos.filter((a) => !(a.clave === 'otra_persona' && recibeOtro))} testId="guia-recibe" />}
+                  {ocurreDhl && (
+                    <div style={{ marginBottom: 14, padding: 12, border: '1px solid var(--line)', borderRadius: 14 }} data-testid="guia-ocurre">
+                      <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 8 }}>Sucursal DHL donde lo recogen (Ocurre)</div>
+                      {confirmandoSuc
+                        ? <div className="ms" data-testid="guia-ocurre-confirmando">Confirmando con DHL la sucursal {rev.ocurre.sucursalId}…</div>
+                        : <SucursalDhlPicker cp={receiverBase.address.cp} city={receiverBase.address.city} state={receiverBase.address.state} value={sucursalGuia} onChange={(x) => { setSucursalGuia(x); setRates(null); setRateId('') }} testId="guia-suc" />}
+                    </div>
+                  )}
 
                   {(proveedor === 'dhl' || (proveedor === 'estafeta' && estafetaApi)) && (
                     <div style={{ marginBottom: 12 }}>
@@ -752,7 +793,7 @@ export function AsignarModal({ order, onClose, paquete = 0, guiaCliente = false,
                         const cpPedido = receiver.address.cp
                         const otroCp = !!l.cpDestino && !!cpPedido && l.cpDestino !== cpPedido
                         const otraPaq = manual === 'estafeta' && l.paqueteria !== 'Estafeta'
-                        const otroNombre = !!l.texto && !!receiver.name && !esTerminal(receiver.address) && !nombreEnGuia(l.texto, receiver.name)
+                        const otroNombre = !!l.texto && !!receiver.name && !esTerminal(receiver.address) && !nombreEnGuia(l.texto, receiver.name) && !rev.personas.some((x) => nombreEnGuia(l.texto!, x))
                         return (
                           <div className="sysnote" style={{ alignItems: 'flex-start', background: otroCp || otraPaq || otroNombre ? 'var(--warn-bg, #fff7ed)' : 'var(--ok-bg)' }} data-testid="guia-detectada">
                             <Icon name={otroCp || otraPaq || otroNombre ? 'bell' : 'check'} />
@@ -783,7 +824,7 @@ export function AsignarModal({ order, onClose, paquete = 0, guiaCliente = false,
                       {error && <div style={{ fontSize: 12.5, color: 'var(--danger)' }} data-testid="estafeta-error">{error}</div>}
                       <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
                         <button className="btn ghost" type="button" onClick={onClose}>Cancelar</button>
-                        <button className="btn" type="button" onClick={() => void guardarGuiaEstafeta()} disabled={busy === 'label' || !guiaManual.guia.trim()} data-testid="estafeta-guardar">
+                        <button className="btn" type="button" onClick={() => void guardarGuiaEstafeta()} disabled={busy === 'label' || !guiaManual.guia.trim() || bloqueaRecibe} title={bloqueaRecibe ? 'Falta confirmar la sucursal DHL del Ocurre' : undefined} data-testid="estafeta-guardar">
                           {busy === 'label' ? 'Guardando…' : <><Icon name="check" /> {antesDeEmpacar ? 'Guardar guía' : 'Guardar guía y enviar'}</>}
                         </button>
                       </div>
@@ -863,7 +904,7 @@ export function AsignarModal({ order, onClose, paquete = 0, guiaCliente = false,
                   {error && <div style={{ fontSize: 12.5, color: 'var(--dang, #dc2626)', marginTop: 10 }}>{error}</div>}
 
                   {!rates ? (
-                    <button className="btn" type="button" style={{ width: '100%', marginTop: 16 }} onClick={cotizar} disabled={busy === 'quote' || missing.length > 0} title={missing.length ? 'Completa los datos faltantes' : undefined}>
+                    <button className="btn" type="button" style={{ width: '100%', marginTop: 16 }} onClick={cotizar} disabled={busy === 'quote' || missing.length > 0 || bloqueaRecibe} title={missing.length ? 'Completa los datos faltantes' : bloqueaRecibe ? 'Falta confirmar la sucursal DHL del Ocurre' : undefined} data-testid="guia-cotizar">
                       {busy === 'quote' ? 'Cotizando…' : <><Icon name="truck" /> {estafetaPorApi ? 'Ver servicios de Estafeta' : 'Cotizar envío'}</>}
                     </button>
                   ) : (
@@ -884,7 +925,7 @@ export function AsignarModal({ order, onClose, paquete = 0, guiaCliente = false,
                       </div>
                       <div style={{ display: 'flex', gap: 10, marginTop: 16, justifyContent: 'flex-end' }}>
                         <button className="btn ghost" type="button" onClick={() => setRates(null)}>Recotizar</button>
-                        <button className="btn" type="button" onClick={generarGuia} disabled={busy === 'label' || !rateId} style={busy === 'label' ? { opacity: .6 } : undefined}>
+                        <button className="btn" type="button" onClick={generarGuia} disabled={busy === 'label' || !rateId || bloqueaRecibe} style={busy === 'label' ? { opacity: .6 } : undefined}>
                           {busy === 'label' ? 'Generando guía…' : <><Icon name="check" /> Generar guía</>}
                         </button>
                       </div>

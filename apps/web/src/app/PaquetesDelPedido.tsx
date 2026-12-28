@@ -13,6 +13,9 @@ import { entregaDelPedido, NOMBRE_PAQUETERIA } from '../data/ops/entrega'
 import { envioDePaquete, extrasDe, lugarDe, nombrePaqueteriaExtra, subirGuiaCliente, urlGuiaCliente, type EnvioExtra } from '../data/ops/enviosExtra'
 import { formatAddress, orderAddress } from '../data/ops/shippingAddress'
 import { capitalizarNombre } from '../lib/nombres'
+import { SucursalDhlPicker } from './SucursalDhl'   // OCURRE DHL (28 dic 2026)
+import type { SucursalDhl } from '../data/shipping/provider'
+import { detectarOcurre, marcaSucursal } from '../../../../supabase/functions/_shared/quienRecibe'
 import { cantidadVista } from '../lib/cajas'
 import { useShipments } from '../data/hooks/useShipments'
 import type { Shipment } from '../data/types'
@@ -131,8 +134,16 @@ export function ModalCambiarPaquete({ o, p, total, cambiar = cambiarPaquete, onC
   const [motivo, setMotivo] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
-  const ocurre = dir.refs.startsWith(OCURRE)
-  const marcarOcurre = () => { setConDomicilio(true); setDir((d) => ({ ...d, refs: d.refs.startsWith(OCURRE) ? d.refs : [OCURRE, d.refs.trim()].filter(Boolean).join(' · ') })) }
+  // OCURRE DHL (28 dic 2026, Alberto) · antes la casilla solo escribía «OCURRE DHL · recoge en sucursal» y la dirección de
+  // la sucursal se tecleaba. Ahora la sucursal se elige de la lista REAL de DHL y llena la dirección sola con su ID.
+  const ocurre = detectarOcurre(dir).es || dir.refs.startsWith(OCURRE)
+  const [buscaSuc, setBuscaSuc] = useState(false)
+  const [sucursal, setSucursal] = useState<SucursalDhl | null>(null)
+  const marcarOcurre = () => { setConDomicilio(true); setBuscaSuc(true) }
+  const elegirSucursal = (s: SucursalDhl | null) => {
+    setSucursal(s)
+    if (s) setDir((d) => ({ ...d, line1: s.line1, colonia: s.colonia ?? '', cp: s.cp, city: s.city, state: s.state, refs: marcaSucursal(s) }))
+  }
   const cambioDir = conDomicilio && Object.keys(base).some((k) => (dir[k] ?? '').trim() !== (base[k as keyof typeof base] ?? '').trim())
   const cambio = recibeFinal !== (p.recibeGuardado || p.nombre) || telFinal !== (p.tel ?? '').trim() || cambioDir
   const dirOk = !cambioDir || (dir.line1.trim().length >= 3 && /^\d{5}$/.test(dir.cp.trim()))
@@ -167,9 +178,15 @@ export function ModalCambiarPaquete({ o, p, total, cambiar = cambiarPaquete, onC
             <button type="button" style={chip(ocurre)} onClick={marcarOcurre} data-testid="cp-ocurre">Es Ocurre DHL (lo recoge en sucursal)</button>
             <button type="button" style={chip(conDomicilio)} onClick={() => setConDomicilio((v) => !v)} data-testid="cp-domicilio">Cambiar el domicilio</button>
           </div>
+          {buscaSuc && (
+            <div style={{ marginTop: 10 }} data-testid="cp-ocurre-suc">
+              <div className="ms" style={{ marginBottom: 8 }}>Elige la <b>sucursal DHL</b> donde lo van a recoger. La dirección se llena sola; quien recoge lleva su identificación.</div>
+              <SucursalDhlPicker cp={p.address?.cp ?? dir.cp} city={p.address?.city ?? dir.city} state={p.address?.state ?? dir.state} value={sucursal} onChange={elegirSucursal} testId="cp-suc" />
+            </div>
+          )}
           {conDomicilio && (
             <div data-testid="cp-dir">
-              {ocurre && <div className="ms" style={{ marginTop: 8 }}>Pon la dirección de la <b>sucursal DHL</b> donde lo va a recoger. Quien recibe debe llevar identificación.</div>}
+              {ocurre && !sucursal && !buscaSuc && <div className="ms" style={{ marginTop: 8 }}>Pon la dirección de la <b>sucursal DHL</b> donde lo va a recoger. Quien recibe debe llevar identificación.</div>}
               {CAMPOS.map(([k, l, ph]) => (
                 <React.Fragment key={k}>
                   <label className="mod-lbl" htmlFor={`cp-${k}`}>{l}</label>

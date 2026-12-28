@@ -131,7 +131,7 @@ describe('Edge shipping · guardas D1 en el fuente', () => {
     expect(codigo).toMatch(/const referencia = referenciaIntento\(attemptId\)/)
     expect(codigo).toMatch(/\.insert\(\{ id: attemptId, order_id: orderId, paquete, provider: 'dhl'[^\n]*request: \{ shipper, receiver, pkg, productCode, orderRef \}/)
     expect(codigo).toMatch(/'Message-Reference': msgRef, 'Message-Reference-Date'/)
-    expect(codigo).toMatch(/buildShipmentRequest\(shipper, receiver, pkg, account, productCode, orderRef, referencia\)/)
+    expect(codigo).toMatch(/buildShipmentRequest\(shipper, receiver, pkg, account, productCode, orderRef, referencia[,)]/)   // 28 dic · + opciones del Ocurre al final
   })
   it('timeouts explícitos en cotización y guía de DHL (antes: fetch sin límite)', () => {
     expect(codigo).toMatch(/fetchConTimeout\(fetch, `\$\{base\}\/shipments`, [^\n]*TIMEOUT_GUIA_MS\)/)
