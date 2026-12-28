@@ -205,7 +205,7 @@ export function VentasDetalle({ fuente, soloLectura = false }: { fuente?: { orde
   const cobrado = vivos.reduce((t, o) => t + (byOrder[o.id] ? Math.max(0, byOrder[o.id].cobrado_neto) : o.payment_status === 'paid' ? (o.total ?? 0) : 0), 0)
   const conSaldo = vivos.filter((o) => (byOrder[o.id] ? byOrder[o.id].saldo : o.payment_status === 'paid' ? 0 : (o.total ?? 0)) > 0.0001)
   const porCobrar = conSaldo.reduce((t, o) => t + (byOrder[o.id] ? byOrder[o.id].saldo : (o.total ?? 0)), 0)
-  const filtrosPuestos = [channel !== 'todos', pay !== 'todos', entrega !== 'todos', vendedor !== 'todos', etapa !== 'todos', periodo === 'otro' && !!(from || to)].filter(Boolean).length
+  const filtrosPuestos = [channel !== 'todos', pay !== 'todos', entrega !== 'todos', vendedor !== 'todos', etapa !== 'todos'].filter(Boolean).length
 
   if (cargandoPedidos && orders.length === 0) {
     return (<div className="grid" style={{ gap: 16 }}><CargandoKpis n={5} /><Cargando filas={6} /></div>)
@@ -222,13 +222,17 @@ export function VentasDetalle({ fuente, soloLectura = false }: { fuente?: { orde
         {([['hoy', 'Hoy'], ['ayer', 'Ayer'], ['semana', 'Esta semana'], ['mes', 'Este mes'], ['todo', 'Todo']] as Array<[PeriodoRapido, string]>).map(([k, t]) => (
           <button key={k} type="button" className={'fchip' + (periodo === k ? ' on' : '')} aria-pressed={periodo === k} onClick={() => elegirPeriodo(k)} data-testid={`vd-periodo-${k}`}>{t}</button>
         ))}
-        {periodo === 'otro' && <span className="vd-periodo-otro">Otras fechas</span>}
+        {/* 28 dic 2026 (David): el rango de fechas a la vista, junto a los periodos (antes escondido en «Más filtros»). */}
+        <span className={'vd-rango' + (periodo === 'otro' ? ' on' : '')} data-testid="vd-rango">
+          <label>Del <input type="date" value={from} max={to || undefined} onChange={(e) => { setFrom(e.target.value); setPeriodo('otro') }} aria-label="Desde" data-testid="vd-desde" /></label>
+          <label>al <input type="date" value={to} min={from || undefined} onChange={(e) => { setTo(e.target.value); setPeriodo('otro') }} aria-label="Hasta" data-testid="vd-hasta" /></label>
+        </span>
       </div>
       {/* RESUMEN (27 nov 2026): tres cifras grandes —vendido, cobrado, por cobrar— y lo demás en una línea. Antes eran
           cinco tarjetas del mismo peso. Las mismas cifras siguen aquí; el desglose completo está en «Resumen». */}
       <div className="card vd-resumen" data-testid="vd-resumen">
         <div className="vd-resumen-cifras">
-          <div title="Pedidos ya confirmados. Los que esperan pago se cuentan en «Por cobrar»."><b className="mono" data-testid="vd-vendido">{money(sum.revenue)}</b><span>{VENDIDO_EN[periodo] ?? 'Vendido'} · {sum.orders} {sum.orders === 1 ? 'venta' : 'ventas'}</span></div>
+          <div title="Pedidos ya confirmados. Los que esperan pago se cuentan en «Por cobrar»."><b className="mono" data-testid="vd-vendido">{money(sum.revenue)}</b><span>{periodo === 'otro' && (from || to) ? `Vendido${from ? ` del ${fmtDate(from)}` : ''}${to ? ` al ${fmtDate(to)}` : ''}` : (VENDIDO_EN[periodo] ?? 'Vendido')} · {sum.orders} {sum.orders === 1 ? 'venta' : 'ventas'}</span></div>
           <div><b className="mono vd-ok" data-testid="vd-cobrado">{money(cobrado)}</b><span>Cobrado</span></div>
           <div><b className={'mono' + (porCobrar > 0 ? ' vd-warn' : '')} data-testid="vd-por-cobrar">{money(porCobrar)}</b><span>Por cobrar{conSaldo.length ? ` · ${conSaldo.length} ${conSaldo.length === 1 ? 'pedido' : 'pedidos'}` : ''}</span></div>
         </div>
@@ -249,8 +253,6 @@ export function VentasDetalle({ fuente, soloLectura = false }: { fuente?: { orde
         </div>
         <button type="button" className={'btn ghost sm vd-mas' + (masFiltros ? ' on' : '')} aria-expanded={masFiltros} onClick={() => setMasFiltros((v) => !v)} data-testid="vd-mas-filtros"><SlidersHorizontal size={14} /> Más filtros{filtrosPuestos ? ` · ${filtrosPuestos}` : ''}</button>
         <div className="vd-filtros-mas" hidden={!masFiltros} data-testid="vd-filtros-mas">
-        <label style={{ fontSize: 12, color: 'var(--ink-3)' }}>Del <input type="date" style={sel} value={from} onChange={(e) => { setFrom(e.target.value); setPeriodo('otro') }} /></label>
-        <label style={{ fontSize: 12, color: 'var(--ink-3)' }}>al <input type="date" style={sel} value={to} onChange={(e) => { setTo(e.target.value); setPeriodo('otro') }} /></label>
         <select style={sel} value={channel} onChange={(e) => setChannel(e.target.value as ChannelFilter)}>
           <option value="todos">Todos los canales</option>
           {CANALES.map((c) => <option key={c} value={c}>{CANAL_TEXTO[c]}</option>)}

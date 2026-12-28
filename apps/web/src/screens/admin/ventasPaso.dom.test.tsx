@@ -124,4 +124,14 @@ describe('<VentasDetalle> · la venta se abre al lado (computadora)', () => {
     expect(screen.getByTestId('venta-detalle').className).toBe('overlay')
     expect(document.body.classList.contains('rc-acoplado')).toBe(false)
   })
+  it('28 dic (David): el rango de fechas está a la vista, sin abrir «Más filtros»', () => {
+    render(<VentasDetalle />)
+    const desde = screen.getByTestId('vd-desde') as HTMLInputElement
+    expect(screen.getByTestId('vd-filtros-mas').hidden).toBe(true)
+    fireEvent.change(desde, { target: { value: '2026-12-01' } })
+    fireEvent.change(screen.getByTestId('vd-hasta'), { target: { value: '2026-12-15' } })
+    expect(screen.getByTestId('vd-rango').className).toContain('on')
+    expect(screen.getByTestId('vd-periodo-hoy').getAttribute('aria-pressed')).toBe('false')
+    expect(screen.getByTestId('vd-vendido').nextElementSibling?.textContent).toMatch(/^Vendido del .* al /)
+  })
 })

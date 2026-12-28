@@ -611,3 +611,8 @@ input.sw-in{height:42px}
 .sol-entregados{margin-top:8px}
 .sol-entregados-t{display:block;font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--st-ok,var(--green-deep))}
 .sol-entregados [data-testid="rr-adjuntos-lista"]{margin-top:4px}
+/* 28 dic 2026 · rango de fechas a la vista junto a los periodos de Ventas */
+.vd-rango{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;padding:4px 10px;min-height:40px;border:1px solid var(--line);border-radius:10px;background:var(--surface,#fff);font-size:13px;color:var(--ink-2)}
+.vd-rango.on{border-color:var(--green-deep);background:var(--green-soft,#eef7f0)}
+.vd-rango label{display:inline-flex;align-items:center;gap:6px}
+.vd-rango input[type=date]{border:1px solid var(--line);border-radius:8px;padding:4px 6px;font:inherit;font-size:13px;background:#fff}
