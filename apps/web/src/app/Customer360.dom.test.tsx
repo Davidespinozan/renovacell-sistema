@@ -15,6 +15,13 @@ const cfdi = {
   ver: vi.fn(async (_o?: string, _d?: string) => new Blob(['%PDF'], { type: 'application/pdf' }) as Blob | null),
   bajar: vi.fn(async (_o?: string, _f?: string, _d?: string) => true),
 }
+// La ventana completa es la MISMA de Facturación: aquí se finge para comprobar que se monta con el pedido correcto.
+const pedidos: Array<{ id: string; external_ref: string }> = []
+vi.mock('../data/hooks/useOrders', () => ({ useAllOrders: () => ({ data: pedidos, loading: false }) }))
+vi.mock('../screens/admin/FacturarDesdeVenta', () => ({
+  VentanaFactura: ({ order, onClose }: { order: { external_ref: string }; onClose: () => void }) =>
+    <div data-testid="c360-ventana-factura">{order.external_ref}<button type="button" onClick={onClose}>cerrar</button></div>,
+}))
 vi.mock('../data/ops/cfdiDownload', () => ({
   obtenerCfdiPdf: (o?: string, d?: string) => cfdi.ver(o, d),
   downloadCfdi: (o?: string, f?: string, d?: string) => cfdi.bajar(o, f, d),
@@ -242,6 +249,24 @@ describe('la factura desde la ficha del cliente', () => {
     await screen.findByText('Dra. Ruiz')
     fireEvent.click(screen.getByTestId('tab-dinero'))
   }
+
+  it('«Ver factura» abre la misma ventana de Facturación, con ese pedido', async () => {
+    pedidos.length = 0; pedidos.push({ id: 'O1', external_ref: 'S770586' })
+    await abrirDinero()
+    fireEvent.click(await screen.findByTestId('c360-factura-abrir'))
+    expect((await screen.findByTestId('c360-ventana-factura')).textContent).toContain('S770586')
+  })
+
+  it('si ese pedido no está a la mano, cae al visor del PDF en vez de dejar al usuario sin nada', async () => {
+    pedidos.length = 0
+    cfdi.ver.mockClear()
+    Object.defineProperty(URL, 'createObjectURL', { value: vi.fn(() => 'blob:f'), configurable: true })
+    Object.defineProperty(URL, 'revokeObjectURL', { value: vi.fn(), configurable: true })
+    await abrirDinero()
+    fireEvent.click(await screen.findByTestId('c360-factura-abrir'))
+    await screen.findByTestId('c360-visor')
+    expect(cfdi.ver).toHaveBeenCalledWith('O1', 'D1')
+  })
 
   it('«Ver PDF» abre la factura en el visor, con su doc, y desde ahí se descarga', async () => {
     cfdi.ver.mockClear(); cfdi.bajar.mockClear()

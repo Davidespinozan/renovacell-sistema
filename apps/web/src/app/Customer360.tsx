@@ -6,11 +6,14 @@ import { PerfilComercialEditor } from './PerfilComercialEditor'
 import { InvitarCliente } from './InvitarCliente'
 import { DescuentosClienteEditor } from './DescuentosClienteEditor'   // DESCUENTOS (8 dic 2026)
 import { PrecioClienteEditor } from './PrecioClienteEditor'   // PRECIO PÚBLICO (14 dic 2026)
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { ChevronLeft, Mail, Phone, MapPin, UserCheck, UserX, IdCard, Building2, ShoppingBag, Receipt, FileText, Clock, MessageCircle, ShieldCheck, X } from 'lucide-react'
 import { initials, avatarColor, money, fmtDate, fmtDateHora } from '../lib/format'
 import { useCustomer360 } from '../data/hooks/useCustomer360'
 import { downloadCfdi, obtenerCfdiPdf } from '../data/ops/cfdiDownload'
+import { useAllOrders } from '../data/hooks/useOrders'
+// En diferido, como en Bandeja y en el asistente: la ficha no carga Facturación hasta que alguien abre una factura.
+const VentanaFactura = lazy(() => import('../screens/admin/FacturarDesdeVenta').then((m) => ({ default: m.VentanaFactura })))
 import {
   cliente360 as clientePorDefecto, pestanasDe, ETIQUETA_PESTANA, ETIQUETA_EVENTO, telefonoPrincipal, domicilioPredeterminado, perfilFiscalPredeterminado,
   estadoVerificacion, lineaDomicilio, type Cliente360, type ClienteC360, type Pestana, type Factura360,
@@ -479,6 +482,18 @@ const Pagos = ({ d }: { d: Cliente360 }) => (
 )
 // VER LA FACTURA (7 dic 2026, Claudia: «se ven las facturas pero direccionar para poder verlas»): cada factura
 // timbrada o cancelada abre su PDF; también el XML. Las que no se timbraron no tienen documento.
+// LA MISMA VENTANA DE FACTURACIÓN (28 dic 2026, David: «quiero que funcione igual de bien que en facturación»). No se
+// copia nada: se monta `VentanaFactura`, que es la ventana de Facturación (ver, descargar PDF y XML, mandar por correo,
+// cancelar, corregir), con las mismas reglas del servidor. Se monta solo al tocar el botón, para no cargar los pedidos
+// en cada ficha que se abre. Si ese pedido no está a la mano (otro rol, pedido viejo), queda el visor del PDF.
+function FacturaCompleta({ orderId, onFalta, onClose }: { orderId: string; onFalta: () => void; onClose: () => void }) {
+  const { data: pedidos, loading } = useAllOrders()
+  const order = pedidos.find((o) => o.id === orderId)
+  useEffect(() => { if (!loading && !order) onFalta() }, [loading, order, onFalta])
+  if (!order) return null
+  return <Suspense fallback={null}><VentanaFactura order={order} onClose={onClose} /></Suspense>
+}
+
 function AbrirFactura({ f, folio }: { f: Factura360; folio?: string | null }) {
   const [bajando, setBajando] = useState<'pdf' | 'xml' | null>(null)
   // VER LA FACTURA AQUÍ MISMO (28 dic 2026, David: «en clientes no me permite descargar la factura y dentro de
@@ -486,6 +501,7 @@ function AbrirFactura({ f, folio }: { f: Factura360; folio?: string | null }) {
   // una descarga de archivo, que en el celular muchas veces no hace nada visible y parece que el botón no sirve.
   // Ahora es el mismo visor: se ve, se abre en otra pestaña y se descarga, y si el servidor la rechaza se dice por qué.
   const [pdfUrl, setPdfUrl] = useState<string | null>(null)
+  const [ventana, setVentana] = useState(false)
   const [error, setError] = useState<string | null>(null)
   useEffect(() => () => { if (pdfUrl) URL.revokeObjectURL(pdfUrl) }, [pdfUrl])
   if (!f.order_id || !f.uuid || (f.estado !== 'timbrado' && f.estado !== 'cancelado')) return <span className="c360-sin-doc">—</span>
@@ -500,6 +516,9 @@ function AbrirFactura({ f, folio }: { f: Factura360; folio?: string | null }) {
   const nombre = [f.serie, f.folio].filter(Boolean).join('-') || folio || 'factura'
   return (
     <span className="c360-factura-docs">
+      <button type="button" className="btn ghost sm" onClick={() => { setError(null); setVentana(true) }} data-testid="c360-factura-abrir">Ver factura</button>
+      {ventana && <FacturaCompleta orderId={f.order_id} onClose={() => setVentana(false)}
+        onFalta={() => { setVentana(false); void ver() }} />}
       <button type="button" className="btn ghost sm" disabled={!!bajando} onClick={() => void ver()} data-testid="c360-factura-pdf">{bajando === 'pdf' ? 'Abriendo…' : 'Ver PDF'}</button>
       <button type="button" className="btn ghost sm" disabled={!!bajando} onClick={() => void bajar('xml')}>{bajando === 'xml' ? '…' : 'XML'}</button>
       {error && <span className="c360-sin-doc" role="alert" data-testid="c360-factura-error">{error}</span>}
