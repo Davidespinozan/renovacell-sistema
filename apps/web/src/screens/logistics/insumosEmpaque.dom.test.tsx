@@ -120,4 +120,14 @@ describe('insumos de empaque', () => {
       expect(mig).toContain(`'${n}'`)
     }
   })
+
+  it('las hieleras son las 5 que ya estaban cargadas, no una por renglón del catálogo', () => {
+    const mig = fs.readFileSync(path.join(__dirname, '../../../../../supabase/migrations/20270415920000_hieleras_por_tipo.sql'), 'utf8')
+    // la chica #4 sale 3 veces en el catálogo (sola y dentro de la caja grande): es UNA sola hielera
+    expect(mig).toContain("'Hielera chica #4', 'Hielera chica #4 en caja grande (Estafeta)', 'Hielera chica #4 en caja grande, con riff arriba'")
+    for (const n of ['Hielera miniatura', 'Hielera grande #6', 'Hielera grande #7', 'Hielera más grande #3']) expect(mig).toContain(`'${n}'`)
+    expect(mig).toContain('deben ser 5')
+    expect(mig).toContain('sin insumo')        // no se queda ningún renglón de hielera sin ligar
+    expect(mig).toContain('ya tiene movimientos')   // no se renombra el genérico si alguien ya contó con él
+  })
 })
