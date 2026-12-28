@@ -183,9 +183,11 @@ export function buildShipmentRequest(shipper: NeutralShipper, receiver: NeutralR
 
 // ---- Sucursales DHL (Ocurre) -------------------------------------------------
 // MyDHL API · GET /servicepoints: con `address` (C.P., ciudad, estado) devuelve las sucursales cercanas; con
-// `servicePointID` (6 caracteres) devuelve esa sola. Solo cuentan las ACTIVAS (svpStatus 'A') donde se puede recoger
-// un paquete (shipmentCollection). Es la prueba de que el Ocurre existe: la venta elige de esta lista y, al comprar la
+// `servicePointID` (6 caracteres) devuelve esa sola. Solo cuentan las ACTIVAS (svpStatus 'A'). Es la prueba de que el Ocurre existe: la venta elige de esta lista y, al comprar la
 // guía, el servidor vuelve a preguntar por el ID; si DHL no la confirma, la guía no se hace.
+// 28 dic 2026 (probado con la cuenta real): DHL México marca TODAS sus sucursales con shipmentCollection=false (ese dato es
+// del servicio de «retener en sucursal» de Europa), aunque el Ocurre ahí funciona; filtrar por él dejaba la lista vacía.
+// Cuenta solo que exista y esté activa (svpStatus 'A').
 export function urlSucursales(base: string, q: { cp?: string | null; city?: string | null; state?: string | null; id?: string | null }, max = 15): string | null {
   const u = new URLSearchParams({ countryCode: CC })
   const id = String(q.id ?? '').trim().toUpperCase()
@@ -207,7 +209,6 @@ export function parseSucursales(data: any): SucursalDhl[] {
   const out: SucursalDhl[] = []
   for (const sp of arr) {
     if (String(sp?.svpStatus ?? 'A').toUpperCase() !== 'A') continue
-    if (sp?.servicePointCapabilities?.shipmentCollection === false) continue
     const id = String(sp?.facilityId ?? '').trim().toUpperCase()
     const a = sp?.address ?? {}
     const s: SucursalDhl = {

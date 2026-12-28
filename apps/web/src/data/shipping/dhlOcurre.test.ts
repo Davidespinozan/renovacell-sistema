@@ -24,8 +24,8 @@ describe('sucursales DHL', () => {
     expect(urlSucursales(BASE, { id: 'XX' })).toBeNull()
     expect(urlSucursales(BASE, {})).toBeNull()
   })
-  it('solo cuenta sucursales activas donde se recoge; con horario y distancia', () => {
-    const l = parseSucursales({ servicePoints: [sp(), sp({ facilityId: 'AGU009', svpStatus: 'I' }), sp({ facilityId: 'AGU010', servicePointCapabilities: { shipmentCollection: false } }), sp({ facilityId: 'MAL' })] })
+  it('solo cuenta sucursales activas; con horario y distancia (DHL México marca todas con shipmentCollection=false y sí sirven)', () => {
+    const l = parseSucursales({ servicePoints: [sp({ servicePointCapabilities: { shipmentCollection: false } }), sp({ facilityId: 'AGU009', svpStatus: 'I' }), sp({ facilityId: 'MAL' })] })
     expect(l).toEqual([{ id: 'AGU004', nombre: 'DHL Express Galerías Aguascalientes', line1: 'Av. Independencia 2351 Local 8', colonia: 'Galerías', cp: '20116', city: 'Aguascalientes', state: 'AGS', horario: 'lun–mar 09:00–19:00', distancia: '1.4 km' }])
     expect(parseSucursales({})).toEqual([])
   })

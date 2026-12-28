@@ -1107,9 +1107,14 @@ Deno.serve(conCors(async (req) => {
     try {
       const r = await fetchConTimeout(fetch, url, { headers: { Authorization: 'Basic ' + btoa(`${user}:${pass}`) } }, TIMEOUT_SUCURSALES_MS)
       const data = await r.json().catch(() => ({}))
-      if (r.status === 404) return json(200, { sucursales: [] })
-      if (!r.ok) { obs('dhl_sucursales', 'provider_error', { code: r.status, mensaje: 'DHL respondió error al buscar sucursales' }); return json(502, { error: dhlErrorMessage(r.status, data) }) }
-      return json(200, { sucursales: parseSucursales(data) })
+      // Diagnóstico (datos públicos de DHL): qué respondió y por qué se descartó cada sucursal, para ver de un vistazo si
+      // es la cuenta (sin el servicio) o la forma de los datos de DHL México.
+      const crudos = Array.isArray(data?.servicePoints) ? data.servicePoints : []
+      // deno-lint-ignore no-explicit-any
+      const diagnostico = { dhl_http: r.status, dhl_detalle: r.ok ? null : dhlErrorMessage(r.status, data), crudos: crudos.length, muestra: crudos.slice(0, 3).map((x: any) => ({ facilityId: x?.facilityId ?? null, svpStatus: x?.svpStatus ?? null, shipmentCollection: x?.servicePointCapabilities?.shipmentCollection ?? null, zipCode: x?.address?.zipCode ?? null, line1: x?.address?.addressLine1 ?? null, tipo: x?.servicePointType ?? null })) }
+      if (r.status === 404) return json(200, { sucursales: [], diagnostico })
+      if (!r.ok) { obs('dhl_sucursales', 'provider_error', { code: r.status, mensaje: 'DHL respondió error al buscar sucursales' }); return json(502, { error: dhlErrorMessage(r.status, data), diagnostico }) }
+      return json(200, { sucursales: parseSucursales(data), diagnostico })
     } catch (e) {
       obs('dhl_sucursales', 'provider_error', { code: 'exception', error: e })
       return json(502, { error: 'DHL no respondió al buscar sucursales.' })
