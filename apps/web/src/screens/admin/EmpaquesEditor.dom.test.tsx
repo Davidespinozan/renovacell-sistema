@@ -7,7 +7,9 @@ import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/re
 import { EmpaquesEditor } from './EmpaquesEditor'
 import type { Empaque } from '../../data/ops/empaques'
 
-vi.mock('../../lib/supabase', () => ({ hasSupabase: true, supabase: { rpc: vi.fn() } }))
+// El editor también lista los insumos de empaque (receta por empaque): el rpc del mock responde vacío para que esa
+// carga no quede como una promesa rota (antes rompía al destructurar `data` de undefined y ensuciaba la corrida).
+vi.mock('../../lib/supabase', () => ({ hasSupabase: true, supabase: { rpc: vi.fn(async () => ({ data: [], error: null })) } }))
 beforeEach(cleanup)
 const E = (id: string, x: Partial<Empaque> = {}): Empaque => ({ id, nombre: 'Caja ' + id, tipo: 'caja', largo_cm: 20, ancho_cm: 20, alto_cm: 20, peso_kg: null, nota: null, frecuente: false, activo: true, orden: 100, ...x })
 

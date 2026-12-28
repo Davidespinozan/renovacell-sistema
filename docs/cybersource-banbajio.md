@@ -122,6 +122,19 @@ Dirección debería poder: consultar pagos realizados e identificar el proveedor
 | 7 | Consulta de estados (`/tss/v2/transactions/{id}`, búsquedas) | Sí | Por confirmar |
 | 8 | Webhooks o reportes para conciliación | Sí (suscripciones) | Por confirmar |
 | 9 | Permisos y credenciales necesarios para estas operaciones (roles en Business Center) | Sí | Por confirmar |
+| 10 | **Tarjetas guardadas** del cliente: tokenización permanente (Token Management Service: `/tms/v2/customers`, `/tms/v2/paymentinstruments`) | Sí | Por confirmar · **diagnóstico automático**: Dirección → Configuración → «Pagos en línea» → *Revisar si el banco permite guardar tarjetas* (Edge `cs-tms`, GET de solo lectura sobre identificadores inexistentes: 404/400 = habilitado, 401/403 = no habilitado) |
+| 11 | Cobro con tarjeta guardada iniciado por el cliente (CIT con 3DS sobre `paymentInformation.paymentInstrument.id`) | Sí | Por confirmar (depende del #10) |
+
+**Tarjetas guardadas del cliente (CS-TOK · pedido del dueño, 28 dic 2026)**
+
+Regla del dueño: *la tarjeta la guarda el CLIENTE desde su portal; nadie más que él puede usar sus datos bancarios.* De ahí el diseño:
+
+- **Qué se guarda:** solo el token del proveedor, la marca, los últimos 4 y el mes/año de vencimiento. Nunca el PAN ni el CVV (no los tenemos; viven en los iframes de CyberSource).
+- **Quién la ve:** únicamente el doctor dueño de la tarjeta, por RLS sobre su propio `auth.uid()`. Ni Ventas, ni Almacén, ni Dirección: no es un dato operativo de la empresa. La Caja y el POS **no** pueden cobrar con la tarjeta guardada de nadie.
+- **Consentimiento explícito:** casilla apagada por omisión en el paso de tarjeta, con la fecha del consentimiento guardada; y pantalla «Mis tarjetas» en el portal donde el cliente las ve y las borra. Guardar sin poder borrar no se hace.
+- **Cuándo se tokeniza:** **después** de que el cobro quedó registrado (`posted`), en una llamada aparte a TMS. Nunca dentro de `/pts/v2/payments` con `actionList: TOKEN_CREATE`: si la afiliación no tuviera TMS habilitado, esa petición haría fallar la venta entera y el cliente perdería su pago. Si la tokenización posterior falla, el pago queda intacto y lo único que ocurre es que esa vez no se guardó la tarjeta.
+- **Cobro posterior:** iniciado por el cliente (CIT) y con 3DS, igual que hoy; nunca un cargo automático sin que él lo pida.
+- **Bloqueo actual:** depende del pendiente #10 (TMS habilitado por BanBajío). Hasta confirmarlo, nada de esto se ofrece en el portal.
 
 **Riesgos**
 - Devolución duplicada por reintento tras timeout → claim único + consulta de estado + `external_ref` único.

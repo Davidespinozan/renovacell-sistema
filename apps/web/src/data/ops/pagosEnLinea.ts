@@ -37,6 +37,21 @@ export async function leerBitacoraPruebas(rpc: Rpc = rpcPorDefecto): Promise<{ o
   } catch { return { ok: false, error: 'No hay conexión con el servidor.' } }
 }
 
+// CS-TOK.0 · DIAGNÓSTICO de tarjetas guardadas: le pregunta a CyberSource si la afiliación tiene habilitado el servicio de
+// tokenización (Token Management). Consulta de solo lectura sobre identificadores inexistentes: no mueve dinero ni crea nada.
+export interface DiagnosticoTarjetas { veredicto: 'habilitado' | 'no_habilitado' | 'no_concluyente'; ambiente: 'test' | 'production'; resultados: Array<{ sonda: string; status: number | null; lectura: string }> }
+export async function diagnosticoTarjetasGuardadas(invocar?: (fn: string, opciones: { body: unknown }) => PromiseLike<{ data: unknown; error: unknown }>): Promise<{ ok: true; data: DiagnosticoTarjetas } | { ok: false; error: string }> {
+  const inv = invocar ?? ((fn: string, o: { body: unknown }) => supabase.functions.invoke(fn, o as never) as unknown as PromiseLike<{ data: unknown; error: unknown }>)
+  if (!hasSupabase && !invocar) return { ok: false, error: 'No hay conexión con el servidor.' }
+  try {
+    const { data, error } = await inv('cs-tms', { body: { accion: 'diagnostico' } })
+    if (error || !data) return { ok: false, error: 'No se pudo consultar al banco. Intenta de nuevo.' }
+    const d = data as DiagnosticoTarjetas
+    if (!d.veredicto) return { ok: false, error: 'Respuesta incompleta del servidor.' }
+    return { ok: true, data: d }
+  } catch { return { ok: false, error: 'No hay conexión con el servidor.' } }
+}
+
 // Estado compartido del portal: mientras no se sabe, se asume APAGADO (nunca se ofrece algo que podría no existir).
 let actual: boolean = false
 let cargado = false

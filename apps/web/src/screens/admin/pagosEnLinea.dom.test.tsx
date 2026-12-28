@@ -70,3 +70,38 @@ describe('Pagos en línea · portal del doctor', () => {
     expect(edgeStripe).not.toMatch(/tarjetaEnLineaActiva\([^)]*uid/)
   })
 })
+
+// CS-TOK.0 · ¿el banco permite que el cliente guarde su tarjeta? Diagnóstico desde Configuración (solo lectura, sin cargos).
+describe('Tarjetas guardadas · diagnóstico del banco', () => {
+  const ver = async () => ({ ok: true as const, data: { tarjeta_en_linea: true, updated_at: null } })
+  it('dice que sí se puede cuando el servicio está habilitado', async () => {
+    const diagnosticar = vi.fn(async () => ({ ok: true as const, data: { veredicto: 'habilitado' as const, ambiente: 'production' as const, resultados: [{ sonda: 'clientes', status: 404, lectura: 'TMS responde' }] } }))
+    render(<PagosEnLineaEditor ver={ver} contarBitacora={async () => 0} diagnosticar={diagnosticar} />)
+    fireEvent.click(await screen.findByTestId('tarjetas-guardadas-revisar'))
+    await waitFor(() => expect(screen.getByTestId('tarjetas-guardadas-resultado')).toHaveTextContent('El banco sí permite guardar tarjetas'))
+    expect(screen.getByTestId('tarjetas-guardadas-resultado')).toHaveTextContent('producción')
+  })
+  it('dice que hay que pedírselo a BanBajío cuando no está habilitado', async () => {
+    render(<PagosEnLineaEditor ver={ver} contarBitacora={async () => 0} diagnosticar={async () => ({ ok: true as const, data: { veredicto: 'no_habilitado' as const, ambiente: 'production' as const, resultados: [{ sonda: 'clientes', status: 401, lectura: 'no habilitado' }] } })} />)
+    fireEvent.click(await screen.findByTestId('tarjetas-guardadas-revisar'))
+    await waitFor(() => expect(screen.getByTestId('tarjetas-guardadas-resultado')).toHaveTextContent('NO tiene habilitado'))
+  })
+  it('un fallo de red no rompe la pantalla: avisa y deja reintentar', async () => {
+    render(<PagosEnLineaEditor ver={ver} contarBitacora={async () => 0} diagnosticar={async () => ({ ok: false as const, error: 'No hay conexión con el servidor.' })} />)
+    fireEvent.click(await screen.findByTestId('tarjetas-guardadas-revisar'))
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('No hay conexión'))
+    expect(screen.getByTestId('tarjetas-guardadas-revisar')).not.toBeDisabled()
+  })
+})
+
+// La Edge de diagnóstico NO puede mover dinero: solo GET a rutas de TMS, y solo Dirección.
+describe('cs-tms · guardas de la Edge de diagnóstico', () => {
+  it('solo consulta (GET) rutas de tokenización, nunca /pts/v2/payments, y exige rol admin', async () => {
+    const edge = (await import('../../../../../supabase/functions/cs-tms/index.ts?raw')).default as string
+    expect(edge).toMatch(/tieneRol\(q\.quien, \['admin'\]\)/)
+    expect(edge).not.toMatch(/pts\/v2\/payments/)
+    expect(edge).not.toMatch(/metodo: 'POST'/)
+    expect(edge).toMatch(/metodo: 'GET'/)
+    expect(edge).toMatch(/tms\/v2\/paymentinstruments/)
+  })
+})
