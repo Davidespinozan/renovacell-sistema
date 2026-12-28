@@ -21,7 +21,8 @@ export interface ResumenInsumos {
 type Resultado<T> = { ok: true; data: T } | { ok: false; error: string }
 
 export const ETIQUETA_CATEGORIA: Record<CategoriaInsumo, string> = { caja: 'Cartón', hielera: 'Hielera', gel: 'Gel refrigerante', proteccion: 'Protección', otro: 'Otro' }
-export const ETIQUETA_CONTROL: Record<ControlInsumo, string> = { pieza: 'Por pieza', mensual: 'Gasto del mes' }
+// No es una política sino un hecho del insumo: o se puede contar, o no (David, 28 dic 2026).
+export const ETIQUETA_CONTROL: Record<ControlInsumo, string> = { pieza: 'Se cuentan', mensual: 'No se pueden contar' }
 export const CATEGORIAS_INSUMO: CategoriaInsumo[] = ['caja', 'hielera', 'gel', 'proteccion', 'otro']
 export const UNIDADES_INSUMO: UnidadInsumo[] = ['pieza', 'rollo', 'kg', 'metro', 'paquete']
 

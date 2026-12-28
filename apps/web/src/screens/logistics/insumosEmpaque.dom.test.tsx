@@ -12,9 +12,9 @@ const rol = { v: 'admin' as string }
 vi.mock('../../auth/RoleContext', () => ({ useRoleOpcional: () => ({ role: rol.v }) }))
 
 const h = {
-  movimiento: vi.fn(async () => ({ ok: true as const, data: { insumo: 'Cartón 23×17×15', existencia: 540, costo_unitario: 8.33 } })),
-  guardar: vi.fn(async () => ({ ok: true as const, data: { id: 'x' } })),
-  gasto: vi.fn(async () => ({ ok: true as const, gasto: {} as never })),
+  movimiento: vi.fn(async (_p?: Record<string, unknown>) => ({ ok: true as const, data: { insumo: 'Cartón 23×17×15', existencia: 540, costo_unitario: 8.33 } })),
+  guardar: vi.fn(async (_p?: Record<string, unknown>) => ({ ok: true as const, data: { id: 'x' } })),
+  gasto: vi.fn(async (_p?: Record<string, unknown>) => ({ ok: true as const, gasto: {} as never })),
 }
 const INSUMOS = [
   { id: 'c1', nombre: 'Cartón 23×17×15', categoria: 'caja', unidad: 'pieza', control: 'pieza', costo_unitario: 8.33, existencia: 540, minimo: 50, nota: null, activo: true, orden: 10, bajo: false },
@@ -31,10 +31,10 @@ vi.mock('../../data/ops/insumos', async (orig) => ({
   ...(await orig<typeof import('../../data/ops/insumos')>()),
   listarInsumos: async () => ({ ok: true, data: INSUMOS }),
   resumenInsumos: async () => ({ ok: true, data: RESUMEN }),
-  movimientoInsumo: (...a: unknown[]) => h.movimiento(...(a as [])),
-  guardarInsumo: (...a: unknown[]) => h.guardar(...(a as [])),
+  movimientoInsumo: (p: never) => h.movimiento(p),
+  guardarInsumo: (p: never) => h.guardar(p),
 }))
-vi.mock('../../data/store/gastosStore', () => ({ addGasto: (...a: unknown[]) => h.gasto(...(a as [])) }))
+vi.mock('../../data/store/gastosStore', () => ({ addGasto: (p: never) => h.gasto(p) }))
 
 import { InsumosEmpaque } from './InsumosEmpaque'
 
@@ -107,11 +107,25 @@ describe('insumos de empaque', () => {
     expect(screen.getByTestId('insumo-nuevo')).toBeTruthy()          // 28 dic: Alberto también da de alta
     expect(screen.queryByTestId('insumo-gasto-mes')).toBeNull()      // el gasto del mes lo captura Dirección
     fireEvent.click(screen.getByTestId('insumo-nuevo'))
-    expect(screen.getByTestId('insumo-editar').textContent).toContain('Dirección es quien captura')
+    expect(screen.getByTestId('insumo-control-nota').textContent).toContain('se lleva cuántos hay')
     fireEvent.change(screen.getByTestId('insumo-nombre'), { target: { value: 'Caja nueva' } })
     fireEvent.click(screen.getByTestId('insumo-guardar'))
     await waitFor(() => expect(h.guardar).toHaveBeenCalled())
     expect(h.guardar.mock.calls[0][0]).toMatchObject({ nombre: 'Caja nueva', control: 'pieza' })
+  })
+
+  it('no se elige «cómo se controla»: se contesta si el insumo se puede contar, y lo demás es consecuencia', async () => {
+    rol.v = 'admin'
+    pintar()
+    fireEvent.click(await screen.findByTestId('insumo-nuevo'))
+    expect(screen.getByTestId('insumo-editar').textContent).toContain('¿Se puede contar por pieza?')
+    expect(screen.getByTestId('insumo-control-nota').textContent).toContain('cuántos hay y cuánto costó')
+    fireEvent.click(screen.getByTestId('insumo-control-mensual'))
+    const nota = screen.getByTestId('insumo-control-nota').textContent ?? ''
+    expect(nota).toContain('no se sabe cuánto se le fue a cada pedido')
+    expect(nota).toContain('lo que se gastó en el mes')
+    // al elegir "no se pueden contar" deja de pedir costo por pieza y mínimo: no aplican
+    expect(screen.getByTestId('insumo-editar').textContent).not.toContain('Costo por pieza')
   })
 
   it('Ventas no administra el catálogo (lo cierra el servidor)', () => {

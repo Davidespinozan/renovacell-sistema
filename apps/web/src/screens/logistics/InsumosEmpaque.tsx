@@ -15,7 +15,7 @@ import { useRoleOpcional } from '../../auth/RoleContext'
 import { addGasto } from '../../data/store/gastosStore'
 import {
   listarInsumos, guardarInsumo, movimientoInsumo, resumenInsumos,
-  CATEGORIAS_INSUMO, UNIDADES_INSUMO, ETIQUETA_CATEGORIA, ETIQUETA_CONTROL,
+  CATEGORIAS_INSUMO, UNIDADES_INSUMO, ETIQUETA_CATEGORIA,
   type Insumo, type InsumoDatos, type ResumenInsumos,
 } from '../../data/ops/insumos'
 
@@ -56,9 +56,10 @@ export function InsumosEmpaque({ desde, hasta }: { desde: string; hasta: string 
         {puedeCatalogo && <button className="btn sm" type="button" style={{ marginLeft: 'auto' }} onClick={() => setEdit({ control: 'pieza', categoria: 'caja', unidad: 'pieza' })} data-testid="insumo-nuevo"><Plus size={14} /> Agregar insumo</button>}
       </div>
       <p style={{ fontSize: 12.5, color: 'var(--ink-3)', margin: '0 20px 10px' }}>
-        Lo que cuesta mandar un pedido además de la guía. Los cartones, las hieleras y los geles <b>se cuentan por pieza</b>:
-        se registra lo que llegó con lo que se pagó y el conteo de lo que hay. La cinta, el emplaye y la burbuja no se pueden
-        medir así, por eso van como <b>gasto del mes</b> y entran a Finanzas como Insumos.
+        Lo que cuesta mandar un pedido además de la guía. Cada insumo va según <b>se pueda contar o no</b>: los cartones, las
+        hieleras y los geles <b>se cuentan</b>, así que se registra lo que llegó con lo que se pagó y el conteo de lo que hay;
+        de la cinta, el emplaye y la burbuja <b>no se sabe cuánto se le fue a cada pedido</b>, así que de esos va el gasto del
+        mes y entra a Finanzas como Insumos.
       </p>
       {aviso && <div className="pc-msg ok" role="status" style={{ margin: '0 20px 10px' }}>{aviso}</div>}
       {error && <div className="pc-msg" role="alert" style={{ margin: '0 20px 10px' }}>{error}</div>}
@@ -92,7 +93,7 @@ export function InsumosEmpaque({ desde, hasta }: { desde: string; hasta: string 
           <tbody>
             {piezas.map((i) => (
               <tr key={i.id} data-testid="insumo-fila">
-                <td data-label="Insumo">{i.nombre}<div style={{ fontSize: 11.5, color: 'var(--ink-3)' }}>{ETIQUETA_CATEGORIA[i.categoria]} · por pieza{i.nota ? ` · ${i.nota}` : ''}</div></td>
+                <td data-label="Insumo">{i.nombre}<div style={{ fontSize: 11.5, color: 'var(--ink-3)' }}>{ETIQUETA_CATEGORIA[i.categoria]} · se cuentan{i.nota ? ` · ${i.nota}` : ''}</div></td>
                 <td data-label="Existencia">{i.existencia}{i.bajo ? <div style={{ fontSize: 11.5, color: 'var(--danger)' }}>bajo el mínimo ({i.minimo})</div> : null}</td>
                 <td data-label="Costo">{i.costo_unitario == null ? <span style={{ color: 'var(--ink-3)' }}>falta</span> : money2(i.costo_unitario)}</td>
                 <td data-label="Valor">{money(i.existencia * (i.costo_unitario ?? 0))}</td>
@@ -108,7 +109,7 @@ export function InsumosEmpaque({ desde, hasta }: { desde: string; hasta: string 
               const ya = res?.mensual_detalle?.[i.id] ?? 0
               return (
                 <tr key={i.id} data-testid="insumo-fila">
-                  <td data-label="Insumo">{i.nombre}<div style={{ fontSize: 11.5, color: 'var(--ink-3)' }}>{ETIQUETA_CATEGORIA[i.categoria]} · gasto del mes{i.nota ? ` · ${i.nota}` : ''}</div></td>
+                  <td data-label="Insumo">{i.nombre}<div style={{ fontSize: 11.5, color: 'var(--ink-3)' }}>{ETIQUETA_CATEGORIA[i.categoria]} · no se pueden contar, va el gasto del mes{i.nota ? ` · ${i.nota}` : ''}</div></td>
                   <td data-label="Existencia" style={{ color: 'var(--ink-3)' }}>no se cuenta</td>
                   <td data-label="Costo" style={{ color: 'var(--ink-3)' }}>—</td>
                   <td data-label="Valor">{ya > 0 ? money(ya) : <span style={{ color: 'var(--ink-3)' }}>sin capturar</span>}</td>
@@ -150,13 +151,21 @@ function EditarInsumo({ d, onCerrar, onListo }: { d: InsumoDatos; onCerrar: () =
       pie={<><button className="btn" type="button" disabled={ocupado || !(v.nombre ?? '').trim()} onClick={() => void guardar()} data-testid="insumo-guardar">Guardar</button><button className="btn ghost" type="button" onClick={onCerrar}>Cancelar</button></>}>
       <div className="grid" style={{ gap: 10 }}>
         <label>Nombre<input style={input} value={v.nombre ?? ''} maxLength={120} onChange={(e) => setV({ ...v, nombre: e.target.value })} placeholder="p. ej. Cartón 23×17×15" data-testid="insumo-nombre" /></label>
-        {!esDireccion && <div style={{ fontSize: 12.5, color: 'var(--ink-3)' }}>Si va por gasto del mes, Dirección es quien captura cuánto se gastó.</div>}
-        <label>¿Cómo se controla?
-          <select style={input} value={v.control ?? 'pieza'} onChange={(e) => setV({ ...v, control: e.target.value as InsumoDatos['control'] })} data-testid="insumo-control">
-            <option value="pieza">Por pieza (se cuenta: cartones, hieleras, geles)</option>
-            <option value="mensual">Gasto del mes (no se puede medir por pieza: cinta, emplaye, burbuja)</option>
-          </select>
-        </label>
+        {/* NO ES POLÍTICA, ES UN HECHO (28 dic 2026, David: «lo de si va como gasto, eso es elección nuestra, o sea, es
+            lógico: ¿se puede medir unitariamente?»). Antes esto era un selector de «¿cómo se controla?», como si fuera una
+            decisión; la pregunta de verdad es si el insumo se puede contar. Lo demás es consecuencia de eso. */}
+        <div style={{ fontSize: 12, color: 'var(--ink-3)', margin: '2px 0 4px' }}>¿Se puede contar por pieza?</div>
+        <div role="radiogroup" aria-label="¿Se puede contar por pieza?" style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }} data-testid="insumo-control">
+          <button type="button" role="radio" aria-checked={(v.control ?? 'pieza') === 'pieza'} className={(v.control ?? 'pieza') === 'pieza' ? 'btn sm' : 'btn ghost sm'}
+            onClick={() => setV({ ...v, control: 'pieza' })} data-testid="insumo-control-pieza">Sí, se cuentan</button>
+          <button type="button" role="radio" aria-checked={v.control === 'mensual'} className={v.control === 'mensual' ? 'btn sm' : 'btn ghost sm'}
+            onClick={() => setV({ ...v, control: 'mensual' })} data-testid="insumo-control-mensual">No se pueden contar</button>
+        </div>
+        <div style={{ fontSize: 12, color: 'var(--ink-3)', marginTop: 2 }} data-testid="insumo-control-nota">
+          {(v.control ?? 'pieza') === 'pieza'
+            ? 'Como los cartones, las hieleras y los geles: se lleva cuántos hay y cuánto costó cada uno, y lo que se usa se descuenta.'
+            : `Como la cinta, el emplaye y la burbuja: de un rollo no se sabe cuánto se le fue a cada pedido, así que no se lleva existencia, se captura lo que se gastó en el mes.${esDireccion ? '' : ' Ese gasto lo captura Dirección.'}`}
+        </div>
         <div className="ce-2">
           <label>Tipo<select style={input} value={v.categoria ?? 'otro'} onChange={(e) => setV({ ...v, categoria: e.target.value as InsumoDatos['categoria'] })}>{CATEGORIAS_INSUMO.map((c) => <option key={c} value={c}>{ETIQUETA_CATEGORIA[c]}</option>)}</select></label>
           <label>Se mide en<select style={input} value={v.unidad ?? 'pieza'} onChange={(e) => setV({ ...v, unidad: e.target.value as InsumoDatos['unidad'] })}>{UNIDADES_INSUMO.map((u) => <option key={u} value={u}>{u}</option>)}</select></label>
@@ -233,7 +242,7 @@ function GastoDelMes({ i, onCerrar, onListo }: { i: Insumo; onCerrar: () => void
     <Hoja abierta onCerrar={onCerrar} titulo={`Gasto del mes · ${i.nombre}`} testid="insumo-gasto"
       pie={<><button className="btn" type="button" disabled={ocupado || !(m > 0)} onClick={() => void guardar()} data-testid="insumo-gasto-guardar">Guardar</button><button className="btn ghost" type="button" onClick={onCerrar}>Cancelar</button></>}>
       <div className="grid" style={{ gap: 10 }}>
-        <div style={{ fontSize: 12.5, color: 'var(--ink-3)' }}>{i.nombre} no se mide por pieza: se captura lo que se gastó. Entra al costo de empaque y a Finanzas como gasto de Insumos ({ETIQUETA_CONTROL[i.control].toLowerCase()}).</div>
+        <div style={{ fontSize: 12.5, color: 'var(--ink-3)' }}>De {i.nombre} no se puede saber cuánto se le fue a cada pedido, por eso no se lleva existencia: se captura lo que se gastó. Entra al costo de empaque y a Finanzas como gasto de Insumos.</div>
         <label>Cuánto se gastó<input style={input} inputMode="decimal" autoFocus value={monto} onChange={(e) => setMonto(num(e.target.value))} placeholder="$" data-testid="insumo-gasto-monto" /></label>
         <label>Fecha<input style={input} type="date" value={fecha} max={hoyNegocio()} onChange={(e) => setFecha(e.target.value)} /></label>
         <label>Concepto <small>opcional</small><input style={input} value={nota} maxLength={120} onChange={(e) => setNota(e.target.value)} placeholder={`${i.nombre} del mes`} /></label>
