@@ -36,6 +36,25 @@ describe('buscar producto', () => {
 })
 
 describe('registrar compra a mano', () => {
+  // 28 dic 2026, David viendo el botón apagado: «¿aquí no se puede registrar compra sin factura?». Sí se puede: la
+  // factura nunca fue obligatoria. Lo que faltaba era el proveedor, y el botón apagado no lo decía.
+  it('dice qué falta, y deja claro que la factura no hace falta', () => {
+    render(<RegistrarCompraModal productos={productos} onClose={() => {}} onHecho={() => {}} />)
+    const falta = () => screen.getByTestId('compra-falta').textContent ?? ''
+    expect(falta()).toContain('La factura no hace falta')
+    expect(falta()).toContain('el nombre del proveedor')
+    fireEvent.change(screen.getByTestId('compra-proveedor'), { target: { value: 'Cartonera del Pacífico' } })
+    expect(falta()).toContain('elegir el producto')
+    expect(falta()).not.toContain('proveedor')
+    elegir(0, 'nabota', /NABOTA/)
+    expect(falta()).toContain('la cantidad')
+    fireEvent.change(screen.getAllByTestId('compra-cantidad')[0], { target: { value: '10' } })
+    expect(falta()).toContain('el costo unitario')
+    fireEvent.change(screen.getAllByTestId('compra-costo')[0], { target: { value: '900' } })
+    expect(screen.queryByTestId('compra-falta')).toBeNull()                       // ya no falta nada: el botón prende
+    expect((screen.getByTestId('compra-revisar') as HTMLButtonElement).disabled).toBe(false)
+  })
+
   it('dos productos, proveedor y costos → una compra con dos renglones', async () => {
     const hecho = vi.fn()
     render(<RegistrarCompraModal productos={productos} onClose={() => {}} onHecho={hecho} />)

@@ -97,6 +97,14 @@ export function RegistrarCompraModal({ productos, onClose, onHecho, inicial, onP
   const catalogo = useMemo(() => productos.filter((p) => p.active !== false).sort((a, b) => a.name.localeCompare(b.name)), [productos])
   const total = filas.reduce((s, f) => s + (Number(f.qty) || 0) * (Number(f.unit_cost) || 0), 0)
   const listo = cab.proveedor.trim().length >= 2 && filas.length > 0 && filas.every((f) => f.product_id && Number(f.qty) > 0 && Number(f.unit_cost) > 0)
+  // POR QUÉ NO DEJA (28 dic 2026, David, viendo el botón apagado: «¿aquí no se puede registrar compra sin factura?»).
+  // Sí se puede sin factura —nunca fue obligatoria—, lo que le faltaba era el proveedor; pero el botón apagado no decía
+  // nada y cualquiera supone que el sistema le está pidiendo la factura. Ahora la pantalla dice qué falta.
+  const falta: string[] = []
+  if (cab.proveedor.trim().length < 2) falta.push('el nombre del proveedor')
+  if (!filas.length || filas.some((f) => !f.product_id)) falta.push('elegir el producto')
+  if (filas.some((f) => f.product_id && !(Number(f.qty) > 0))) falta.push('la cantidad')
+  if (filas.some((f) => f.product_id && !(Number(f.unit_cost) > 0))) falta.push('el costo unitario')
   const nombreDe = (id: string) => { const p = productos.find((x) => x.id === id); return p ? `${p.name}${p.sku ? ` · ${p.sku}` : ''}` : '' }
   const [revisando, setRevisando] = useState(false)
   // SIN FACTURA TAMBIÉN CON IVA (28 nov 2026, dueño: «antes de tesorería ya debería capturar lo mismo sin factura»):
@@ -260,6 +268,11 @@ export function RegistrarCompraModal({ productos, onClose, onHecho, inicial, onP
           )}
           <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', alignItems: 'center', flexWrap: 'wrap' }}>
             {onProduccion && <button className="btn ghost sm" type="button" style={{ marginRight: 'auto' }} onClick={onProduccion} data-testid="compra-es-produccion">¿Lo producen ustedes? Registrar producción interna</button>}
+            {!listo && falta.length > 0 && (
+              <span style={{ fontSize: 12.5, color: 'var(--ink-3)', marginRight: 'auto' }} data-testid="compra-falta">
+                La factura no hace falta. Para registrarla falta {falta.length === 1 ? falta[0] : `${falta.slice(0, -1).join(', ')} y ${falta[falta.length - 1]}`}.
+              </span>
+            )}
             <button className="btn ghost" type="button" onClick={onClose}>Cancelar</button>
             <button className="btn" type="button" disabled={!listo || guardando || !!leyendo} onClick={() => setRevisando(true)} data-testid="compra-revisar">Revisar y registrar</button>
           </div>
