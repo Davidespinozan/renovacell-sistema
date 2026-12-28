@@ -9,14 +9,14 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { Hoja } from '../../app/Hoja'
-import { money, money2 } from '../../lib/format'
+import { fmtDate, money, money2 } from '../../lib/format'
 import { hoyNegocio } from '../../data/periodo'
 import { useRoleOpcional } from '../../auth/RoleContext'
 import { addGasto } from '../../data/store/gastosStore'
 import {
-  listarInsumos, guardarInsumo, movimientoInsumo, resumenInsumos,
+  listarInsumos, guardarInsumo, movimientoInsumo, resumenInsumos, conteoContexto,
   CATEGORIAS_INSUMO, UNIDADES_INSUMO, ETIQUETA_CATEGORIA,
-  type Insumo, type InsumoDatos, type ResumenInsumos,
+  type Insumo, type InsumoDatos, type ResumenInsumos, type ContextoConteo,
 } from '../../data/ops/insumos'
 
 const input: React.CSSProperties = { padding: '8px 10px', border: '1px solid var(--line)', borderRadius: 10, fontFamily: 'inherit', fontSize: 13, outline: 'none', background: 'var(--card, #fff)', color: 'inherit', width: '100%' }
@@ -67,7 +67,7 @@ export function InsumosEmpaque({ desde, hasta }: { desde: string; hasta: string 
       {error && <div className="pc-msg" role="alert" style={{ margin: '0 20px 10px' }}>{error}</div>}
 
       <div className="pd-kpis ce-kpis">
-        <div className="pd-kpi"><span className="pd-kpi-t">Empaque en el periodo</span><b className="pd-kpi-v">{money(res?.total ?? 0)}</b><span className="pd-kpi-p">{money(res?.consumo ?? 0)} de piezas usadas + {money(res?.mensual ?? 0)} de gasto del mes</span></div>
+        <div className="pd-kpi"><span className="pd-kpi-t">Empaque en el periodo</span><b className="pd-kpi-v">{money(res?.total ?? 0)}</b><span className="pd-kpi-p">{money(res?.consumo ?? 0)} de piezas usadas + {money(res?.mensual ?? 0)} de gasto del mes{res && res.merma > 0 ? ` + ${money(res.merma)} que faltó en los conteos` : ''}</span></div>
         <div className="pd-kpi"><span className="pd-kpi-t">Por pedido</span><b className="pd-kpi-v">{res?.por_pedido == null ? '—' : money2(res.por_pedido)}</b><span className="pd-kpi-p">{res?.pedidos ?? 0} pedidos en el periodo</span></div>
         <div className="pd-kpi"><span className="pd-kpi-t">Lo que hay guardado</span><b className="pd-kpi-v">{money(res?.valor_existencia ?? 0)}</b><span className="pd-kpi-p">valor de las piezas en existencia</span></div>
         <div className="pd-kpi"><span className="pd-kpi-t">Compras del periodo</span><b className="pd-kpi-v">{money(res?.entradas ?? 0)}</b><span className="pd-kpi-p">lo que se pagó por lo que llegó</span></div>
@@ -86,6 +86,23 @@ export function InsumosEmpaque({ desde, hasta }: { desde: string; hasta: string 
       {res && res.bajos.length > 0 && (
         <div className="pc-msg" role="alert" style={{ margin: '0 20px 10px' }} data-testid="insumos-bajos">
           Se está acabando: {res.bajos.map((b) => `${b.nombre} (quedan ${b.existencia}, mínimo ${b.minimo})`).join(' · ')}
+        </div>
+      )}
+      {/* ¿SE ESTÁ CAPTURANDO? (28 dic 2026) · el costo bajo puede significar dos cosas muy distintas: que se gaste poco
+          o que se esté empacando sin capturar. Con los pedidos del periodo al lado, se sabe cuál de las dos es. */}
+      {res && res.pedidos > 0 && res.pedidos_con_consumo < res.pedidos / 2 && (
+        <div className="pc-msg" role="alert" style={{ margin: '0 20px 10px' }} data-testid="insumos-sin-captura">
+          De {res.pedidos} pedidos del periodo, {res.pedidos_con_consumo === 0 ? 'ninguno descontó' : `solo ${res.pedidos_con_consumo} descontaron`} empaque.
+          El costo de arriba no es lo que de verdad se gastó: es lo poco que se alcanzó a capturar. Se captura al empacar,
+          en la misma ventana de la guía.
+        </div>
+      )}
+      {/* LO QUE SE VA SIN REGISTRAR · es el dato que convierte el conteo en control: no solo corrige el número, dice
+          cuánto se fue sin que nadie lo anotara. */}
+      {res && res.merma_piezas > 0 && (
+        <div className="pc-msg" role="alert" style={{ margin: '0 20px 10px' }} data-testid="insumos-merma">
+          Los conteos del periodo encontraron {res.merma_piezas} piezas menos de las que decía el sistema{res.merma > 0 ? ` (${money(res.merma)})` : ''}:
+          {' '}{res.merma_detalle.map((m) => `${m.nombre} (${m.piezas})`).join(' · ')}. Se están yendo sin registrar.
         </div>
       )}
 
@@ -192,6 +209,10 @@ const TITULO = { entrada: 'Llegó mercancía', salida: 'Salida que no fue de un 
 
 function Movimiento({ i, tipo, onCerrar, onListo }: { i: Insumo; tipo: 'entrada' | 'salida' | 'conteo'; onCerrar: () => void; onListo: (t: string) => void }) {
   const [cantidad, setCantidad] = useState('')
+  // EL CONTEO CONTRA LO QUE SALIÓ (28 dic 2026) · un conteo que solo corrige el número no es control. Antes de teclear se
+  // ve qué pasó desde el último conteo, y al guardar se dice si lo que falta es poco o es mucho comparado con eso.
+  const [ctx, setCtx] = useState<ContextoConteo | null>(null)
+  useEffect(() => { if (tipo !== 'conteo') return; let vivo = true; void conteoContexto(i.id).then((c) => { if (vivo) setCtx(c) }); return () => { vivo = false } }, [tipo, i.id])
   const [costo, setCosto] = useState('')
   const [fecha, setFecha] = useState(hoyNegocio())
   const [nota, setNota] = useState('')
@@ -205,7 +226,14 @@ function Movimiento({ i, tipo, onCerrar, onListo }: { i: Insumo; tipo: 'entrada'
     const r = await movimientoInsumo({ insumo_id: i.id, tipo, cantidad: n, costo_total: costo === '' ? null : Number(costo), fecha, nota: nota.trim() || undefined })
     setOcupado(false)
     if (!r.ok) { setError(r.error); return }
-    onListo(`${i.nombre}: quedan ${r.data.existencia}${r.data.costo_unitario != null ? ` · costo ${money2(Number(r.data.costo_unitario))} por pieza` : ''}.`)
+    const dif = Number(r.data.diferencia ?? 0)
+    const salio = ctx?.salio ?? 0
+    const pct = salio > 0 ? Math.round((Math.abs(dif) / salio) * 100) : null
+    const cuadre = tipo !== 'conteo' || dif === 0 ? ''
+      : dif < 0
+        ? ` Faltaron ${-dif}${pct != null ? `, el ${pct}% de lo que salió desde el último conteo` : ''}: se fueron sin registrar.`
+        : ` Sobraron ${dif}: o entró material sin registrarse, o alguna salida se contó de más.`
+    onListo(`${i.nombre}: quedan ${r.data.existencia}${r.data.costo_unitario != null ? ` · costo ${money2(Number(r.data.costo_unitario))} por pieza` : ''}.${cuadre}`)
   }
   return (
     <Hoja abierta onCerrar={onCerrar} titulo={`${TITULO[tipo]} · ${i.nombre}`} testid="insumo-movimiento"
@@ -216,6 +244,12 @@ function Movimiento({ i, tipo, onCerrar, onListo }: { i: Insumo; tipo: 'entrada'
             : tipo === 'salida' ? 'Solo para lo que NO salió en un pedido: lo que se dañó, lo que se prestó o lo que se usó para otra cosa. Lo que se usa al empacar ya se descuenta solo con lo que captura quien empaca, así que no lo registres aquí o se contaría doble.'
             : `Cuántas hay de verdad, contadas. Hoy el sistema dice ${i.existencia}; la diferencia queda anotada.`}
         </div>
+        {tipo === 'conteo' && ctx && (
+          <div style={{ fontSize: 12.5, color: 'var(--ink-3)' }} data-testid="insumo-conteo-contexto">
+            {ctx.ultimo_conteo ? `Desde el último conteo (${fmtDate(ctx.ultimo_conteo)}): ` : 'Nunca se ha contado. Desde que existe: '}
+            llegaron {ctx.entradas}, salieron {ctx.pedidos} en {ctx.cuantos_pedidos} pedido{ctx.cuantos_pedidos === 1 ? '' : 's'} y {ctx.aparte} aparte.
+          </div>
+        )}
         <label>{tipo === 'conteo' ? 'Cuántas hay' : 'Cuántas piezas'}<input style={input} inputMode="numeric" autoFocus value={cantidad} onChange={(e) => setCantidad(num(e.target.value))} data-testid="insumo-mov-cantidad" /></label>
         {tipo === 'entrada' && <label>Lo que se pagó por todas <small>opcional, pero sin esto no hay costo</small><input style={input} inputMode="decimal" value={costo} onChange={(e) => setCosto(num(e.target.value))} placeholder="$ total de la compra" data-testid="insumo-mov-costo" /></label>}
         <label>Fecha<input style={input} type="date" value={fecha} max={hoyNegocio()} onChange={(e) => setFecha(e.target.value)} /></label>

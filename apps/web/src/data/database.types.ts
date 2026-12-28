@@ -8526,6 +8526,7 @@ export type Database = {
       }
       inv_estado_operacion: { Args: { p_op_id: string }; Returns: Json }
       insumo_consumo_pedido: { Args: { p_order: string; p_empaque?: string | null; p_geles?: Json }; Returns: Json }
+      insumo_conteo_contexto: { Args: { p_insumo: string }; Returns: Json }
       insumo_guardar: { Args: { p: Json }; Returns: Json }
       insumo_movimiento: { Args: { p: Json }; Returns: Json }
       insumos_lista: { Args: { p_todos?: boolean }; Returns: Json }

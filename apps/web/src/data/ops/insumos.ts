@@ -17,6 +17,15 @@ export interface ResumenInsumos {
   consumo: number; entradas: number; mensual: number; total: number; pedidos: number; por_pedido: number | null
   valor_existencia: number; bajos: Array<{ nombre: string; existencia: number; minimo: number }>
   sin_costo: number; mensual_sin_captura: string[]; mensual_detalle: Record<string, number>
+  // 28 dic: la merma que encontraron los conteos va aparte del consumo (cuesta igual, pero no es lo mismo), y
+  // `pedidos_con_consumo` dice cuántos pedidos del periodo sí descontaron empaque: si son pocos, el costo bajo no
+  // significa que se gaste poco, significa que se está empacando sin capturar.
+  merma: number; merma_piezas: number; merma_detalle: Array<{ nombre: string; piezas: number }>; pedidos_con_consumo: number
+}
+/** Qué pasó con un insumo desde el último conteo: para que la ventana del conteo lo diga antes de teclear. */
+export interface ContextoConteo {
+  insumo: string; existencia: number; minimo: number | null; ultimo_conteo: string | null
+  entradas: number; pedidos: number; aparte: number; cuantos_pedidos: number; salio: number
 }
 type Resultado<T> = { ok: true; data: T } | { ok: false; error: string }
 
@@ -49,11 +58,20 @@ export async function guardarInsumo(d: InsumoDatos): Promise<Resultado<{ id: str
 }
 
 /** entrada = lo que llegó (con lo que se pagó) · salida = lo que se usó · conteo = lo que de verdad hay. */
-export async function movimientoInsumo(p: { insumo_id: string; tipo: 'entrada' | 'salida' | 'conteo'; cantidad: number; costo_total?: number | null; fecha?: string; nota?: string }): Promise<Resultado<{ insumo: string; existencia: number; costo_unitario: number | null }>> {
+export async function movimientoInsumo(p: { insumo_id: string; tipo: 'entrada' | 'salida' | 'conteo'; cantidad: number; costo_total?: number | null; fecha?: string; nota?: string }): Promise<Resultado<{ insumo: string; existencia: number; costo_unitario: number | null; diferencia?: number }>> {
   if (!hasSupabase) return { ok: false, error: 'Sin conexión con el servidor.' }
   const { data, error } = await supabase.rpc('insumo_movimiento', { p: p as never })
   if (error) return { ok: false, error: mensaje(error.message) }
-  return { ok: true, data: data as unknown as { insumo: string; existencia: number; costo_unitario: number | null } }
+  return { ok: true, data: data as unknown as { insumo: string; existencia: number; costo_unitario: number | null; diferencia?: number } }
+}
+
+/** Lo que entró y salió desde el último conteo, para poder decir si lo que falta es mucho o poco. */
+export async function conteoContexto(insumoId: string): Promise<ContextoConteo | null> {
+  if (!hasSupabase) return null
+  const { data, error } = await supabase.rpc('insumo_conteo_contexto', { p_insumo: insumoId })
+  if (error || !data) return null
+  const c = data as unknown as ContextoConteo
+  return { ...c, existencia: Number(c.existencia), entradas: Number(c.entradas), pedidos: Number(c.pedidos), aparte: Number(c.aparte), salio: Number(c.salio), cuantos_pedidos: Number(c.cuantos_pedidos) }
 }
 
 export async function resumenInsumos(desde: string, hasta: string): Promise<Resultado<ResumenInsumos>> {
@@ -61,7 +79,7 @@ export async function resumenInsumos(desde: string, hasta: string): Promise<Resu
   const { data, error } = await supabase.rpc('insumos_resumen', { p_desde: desde, p_hasta: hasta })
   if (error) return { ok: false, error: mensaje(error.message) }
   const r = data as unknown as ResumenInsumos
-  return { ok: true, data: { ...r, mensual_detalle: r.mensual_detalle ?? {}, consumo: Number(r.consumo), entradas: Number(r.entradas), mensual: Number(r.mensual), total: Number(r.total), valor_existencia: Number(r.valor_existencia), por_pedido: r.por_pedido == null ? null : Number(r.por_pedido) } }
+  return { ok: true, data: { ...r, mensual_detalle: r.mensual_detalle ?? {}, merma_detalle: r.merma_detalle ?? [], merma: Number(r.merma ?? 0), merma_piezas: Number(r.merma_piezas ?? 0), pedidos_con_consumo: Number(r.pedidos_con_consumo ?? 0), consumo: Number(r.consumo), entradas: Number(r.entradas), mensual: Number(r.mensual), total: Number(r.total), valor_existencia: Number(r.valor_existencia), por_pedido: r.por_pedido == null ? null : Number(r.por_pedido) } }
 }
 
 /** Lo que se usó para empacar un pedido: el empaque elegido del catálogo y los geles. Idempotente y sin tope: si no hay

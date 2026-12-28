@@ -22,24 +22,27 @@ const INSUMOS = [
   { id: 'm1', nombre: 'Cinta', categoria: 'proteccion', unidad: 'rollo', control: 'mensual', costo_unitario: null, existencia: 0, minimo: null, nota: null, activo: true, orden: 1, bajo: false },
   { id: 'm2', nombre: 'Emplaye', categoria: 'proteccion', unidad: 'rollo', control: 'mensual', costo_unitario: null, existencia: 0, minimo: null, nota: null, activo: true, orden: 2, bajo: false },
 ]
-const RESUMEN = {
+const BASE = {
   consumo: 500, entradas: 5000, mensual: 1200, total: 1700, pedidos: 440, por_pedido: 3.86,
   valor_existencia: 4499.98, bajos: [{ nombre: 'Gel refrigerante 400 gramos', existencia: 12, minimo: 20 }],
   sin_costo: 1, mensual_sin_captura: ['Emplaye'], mensual_detalle: { m1: 1200 },
+  merma: 0, merma_piezas: 0, merma_detalle: [] as Array<{ nombre: string; piezas: number }>, pedidos_con_consumo: 430,
 }
+let RESUMEN = { ...BASE }
 vi.mock('../../data/ops/insumos', async (orig) => ({
   ...(await orig<typeof import('../../data/ops/insumos')>()),
   listarInsumos: async () => ({ ok: true, data: INSUMOS }),
   resumenInsumos: async () => ({ ok: true, data: RESUMEN }),
   movimientoInsumo: (p: never) => h.movimiento(p),
   guardarInsumo: (p: never) => h.guardar(p),
+  conteoContexto: async () => ({ insumo: 'Cartón 23×17×15', existencia: 540, minimo: 50, ultimo_conteo: '2026-12-01', entradas: 500, pedidos: 240, aparte: 20, cuantos_pedidos: 118, salio: 260 }),
 }))
 vi.mock('../../data/store/gastosStore', () => ({ addGasto: (p: never) => h.gasto(p) }))
 
 import { InsumosEmpaque } from './InsumosEmpaque'
 
 const pintar = () => render(<InsumosEmpaque desde="2026-12-01" hasta="2026-12-31" />)
-beforeEach(() => { h.movimiento.mockClear(); h.guardar.mockClear(); h.gasto.mockClear() })
+beforeEach(() => { h.movimiento.mockClear(); h.guardar.mockClear(); h.gasto.mockClear(); RESUMEN = { ...BASE } })
 afterEach(cleanup)
 
 describe('insumos de empaque', () => {
@@ -208,6 +211,56 @@ describe('el consumo se descuenta solo y la compra llega a Finanzas', () => {
 
 // RECETA DEL EMPAQUE (28 dic 2026, David: «¿pues tú qué recomiendas más pro?»). Lo pro no es pedir más datos: se dice
 // una vez qué lleva adentro cada hielera, se descuenta solo y el conteo corrige. Quien empaca solo corrige excepciones.
+describe('el conteo como control, no como corrección', () => {
+  it('antes de teclear dice qué pasó desde el último conteo', async () => {
+    rol.v = 'warehouse'
+    pintar()
+    fireEvent.click((await screen.findAllByTestId('insumo-conteo'))[0])
+    const t = (await screen.findByTestId('insumo-conteo-contexto')).textContent ?? ''
+    expect(t).toContain('llegaron 500')
+    expect(t).toContain('salieron 240 en 118 pedidos')
+    expect(t).toContain('20 aparte')
+  })
+
+  it('al guardar dice cuánto faltó y qué tanto es de lo que salió', async () => {
+    rol.v = 'warehouse'
+    h.movimiento.mockResolvedValueOnce({ ok: true as const, data: { insumo: 'Cartón 23×17×15', existencia: 475, costo_unitario: 8.33, diferencia: -65 } })
+    pintar()
+    fireEvent.click((await screen.findAllByTestId('insumo-conteo'))[0])
+    await screen.findByTestId('insumo-conteo-contexto')   // el cuadre se dice con lo que salió desde el último conteo
+    fireEvent.change(screen.getByTestId('insumo-mov-cantidad'), { target: { value: '475' } })
+    fireEvent.click(screen.getByTestId('insumo-mov-guardar'))
+    const aviso = await screen.findByText(/Faltaron 65/)
+    expect(aviso.textContent).toContain('25% de lo que salió')      // 65 de 260 que salieron
+    expect(aviso.textContent).toContain('se fueron sin registrar')
+  })
+
+  it('la merma del periodo se nombra y no se confunde con el consumo', async () => {
+    rol.v = 'admin'
+    RESUMEN = { ...BASE, merma: 541.45, merma_piezas: 65, merma_detalle: [{ nombre: 'Cartón 23×17×15', piezas: 65 }] }
+    pintar()
+    const t = (await screen.findByTestId('insumos-merma')).textContent ?? ''
+    expect(t).toContain('65 piezas menos')
+    expect(t).toContain('Cartón 23×17×15 (65)')
+  })
+
+  it('avisa cuando se está empacando sin capturar (el costo bajo no es ahorro)', async () => {
+    rol.v = 'admin'
+    RESUMEN = { ...BASE, pedidos: 440, pedidos_con_consumo: 3 }
+    pintar()
+    const t = (await screen.findByTestId('insumos-sin-captura')).textContent ?? ''
+    expect(t).toContain('De 440 pedidos del periodo, solo 3 descontaron empaque')
+    expect(t).toContain('no es lo que de verdad se gastó')
+  })
+
+  it('con captura normal no sale ese aviso', async () => {
+    rol.v = 'admin'
+    pintar()
+    await screen.findByTestId('insumos-empaque')
+    expect(screen.queryByTestId('insumos-sin-captura')).toBeNull()
+  })
+})
+
 describe('la receta del empaque', () => {
   const mig = () => fs.readFileSync(path.join(__dirname, '../../../../../supabase/migrations/20270416020000_empaque_receta.sql'), 'utf8')
 
