@@ -13,7 +13,7 @@ import { diasEntre, sumarDias } from '../data/periodo'   // SALIDA PROGRAMADA ·
 /** ENT-H · el horario elegido viaja solo cuando existe (sin la llave en null). */
 const hor = (v: EleccionEntregaServidor | null | undefined): { horario?: HorarioElegido; servicio?: ServicioElegido; salida_programada?: string; lleva_asesor?: boolean; lleva_asesor_hora?: string } => ({ ...(v?.lleva_asesor ? { lleva_asesor: true, ...(v.lleva_asesor_hora ? { lleva_asesor_hora: v.lleva_asesor_hora } : {}) } : {}), ...(v?.horario ? { horario: v.horario } : {}), ...(v?.servicio ? { servicio: v.servicio } : {}), ...(v?.salida_programada ? { salida_programada: v.salida_programada } : {}) })   // SALIDA PROGRAMADA · también se conserva   // ENTREGA-SERVICIO · el servicio elegido también se conserva
 
-export function SelectorEntrega({ subtotal, cp, value, onChange, cargar = opcionesEntrega, cargarHorarios, piezas = 0, destino, cargarServicios, preferida = null, cargarCobertura = consultarCobertura }: {
+export function SelectorEntrega({ subtotal, cp, value, onChange, cargar = opcionesEntrega, cargarHorarios, piezas = 0, destino, cargarServicios, preferida = null, cargarCobertura = consultarCobertura, horarioPropio = null }: {
   /** 10 dic 2026 (Alberto) · la misma consulta por C.P. que ve Almacén («¿llega mañana?»): DHL en vivo y Estafeta. */
   cargarCobertura?: typeof consultarCobertura
   /** ENTREGA PREFERIDA (26 nov 2026) · opción que el cliente ya tiene establecida: se elige sola si está disponible. */
@@ -29,6 +29,8 @@ export function SelectorEntrega({ subtotal, cp, value, onChange, cargar = opcion
   cargar?: typeof opcionesEntrega
   /** ENT-H · horarios de entrega local (inyectable en pruebas). */
   cargarHorarios?: React.ComponentProps<typeof HorarioEntregaPicker>['cargar']
+  /** CONSERVA EL HORARIO (28 dic 2026) · al cambiar la entrega: el horario que el pedido ya tiene apartado. */
+  horarioPropio?: HorarioElegido | null
 }) {
   const [ops, setOps] = useState<OpcionesEntrega | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -207,7 +209,7 @@ export function SelectorEntrega({ subtotal, cp, value, onChange, cargar = opcion
       {sel && necesitaHorario && !value?.lleva_asesor && (
         <div style={{ marginTop: 10, padding: 10, border: '1px solid ' + (value?.horario ? 'var(--line)' : 'var(--warn)'), borderRadius: 10, background: 'var(--surface-2, #fafafa)' }} data-testid="entrega-horario">
           <div className="eyebrow" style={{ margin: '0 0 8px' }}>{esAutobusConChofer(sel) ? 'Horario del chofer a la central de autobuses' : 'Horario de entrega'} {!value?.horario && <span style={{ fontWeight: 400, color: 'var(--warn)' }}>· elige uno para continuar</span>}</div>
-          <HorarioEntregaPicker value={value?.horario ?? null} onChange={elegirHorario} cargar={cargarHorarios} compacto desde={value?.salida_programada ?? null} central={esAutobusConChofer(sel)} />
+          <HorarioEntregaPicker value={value?.horario ?? null} onChange={elegirHorario} cargar={cargarHorarios} compacto desde={value?.salida_programada ?? null} central={esAutobusConChofer(sel)} propio={horarioPropio} />
         </div>
       )}
       {sel && sel.tipo !== 'mostrador' && (

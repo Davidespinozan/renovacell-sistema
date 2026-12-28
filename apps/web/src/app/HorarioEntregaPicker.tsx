@@ -7,7 +7,10 @@ import { fechaCorta, horariosEntregaDisponibles, type DiaHorarios, type HorarioE
 
 const DIA_CORTO = ['', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom']
 
-export function HorarioEntregaPicker({ value, onChange, cargar = horariosEntregaDisponibles, compacto = false, excluir, desde = null, soloVer = false, central = false }: {
+export function HorarioEntregaPicker({ value, onChange, cargar = horariosEntregaDisponibles, compacto = false, excluir, desde = null, soloVer = false, central = false, propio = null }: {
+  /** CONSERVA EL HORARIO (28 dic 2026, Roberto) · al cambiar la entrega: el horario que este mismo pedido ya tiene apartado.
+   *  Sale «ocupado» por el propio pedido, pero se puede conservar (el servidor lo suelta antes de volver a apartarlo). */
+  propio?: HorarioElegido | null
   /** VARIOS A LA CENTRAL (7 dic 2026, Toño): el pedido va a la central de autobuses; puede sumarse a un horario que ya va a la central. */
   central?: boolean
   /** HORARIOS LIBRES (4 dic 2026, Roberto): solo consultar; no se elige nada. */
@@ -43,7 +46,8 @@ export function HorarioEntregaPicker({ value, onChange, cargar = horariosEntrega
     // Si el horario elegido ya no está disponible (se ocupó), se avisa soltándolo.
     if (value) {
       const s = r.data.dias.find((x) => x.fecha === value.fecha)?.slots.find((x) => x.inicio === value.inicio)
-      if (!s || !(s.disponible || (central && s.central && s.motivo === 'OCUPADO'))) onChange(null)
+      const delPropio = !!s && s.motivo === 'OCUPADO' && !!propio && propio.fecha === value.fecha && propio.inicio === value.inicio
+      if (!s || !(s.disponible || delPropio || (central && s.central && s.motivo === 'OCUPADO'))) onChange(null)
     }
   }
   useEffect(() => { void recargar() }, [desde])   // eslint-disable-line react-hooks/exhaustive-deps
@@ -54,7 +58,8 @@ export function HorarioEntregaPicker({ value, onChange, cargar = horariosEntrega
 
   const actual: DiaHorarios = data.dias.find((x) => x.fecha === dia) ?? data.dias[0]
   const hoy = data.hoy
-  const seSuma = (s: SlotHorario) => central && !!s.central && !s.disponible && s.motivo === 'OCUPADO'
+  const esPropio = (s: SlotHorario) => !!propio && propio.fecha === actual.fecha && propio.inicio === s.inicio && !s.disponible && s.motivo === 'OCUPADO'
+  const seSuma = (s: SlotHorario) => (central && !!s.central && !s.disponible && s.motivo === 'OCUPADO') || esPropio(s)
   const elegir = (s: SlotHorario) => {
     if (soloVer || !(s.disponible || seSuma(s))) return
     if (value && value.fecha === actual.fecha && value.inicio === s.inicio) { onChange(null); return }
@@ -81,7 +86,7 @@ export function HorarioEntregaPicker({ value, onChange, cargar = horariosEntrega
         {actual.slots.map((s) => {
           const on = !!value && value.fecha === actual.fecha && value.inicio === s.inicio
           const puede = (s.disponible || seSuma(s)) && !esExcluido(s)
-          const etiqueta = esExcluido(s) ? 'actual' : seSuma(s) ? 'ya va a la central · súmalo' : !s.disponible ? (s.motivo === 'OCUPADO' ? 'ocupado' : 'ya pasó') : s.cupo > 1 ? `${s.cupo - s.ocupados} de ${s.cupo}` : 'libre'
+          const etiqueta = esExcluido(s) ? 'actual' : esPropio(s) ? 'el de este pedido' : seSuma(s) ? 'ya va a la central · súmalo' : !s.disponible ? (s.motivo === 'OCUPADO' ? 'ocupado' : 'ya pasó') : s.cupo > 1 ? `${s.cupo - s.ocupados} de ${s.cupo}` : 'libre'
           return (
             <button key={s.inicio} type="button" role={soloVer ? undefined : 'radio'} aria-checked={soloVer ? undefined : on} aria-disabled={soloVer || !puede} disabled={!puede} tabIndex={soloVer ? -1 : undefined} onClick={() => elegir(s)} data-testid={`horario-${actual.fecha}-${s.inicio}`}
               style={{ minHeight: 44, padding: '6px 8px', borderRadius: 10, border: '1px solid ' + (on ? 'var(--green-deep)' : 'var(--line)'), background: on ? 'var(--ok-bg, #EAF4EC)' : puede ? 'var(--card, #fff)' : 'var(--surface-2, #f3f3f3)', color: puede ? 'inherit' : 'var(--ink-3)', fontFamily: 'inherit', cursor: soloVer ? 'default' : puede ? 'pointer' : 'not-allowed', textDecoration: !puede && !esExcluido(s) ? 'line-through' : 'none' }}>

@@ -102,3 +102,24 @@ describe('ENT-H · HorarioEntregaPicker', () => {
     await waitFor(() => expect(screen.getByTestId('horario-error')).toHaveTextContent(/sin red/))
   })
 })
+
+// CONSERVA EL HORARIO (28 dic 2026, Roberto, S903657: «cambié el domicilio pero no me deja confirmarlo»): al cambiar la
+// entrega, el horario que el pedido ya tiene sale «ocupado» por él mismo; no se suelta y se puede volver a elegir.
+describe('CONSERVA EL HORARIO · el horario propio del pedido', () => {
+  function ArnesPropio({ cargar, inicial, propio }: { cargar: typeof import('../data/ops/entrega').horariosEntregaDisponibles; inicial: HorarioElegido | null; propio: HorarioElegido | null }) {
+    const [v, setV] = useState<HorarioElegido | null>(inicial)
+    return <div><HorarioEntregaPicker value={v} onChange={setV} cargar={cargar} propio={propio} /><pre data-testid="valor">{JSON.stringify(v)}</pre></div>
+  }
+  const propio = { fecha: '2026-10-21', inicio: '16:00' }
+  it('el horario propio «ocupado» se conserva y se ve como el de este pedido', async () => {
+    render(<ArnesPropio cargar={vi.fn(async () => ({ ok: true as const, data: DISP }))} inicial={propio} propio={propio} />)
+    await waitFor(() => expect(screen.getByTestId('horario-2026-10-21-16:00')).toBeInTheDocument())
+    expect(screen.getByTestId('valor')).toHaveTextContent('"16:00"')
+    expect(screen.getByTestId('horario-2026-10-21-16:00')).not.toBeDisabled()
+  })
+  it('sin «propio», el mismo horario ocupado se suelta como antes', async () => {
+    render(<ArnesPropio cargar={vi.fn(async () => ({ ok: true as const, data: DISP }))} inicial={propio} propio={null} />)
+    await waitFor(() => expect(screen.getByTestId('valor')).toHaveTextContent('null'))
+    expect(screen.getByTestId('horario-2026-10-21-16:00')).toBeDisabled()
+  })
+})

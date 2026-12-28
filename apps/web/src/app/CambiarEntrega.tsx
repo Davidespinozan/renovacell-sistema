@@ -6,7 +6,7 @@ import { Icon } from './icons'
 import { money } from '../lib/format'
 import { hasSupabase } from '../lib/supabase'
 import { SelectorEntrega, eleccionCompleta } from './SelectorEntrega'
-import { entregaDelPedido, fechaCorta, fleteDeEleccion, opcionDe, promesaDe, requiereDireccion, type EleccionEntregaServidor, type OpcionesEntrega } from '../data/ops/entrega'
+import { entregaDelPedido, fechaCorta, fleteDeEleccion, opcionDe, promesaDe, requiereDireccion, type EleccionEntregaServidor, type EntregaPedido, type OpcionesEntrega } from '../data/ops/entrega'
 import { cambiarEntregaPedido, entregaCambiable, type ResultadoCambioEntrega } from '../data/ops/cambiarEntrega'
 import { reloadOrders } from '../data/store/ordersStore'
 import { destinoDeDireccion, direccionTerminal, faltantesTerminal, paqAutobus, terminalCompleta, type DestinoTerminal } from '../data/ops/terminalAutobus'   // AUTOBÚS SOLO CIUDAD
@@ -35,6 +35,14 @@ export function textoCambio(r: ResultadoCambioEntrega): string {
   const e = r.entrega
   const cuando = e ? promesaDe(e) : ''
   return `${r.folio ?? 'Pedido'}: ${e?.texto ?? 'entrega cambiada'}${cuando ? ` · ${cuando}` : ''}.${r.envio !== r.envio_antes ? ` Envío ${money(r.envio_antes)} → ${money(r.envio)} · total ${money(r.total)}.` : ''}${r.estado_pago && r.estado_pago !== 'paid' && r.total > r.total_antes ? ' El cliente debe la diferencia.' : ''}`
+}
+
+/** La elección con que arranca la ventana: la opción del pedido y, si sigue vigente, su horario (o «lo lleva un asesor»). */
+export function eleccionInicial(actual: EntregaPedido | null, hoy: string): EleccionEntregaServidor | null {
+  if (!actual?.opcion) return null
+  const h = actual.horario
+  const horarioVigente = h?.fecha && h.inicio && h.fecha.slice(0, 10) >= hoy ? { horario: { fecha: h.fecha.slice(0, 10), inicio: h.inicio } } : {}
+  return { opcion: actual.opcion, ...(actual.lleva_asesor ? { lleva_asesor: true, ...(actual.lleva_asesor.hora ? { lleva_asesor_hora: actual.lleva_asesor.hora } : {}) } : horarioVigente) }
 }
 
 export function BotonCambiarEntrega({ order, className = 'btn ghost sm', cambiar = cambiarEntregaPedido, selector, alListo, cargarCiudades }: Props & { cargarCiudades?: React.ComponentProps<typeof DestinoTerminalForm>['cargarCiudades'] }) {
@@ -68,7 +76,10 @@ export function ModalCambiarEntrega({ order, cambiar = cambiarEntregaPedido, sel
   const [cambiaDom, setCambiaDom] = useState(!domPedido)
   const [nuevoDom, setNuevoDom] = useState<DomicilioElegido | DeliveryChoice | null>(null)
   const domEfectivo: ShippingAddress | null = cambiaDom ? nuevoDom?.address ?? null : domPedido
-  const [entrega, setEntrega] = useState<EleccionEntregaServidor | null>(actual?.opcion ? { opcion: actual.opcion } : null)
+  // CONSERVA EL HORARIO (28 dic 2026, Roberto, S903657: «cambié el domicilio pero no me deja confirmarlo»): la ventana
+  // arrancaba solo con la opción y soltaba el horario ya apartado, así que para cambiar únicamente el domicilio había que
+  // volver a elegir horario sin que nada lo dijera claro. Ahora arranca con el horario (si no ya pasó) y con «Lo llevo yo».
+  const [entrega, setEntrega] = useState<EleccionEntregaServidor | null>(() => eleccionInicial(actual, hoyNegocio()))
   const [ops, setOps] = useState<OpcionesEntrega | null>(null)
   const [motivo, setMotivo] = useState('')
   const [busy, setBusy] = useState(false)
@@ -160,7 +171,7 @@ export function ModalCambiarEntrega({ order, cambiar = cambiarEntregaPedido, sel
                     : <div className="ms">El pedido no tiene cliente ligado: captura el domicilio en la ficha del cliente.</div>}
             </div>
           )}
-          <Selector subtotal={subtotal} cp={paqBus ? dom?.cp ?? null : domEfectivo?.cp ?? null} piezas={piezas} destino={paqBus ? { ciudad: dom?.city, estado: dom?.state } : { ciudad: domEfectivo?.city, estado: domEfectivo?.state }} value={entrega} onChange={(e, o) => { setEntrega(e); setOps(o); setErr(null) }} />
+          <Selector subtotal={subtotal} cp={paqBus ? dom?.cp ?? null : domEfectivo?.cp ?? null} piezas={piezas} destino={paqBus ? { ciudad: dom?.city, estado: dom?.state } : { ciudad: domEfectivo?.city, estado: domEfectivo?.state }} value={entrega} horarioPropio={actual?.horario?.fecha && actual.horario.inicio ? { fecha: actual.horario.fecha.slice(0, 10), inicio: actual.horario.inicio } : null} onChange={(e, o) => { setEntrega(e); setOps(o); setErr(null) }} />
           {paqBus && <div style={{ marginTop: 10 }}><DestinoTerminalForm paqueteria={paqBus} value={terminal} onChange={(t) => { setTerminal(t); setErr(null) }} cargarCiudades={cargarCiudades} testId="cambiar-entrega-terminal" /></div>}
           {conExtras && (
             <div style={{ marginTop: 12 }} data-testid="cambiar-entrega-extras">

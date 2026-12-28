@@ -184,3 +184,18 @@ describe('Cambiar entrega · domicilio', () => {
     expect(domSql).toMatch(/or v_dir is not null then/)
   })
 })
+
+// CONSERVA EL HORARIO (28 dic 2026, Roberto, S903657): la ventana arranca con el horario que ya tenía el pedido.
+import { eleccionInicial } from './CambiarEntrega'
+describe('CONSERVA EL HORARIO · eleccionInicial', () => {
+  const base = { opcion: 'local_chofer' } as unknown as Parameters<typeof eleccionInicial>[0]
+  it('trae el horario vigente', () => {
+    expect(eleccionInicial({ ...base!, horario: { fecha: '2026-12-28', inicio: '16:30', fin: '17:00' } }, '2026-12-28')).toEqual({ opcion: 'local_chofer', horario: { fecha: '2026-12-28', inicio: '16:30' } })
+  })
+  it('un horario que ya pasó no se trae', () => {
+    expect(eleccionInicial({ ...base!, horario: { fecha: '2026-12-27', inicio: '16:30', fin: '17:00' } }, '2026-12-28')).toEqual({ opcion: 'local_chofer' })
+  })
+  it('«lo lleva un asesor» se conserva', () => {
+    expect(eleccionInicial({ ...base!, lleva_asesor: { id: null, nombre: 'Roberto', hora: '13:00' } }, '2026-12-28')).toEqual({ opcion: 'local_chofer', lleva_asesor: true, lleva_asesor_hora: '13:00' })
+  })
+})
