@@ -134,6 +134,7 @@ export interface Shipment {
   carrier: string | null
   tracking_number: string | null
   label_url: string | null       // etiqueta/guía para imprimir (del agregador)
+  label_path?: string | null     // 28 dic · el PDF de la guía subida a mano, en el almacén de archivos (para reimprimir)
   driver_id: UUID | null
   status: string | null
   dispatched_by?: string | null        // quién autorizó el despacho (Empaque/Admin)

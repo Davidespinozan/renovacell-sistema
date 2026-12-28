@@ -5,7 +5,9 @@ import React from 'react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, cleanup, waitFor, within } from '@testing-library/react'
 
-const h = vi.hoisted(() => ({ orders: [] as unknown[], envios: [] as unknown[], dispatch: vi.fn(), shipped: vi.fn(), create: vi.fn(), ancho: true, role: 'warehouse', lots: [{ id: 'l1', product_id: 'p1', quantity: 50, expiry_date: '2099-12-31' }] as unknown[] }))
+const h = vi.hoisted(() => ({ orders: [] as unknown[], envios: [] as unknown[], dispatch: vi.fn(), shipped: vi.fn(), create: vi.fn(), ancho: true, role: 'warehouse', sinEtiqueta: false, lots: [{ id: 'l1', product_id: 'p1', quantity: 50, expiry_date: '2099-12-31' }] as unknown[] }))
+// La etiqueta la resuelve el servidor (archivo guardado o la del proveedor); aquí solo importa qué hace la pantalla.
+vi.mock('../../data/shipping/etiqueta', () => ({ enlaceEtiqueta: async () => (h.sinEtiqueta ? null : 'https://archivos.test/guia.pdf') }))
 vi.mock('../../app/useAnchoMinimo', () => ({ useAnchoMinimo: () => h.ancho }))
 vi.mock('../../auth/RoleContext', () => ({ useRole: () => ({ role: h.role, setScreen: vi.fn(), user: { name: 'Alberto', email: 'a@x' } }), useRoleOpcional: () => ({ role: h.role, user: { name: 'Alberto' } }) }))
 vi.mock('../../data/hooks/useOrders', () => ({ useAllOrders: () => ({ data: h.orders }) }))
@@ -310,6 +312,29 @@ describe('<HoyAlmacen> · guía antes de empacar', () => {
     expect(screen.getByTestId('hoy-preparar-o1')).toHaveTextContent('Preparar pedido')
     expect(screen.queryByTestId('guia-antes-o1')).toBeNull()
   })
+  // 28 dic 2026, David: «que una vez subida la guía Blanca la pueda imprimir». Saber que existe no basta: necesita el
+  // papel para pegarlo a la caja.
+  it('Blanca puede imprimir la guía ya cargada', async () => {
+    h.role = 'packing'
+    h.envios = [...h.envios, { id: 'e1', order_id: 'o1', driver_id: null, status: 'in_transit', created_at: `${HOY}T09:00:00Z`, carrier: 'DHL', tracking_number: '3029102230', label_path: 'manual/o1/0-1.pdf' }]
+    const abierta = { location: { href: '' } }
+    const open = vi.spyOn(window, 'open').mockReturnValue(abierta as unknown as Window)
+    render(<HoyAlmacen />)
+    fireEvent.click(screen.getByTestId('guia-imprimir-o1'))
+    await waitFor(() => expect(abierta.location.href).toBe('https://archivos.test/guia.pdf'))
+    expect(open).toHaveBeenCalled()
+    open.mockRestore()
+  })
+
+  it('una guía capturada sin archivo lo dice, en vez de abrir una pestaña en blanco', async () => {
+    h.role = 'packing'
+    h.sinEtiqueta = true
+    h.envios = [...h.envios, { id: 'e1', order_id: 'o1', driver_id: null, status: 'in_transit', created_at: `${HOY}T09:00:00Z`, carrier: 'Estafeta', tracking_number: '7788' }]
+    render(<HoyAlmacen />)
+    fireEvent.click(screen.getByTestId('guia-imprimir-o1'))
+    expect((await screen.findByRole('alert')).textContent).toContain('se capturó sin archivo')
+  })
+
   it('un pedido de chofer no ofrece guía antes de empacar', () => {
     h.orders = [{ ...base('o9', 'S9', 'Dr. Paz'), status: 'paid', shipping_meta: meta('Dr. Paz', LOCAL) }]
     render(<HoyAlmacen />)

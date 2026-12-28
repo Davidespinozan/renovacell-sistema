@@ -7,7 +7,7 @@ import { ContactoCliente } from '../../app/ContactoCliente'
 import { clienteDePedido } from '../../data/mock/profiles'   // nombre del cliente junto al folio
 import { choferSugerido, leerUltimoChofer, recordarChofer, textoSiguientePaso } from '../../data/ops/entregarChofer'   // ALMACÉN · entregar al chofer en un paso
 import { Vacio } from '../../app/EmptyState'
-import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { Icon } from '../../app/icons'
 import { fmtDate, money } from '../../lib/format'
 import { useAllOrders, type OrderWithItems } from '../../data/hooks/useOrders'
@@ -47,6 +47,9 @@ import { sinServiciosExcluidos } from '../../../../../supabase/functions/_shared
 import { ocultoEnAlmacen, useNotasAbiertas } from '../../data/ops/notasPedido'
 import { leerGuiaPdf, nombreEnGuia, type GuiaLeida } from '../../lib/leerGuiaPdf'   // 4 dic · subir la guía en PDF y que la detecte
 import { imprimirPdf } from '../../lib/imprimirPdf'   // 7 dic · al subirla sale para imprimir
+// En diferido a propósito: ese archivo importa de aquí (la ventana de la guía), y así no quedan dos módulos
+// importándose en círculo.
+const GuiaAntesDeEmpacar = lazy(() => import('./GuiaAntesDeEmpacar').then((m) => ({ default: m.GuiaAntesDeEmpacar })))
 import { AnularGuia, CORREGIR_GUIA_EMPACADO } from './Guias'
 import { FiltroPaqueteria } from '../../app/FiltroPaqueteria'   // 8 dic · corregir una guía equivocada antes de la salida
 import { PAQ_MANUALES, esPaqManual, guardarEtiquetaSubida, registrarGuiaManual, urlRastreoEstafeta, validarCostoGuia, validarGuiaManual, type PaqManual, NOMBRE_CON_API, registrarGuiaFuera, validarGuiaFuera, type ProveedorConApi } from '../../data/shipping/estafeta'
@@ -145,6 +148,15 @@ const labelStyle: React.CSSProperties = {
   textTransform: 'uppercase', color: 'var(--ink-3)', margin: '0 0 6px',
 }
 
+/** Pedido que todavía se está empacando y va por paquetería: a ese se le puede adelantar la guía (28 dic 2026). No
+ *  entran los detenidos por una nota de Ventas («no darle salida»), ni los de chofer o los que el cliente recoge. */
+export function seEstaEmpacando(o: OrderWithItems, nota?: { esperar?: boolean; porDefinir?: boolean } | null): boolean {
+  if (ocultoEnAlmacen(nota as never, o.status)) return false
+  if (!['pending_payment', 'paid', 'picking'].includes(o.status ?? '')) return false
+  const e = entregaDe(o)
+  return !!e && metodoSugerido(e) === 'paqueteria'
+}
+
 export function Cola() {
   const { data: orders } = useAllOrders()
   const notasPD = useNotasAbiertas()   // ENVÍO POR DEFINIR (16 dic 2026): las fechas dicen «Por definir»
@@ -189,12 +201,19 @@ export function Cola() {
   const [medioFiltro, setMedioFiltro] = useState('todos')
   const medioCola = (o: OrderWithItems) => medioDePreparar(entregaDe(o) as never)
   const filtrada = medioFiltro === 'todos' ? queue : queue.filter((o) => medioCola(o).nombre === medioFiltro)
+  // LA GUÍA SIN ESPERAR A QUE SE EMPAQUE (28 dic 2026, David: «en Por enviar que deje subir la guía aunque Blanca siga
+  // empacando, que una vez subida la guía Blanca la pueda imprimir»). Esta pantalla solo enseñaba lo ya preparado, así
+  // que para adelantar la guía había que irse a Preparar o al Inicio de Almacén. Ahora los que siguen en el empaque
+  // salen aquí abajo: Alberto les carga la guía desde donde ya está parado y quien empaca la imprime en cuanto esté.
+  const empacando = ordenarPorSalida(orders.filter((o) => seEstaEmpacando(o, notasPD[o.id])))
 
   return (
     <div className="grid" style={{ gap: 16 }}>
       <div className="eyebrow crumb">Envíos · Por enviar</div>
 
-      {queue.length === 0 ? (
+      {queue.length === 0 && empacando.length > 0 ? (
+        <div className="ms">Nada preparado todavía. Abajo están los que siguen en el empaque: a esos ya se les puede cargar la guía.</div>
+      ) : queue.length === 0 ? (
         <Vacio icono="pkg" titulo="No hay pedidos preparados por enviar." pista="Cuando prepares un pedido, llega aquí." />
       ) : (
         /* LISTA + DETALLE (27 nov 2026): antes era una tarjeta grande por pedido con tres botones cada una. Ahora los
@@ -297,6 +316,27 @@ export function Cola() {
           ) }}
         />
         </>
+      )}
+      {empacando.length > 0 && (
+        <section className="card" style={{ padding: 14 }} data-testid="cola-empacando">
+          <h3 style={{ margin: '0 0 2px', fontSize: 15 }}>Todavía se están empacando</h3>
+          <div className="ms" style={{ marginBottom: 10 }}>
+            No hace falta esperar a que estén listos para hacerles la guía: se carga ahora y queda guardada en el pedido,
+            sin darle salida. Quien empaca la ve aquí y la imprime para pegarla a la caja.
+          </div>
+          <div className="grid" style={{ gap: 10 }}>
+            {empacando.map((o) => (
+              <div key={o.id} className="cola-empacando-fila" style={{ borderTop: '1px solid var(--line)', paddingTop: 10 }}>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'baseline' }}>
+                  <b>{capitalizarNombre(clienteDePedido(o).name) || clienteDePedido(o).name}</b>
+                  <span className="mono" style={{ fontSize: 12.5, color: 'var(--ink-3)' }}>{o.external_ref}</span>
+                  {(() => { const e = entregaDe(o); return e?.paqueteria ? <span style={{ fontSize: 12.5, color: 'var(--ink-3)' }}>· {NOMBRE_PAQUETERIA[e.paqueteria] ?? e.texto}</span> : null })()}
+                </div>
+                <Suspense fallback={null}><GuiaAntesDeEmpacar o={o} bloqueado={!!notasPD[o.id]?.esperar} /></Suspense>
+              </div>
+            ))}
+          </div>
+        </section>
       )}
       {cancelando && <CancelOrderModal orderId={cancelando.id} folio={cancelando.external_ref ?? cancelando.id} requireReason actor="Administración" onClose={() => setCancelando(null)} />}
 

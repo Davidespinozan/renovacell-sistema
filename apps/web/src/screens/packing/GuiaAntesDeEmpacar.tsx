@@ -13,6 +13,7 @@ import type { OrderWithItems } from '../../data/hooks/useOrders'
 import type { Shipment } from '../../data/types'
 import { extrasDe } from '../../data/ops/enviosExtra'
 import { AsignarModal, entregaDe, metodoSugerido } from './Cola'
+import { enlaceEtiqueta } from '../../data/shipping/etiqueta'
 
 /** La guía del paquete principal ya cargada en un pedido que todavía no se empaca (null si no hay). */
 export function guiaAntesDeEmpacar(o: Pick<OrderWithItems, 'id' | 'status'>, envios: readonly Shipment[]): Shipment | null {
@@ -31,15 +32,33 @@ export function GuiaAntesDeEmpacar({ o, bloqueado = false, onCargar }: {
   const sesion = useRoleOpcional()
   const { data: envios } = useShipments()
   const [abierta, setAbierta] = useState(false)
+  const [bajando, setBajando] = useState(false)
+  const [errImp, setErrImp] = useState<string | null>(null)
   const g = guiaAntesDeEmpacar(o, envios ?? [])
   // La ventana sigue abierta aunque la guía ya esté guardada: ahí está la confirmación y el botón de imprimir.
   const ventana = abierta && <AsignarModal order={o} onClose={() => setAbierta(false)} />
+  // IMPRIMIRLA MIENTRAS SE EMPACA (28 dic 2026, David: «que una vez subida la guía Blanca la pueda imprimir»). Quien
+  // empaca necesita el papel en la mano, no solo saber que existe. La pestaña se abre en el toque, porque si se abre
+  // después de la espera el navegador la bloquea.
+  const imprimir = async () => {
+    if (bajando) return
+    setBajando(true); setErrImp(null)
+    const w = window.open('', '_blank')
+    const url = await enlaceEtiqueta(g!)
+    if (url) { if (w) w.location.href = url; else window.location.href = url }
+    else { w?.close(); setErrImp('Esa guía se capturó sin archivo, no hay etiqueta que imprimir. Pídesela a quien la hizo.') }
+    setBajando(false)
+  }
   if (g) return (
     <>
       <div className="hoy-guia-cargada" data-testid={`guia-cargada-${o.id}`}>
         <Icon name="check" />
         <span><b>La guía ya está cargada</b> · {g.carrier ?? 'Paquetería'} <span className="mono">{g.tracking_number}</span>. Empácalo con esta guía; después solo falta darle salida.</span>
+        <button className="btn ghost sm" type="button" disabled={bajando} onClick={() => void imprimir()} data-testid={`guia-imprimir-${o.id}`}>
+          <Icon name="download" /> {bajando ? 'Abriendo…' : 'Imprimir guía'}
+        </button>
       </div>
+      {errImp && <div className="pc-msg" role="alert">{errImp}</div>}
       {ventana}
     </>
   )
