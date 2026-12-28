@@ -180,11 +180,20 @@ describe('el consumo se descuenta solo y la compra llega a Finanzas', () => {
     expect(m).not.toContain('NO_ALCANZA: hay % y quieres sacar %, pedido')  // el tope no aplica al consumo
   })
 
-  it('nada se captura ni se descuenta por pedido: el empaque se lleva con entradas, salidas y conteo', () => {
+  it('la salida a mano es solo para lo que no fue de un pedido, para no contar doble', async () => {
+    rol.v = 'warehouse'
+    pintar()
+    fireEvent.click((await screen.findAllByTestId('insumo-salida-aparte'))[0])
+    const hoja = await screen.findByTestId('insumo-movimiento')
+    expect(hoja.textContent).toContain('no lo registres aquí o se contaría doble')
+  })
+
+  it('la pantalla de Empaque pregunta los geles y descuenta al quedar la guía', () => {
     const cola = fs.readFileSync(path.join(__dirname, '../packing/Cola.tsx'), 'utf8')
-    expect(cola).not.toContain('consumoDelPedido')          // la guía no descuenta: se contaría doble con la salida
-    expect(cola).not.toContain('¿Cuántos geles le pusiste?')
-    expect(cola).toContain('no necesariamente por')          // la razón, escrita donde estaba el enganche
+    expect(cola).toContain('¿Cuántos geles le pusiste?')
+    expect(cola).toContain('empaque-geles')
+    expect(cola).toContain('consumoDelPedido')
+    expect(cola.match(/void descontarEmpaque\(\)/g)?.length).toBe(2)   // guía con API y guía a mano
   })
 
   it('una existencia negativa se explica en vez de mostrarse pelona', async () => {
@@ -192,23 +201,38 @@ describe('el consumo se descuenta solo y la compra llega a Finanzas', () => {
     const ANTES = INSUMOS[1].existencia
     INSUMOS[1].existencia = -3
     pintar()
-    expect((await screen.findByTestId('insumo-negativo')).textContent).toContain('salieron 3 más de los que estaban cargados')
+    expect((await screen.findByTestId('insumo-negativo')).textContent).toContain('se usaron 3 sin haberlos cargado')
     INSUMOS[1].existencia = ANTES
   })
 })
 
 // RECETA DEL EMPAQUE (28 dic 2026, David: «¿pues tú qué recomiendas más pro?»). Lo pro no es pedir más datos: se dice
 // una vez qué lleva adentro cada hielera, se descuenta solo y el conteo corrige. Quien empaca solo corrige excepciones.
-describe('la receta del empaque (en la base, sin usarse en las pantallas)', () => {
+describe('la receta del empaque', () => {
   const mig = () => fs.readFileSync(path.join(__dirname, '../../../../../supabase/migrations/20270416020000_empaque_receta.sql'), 'utf8')
 
-  it('la receta existe en el servidor pero ninguna pantalla descuenta por pedido', () => {
-    expect(mig()).toContain('empaque_receta')
-    const cola = fs.readFileSync(path.join(__dirname, '../packing/Cola.tsx'), 'utf8')
-    expect(cola).not.toContain('receta')
+  it('si quien empaca no captura geles, se aplica la receta; si captura, gana lo capturado', () => {
+    const m = mig()
+    expect(m).toContain('empaque_receta')
+    expect(m).toContain("when p_geles is not null and jsonb_typeof(p_geles) = 'object' and p_geles <> '{}'::jsonb then p_geles")
+    expect(m).toContain('from public.empaque_receta r where r.empaque_id = p_empaque')
   })
 
-  it('si algún día se vuelve a usar, solo admite insumos que se cuentan por pieza', () => {
+  it('en la receta solo entran insumos que se cuentan por pieza (la cinta no)', () => {
     expect(mig()).toContain('INSUMO_NO_SE_CUENTA')
+  })
+
+  it('la lista de empaques entrega la receta, para prellenar al elegir', () => {
+    expect(mig()).toContain("'receta', coalesce((select jsonb_object_agg(r.insumo_id::text, r.cantidad)")
+    const cola = fs.readFileSync(path.join(__dirname, '../packing/Cola.tsx'), 'utf8')
+    expect(cola).toContain("setPuestos(Object.fromEntries(Object.entries(e?.receta ?? {}).map(([k, v]) => [k, String(v)])))")
+    expect(cola).toContain('Vienen puestos los que normalmente lleva esta hielera')
+  })
+
+  it('la receta se define en el catálogo de empaques, no pedido por pedido', () => {
+    const ed = fs.readFileSync(path.join(__dirname, '../admin/EmpaquesEditor.tsx'), 'utf8')
+    expect(ed).toContain('¿Qué lleva adentro')
+    expect(ed).toContain('guardarReceta')
+    expect(ed).toContain('receta-guardar')
   })
 })
