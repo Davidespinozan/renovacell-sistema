@@ -49,7 +49,9 @@ describe('PAQ-SIMPLE · Almacén elige el servicio', () => {
     await waitFor(() => expect(srv.create).toHaveBeenCalledTimes(1))
     const args = srv.create.mock.calls[0][0]
     expect(args.rate.serviceCode).toBe('1'); expect(args).not.toHaveProperty('cambio_motivo')
-    await waitFor(() => expect(srv.markShipped).toHaveBeenCalledWith('o1', expect.objectContaining({ method: 'paqueteria', carrier: 'DHL', tracking: '123' })))
+    // 28 dic 2026 (Alberto): generar la guía NO le da salida; queda «con guía» hasta «Ya se lo llevó: dar salida».
+    await screen.findByText(/cuando se lo lleve la paqueter/i)
+    expect(srv.markShipped).not.toHaveBeenCalled()
   })
   it('Estafeta vendido: preseleccionada, guía MANUAL validada; se registra con provider estafeta y el pedido queda con guía (sin salida)', async () => {
     srv.createShipment.mockResolvedValue({ ok: true, shipment: { id: 's1', estimated_delivery_at: '2026-11-28T01:00:00.000Z' } })

@@ -69,9 +69,11 @@ describe('ENVÍOS EXTRA · almacén', () => {
     expect(p.id).toBe('o1')
   })
   it('la guía de un extra no marca el pedido enviado y lleva su paquete', () => {
-    expect(cola).toMatch(/if \(paquete > 0\) \{ setResult\(label\); setBusy\(false\); return \}\s*\n[\s\S]{0,400}?const enviado = await markShipped/)
+    expect(cola).toMatch(/if \(paquete > 0\) \{ setResult\(label\); setBusy\(false\); return \}/)
     // GUÍA ANTES DE EMPACAR (21 dic 2026): tampoco se marca enviado un pedido que aún no se empaca.
-    expect(cola).toMatch(/if \(antesDeEmpacar\) \{ setResult\(\{ \.\.\.label, sinSalida: true \}\); setBusy\(false\); return \}\s*\n\s*const enviado = await markShipped/)
+    expect(cola).toMatch(/if \(antesDeEmpacar\) \{ setResult\(\{ \.\.\.label, sinSalida: true \}\); setBusy\(false\); return \}/)
+    // GUÍA SIN SALIDA (28 dic 2026, Alberto): ninguna guía generada le da salida; la salida es «Ya se lo llevó: dar salida».
+    expect(cola).not.toMatch(/const enviado = await markShipped/)
     expect(cola).toMatch(/idempotencyKey: paquete > 0 \? `\$\{order\.id\}:p\$\{paquete\}:\$\{rate\.id\}`/)
   })
 })
