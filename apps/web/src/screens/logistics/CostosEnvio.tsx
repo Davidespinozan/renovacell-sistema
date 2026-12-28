@@ -1,6 +1,6 @@
 // COSTOS DE ENVÍO (28 nov 2026, dueño: «cuánto se tiene ingresado por envíos y cuánto se está gastando de verdad;
-// Almacén captura el precio exacto de la paquetería y con qué se pagó; la gasolina, no confiar solo en el chofer:
-// Almacén y Dirección también la capturan; todo trazable a bancos»). Arriba el resultado del mes; abajo las guías
+// Almacén captura el precio exacto de la paquetería y con qué se pagó; todo trazable a bancos»). Los gastos de ruta
+// los captura DIRECCIÓN y nadie más (28 dic 2026). Arriba el resultado del mes; abajo las guías
 // (con su costo) y los gastos de ruta. Con qué se pagó queda anotado para que la tesorería lo concilie después.
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { PageHead } from '../../app/PageHead'
@@ -12,7 +12,8 @@ import { esteMes, mesPasado, hoyNegocio } from '../../data/periodo'
 import { DeQuienEs, usePersonasDeGasto } from '../../app/DeQuienEs'
 import { costosEnvio, REPETIDO, TIPOS_GASTO, PAGOS, nombreTipo, nombrePago, type ResumenEnvios, type GastoEnvio, type GuiaCosto, type TipoGasto } from '../../data/ops/costosEnvio'
 
-export function RegistrarGasto({ abierto, onCerrar, onListo, esChofer = false }: { abierto: boolean; onCerrar: () => void; onListo: (t: string) => void; esChofer?: boolean }) {
+// GASTOS SOLO DIRECCIÓN (28 dic 2026, David): se fue el modo chofer; ya no hay quien capture lo suyo desde la ruta.
+export function RegistrarGasto({ abierto, onCerrar, onListo }: { abierto: boolean; onCerrar: () => void; onListo: (t: string) => void }) {
   const [tipo, setTipo] = useState<TipoGasto>('gasolina')
   const [monto, setMonto] = useState('')
   const [litros, setLitros] = useState('')
@@ -24,13 +25,13 @@ export function RegistrarGasto({ abierto, onCerrar, onListo, esChofer = false }:
   const [ocupado, setOcupado] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [repetido, setRepetido] = useState<string | null>(null)
-  const personas = usePersonasDeGasto(abierto && !esChofer)   // 18 dic 2026 · Claudia: de cualquiera del equipo (Roberto no es chofer)
+  const personas = usePersonasDeGasto(abierto)   // 18 dic 2026 · Claudia: de cualquiera del equipo (Roberto no es chofer)
   if (!abierto) return null
   const m = Number(monto)
-  const falta = !(m > 0) ? 'Escribe el monto' : !esChofer && tipo === 'gasolina' && !chofer ? 'Elige de quién es la gasolina' : null
+  const falta = !(m > 0) ? 'Escribe el monto' : tipo === 'gasolina' && !chofer ? 'Elige de quién es la gasolina' : null
   const guardar = async (aun_asi = false) => {
     setOcupado(true); setError(null); setRepetido(null)
-    const e = await costosEnvio.registrarGasto({ tipo, monto: m, fecha, aun_asi, litros: litros ? Number(litros) : null, km: km ? Number(km) : null, chofer: esChofer ? null : chofer || null, pagado_con: pago || null, nota })
+    const e = await costosEnvio.registrarGasto({ tipo, monto: m, fecha, aun_asi, litros: litros ? Number(litros) : null, km: km ? Number(km) : null, chofer: chofer || null, pagado_con: pago || null, nota })
     setOcupado(false)
     if (e?.startsWith(REPETIDO)) { setRepetido(e.slice(REPETIDO.length)); return }
     if (e) { setError(e); return }
@@ -50,7 +51,7 @@ export function RegistrarGasto({ abierto, onCerrar, onListo, esChofer = false }:
           <label>Fecha<input type="date" value={fecha} max={hoyNegocio()} onChange={(e) => setFecha(e.target.value)} /></label>
           <label>¿Con qué se pagó?<select value={pago} onChange={(e) => setPago(e.target.value)}>{PAGOS.map((p) => <option key={p.k} value={p.k}>{p.t}</option>)}<option value="reembolso">Lo pagó de su bolsa (reembolso)</option></select></label>
         </div>
-        {!esChofer && <label>¿De quién es?<select value={chofer} onChange={(e) => setChofer(e.target.value)} data-testid="gasto-envio-chofer"><option value="">Elige a la persona</option>{personas.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}</select></label>}
+        <label>¿De quién es?<select value={chofer} onChange={(e) => setChofer(e.target.value)} data-testid="gasto-envio-chofer"><option value="">Elige a la persona</option>{personas.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}</select></label>
         <label>Nota <small>opcional</small><input value={nota} maxLength={300} onChange={(e) => setNota(e.target.value)} placeholder="p. ej. ruta norte, ticket 4521" /></label>
         <small className="ce-ayuda">Queda registrado quién lo capturó y cuándo. Si algo quedó mal, se cancela con motivo.</small>
         {repetido && <div className="pc-msg" role="alert" data-testid="gasto-repetido">{repetido.charAt(0).toUpperCase() + repetido.slice(1)}. <button type="button" className="btn ghost sm" disabled={ocupado} onClick={() => void guardar(true)}>Es otro, guardar</button></div>}
@@ -93,6 +94,7 @@ export function CostosEnvio() {
   const [gastos, setGastos] = useState<GastoEnvio[]>([])
   const [guias, setGuias] = useState<GuiaCosto[]>([])
   const [registrando, setRegistrando] = useState(false)
+  const esDireccion = rol === 'admin'   // GASTOS SOLO DIRECCIÓN (28 dic 2026, David)
   const [aviso, setAviso] = useState<string | null>(null)
   const [soloSinCosto, setSoloSinCosto] = useState(true)
   const cargar = useCallback(async () => {
@@ -106,7 +108,7 @@ export function CostosEnvio() {
     if (motivo.trim().length < 3) return
     const e = await costosEnvio.cancelarGasto(g.id, motivo); setAviso(e ?? 'Gasto cancelado.'); void cargar()
   }
-  const personas = usePersonasDeGasto(rol !== 'driver' && gastos.some((g) => !g.chofer && !g.cancelado))
+  const personas = usePersonasDeGasto(rol === 'admin' && gastos.some((g) => !g.chofer && !g.cancelado))
   const gastado = (res?.pagado_paqueterias ?? 0) + (res?.gastos_ruta ?? 0)
   const resultado = (res?.cobrado_envio ?? 0) - gastado
   const visibles = soloSinCosto ? guias.filter((g) => g.costo == null) : guias
@@ -115,7 +117,9 @@ export function CostosEnvio() {
       <PageHead title="Costos de envío">Lo que se le cobra al cliente por envío contra lo que de verdad cuesta: guías de paquetería y gastos de ruta (gasolina, casetas…). Con qué se pagó queda anotado para cuadrarlo con el banco. Cada gasto de ruta también sale en <b>Finanzas</b> como gasto de Logística.</PageHead>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
         <div className="seg">{(['este', 'pasado'] as const).map((k) => <button key={k} type="button" className={cual === k ? 'active' : ''} onClick={() => setCual(k)}>{k === 'este' ? 'Este mes' : 'Mes pasado'}</button>)}</div>
-        <button type="button" className="btn" style={{ marginLeft: 'auto' }} onClick={() => setRegistrando(true)} data-testid="ce-registrar-gasto"><Icon name="plus" /> Registrar gasto de ruta</button>
+        {esDireccion
+          ? <button type="button" className="btn" style={{ marginLeft: 'auto' }} onClick={() => setRegistrando(true)} data-testid="ce-registrar-gasto"><Icon name="plus" /> Registrar gasto de ruta</button>
+          : <span style={{ marginLeft: 'auto', fontSize: 12, color: 'var(--ink-3)' }} data-testid="ce-solo-direccion">Los gastos los captura Dirección.</span>}
       </div>
       {aviso && <div className="pc-msg ok" role="status">{aviso}</div>}
       <div className="pd-kpis ce-kpis">
@@ -160,17 +164,17 @@ export function CostosEnvio() {
                 <td data-label="Fecha">{fmtDate(g.fecha)}</td>
                 <td data-label="Tipo">{nombreTipo(g.tipo)}{g.litros ? ` · ${g.litros} L` : ''}{g.km ? ` · ${g.km.toLocaleString('es-MX')} km` : ''}{g.nota ? <div style={{ fontSize: 11.5, color: 'var(--ink-3)' }}>{g.nota}</div> : null}</td>
                 <td data-label="Monto" className="mono">{g.cancelado ? <s>{money2(g.monto)}</s> : money2(g.monto)}</td>
-                <td data-label="De quién">{g.chofer ?? (g.cancelado || rol === 'driver' ? '—' : <DeQuienEs gastoEnvioId={g.id} personas={personas} onListo={() => void cargar()} />)}</td>
+                <td data-label="De quién">{g.chofer ?? (g.cancelado || !esDireccion ? '—' : <DeQuienEs gastoEnvioId={g.id} personas={personas} onListo={() => void cargar()} />)}</td>
                 <td data-label="Pagado con">{nombrePago(g.pagado_con)}</td>
                 <td data-label="Capturó" style={{ fontSize: 12.5 }}>{g.registrado_por}<div style={{ color: 'var(--ink-3)' }}>{g.cancelado ? `Cancelado: ${g.cancelado_motivo ?? ''}` : ''}</div></td>
-                <td data-label="">{!g.cancelado && rol !== 'driver' && <button type="button" className="btn ghost sm" onClick={() => void cancelar(g)}>Cancelar</button>}</td>
+                <td data-label="">{!g.cancelado && esDireccion && <button type="button" className="btn ghost sm" onClick={() => void cancelar(g)}>Cancelar</button>}</td>
               </tr>
             ))}
             {gastos.length === 0 && <tr><td colSpan={7} style={{ color: 'var(--ink-3)' }}>Sin gastos de ruta registrados en este periodo.</td></tr>}
           </tbody>
         </table>
       </div>
-      <RegistrarGasto abierto={registrando} onCerrar={() => setRegistrando(false)} onListo={(t) => { setRegistrando(false); setAviso(t); void cargar() }} />
+      {esDireccion && <RegistrarGasto abierto={registrando} onCerrar={() => setRegistrando(false)} onListo={(t) => { setRegistrando(false); setAviso(t); void cargar() }} />}
     </div>
   )
 }
