@@ -8488,6 +8488,8 @@ export type Database = {
         }[]
       }
       evidencia_inexistencia_cfdi: { Args: { p_doc_id: string }; Returns: Json }
+      gasto_fijo_guardar: { Args: { p: Json }; Returns: Json }
+      gastos_fijos_lista: { Args: { p_mes?: string | null }; Returns: Json }
       excepciones_evidencia_fiscal: {
         Args: never
         Returns: {

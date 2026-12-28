@@ -4,7 +4,7 @@
 import { useBankAccounts } from '../../data/hooks/useBankAccounts'
 import { hasSupabase, supabase } from '../../lib/supabase'
 import type { addGasto as addGastoTipo } from '../../data/store/gastosStore'
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { CargandoKpis } from '../../app/EmptyState'
 import { confirmar } from '../../app/dialogos'   // CALIDAD VISUAL · diálogos del sistema
 import { Plus, X, Trash2, AlertTriangle } from 'lucide-react'
@@ -22,6 +22,9 @@ import { porPaqueteria, gasolinaPorPersona, type RenglonResumen } from '../../da
 import { FacturaPaqueteria, PagarGasto, ArchivosGasto } from './FacturaPaqueteria'
 import { RegistrarGasto } from '../logistics/CostosEnvio'
 import { DeQuienEs, usePersonasDeGasto } from '../../app/DeQuienEs'
+// GASTOS FIJOS DEL MES (28 dic 2026): lo que se paga siempre y nada recordaba. Ver GastosFijos.tsx.
+import { GastosFijos } from './GastosFijos'
+import { listarGastosFijos, avisoDelMes, type GastoFijo } from '../../data/ops/gastosFijos'
 import { cifra, AvisoKpi } from '../../app/Kpi'
 
 const pct = (n: number) => `${n.toFixed(1)}%`
@@ -46,6 +49,14 @@ export function Finanzas() {
     () => (period === 'todo' ? todoElHistorico() : period === 'pasado' ? mesPasado() : esteMes()),
     [period, hoy], // eslint-disable-line react-hooks/exhaustive-deps
   )
+
+  // GASTOS FIJOS · el mes que se está viendo (con «Todo» se toma el mes en curso, que es el que se puede capturar).
+  const mesFijos = useMemo(() => (period === 'pasado' ? (range.desde ?? hoy) : hoy).slice(0, 10), [period, range.desde, hoy])
+  const etiquetaFijos = period === 'pasado' ? 'el mes pasado' : 'este mes'
+  const [fijos, setFijos] = useState<GastoFijo[]>([])
+  const recargarFijos = useCallback(async () => { const r = await listarGastosFijos(mesFijos); if (r.ok) setFijos(r.data) }, [mesFijos])
+  useEffect(() => { void recargarFijos() }, [recargarFijos])
+  const avisoFijos = avisoDelMes(fijos, period === 'pasado' ? 'El mes pasado' : 'Este mes')
 
   // CIFRAS DE CABECERA: las responde el servidor. Utilidad y margen llegan en null
   // cuando el costo de lo vendido no se conoce completo (er.costo_confiable = false).
@@ -107,6 +118,13 @@ export function Finanzas() {
         {er && <ExportButton name={`estado-de-resultados-${range.etiqueta}`} style={{ marginLeft: 'auto' }} rows={exportRows}
           columns={[{ key: 'concepto', label: 'Concepto' }, { key: 'monto', label: 'Monto' }]} />}
       </div>
+
+      {/* GASTOS FIJOS · el aviso que faltaba: la pantalla se veía igual de sana con 4 gastos que con 40. */}
+      {avisoFijos && (
+        <div className="fin2-aviso" role="note" data-testid="fin-aviso-fijos">
+          <div className="fin2-aviso-linea"><AlertTriangle size={15} /><span>{avisoFijos}</span></div>
+        </div>
+      )}
 
       {er && (cogsUnreliable || netaUnreliable) && (
         <div className="fin2-aviso" role="note">
@@ -176,6 +194,7 @@ export function Finanzas() {
       </div>
 
       <div className="fin2-abajo">
+        <GastosFijos mes={mesFijos} etiqueta={etiquetaFijos} onCambio={() => { void recargarGastos(); void recargarFijos() }} />
         {/* Gastos */}
         <section className="card fin2-sec" style={{ padding: 0 }}>
           <div className="fin2-sec-head">
