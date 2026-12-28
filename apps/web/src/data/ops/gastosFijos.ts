@@ -47,3 +47,34 @@ export function avisoDelMes(fijos: GastoFijo[], etiquetaMes: string): string | n
   const lista = nombres.length === 1 ? nombres[0] : `${nombres.slice(0, -1).join(', ')} y ${nombres[nombres.length - 1]}`
   return `${etiquetaMes}: falta capturar ${lista}. Mientras no esté, la utilidad sale más alta de lo que es.`
 }
+
+// ── COMISIONES DEL MES (28 dic 2026) ──────────────────────────────────────────────────────────────
+// No había ninguna factura de comisión subida ni ningún gasto de «Comisiones», con una cifra de seis dígitos ya ganada.
+// El camino para pagarlas existe desde el 30 nov (el vendedor sube su CFDI y Dirección lo paga, y ahí queda el gasto
+// solo); lo que faltaba era que alguien avisara. El cálculo NO se repite aquí: lo hace el servidor con la misma regla de la pantalla
+// de metas y comisiones (comisiones_resumen), que se verificó contra ella.
+export interface ComisionVendedor { email: string; nombre: string; tasa: number; pedidos: number; base: number; propia: number; jefe: number; calculada: number }
+export interface ResumenComisiones {
+  vendedores: ComisionVendedor[]; calculada: number; registrado: number
+  facturas: number; facturas_pagadas: number; jefe: { email: string; tasa: number } | null
+}
+
+export async function comisionesDelMes(desde: string, hasta: string): Promise<Resultado<ResumenComisiones>> {
+  if (!hasSupabase) return { ok: false, error: 'Sin conexión con el servidor.' }
+  const { data, error } = await supabase.rpc('comisiones_resumen', { p_desde: desde, p_hasta: hasta })
+  if (error) return { ok: false, error: mensaje(error.message) }
+  const r = data as unknown as ResumenComisiones
+  return { ok: true, data: { ...r, calculada: Number(r.calculada), registrado: Number(r.registrado), facturas_pagadas: Number(r.facturas_pagadas),
+    vendedores: (r.vendedores ?? []).map((v) => ({ ...v, tasa: Number(v.tasa), base: Number(v.base), propia: Number(v.propia), jefe: Number(v.jefe), calculada: Number(v.calculada) })) } }
+}
+
+/** Lo que falta de comisiones, en palabras. Null si no hay nada calculado o ya está todo registrado. */
+export function avisoComisiones(r: ResumenComisiones | null, etiquetaMes: string): string | null {
+  if (!r || r.calculada <= 0) return null
+  const falta = Math.round((r.calculada - r.registrado) * 100) / 100
+  if (falta <= 0) return null
+  const fmt = (n: number) => n.toLocaleString('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 0 })
+  return r.registrado > 0
+    ? `${etiquetaMes}: de ${fmt(r.calculada)} de comisiones van ${fmt(r.registrado)} registrados; faltan ${fmt(falta)}.`
+    : `${etiquetaMes}: hay ${fmt(r.calculada)} de comisiones ganadas y no hay ninguna registrada como gasto.`
+}

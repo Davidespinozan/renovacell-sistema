@@ -24,7 +24,8 @@ import { RegistrarGasto } from '../logistics/CostosEnvio'
 import { DeQuienEs, usePersonasDeGasto } from '../../app/DeQuienEs'
 // GASTOS FIJOS DEL MES (28 dic 2026): lo que se paga siempre y nada recordaba. Ver GastosFijos.tsx.
 import { GastosFijos } from './GastosFijos'
-import { listarGastosFijos, avisoDelMes, type GastoFijo } from '../../data/ops/gastosFijos'
+import { listarGastosFijos, avisoDelMes, comisionesDelMes, avisoComisiones, type GastoFijo, type ResumenComisiones } from '../../data/ops/gastosFijos'
+import { ComisionesDelMes } from './ComisionesDelMes'
 import { cifra, AvisoKpi } from '../../app/Kpi'
 
 const pct = (n: number) => `${n.toFixed(1)}%`
@@ -57,6 +58,10 @@ export function Finanzas() {
   const recargarFijos = useCallback(async () => { const r = await listarGastosFijos(mesFijos); if (r.ok) setFijos(r.data) }, [mesFijos])
   useEffect(() => { void recargarFijos() }, [recargarFijos])
   const avisoFijos = avisoDelMes(fijos, period === 'pasado' ? 'El mes pasado' : 'Este mes')
+  // COMISIONES DEL MES (28 dic 2026): lo ganado contra lo registrado como gasto. El cálculo lo hace el servidor.
+  const [comis, setComis] = useState<ResumenComisiones | null>(null)
+  useEffect(() => { let vivo = true; void comisionesDelMes(range.desde ?? hoy, range.hasta ?? hoy).then((r) => { if (vivo && r.ok) setComis(r.data) }); return () => { vivo = false } }, [range.desde, range.hasta, hoy])
+  const avisoCom = avisoComisiones(comis, period === 'pasado' ? 'El mes pasado' : period === 'todo' ? 'En total' : 'Este mes')
 
   // CIFRAS DE CABECERA: las responde el servidor. Utilidad y margen llegan en null
   // cuando el costo de lo vendido no se conoce completo (er.costo_confiable = false).
@@ -120,9 +125,10 @@ export function Finanzas() {
       </div>
 
       {/* GASTOS FIJOS · el aviso que faltaba: la pantalla se veía igual de sana con 4 gastos que con 40. */}
-      {avisoFijos && (
+      {(avisoFijos || avisoCom) && (
         <div className="fin2-aviso" role="note" data-testid="fin-aviso-fijos">
-          <div className="fin2-aviso-linea"><AlertTriangle size={15} /><span>{avisoFijos}</span></div>
+          {avisoFijos && <div className="fin2-aviso-linea"><AlertTriangle size={15} /><span>{avisoFijos}</span></div>}
+          {avisoCom && <div className="fin2-aviso-linea" data-testid="fin-aviso-comisiones"><AlertTriangle size={15} /><span>{avisoCom}</span></div>}
         </div>
       )}
 
@@ -195,6 +201,7 @@ export function Finanzas() {
 
       <div className="fin2-abajo">
         <GastosFijos mes={mesFijos} etiqueta={etiquetaFijos} onCambio={() => { void recargarGastos(); void recargarFijos() }} />
+        <ComisionesDelMes desde={range.desde ?? hoy} hasta={range.hasta ?? hoy} etiqueta={range.etiqueta} />
         {/* Gastos */}
         <section className="card fin2-sec" style={{ padding: 0 }}>
           <div className="fin2-sec-head">
