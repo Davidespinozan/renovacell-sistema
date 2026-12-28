@@ -12,6 +12,7 @@ import { enviarCorreo, leerConfig } from '../_shared/correo.ts'
 import { renderizar } from '../_shared/plantillas.ts'
 import { observador } from '../_shared/observa.ts'
 import { conCors } from '../_shared/cors.ts'   // CC-0B.2 · lista blanca de orígenes (antes '*')
+import { llaveDePedido, enlaceFactura, URL_SISTEMA as URL_AUTOFACTURA } from '../_shared/autofactura.ts'   // 28 dic 2026 · enlace para que el cliente se facture
 
 // W6-A3.3 · telemetría opcional (no-op sin SENTRY_DSN; nunca altera la respuesta).
 const obs = observador('comm-dispatch')
@@ -40,12 +41,35 @@ interface Reclamado {
 // SOBRE PEDIDO (28 nov 2026): «Recibimos tu pedido / tu pago» dicen qué no está en almacén. El contenido encolado no
 // cambia (es evidencia); al enviar se lee el pedido. Si algo falla, el correo sale como siempre.
 // deno-lint-ignore no-explicit-any
+// AUTOFACTURA POR CORREO (28 dic 2026, David: «falta agregar link y qr para que se autofacturen»): los avisos del
+// pedido en los que ya hay algo que facturar llevan el MISMO enlace del QR de la nota de venta. La llave es un HMAC del
+// pedido y viaja en el fragmento (#) del enlace, así que no llega a ningún servidor ni queda en bitácoras; por eso se
+// arma aquí, con el secreto, y se le pasa entero a la plantilla. Mismo secreto y mismo respaldo que la Edge
+// `autofactura`: si cambiara, los enlaces del correo no abrirían.
+const PLANTILLAS_CON_FACTURA = new Set(['pago_recibido', 'pedido_entregado'])
+async function urlFactura(orderId: string): Promise<string | null> {
+  try {
+    // Solo AUTOFACTURA_SECRET: esta función NUNCA toca la llave de servicio (lo cuida una prueba del repositorio).
+    // Sin ese secreto no se pone enlace: el correo sale igual que siempre, nada más sin el botón de factura.
+    const secreto = (Deno.env.get('AUTOFACTURA_SECRET') ?? '').trim()
+    if (secreto.length < 16) return null
+    return enlaceFactura(orderId, await llaveDePedido(orderId, secreto), Deno.env.get('AUTOFACTURA_URL_BASE') ?? URL_AUTOFACTURA)
+  } catch { return null }
+}
+
 async function conSobrePedido(db: any, m: Reclamado): Promise<Record<string, unknown>> {
-  const base = m.payload ?? {}
-  if (m.plantilla !== 'pedido_recibido' && m.plantilla !== 'pago_recibido') return base
+  let base = m.payload ?? {}
+  const quiereFactura = PLANTILLAS_CON_FACTURA.has(m.plantilla)
+  const quiereSobrePedido = m.plantilla === 'pedido_recibido' || m.plantilla === 'pago_recibido'
+  if (!quiereFactura && !quiereSobrePedido) return base
   try {
     const { data: fila } = await db.from('comm_outbox').select('order_id').eq('id', m.id).maybeSingle()
     if (!fila?.order_id) return base
+    if (quiereFactura) {
+      const url = await urlFactura(String(fila.order_id))
+      if (url) base = { ...base, factura_url: url }
+    }
+    if (!quiereSobrePedido) return base
     const { data: o } = await db.from('orders').select('status, shipping_meta').eq('id', fila.order_id).maybeSingle()
     const sp = ((o?.shipping_meta ?? {}) as { sobre_pedido?: Array<{ product_id: string; faltan: number }> }).sobre_pedido ?? []
     if (!sp.length || !['pending_payment', 'paid'].includes(String(o?.status ?? ''))) return base

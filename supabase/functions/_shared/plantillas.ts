@@ -186,10 +186,18 @@ export function renderizar(plantilla: string, datos: Record<string, unknown>, no
   const c = cuerpo(plantilla, datos ?? {})
   const quien = nombreBonito(nombre)
   const saludo = quien ? `Hola, ${quien}:` : 'Hola:'
-  const texto = [saludo, '', c.titulo + '.', ...c.parrafos, '', ...c.datos.map(([k, v]) => `${k}: ${v}`),
-    ...(c.rastreo?.url ? ['', `Rastrea tu envío: ${c.rastreo.url}`] : []), '', c.boton ? `${c.boton.label}: ${c.boton.href}` : `Ver mi pedido: ${URL_SISTEMA}`, '', 'Renovacell · Tecnologías Antiedad'].join('\n')
-  const html = marcoCorreo({ asunto: c.asunto, titulo: c.titulo, saludo, parrafos: c.parrafos, datos: c.datos,
-    botones: c.boton ? [c.boton] : c.rastreo?.url ? [{ href: c.rastreo.url, label: 'Rastrear mi envío' }, { href: URL_SISTEMA, label: 'Ver mi pedido' }] : [{ href: URL_SISTEMA, label: 'Ver mi pedido' }],
+  // AUTOFACTURA POR CORREO (28 dic 2026, David) · el mismo enlace del QR de la nota de venta. Lo pone comm-dispatch
+  // cuando el aviso trae pedido; aquí solo se muestra. La llave viaja en el fragmento (#), así que no llega a ningún
+  // servidor ni queda en bitácoras: por eso el enlace se arma allá y se pasa entero, nunca por pedazos.
+  const factura = typeof (datos ?? {}).factura_url === 'string' && /^https:\/\/[^\s]+\/factura#/.test(String(datos.factura_url))
+    ? String(datos.factura_url) : null
+  const parrafos = factura ? [...c.parrafos, 'Si necesitas tu factura, puedes generarla tú mismo desde aquí: se emite al momento con los datos fiscales que nos des.'] : c.parrafos
+  const texto = [saludo, '', c.titulo + '.', ...parrafos, '', ...c.datos.map(([k, v]) => `${k}: ${v}`),
+    ...(c.rastreo?.url ? ['', `Rastrea tu envío: ${c.rastreo.url}`] : []),
+    ...(factura ? ['', `Generar mi factura: ${factura}`] : []), '', c.boton ? `${c.boton.label}: ${c.boton.href}` : `Ver mi pedido: ${URL_SISTEMA}`, '', 'Renovacell · Tecnologías Antiedad'].join('\n')
+  const botones = c.boton ? [c.boton] : c.rastreo?.url ? [{ href: c.rastreo.url, label: 'Rastrear mi envío' }, { href: URL_SISTEMA, label: 'Ver mi pedido' }] : [{ href: URL_SISTEMA, label: 'Ver mi pedido' }]
+  const html = marcoCorreo({ asunto: c.asunto, titulo: c.titulo, saludo, parrafos, datos: c.datos,
+    botones: factura ? [{ href: factura, label: 'Generar mi factura' }, ...botones] : botones,
     pie: c.pie ?? 'Recibes este correo por un pedido que hiciste en Renovacell.' })
   return { asunto: c.asunto, texto, html }
 }
