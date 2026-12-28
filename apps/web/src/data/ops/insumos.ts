@@ -63,3 +63,20 @@ export async function resumenInsumos(desde: string, hasta: string): Promise<Resu
   const r = data as unknown as ResumenInsumos
   return { ok: true, data: { ...r, mensual_detalle: r.mensual_detalle ?? {}, consumo: Number(r.consumo), entradas: Number(r.entradas), mensual: Number(r.mensual), total: Number(r.total), valor_existencia: Number(r.valor_existencia), por_pedido: r.por_pedido == null ? null : Number(r.por_pedido) } }
 }
+
+/** Lo que se usó para empacar un pedido: el empaque elegido del catálogo y los geles. Idempotente y sin tope: si no hay
+ *  existencia cargada queda en negativo, porque un pedido nunca se detiene por el conteo de una caja. */
+export async function consumoDelPedido(orderId: string, empaqueId: string | null, geles: Record<string, number>): Promise<Resultado<{ descontado: Array<{ insumo: string; cantidad: number; existencia: number }> }>> {
+  if (!hasSupabase) return { ok: false, error: 'Sin conexión con el servidor.' }
+  const limpios = Object.fromEntries(Object.entries(geles).filter(([, n]) => Number.isFinite(n) && n > 0))
+  if (!empaqueId && Object.keys(limpios).length === 0) return { ok: true, data: { descontado: [] } }
+  const { data, error } = await supabase.rpc('insumo_consumo_pedido', { p_order: orderId, p_empaque: empaqueId, p_geles: limpios })
+  if (error) return { ok: false, error: mensaje(error.message) }
+  return { ok: true, data: data as unknown as { descontado: Array<{ insumo: string; cantidad: number; existencia: number }> } }
+}
+
+/** Los geles del catálogo, para preguntarle a quien empaca cuántos puso. */
+export async function gelesDelCatalogo(): Promise<Insumo[]> {
+  const r = await listarInsumos(false)
+  return r.ok ? r.data.filter((i) => i.categoria === 'gel' && i.control === 'pieza') : []
+}

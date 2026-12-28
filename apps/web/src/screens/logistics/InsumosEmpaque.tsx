@@ -59,7 +59,8 @@ export function InsumosEmpaque({ desde, hasta }: { desde: string; hasta: string 
         Lo que cuesta mandar un pedido además de la guía. Cada insumo va según <b>se pueda contar o no</b>: los cartones, las
         hieleras y los geles <b>se cuentan</b>, así que se registra lo que llegó con lo que se pagó y el conteo de lo que hay;
         de la cinta, el emplaye y la burbuja <b>no se sabe cuánto se le fue a cada pedido</b>, así que de esos va el gasto del
-        mes y entra a Finanzas como Insumos.
+        mes y entra a Finanzas como Insumos. Lo que se usa al empacar se descuenta solo, con el empaque que elige quien
+        empaca y los geles que captura; lo que se compra entra a Finanzas como gasto el día que se pagó.
       </p>
       {aviso && <div className="pc-msg ok" role="status" style={{ margin: '0 20px 10px' }}>{aviso}</div>}
       {error && <div className="pc-msg" role="alert" style={{ margin: '0 20px 10px' }}>{error}</div>}
@@ -94,7 +95,9 @@ export function InsumosEmpaque({ desde, hasta }: { desde: string; hasta: string 
             {piezas.map((i) => (
               <tr key={i.id} data-testid="insumo-fila">
                 <td data-label="Insumo">{i.nombre}<div style={{ fontSize: 11.5, color: 'var(--ink-3)' }}>{ETIQUETA_CATEGORIA[i.categoria]} · se cuentan{i.nota ? ` · ${i.nota}` : ''}</div></td>
-                <td data-label="Existencia">{i.existencia}{i.bajo ? <div style={{ fontSize: 11.5, color: 'var(--danger)' }}>bajo el mínimo ({i.minimo})</div> : null}</td>
+                <td data-label="Existencia">{i.existencia}{i.existencia < 0
+                  ? <div style={{ fontSize: 11.5, color: 'var(--danger)' }} data-testid="insumo-negativo">se usaron {-i.existencia} sin haberlos cargado: haz un conteo</div>
+                  : i.bajo ? <div style={{ fontSize: 11.5, color: 'var(--danger)' }}>bajo el mínimo ({i.minimo})</div> : null}</td>
                 <td data-label="Costo">{i.costo_unitario == null ? <span style={{ color: 'var(--ink-3)' }}>falta</span> : money2(i.costo_unitario)}</td>
                 <td data-label="Valor">{money(i.existencia * (i.costo_unitario ?? 0))}</td>
                 <td data-label="">

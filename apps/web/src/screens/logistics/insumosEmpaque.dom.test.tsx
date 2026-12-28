@@ -157,3 +157,43 @@ describe('insumos de empaque', () => {
     expect(mig).toContain('ya tiene movimientos')   // no se renombra el genérico si alguien ya contó con él
   })
 })
+
+// CONSUMO AL EMPACAR Y COMPRA A FINANZAS (28 dic 2026, David dijo que sí a las dos).
+describe('el consumo se descuenta solo y la compra llega a Finanzas', () => {
+  const mig = () => fs.readFileSync(path.join(__dirname, '../../../../../supabase/migrations/20270415960000_insumos_consumo_y_gasto.sql'), 'utf8')
+
+  it('una entrada con costo asienta el gasto en Finanzas, ligado al insumo', () => {
+    const m = mig()
+    expect(m).toContain('insert into public.expenses')
+    expect(m).toContain("'Insumos'")
+    expect(m).toContain('insumo_id')
+    // un conteo o una salida NO generan gasto
+    expect(m).toContain("if v_tipo = 'entrada' and v_costo is not null and v_costo > 0 then")
+  })
+
+  it('el consumo de un pedido no se duplica ni detiene el empaque', () => {
+    const m = mig()
+    expect(m).toContain('uq_insumo_consumo_pedido')           // un pedido descuenta cada insumo una sola vez
+    expect(m).toContain('when unique_violation then')
+    expect(m).toContain('queda en negativo')                   // no bloquea: la existencia puede quedar negativa
+    expect(m).toContain("v_rol not in ('admin', 'warehouse', 'packing')")   // lo llama quien empaca
+    expect(m).not.toContain('NO_ALCANZA: hay % y quieres sacar %, pedido')  // el tope no aplica al consumo
+  })
+
+  it('la pantalla de Empaque pregunta los geles y descuenta al quedar la guía', () => {
+    const cola = fs.readFileSync(path.join(__dirname, '../packing/Cola.tsx'), 'utf8')
+    expect(cola).toContain('¿Cuántos geles le pusiste?')
+    expect(cola).toContain('empaque-geles')
+    expect(cola).toContain('consumoDelPedido')
+    expect(cola.match(/void descontarEmpaque\(\)/g)?.length).toBe(2)   // guía con API y guía a mano
+  })
+
+  it('una existencia negativa se explica en vez de mostrarse pelona', async () => {
+    rol.v = 'admin'
+    const ANTES = INSUMOS[1].existencia
+    INSUMOS[1].existencia = -3
+    pintar()
+    expect((await screen.findByTestId('insumo-negativo')).textContent).toContain('se usaron 3 sin haberlos cargado')
+    INSUMOS[1].existencia = ANTES
+  })
+})
