@@ -7,7 +7,7 @@ import { ContactoCliente } from '../../app/ContactoCliente'
 import { clienteDePedido } from '../../data/mock/profiles'   // nombre del cliente junto al folio
 import { choferSugerido, leerUltimoChofer, recordarChofer, textoSiguientePaso } from '../../data/ops/entregarChofer'   // ALMACÉN · entregar al chofer en un paso
 import { Vacio } from '../../app/EmptyState'
-import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { Icon } from '../../app/icons'
 import { fmtDate, money } from '../../lib/format'
 import { useAllOrders, type OrderWithItems } from '../../data/hooks/useOrders'
@@ -51,9 +51,6 @@ import { AnularGuia, CORREGIR_GUIA_EMPACADO } from './Guias'
 import { FiltroPaqueteria } from '../../app/FiltroPaqueteria'   // 8 dic · corregir una guía equivocada antes de la salida
 import { PAQ_MANUALES, esPaqManual, guardarEtiquetaSubida, registrarGuiaManual, urlRastreoEstafeta, validarCostoGuia, validarGuiaManual, type PaqManual, NOMBRE_CON_API, registrarGuiaFuera, validarGuiaFuera, type ProveedorConApi } from '../../data/shipping/estafeta'
 import { listarEmpaques, medidasTexto, type Empaque } from '../../data/ops/empaques'
-// INSUMOS · CONSUMO AL EMPACAR (28 dic 2026, David): el empaque que se elige aquí y los geles que se capturan se
-// descuentan solos cuando la guía queda registrada. Nunca detiene el empaque: si falla, el pedido sigue su camino.
-import { consumoDelPedido, gelesDelCatalogo, type Insumo } from '../../data/ops/insumos'
 import { cantidadVista } from '../../lib/cajas'
 import { ListaDetalle } from '../../app/ListaDetalle'
 import { capitalizarNombre } from '../../lib/nombres'
@@ -390,21 +387,10 @@ export function AsignarModal({ order, onClose, paquete = 0, guiaCliente = false,
     setEmpaqueId(id); setRates(null)
     const e = empaques?.find((x) => x.id === id)
     if (e) setParcel((p) => ({ ...p, lengthCm: String(e.largo_cm), widthCm: String(e.ancho_cm), heightCm: String(e.alto_cm), weightKg: p.weightKg || (e.peso_kg ? String(e.peso_kg) : '') }))
-    // RECETA DEL EMPAQUE (28 dic 2026): lo que normalmente lleva adentro sale PRELLENADO; quien empaca solo corrige si
-    // ese pedido llevó otra cosa. Así no hay que teclear nada en los ~400 envíos del mes y el dato sigue siendo real.
-    setPuestos(Object.fromEntries(Object.entries(e?.receta ?? {}).map(([k, v]) => [k, String(v)])))
   }
-  // INSUMOS · los geles que puso quien empacó (por gramaje). Se descuentan junto con la caja o la hielera.
-  const [geles, setGeles] = useState<Insumo[]>([])
-  const [puestos, setPuestos] = useState<Record<string, string>>({})
-  useEffect(() => { let vivo = true; void gelesDelCatalogo().then((g) => { if (vivo) setGeles(g) }); return () => { vivo = false } }, [])
-  const descontarEmpaque = useCallback(async () => {
-    const cant: Record<string, number> = {}
-    for (const [k, v] of Object.entries(puestos)) if (Number(v) > 0) cant[k] = Number(v)
-    const emp = empaqueId && empaqueId !== 'otro' ? empaqueId : null
-    if (!emp && Object.keys(cant).length === 0) return
-    await consumoDelPedido(order.id, emp, cant)   // a propósito sin mostrar error: el pedido no se detiene por esto
-  }, [empaqueId, puestos, order.id])
+  // INSUMOS · NADA POR PEDIDO (28 dic 2026, David: «que se capturen entradas y salidas pero no necesariamente por
+  // pedido»). El empaque se controla en «Insumos de empaque» con entradas, salidas y el conteo del mes: aquí no se
+  // teclea ni se descuenta nada, para que el consumo no se cuente dos veces (una por pedido y otra por la salida).
   const [rates, setRates] = useState<RateQuote[] | null>(null)
   const [rateId, setRateId] = useState('')
   // PAQ-SIMPLE · Almacén elige el servicio de DHL (cualquiera de los permitidos, sin motivo); al cliente se le prometió una fecha.
@@ -469,15 +455,12 @@ export function AsignarModal({ order, onClose, paquete = 0, guiaCliente = false,
       }
       // ENVÍOS EXTRA · la guía de un extra no cambia el pedido (su aviso al cliente lo manda el servidor con esta guía)
       if (paquete > 0) { setResult(label); setBusy(false); return }
-      void descontarEmpaque()   // INSUMOS · la caja y los geles que se usaron
       // GUÍA ANTES DE EMPACAR · todavía no está empacado: la guía queda guardada y el pedido NO se marca enviado.
       if (antesDeEmpacar) { setResult({ ...label, sinSalida: true }); setBusy(false); return }
-      const enviado = await markShipped(order.id, { method: 'paqueteria', carrier: label.carrier, tracking: label.tracking, label_url: label.labelUrl })
-      // La guía YA existe aunque el pedido no haya cambiado de estado: se muestra
-      // siempre, para que el operador no pierda el número de rastreo, y se le dice
-      // exactamente qué fue lo que no quedó.
-      setResult(label)
-      if (!enviado.ok) setError(`La guía ${label.tracking} sí se generó, pero el pedido NO se marcó como enviado. ${enviado.error}`)
+      // GUÍA SIN SALIDA (28 dic 2026, Alberto: «cuando hago la guía en el sistema le da salida automáticamente y no debe
+      // pasar eso»). Igual que la guía capturada a mano (7 dic): generarla NO le da salida. El pedido queda «con guía» y la
+      // salida se da con «Ya se lo llevó: dar salida» cuando la paquetería se lo lleva (ahí le llega al cliente «va en camino»).
+      setResult({ ...label, sinSalida: true })
     } catch (e) { setError(mensajeProveedor((e as Error).message) || 'No se pudo generar la guía. El pedido NO se marcó como enviado.') }
     setBusy(false)
   }
@@ -501,7 +484,6 @@ export function AsignarModal({ order, onClose, paquete = 0, guiaCliente = false,
     const nombre = r.ok ? (r.shipment.carrier ?? nombreAMano) : nombreAMano
     if (!r.ok) { setBusy(false); setError(`No se guardó la guía de ${nombreAMano}. ${r.error}`); return }
     if (subida) void guardarEtiquetaSubida(r.shipment.id, order.id, subida.archivo, paquete)
-    if (paquete === 0) void descontarEmpaque()   // INSUMOS · la caja y los geles que se usaron
     const label: LabelResult & { sinSalida?: boolean } = { provider: (manual ?? fuera) as LabelResult['provider'], carrier: nombre, service: 'guía manual', tracking: g.guia, labelUrl: '', amount: c.costo ?? 0, etaDays: 0, estimatedDeliveryAt: r.shipment.estimated_delivery_at ?? '' }
     // GUÍA SIN SALIDA (7 dic 2026, Alberto): guardar la guía NO le da salida. El pedido queda «Con guía» y la salida se da
     // aparte, con «Ya se lo llevó: dar salida», cuando la paquetería se lo lleva.
@@ -788,21 +770,6 @@ export function AsignarModal({ order, onClose, paquete = 0, guiaCliente = false,
                         <option value="otro">Otra medida (a mano)</option>
                       </select>
                       <div style={{ fontSize: 11, color: 'var(--ink-3)', marginTop: 5 }}>Al elegirlo se llenan las medidas; pesa la caja final y captura el peso.</div>
-                      {geles.length > 0 && (
-                        <div style={{ marginTop: 10 }} data-testid="empaque-geles">
-                          <label style={labelStyle}>¿Cuántos geles le pusiste?</label>
-                          <div style={{ display: 'grid', gridTemplateColumns: `repeat(${geles.length},1fr)`, gap: 8 }}>
-                            {geles.map((g) => (
-                              <label key={g.id} style={{ fontSize: 11, color: 'var(--ink-3)' }}>{g.nombre.replace(/^Gel refrigerante /, '')}
-                                <input style={inputStyle} inputMode="numeric" value={puestos[g.id] ?? ''} placeholder="0"
-                                  onChange={(e) => setPuestos((p) => ({ ...p, [g.id]: e.target.value.replace(/[^\d]/g, '') }))}
-                                  data-testid={`empaque-gel-${g.id}`} />
-                              </label>
-                            ))}
-                          </div>
-                          <div style={{ fontSize: 11, color: 'var(--ink-3)', marginTop: 5 }}>Vienen puestos los que normalmente lleva esta hielera; corrige solo si este pedido llevó otra cosa. Se descuentan del almacén de empaque junto con la caja.</div>
-                        </div>
-                      )}
                     </div>
                   )}
                   <label style={labelStyle}>Paquete final (medido en empaque)</label>
