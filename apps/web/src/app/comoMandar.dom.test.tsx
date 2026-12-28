@@ -11,6 +11,11 @@ vi.mock('../data/ops/comoMandar', async (orig) => ({
   ...(await orig<typeof import('../data/ops/comoMandar')>()),
   comoMandarPedido: async (...a: unknown[]) => { ops.llamadas.push(a); return ops.resultado },
 }))
+vi.mock('../data/ops/enCamino', async (orig) => ({
+  ...(await orig<typeof import('../data/ops/enCamino')>()),
+  useEnCamino: () => ({ p1: { product_id: 'p1', en_camino: 20, vendidas: 2, libres: 18, desde: null, llega: '2027-01-05', proveedor: 'Farmacon' } }),
+}))
+vi.mock('../data/hooks/useProducts', () => ({ useProducts: () => ({ data: [{ id: 'p1', name: 'NABOTA 100 UI' }] }) }))
 import { ComoMandar, esperaMercancia, siFaltaDePedido } from './ComoMandar'
 import { mensajeComoMandar } from '../data/ops/comoMandar'
 import mig from '../../../../supabase/migrations/20270415840000_como_mandar_pedido.sql?raw'
@@ -61,6 +66,14 @@ describe('la decisión', () => {
     render(<ComoMandar order={pedido({ si_falta: 'parcial' })} />)
     fireEvent.click(screen.getByTestId('como-mandar-parcial'))
     await waitFor(() => expect(ops.llamadas).toEqual([]))
+  })
+  it('dice qué falta y cuándo llega, con el proveedor', () => {
+    render(<ComoMandar order={pedido()} />)
+    expect(screen.getByTestId('como-mandar-llegada').textContent).toMatch(/NABOTA 100 UI · faltan 2 · llega aprox\. 5 ene \(Farmacon\)/)
+  })
+  it('sin compra en camino lo dice en vez de callarse', () => {
+    render(<ComoMandar order={pedido({ sobre_pedido: [{ product_id: 'otro', faltan: 1 }] })} />)
+    expect(screen.getByTestId('como-mandar-llegada').textContent).toMatch(/no hay compra a proveedor en camino/)
   })
   it('el rechazo del servidor se muestra tal cual', async () => {
     ops.resultado = { ok: false, mensaje: 'Este pedido ya se mandó por partes: lo que falta va en su complemento.' }

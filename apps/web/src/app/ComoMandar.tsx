@@ -9,6 +9,8 @@
 import React, { useState } from 'react'
 import { Icon } from './icons'
 import { comoMandarPedido, type SiFalta } from '../data/ops/comoMandar'
+import { useEnCamino, textoLlegada } from '../data/ops/enCamino'
+import { useProducts } from '../data/hooks/useProducts'
 import type { OrderWithItems } from '../data/store/ordersStore'
 
 const VIVO = new Set(['pending_payment', 'paid', 'picking', 'packed'])
@@ -32,8 +34,13 @@ export function ComoMandar({ order, onCambio }: { order: OrderWithItems; onCambi
   const [motivo, setMotivo] = useState('')
   const [ocupado, setOcupado] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // CUÁNDO LLEGA (28 dic 2026, David): la fecha que se capturó en la compra al proveedor, aquí, en la venta que la
+  // espera. Antes solo se veía al momento de vender; después, el que ya la vendió no tenía dónde consultarla.
+  const enCamino = useEnCamino()
+  const { data: products } = useProducts()
   if (!esperaMercancia(order)) return null
-  const faltan = (((order.shipping_meta ?? {}) as { sobre_pedido?: unknown[] }).sobre_pedido ?? []).length
+  const pendientes = (((order.shipping_meta ?? {}) as { sobre_pedido?: Array<{ product_id: string; faltan?: number }> }).sobre_pedido ?? [])
+  const faltan = pendientes.length
   const elegir = async (v: SiFalta) => {
     if (ocupado || v === valor) return
     setOcupado(true); setError(null)
@@ -56,6 +63,18 @@ export function ComoMandar({ order, onCambio }: { order: OrderWithItems; onCambi
           : valor === 'parcial' ? 'Se manda lo que haya y lo demás sale después, sin costo, por la misma entrega.'
           : 'Se espera a tener todo y sale junto.'}
       </div>
+      <ul style={{ listStyle: 'none', margin: '6px 0 0', padding: 0, display: 'grid', gap: 2 }} data-testid="como-mandar-llegada">
+        {pendientes.map((x) => {
+          const e = enCamino[x.product_id]
+          const nombre = products.find((p) => p.id === x.product_id)?.name ?? 'Producto'
+          return (
+            <li key={x.product_id} style={{ fontSize: 12, color: 'var(--ink-3)' }}>
+              {nombre}{x.faltan ? ` · faltan ${x.faltan}` : ''}
+              {e && e.en_camino > 0 ? textoLlegada(e) : ' · no hay compra a proveedor en camino'}
+            </li>
+          )
+        })}
+      </ul>
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
         <button type="button" className={valor === 'parcial' ? 'btn sm' : 'btn ghost sm'} disabled={ocupado}
           onClick={() => void elegir('parcial')} data-testid="como-mandar-parcial">Mandar lo que hay ya</button>
