@@ -124,6 +124,7 @@ Dirección debería poder: consultar pagos realizados e identificar el proveedor
 | 9 | Permisos y credenciales necesarios para estas operaciones (roles en Business Center) | Sí | Por confirmar |
 | 10 | **Tarjetas guardadas** del cliente: tokenización permanente (Token Management Service: `/tms/v2/customers`, `/tms/v2/paymentinstruments`) | Sí | Por confirmar · **diagnóstico automático**: Dirección → Configuración → «Pagos en línea» → *Revisar si el banco permite guardar tarjetas* (Edge `cs-tms`, GET de solo lectura sobre identificadores inexistentes: 404/400 = habilitado, 401/403 = no habilitado) |
 | 11 | Cobro con tarjeta guardada iniciado por el cliente (CIT con 3DS sobre `paymentInformation.paymentInstrument.id`) | Sí | Por confirmar (depende del #10) |
+| 12 | **Nombre del comercio mal dado de alta** (28 dic 2026): en el ticket del pago aparece «Farmacia Renovacell»; el negocio no se llama así. El sistema NO lo manda (no usamos `merchantInformation.merchantDescriptor`): sale de la afiliación (organización `bb_farm_renov`). Es el mismo nombre que verá el cliente en su estado de cuenta → riesgo de contracargo por «cargo desconocido» | Configurable por el adquirente | **CORREGIR con BanBajío antes de liberar los pagos** |
 
 **Tarjetas guardadas del cliente (CS-TOK · pedido del dueño, 28 dic 2026)**
 
