@@ -26,7 +26,9 @@ import {
   referenciaIntento, urlGetImage, parseGetImage,   // DHL D1
   consultarDHL, decisionPrevia, guiasDistintas, horasDesde, fetchConTimeout, TIMEOUT_COTIZACION_MS, TIMEOUT_GUIA_MS, TIMEOUT_CONSULTA_MS, MINUTOS_MINIMOS_SIN_GUIA, MINUTOS_VIGENCIA_CONSULTA,   // DHL D1 · reconciliación
   type NeutralShipper, type NeutralReceiver, type NeutralPackage, fechaEntregaDhl,   // ENTREGA-SERVICIO
+  urlSucursales, parseSucursales, confirmarSucursalDhl, TIMEOUT_SUCURSALES_MS,   // OCURRE DHL (28 dic 2026)
 } from './dhl.ts'
+import { detectarOcurre, conSucursal, ID_SUCURSAL_DHL, type SucursalDhl } from '../_shared/quienRecibe.ts'   // QUIÉN RECIBE Y OCURRE
 import { SERVICIOS_DHL_EXCLUIDOS, servicioDhlPermitido, sinServiciosExcluidos } from '../_shared/cotizarEnvio.ts'   // PAQ-SIMPLE · servicios de DHL prohibidos (ECONOMY SELECT)
 import { conCors } from '../_shared/cors.ts'   // CC-0B.2 · lista blanca de orígenes (antes '*')
 import { resumenDhl, resumenEstafeta, recibioSegunPaqueteria, debeConsultar, motivoRetraso, urlBusquedaPublicaEstafeta, leerPaginaEstafeta, eventosHistorialEstafeta, resumenEstafetaPublico, ESTAFETA_PUBLICO } from './rastreo.ts'   // PAQ-A · rastreo neutral
@@ -924,10 +926,12 @@ Deno.serve(conCors(async (req) => {
       const { shipper, missing: originMiss } = await companyShipper(admin)
       if (originMiss.length) return json(422, { error: 'shipping_origin_not_configured', message: 'Configura el origen de envíos en Configuración antes de operar paquetería.', missing: originMiss })
 
-      const receiver = p.receiver as NeutralReceiver
+      let receiver = p.receiver as NeutralReceiver
       const pkg = p.pkg as NeutralPackage
       const miss = missingReceiverPkg(receiver, pkg)
       if (miss.length) return json(422, { error: 'missing_data', missing: miss })
+
+      let sucursal: SucursalDhl | null = null   // OCURRE DHL · se confirma más abajo, antes de reservar el intento
 
       if (action === 'rate') {
         const r = await fetchConTimeout(fetch, `${base}/rates`, { method: 'POST', headers: H, body: JSON.stringify(buildRateRequest(shipper, receiver, pkg, account)) }, TIMEOUT_COTIZACION_MS)
@@ -985,6 +989,25 @@ Deno.serve(conCors(async (req) => {
         }
       }
 
+      // OCURRE DHL (28 dic 2026) · si el destino es Ocurre (o viene una sucursal elegida), la guía SOLO se compra a una
+      // sucursal que DHL confirme en este momento: existe, está activa y entrega paquetes. La dirección de la guía es la
+      // de DHL (no la que se tecleó) y las referencias llevan «OCURRE DHL [ID]». Sin sucursal confirmada no hay guía.
+      {
+        const oc = detectarOcurre(receiver?.address)
+        const idSuc = (s(p.sucursal_dhl) || oc.sucursalId || '').toUpperCase()
+        if (idSuc || (oc.es && oc.paqueteria !== 'estafeta')) {
+          if (!ID_SUCURSAL_DHL.test(idSuc)) return json(422, { error: 'ocurre_sin_sucursal', message: 'Es Ocurre DHL y no trae la sucursal real de DHL. Elige la sucursal de la lista antes de hacer la guía.' })
+          const c = await confirmarSucursalDhl(fetch, base, authz, idSuc)
+          if (!c.ok) {
+            obs('create_shipment', 'rejected', { code: `sucursal_${c.motivo}`, mensaje: 'DHL no confirmó la sucursal del Ocurre' })
+            return json(c.motivo === 'fallo' ? 503 : 422, { error: c.motivo === 'fallo' ? 'sucursal_sin_respuesta' : 'sucursal_no_confirmada',
+              message: c.motivo === 'fallo' ? 'DHL no respondió al confirmar la sucursal del Ocurre. No se hizo la guía; intenta de nuevo en un momento.' : `DHL no confirma la sucursal ${idSuc} (no existe, no está activa o no entrega paquetes). Elige otra sucursal.` })
+          }
+          sucursal = c.sucursal
+          receiver = { ...receiver, address: conSucursal(receiver.address, c.sucursal) }
+        }
+      }
+
       // 2) CLAIM durable PRE-proveedor con exclusión real (índice único parcial). Carrera → 23505.
       //    DHL D1 · el id del intento se fija aquí para que viaje a DHL como Message-Reference (único por petición) y, sin
       //    guiones, como referencia CU de la guía; el snapshot `request` es lo que permite reconciliar sin inventar datos.
@@ -1016,7 +1039,7 @@ Deno.serve(conCors(async (req) => {
       //    creó) → unknown_requires_reconciliation, SIN retry automático (preferible bloquear a duplicar).
       let shipResp: Response
       try {
-        shipResp = await fetchConTimeout(fetch, `${base}/shipments`, { method: 'POST', headers: { ...H, 'Message-Reference': msgRef, 'Message-Reference-Date': new Date().toUTCString() }, body: JSON.stringify(buildShipmentRequest(shipper, receiver, pkg, account, productCode, orderRef, referencia)) }, TIMEOUT_GUIA_MS)
+        shipResp = await fetchConTimeout(fetch, `${base}/shipments`, { method: 'POST', headers: { ...H, 'Message-Reference': msgRef, 'Message-Reference-Date': new Date().toUTCString() }, body: JSON.stringify(buildShipmentRequest(shipper, receiver, pkg, account, productCode, orderRef, referencia, { sucursalId: sucursal?.id, retenerEnSucursal: Deno.env.get('DHL_OCURRE_EN_GUIA') === '1' })) }, TIMEOUT_GUIA_MS)
       } catch (e) {
         obs('create_shipment', 'unknown', { code: 'create_timeout', error: e })
         await markUnknown(admin, attemptId, `create timeout/network: ${(e as Error).message}`)
@@ -1057,7 +1080,7 @@ Deno.serve(conCors(async (req) => {
         order_id: orderId, paquete, carrier: 'DHL', tracking_number: tracking, status: 'in_transit',
         estimated_delivery_at: estimatedDeliveryAt, provider: 'dhl', service_code: productCode,
         label_path: labelPath, package: pkg, ship_from: shipper, ship_to: receiver,
-        provider_meta: { trackingNumber: tracking, labelFormat, ambiente: dhlAmbiente(Deno.env.get('DHL_API_ENV')) }, provider_cost: serverRate.amount,
+        provider_meta: { trackingNumber: tracking, labelFormat, ambiente: dhlAmbiente(Deno.env.get('DHL_API_ENV')), ...(sucursal ? { ocurre_dhl: sucursal } : {}) }, provider_cost: serverRate.amount,
         currency: serverRate.currency, quote_ref: quoteRef,
       }
       const { error: finErr } = await admin.rpc('finalize_shipment', { p_attempt_id: attemptId, p_shipment: shipmentRow as unknown as never })
@@ -1069,6 +1092,27 @@ Deno.serve(conCors(async (req) => {
     } catch (e) {
       obs('dhl', 'provider_error', { code: 'exception', error: e })
       return json(502, { error: `Error con DHL: ${(e as Error).message}` })
+    }
+  }
+
+  // OCURRE DHL (28 dic 2026, Alberto) · las sucursales REALES de DHL cerca de un C.P. (o una por su ID), para que la venta
+  // elija de la lista en vez de escribir la dirección a mano. Lo puede pedir cualquiera con sesión (Ventas la usa al levantar
+  // el pedido): son datos públicos de DHL y no se compra nada. Misma cuenta de MyDHL que las guías.
+  if (action === 'dhl_sucursales') {
+    const user = Deno.env.get('DHL_API_USERNAME')
+    const pass = Deno.env.get('DHL_API_PASSWORD')
+    if (!user || !pass) return json(501, { error: 'not_configured', message: 'DHL no habilitado. Carga DHL_API_USERNAME/PASSWORD.' })
+    const url = urlSucursales(dhlBaseUrl(Deno.env.get('DHL_API_ENV')), { cp: s(p.cp), city: s(p.city), state: s(p.state), id: s(p.id) })
+    if (!url) return json(400, { error: 'faltan_datos', message: 'Pon el C.P. o la ciudad para buscar sucursales DHL.' })
+    try {
+      const r = await fetchConTimeout(fetch, url, { headers: { Authorization: 'Basic ' + btoa(`${user}:${pass}`) } }, TIMEOUT_SUCURSALES_MS)
+      const data = await r.json().catch(() => ({}))
+      if (r.status === 404) return json(200, { sucursales: [] })
+      if (!r.ok) { obs('dhl_sucursales', 'provider_error', { code: r.status, mensaje: 'DHL respondió error al buscar sucursales' }); return json(502, { error: dhlErrorMessage(r.status, data) }) }
+      return json(200, { sucursales: parseSucursales(data) })
+    } catch (e) {
+      obs('dhl_sucursales', 'provider_error', { code: 'exception', error: e })
+      return json(502, { error: 'DHL no respondió al buscar sucursales.' })
     }
   }
 

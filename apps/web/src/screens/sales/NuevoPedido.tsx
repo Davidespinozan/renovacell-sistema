@@ -40,6 +40,9 @@ import { direccionTerminal, faltantesTerminal, paqAutobus, terminalCompleta, typ
 import { DestinoTerminalForm, destinoVacio } from '../../app/DestinoTerminalForm'
 import { clientOf } from '../../data/mock/profiles'
 import type { ShippingAddress } from '../../data/ops/shippingAddress'
+import { SucursalDhlPicker } from '../../app/SucursalDhl'   // OCURRE DHL (28 dic 2026)
+import type { SucursalDhl } from '../../data/shipping/provider'
+import { detectarOcurre, conSucursal } from '../../../../../supabase/functions/_shared/quienRecibe'
 import { useRole } from '../../auth/RoleContext'
 import { EnviosExtra } from './EnviosExtra'   // ENVÍOS EXTRA
 import { COSTO_ENVIO_EXTRA, costoDeExtras, esPaqueteriaExtra, extrasParaServidor, faltaEnExtras, type EnvioExtraBorrador, type PaqueteriaExtra } from '../../data/ops/enviosExtra'
@@ -163,8 +166,19 @@ export function NuevoPedido({ doctor, customer, placedBy, onClose, initialCart, 
   const [avisoBorrador, setAvisoBorrador] = useState(() => !!inicialB && Object.values(inicialB.cart ?? {}).some((q) => q > 0))
   const [repetido, setRepetido] = useState(false)                 // el servidor confirmó un envío anterior del mismo pedido
   const paqBus = paqAutobus(entrega?.opcion)   // AUTOBÚS SOLO CIUDAD · la opción elegida es de autobús
-  const shipping: ShippingAddress | null = paqBus ? (terminalCompleta(terminal) ? direccionTerminal(terminal, paqBus) : null)
+  const shippingBase: ShippingAddress | null = paqBus ? (terminalCompleta(terminal) ? direccionTerminal(terminal, paqBus) : null)
     : isCustomer ? (custDom?.address ?? null) : (choice?.address ?? null)
+  // OCURRE DHL (28 dic 2026, Alberto) · si lo recogen en sucursal, Ventas la elige de la lista REAL de DHL al vender: el
+  // pedido viaja con la dirección de esa sucursal y su ID («OCURRE DHL [ID]» en referencias); el teléfono y quién recibe
+  // siguen siendo los del domicilio. Un domicilio que ya decía «Ocurre» enciende la casilla solo.
+  const paqElegida = opcionDe(opsEntrega, entrega?.opcion)?.paqueteria ?? null
+  const [ocurre, setOcurre] = useState(false)
+  const [sucursal, setSucursal] = useState<SucursalDhl | null>(null)
+  const ocBase = detectarOcurre(shippingBase)
+  useEffect(() => { if (ocBase.es && ocBase.paqueteria !== 'estafeta' && paqElegida === 'dhl') setOcurre(true) }, [ocBase.es, ocBase.paqueteria, paqElegida])
+  const ocurreDhl = ocurre && paqElegida === 'dhl' && !paqBus
+  const faltaSucursal = ocurreDhl && !sucursal && !ocBase.sucursalId
+  const shipping: ShippingAddress | null = ocurreDhl && shippingBase ? (sucursal ? conSucursal(shippingBase, sucursal) : ocBase.sucursalId ? shippingBase : null) : shippingBase
   const locationId = paqBus ? null : isCustomer ? custDom?.locationId ?? null : choice?.locationId ?? null
   const tipoEntrega = opcionDe(opsEntrega, entrega?.opcion)?.tipo ?? null
   // ENVÍOS EXTRA · solo en pedidos foráneos: otros domicilios del mismo pedido, $600 cada uno (lo cobra el servidor)
@@ -383,7 +397,7 @@ export function NuevoPedido({ doctor, customer, placedBy, onClose, initialCart, 
   // pierde al ir y volver; la lógica y lo que se manda no cambian): solo se muestra una. Un botón apagado dice qué falta.
   const faltaPaso: Record<1 | 2 | 3, string | null> = {
     1: lines.length === 0 ? 'Agrega al menos un producto.' : faltasPendientes ? 'No hay existencia suficiente: pregúntale al cliente y elige abajo.' : null,
-    2: porDefinir && tipoDet === 'por_confirmar' && !tentativa ? 'Pon la fecha tentativa del envío por confirmar.' : paqBus && !shipping ? `Falta para la terminal: ${faltantesTerminal(terminal).join(', ')}.` : entregaNecesitaDireccion && !shipping ? 'Falta la dirección de entrega.' : !entregaLista ? 'Falta elegir cómo se entrega.' : faltaExtras ? 'Revisa los envíos extra.' : null,
+    2: porDefinir && tipoDet === 'por_confirmar' && !tentativa ? 'Pon la fecha tentativa del envío por confirmar.' : paqBus && !shipping ? `Falta para la terminal: ${faltantesTerminal(terminal).join(', ')}.` : faltaSucursal && shippingBase ? 'Elige la sucursal DHL donde lo recogen (Ocurre).' : entregaNecesitaDireccion && !shipping ? 'Falta la dirección de entrega.' : !entregaLista ? 'Falta elegir cómo se entrega.' : faltaExtras ? 'Revisa los envíos extra.' : null,
     3: faltaEnDescuento(pideDescuento) ?? (!cobroListo ? (cobro ? 'Completa la forma de pago.' : 'Elige cómo paga el cliente.') : invoice && !conExpediente && !fiscalOk ? 'Completa los datos fiscales o quita la factura.' : null),
   }
   // Un envío sin confirmar o un conflicto se resuelven con el botón final, esté donde esté la persona.
@@ -519,7 +533,15 @@ export function NuevoPedido({ doctor, customer, placedBy, onClose, initialCart, 
               {hasSupabase && (
                 <>
                   <div className="eyebrow" style={{ marginTop: 14 }}>Entrega</div>
-                  <SelectorEntrega preferida={prefEntrega} subtotal={total} cp={shipping?.cp ?? null} piezas={Object.values(cart).reduce((a, n) => a + n, 0)} destino={{ ciudad: shipping?.city, estado: shipping?.state }} value={entrega} onChange={(e, ops) => { setEntrega(e); setOpsEntrega(ops) }} />
+                  <SelectorEntrega preferida={prefEntrega} subtotal={total} cp={shippingBase?.cp ?? null} piezas={Object.values(cart).reduce((a, n) => a + n, 0)} destino={{ ciudad: shippingBase?.city, estado: shippingBase?.state }} value={entrega} onChange={(e, ops) => { setEntrega(e); setOpsEntrega(ops) }} />
+                  {paqElegida === 'dhl' && !paqBus && (
+                    <div style={{ marginTop: 10 }} data-testid="np-ocurre">
+                      <label className="notas-pedido-check"><input type="checkbox" checked={ocurre} onChange={(e) => { setOcurre(e.target.checked); if (!e.target.checked) setSucursal(null) }} data-testid="np-ocurre-check" />
+                        <span><b>Lo recogen en sucursal DHL (Ocurre)</b>. Elige la sucursal real de DHL: la guía va a esa sucursal a nombre de quien recoge, con su identificación.</span></label>
+                      {ocurreDhl && !ocBase.sucursalId && <div style={{ marginTop: 8 }}><SucursalDhlPicker cp={shippingBase?.cp} city={shippingBase?.city} state={shippingBase?.state} value={sucursal} onChange={setSucursal} testId="np-suc" /></div>}
+                      {ocurreDhl && ocBase.sucursalId && !sucursal && <div className="ms" style={{ marginTop: 6 }} data-testid="np-ocurre-guardada">Este domicilio ya es la sucursal DHL {ocBase.sucursalId}.</div>}
+                    </div>
+                  )}
                   {paqBus && (
                     <div style={{ marginTop: 10 }}>
                       <div className="eyebrow" style={{ marginTop: 0 }}>Terminal donde se recoge</div>

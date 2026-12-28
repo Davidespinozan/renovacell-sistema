@@ -13,6 +13,7 @@
 
 import { hasSupabase, supabase } from '../../lib/supabase'
 import type { LogisticsPackage, ShipperConfig, Receiver } from './model'
+import type { SucursalDhl } from '../../../../../supabase/functions/_shared/quienRecibe'
 
 export interface ShipAddress {
   name: string
@@ -141,7 +142,9 @@ export async function quoteShipment(shipper: ShipperConfig, receiver: Receiver, 
 }
 
 // CREAR GUÍA (neutral, idempotente server-side). Devuelve la etiqueta o cae al mock.
-export async function createShipmentReal(args: { order_id: string; orderRef: string; idempotencyKey: string; shipper: ShipperConfig; receiver: Receiver; pkg: LogisticsPackage; rate: RateQuote; provider?: ProveedorPaqueteria; paquete?: number }): Promise<{ label: LabelResult; idempotent?: boolean }> {
+export async function createShipmentReal(args: { order_id: string; orderRef: string; idempotencyKey: string; shipper: ShipperConfig; receiver: Receiver; pkg: LogisticsPackage; rate: RateQuote; provider?: ProveedorPaqueteria; paquete?: number
+  /** OCURRE DHL (28 dic 2026) · el ID de la sucursal elegida de la lista real: el servidor lo vuelve a confirmar con DHL. */
+  sucursal_dhl?: string }): Promise<{ label: LabelResult; idempotent?: boolean }> {
   if (hasSupabase) {
     const r = await callShipping<{ label: LabelResult; idempotent?: boolean }>({ action: 'create_shipment', provider: args.provider ?? 'dhl', ...args })
     // FAIL-CLOSED (#18): con backend, un proveedor no configurado NO genera guía mock silenciosa.
@@ -153,6 +156,26 @@ export async function createShipmentReal(args: { order_id: string; orderRef: str
   // Fallback demo/mock SOLO sin backend (sin persistir server-side): guía simulada.
   const label = await mockGenerateLabel(args.rate, { origin: ORIGIN, destination: toShipAddress(args.receiver), parcel: toParcel(args.pkg), orderRef: args.orderRef })
   return { label: { ...label, provider: 'mock' } }
+}
+
+// OCURRE DHL (28 dic 2026, Alberto) · sucursales REALES de DHL cerca de un C.P. (o una por su ID). Sin backend (demo)
+// devuelve sucursales de ejemplo para poder probar la pantalla; con backend, lo que DHL diga (y si falla, el error).
+export type { SucursalDhl } from '../../../../../supabase/functions/_shared/quienRecibe'
+export async function buscarSucursalesDhl(q: { cp?: string | null; city?: string | null; state?: string | null; id?: string | null }): Promise<SucursalDhl[]> {
+  if (!hasSupabase) return sucursalesDemo(q)
+  const r = await callShipping<{ sucursales: SucursalDhl[] }>({ action: 'dhl_sucursales', ...q })
+  if (r === NOT_CONFIGURED) throw new Error('DHL no está conectado en el servidor: no se pueden confirmar sucursales.')
+  return Array.isArray(r?.sucursales) ? r.sucursales : []
+}
+function sucursalesDemo(q: { cp?: string | null; city?: string | null; id?: string | null }): SucursalDhl[] {
+  const cp = /^\d{5}$/.test(String(q.cp ?? '')) ? String(q.cp) : '80000'
+  if (cp === '00000') return []
+  const ciudad = String(q.city ?? '').trim() || 'Culiacán'
+  const todas: SucursalDhl[] = [
+    { id: 'CUL001', nombre: `DHL Express ${ciudad} Centro`, line1: 'Av. Álvaro Obregón 1250 Local 3', colonia: 'Centro', cp, city: ciudad, state: 'Sinaloa', horario: 'lun–vie 09:00–19:00 · sáb 09:00–14:00', distancia: '1.2 km' },
+    { id: 'CUL004', nombre: `DHL Express ${ciudad} Galerías`, line1: 'Blvd. Pedro Infante 2911 Local 14', colonia: 'Desarrollo Urbano Tres Ríos', cp, city: ciudad, state: 'Sinaloa', horario: 'lun–vie 10:00–18:00', distancia: '3.8 km' },
+  ]
+  return q.id ? todas.filter((x) => x.id === String(q.id).toUpperCase()) : todas
 }
 
 // ETIQUETA DE UNA GUÍA YA GENERADA. La etiqueta vive en un bucket privado; el enlace se firma por 1 h. El servidor

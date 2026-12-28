@@ -7,6 +7,9 @@ const sub = vi.hoisted(() => ({ fn: vi.fn(async () => ({ ok: true as const })) }
 vi.mock('../data/ops/enviosExtra', async (orig) => ({ ...(await orig<object>()), subirGuiaCliente: sub.fn }))
 vi.mock('../data/hooks/useShipments', () => ({ useShipments: () => ({ data: [{ id: 's0', order_id: 'o1', paquete: 0, status: 'in_transit', carrier: 'DHL (T1)', tracking_number: '6289307850', created_at: '2026-12-14T22:00:00Z' }, { id: 's1', order_id: 'o1', paquete: 1, status: 'in_transit', carrier: 'DHL (T1)', tracking_number: '4279414403', created_at: '2026-12-14T22:01:00Z' }] }) }))
 vi.mock('../data/store/ordersStore', () => ({ reloadOrders: () => {} }))
+// OCURRE DHL (28 dic 2026) · la sucursal sale de la lista real de DHL (aquí, una de ejemplo).
+const suc = vi.hoisted(() => ({ fn: vi.fn(async () => [{ id: 'CJS002', nombre: 'DHL Express Tecnológico', line1: 'Av. Tecnológico 1770 Local 2', colonia: 'Partido Escobedo', cp: '32330', city: 'Juárez', state: 'Chihuahua', horario: 'lun–vie 09:00–19:00' }]) }))
+vi.mock('../data/shipping/provider', async (orig) => ({ ...(await orig<object>()), buscarSucursalesDhl: suc.fn }))
 vi.mock('../data/hooks/useProducts', () => ({ useProducts: () => ({ data: [{ id: 'b', name: 'Botox 100 UI', unit: null }, { id: 't', name: 'TOXINA BOTULINICA TIPO A', unit: null }] }) }))
 import { PaquetesDelPedido } from './PaquetesDelPedido'
 
@@ -33,20 +36,23 @@ describe('<PaquetesDelPedido>', () => {
     render(<PaquetesDelPedido o={pedido([])} />)
     expect(screen.queryByTestId('paquetes-pedido')).toBeNull()
   })
-  it('«Cambiar quién recibe o domicilio» por paquete: Ocurre DHL con la dirección de la sucursal', async () => {
+  it('«Cambiar quién recibe o domicilio» por paquete: Ocurre DHL elegido de la lista real de DHL', async () => {
     const cambiar = vi.fn(async () => ({ ok: true as const }))
     render(<PaquetesDelPedido o={pedido([{ paquete: 1, flete: 600, contacto: null, address: { line1: 'Norte 164', cp: '15510', city: 'CDMX' }, lineas: [{ product_id: 'b', qty: 10 }] }])} cambiar={cambiar} />)
     fireEvent.click(screen.getByTestId('paquete-cambiar-1'))
     fireEvent.change(screen.getByTestId('cp-recibe'), { target: { value: 'Wendy Martínez Nevarez' } })
     fireEvent.click(screen.getByTestId('cp-ocurre'))
-    expect((screen.getByTestId('cp-refs') as HTMLInputElement).value).toContain('OCURRE DHL')
-    fireEvent.change(screen.getByTestId('cp-line1'), { target: { value: 'Sucursal DHL Av. Tecnológico 1770' } })
+    await waitFor(() => expect(suc.fn).toHaveBeenCalledWith(expect.objectContaining({ cp: '32310', city: 'Juárez' })))
+    fireEvent.click(await screen.findByTestId('cp-suc-op-CJS002'))
+    expect(screen.getByTestId('cp-suc-elegida')).toHaveTextContent('Confirmada en la lista de DHL')
+    expect((screen.getByTestId('cp-refs') as HTMLInputElement).value).toBe('OCURRE DHL [CJS002] · DHL Express Tecnológico')
+    expect((screen.getByTestId('cp-line1') as HTMLInputElement).value).toBe('Av. Tecnológico 1770 Local 2')
     fireEvent.click(screen.getByText('Lo pidió el cliente'))
     fireEvent.click(screen.getByTestId('cp-guardar'))
     await waitFor(() => expect(cambiar).toHaveBeenCalled())
     const args = cambiar.mock.calls[0] as unknown as [string, number, string, string | null, Record<string, string>, string]
     expect(args[1]).toBe(0); expect(args[2]).toBe('Wendy Martínez Nevarez')
-    expect(args[4].line1).toBe('Sucursal DHL Av. Tecnológico 1770'); expect(args[4].cp).toBe('32310'); expect(args[4].refs).toMatch(/^OCURRE DHL/)
+    expect(args[4].line1).toBe('Av. Tecnológico 1770 Local 2'); expect(args[4].cp).toBe('32330'); expect(args[4].refs).toBe('OCURRE DHL [CJS002] · DHL Express Tecnológico')
     expect(await screen.findByTestId('paquete-cambiado')).toHaveTextContent('paquete 1')
   })
   it('solo el nombre del paquete 2 manda el domicilio sin tocar', async () => {

@@ -17,6 +17,8 @@ export interface NeutralShipper { name: string; addressLine1: string; cp: string
 export interface NeutralReceiver { name: string; email?: string | null; address: NeutralAddress }
 export interface NeutralPackage { weightKg: number; lengthCm: number; widthCm: number; heightCm: number; pieces: number }
 
+import { separarTelefonos, horarioSucursal, ID_SUCURSAL_DHL, type SucursalDhl } from '../_shared/quienRecibe.ts'   // QUIÉN RECIBE Y OCURRE (28 dic 2026)
+
 const CC = 'MX' // país de destino operativo (Renovacell = MX doméstico); no es dato por-envío.
 
 // Fecha planeada: el SIGUIENTE DÍA HÁBIL (lunes a viernes) a las 10:00, en el formato que exige MyDHL.
@@ -122,7 +124,31 @@ export function fechaEntregaDhl(entregaAt: string | undefined, etaDays: number, 
 }
 
 // ---- Creación de envío ----------------------------------------------------
-export function buildShipmentRequest(shipper: NeutralShipper, receiver: NeutralReceiver, pkg: NeutralPackage, accountNumber: string, productCode: string, orderRef: string, referencia?: string) {
+// QUIÉN RECIBE (28 dic 2026, Alberto) · el contacto de la guía: el nombre completo de quien recibe («Ana Ruiz y/o Juan
+// Pérez», así se imprime) y su teléfono. Antes «tel1 / tel2» se volvía UN número de 20 dígitos (se borraba todo lo que no
+// era dígito); ahora el primero es el teléfono y el segundo va como celular. companyName de DHL admite 100 caracteres.
+export function contactoReceptor(receiver: NeutralReceiver) {
+  const nombre = String(receiver.name ?? '').replace(/\s+/g, ' ').trim()
+  const tels = separarTelefonos(receiver.address.phone)
+  const phone = tels[0] ?? String(receiver.address.phone ?? '').replace(/[^\d+]/g, '')
+  return {
+    phone,
+    ...(tels[1] ? { mobilePhone: tels[1] } : {}),
+    companyName: nombre.slice(0, 100),
+    fullName: nombre.slice(0, 255),
+    ...(receiver.email ? { email: receiver.email } : {}),
+  }
+}
+
+/** OCURRE DHL · con la sucursal confirmada, la guía puede pedirle a DHL que la RETENGA en esa sucursal (onDemandDelivery
+ *  servicepoint). Requiere que la cuenta tenga habilitada la entrega en punto de servicio: se enciende con
+ *  DHL_OCURRE_EN_GUIA=1. Apagado, la guía va a la dirección de la sucursal con «OCURRE DHL [ID]» en la línea 3 (lo que ya
+ *  funcionaba a mano) y la sucursal igual se confirma con DHL antes de comprarla. */
+export interface OpcionesGuia { sucursalId?: string | null; retenerEnSucursal?: boolean }
+
+export function buildShipmentRequest(shipper: NeutralShipper, receiver: NeutralReceiver, pkg: NeutralPackage, accountNumber: string, productCode: string, orderRef: string, referencia?: string, opciones: OpcionesGuia = {}) {
+  const receiverDetails = { postalAddress: postalAddress(receiver.address), contactInformation: contactoReceptor(receiver) }
+  const retener = !!opciones.retenerEnSucursal && !!opciones.sucursalId && ID_SUCURSAL_DHL.test(opciones.sucursalId)
   return {
     plannedShippingDateAndTime: plannedDate(),
     pickup: { isRequested: false },
@@ -135,16 +161,11 @@ export function buildShipmentRequest(shipper: NeutralShipper, receiver: NeutralR
         postalAddress: shipperAddress(shipper),
         contactInformation: { phone: shipper.phone, companyName: shipper.name, fullName: shipper.name, email: shipper.email },
       },
-      receiverDetails: {
-        postalAddress: postalAddress(receiver.address),
-        contactInformation: {
-          phone: String(receiver.address.phone ?? '').replace(/[^\d+]/g, ''),
-          companyName: receiver.name,
-          fullName: receiver.name,
-          ...(receiver.email ? { email: receiver.email } : {}),
-        },
-      },
+      receiverDetails,
+      // Con onDemandDelivery, DHL exige también buyerDetails: es la misma persona que recoge.
+      ...(retener ? { buyerDetails: receiverDetails } : {}),
     },
+    ...(retener ? { onDemandDelivery: { deliveryOption: 'servicepoint', servicePointId: opciones.sucursalId } } : {}),
     content: {
       packages: packagesOf(pkg, referencia),
       isCustomsDeclarable: false,
@@ -158,6 +179,51 @@ export function buildShipmentRequest(shipper: NeutralShipper, receiver: NeutralR
       imageOptions: [{ typeCode: 'label', templateName: 'ECOM26_84_001', isRequested: true }],
     },
   }
+}
+
+// ---- Sucursales DHL (Ocurre) -------------------------------------------------
+// MyDHL API · GET /servicepoints: con `address` (C.P., ciudad, estado) devuelve las sucursales cercanas; con
+// `servicePointID` (6 caracteres) devuelve esa sola. Solo cuentan las ACTIVAS (svpStatus 'A') donde se puede recoger
+// un paquete (shipmentCollection). Es la prueba de que el Ocurre existe: la venta elige de esta lista y, al comprar la
+// guía, el servidor vuelve a preguntar por el ID; si DHL no la confirma, la guía no se hace.
+export function urlSucursales(base: string, q: { cp?: string | null; city?: string | null; state?: string | null; id?: string | null }, max = 15): string | null {
+  const u = new URLSearchParams({ countryCode: CC })
+  const id = String(q.id ?? '').trim().toUpperCase()
+  if (id) {
+    if (!ID_SUCURSAL_DHL.test(id)) return null
+    u.set('servicePointID', id)
+  } else {
+    const address = [q.cp, q.city, q.state].map(limpia).filter(Boolean).join(', ')
+    if (!address) return null
+    u.set('address', address)
+    u.set('servicePointResults', String(Math.max(1, Math.min(50, max))))
+  }
+  return `${base}/servicepoints?${u.toString()}`
+}
+
+// deno-lint-ignore no-explicit-any
+export function parseSucursales(data: any): SucursalDhl[] {
+  const arr = Array.isArray(data?.servicePoints) ? data.servicePoints : []
+  const out: SucursalDhl[] = []
+  for (const sp of arr) {
+    if (String(sp?.svpStatus ?? 'A').toUpperCase() !== 'A') continue
+    if (sp?.servicePointCapabilities?.shipmentCollection === false) continue
+    const id = String(sp?.facilityId ?? '').trim().toUpperCase()
+    const a = sp?.address ?? {}
+    const s: SucursalDhl = {
+      id,
+      nombre: limpia(sp?.localName) || limpia(sp?.servicePointName) || `DHL ${id}`,
+      line1: limpia(a.addressLine1),
+      colonia: limpia(a.addressLine2) || undefined,
+      cp: limpia(a.zipCode).replace(/\D/g, '').padStart(5, '0').slice(-5),
+      city: limpia(a.city),
+      state: limpia(a.state),
+      horario: horarioSucursal(sp?.openingHours?.openingHours),
+      distancia: sp?.distance != null && String(sp.distance).trim() ? String(sp.distance).trim() : null,
+    }
+    if (ID_SUCURSAL_DHL.test(s.id) && s.line1 && /^\d{5}$/.test(s.cp)) out.push(s)
+  }
+  return out
 }
 
 // ---- Recolección (PAQ-B) ---------------------------------------------------
@@ -378,4 +444,23 @@ export function decisionPrevia(c: ConsultaDHL): DecisionPrevia {
 export function horasDesde(iso: string, ahoraMs = Date.now()): number {
   const t = Date.parse(iso)
   return Number.isFinite(t) ? Math.max(0, (ahoraMs - t) / 3_600_000) : 0
+}
+
+// ============================================================================
+// OCURRE DHL (28 dic 2026) · confirmar con DHL que la sucursal existe y está activa, justo antes de comprar la guía.
+// 'no_existe' = DHL respondió y no la tiene (o no está activa / no entrega paquetes); 'fallo' = DHL no respondió.
+// En los dos casos la guía NO se hace (Alberto: «si DHL no confirma la sucursal, bloquea la guía»).
+// ============================================================================
+export const TIMEOUT_SUCURSALES_MS = 15_000
+export type ConfirmacionSucursal = { ok: true; sucursal: SucursalDhl } | { ok: false; motivo: 'no_existe' | 'fallo'; http?: number }
+export async function confirmarSucursalDhl(fetchImpl: FetchLike, base: string, authz: string, id: string): Promise<ConfirmacionSucursal> {
+  const url = urlSucursales(base, { id })
+  if (!url) return { ok: false, motivo: 'no_existe' }
+  let r: Response
+  try { r = await fetchConTimeout(fetchImpl, url, { headers: { Authorization: authz } }, TIMEOUT_SUCURSALES_MS) } catch { return { ok: false, motivo: 'fallo' } }
+  const data = await r.json().catch(() => ({}))
+  if (r.status === 404) return { ok: false, motivo: 'no_existe', http: 404 }
+  if (!r.ok) return { ok: false, motivo: 'fallo', http: r.status }
+  const s = parseSucursales(data).find((x) => x.id === id.trim().toUpperCase())
+  return s ? { ok: true, sucursal: s } : { ok: false, motivo: 'no_existe', http: r.status }
 }
