@@ -390,6 +390,9 @@ export function AsignarModal({ order, onClose, paquete = 0, guiaCliente = false,
     setEmpaqueId(id); setRates(null)
     const e = empaques?.find((x) => x.id === id)
     if (e) setParcel((p) => ({ ...p, lengthCm: String(e.largo_cm), widthCm: String(e.ancho_cm), heightCm: String(e.alto_cm), weightKg: p.weightKg || (e.peso_kg ? String(e.peso_kg) : '') }))
+    // RECETA DEL EMPAQUE (28 dic 2026): lo que normalmente lleva adentro sale PRELLENADO; quien empaca solo corrige si
+    // ese pedido llevó otra cosa. Así no hay que teclear nada en los ~400 envíos del mes y el dato sigue siendo real.
+    setPuestos(Object.fromEntries(Object.entries(e?.receta ?? {}).map(([k, v]) => [k, String(v)])))
   }
   // INSUMOS · los geles que puso quien empacó (por gramaje). Se descuentan junto con la caja o la hielera.
   const [geles, setGeles] = useState<Insumo[]>([])
@@ -797,7 +800,7 @@ export function AsignarModal({ order, onClose, paquete = 0, guiaCliente = false,
                               </label>
                             ))}
                           </div>
-                          <div style={{ fontSize: 11, color: 'var(--ink-3)', marginTop: 5 }}>Se descuentan del almacén de empaque junto con la caja. Si no le pusiste, déjalo vacío.</div>
+                          <div style={{ fontSize: 11, color: 'var(--ink-3)', marginTop: 5 }}>Vienen puestos los que normalmente lleva esta hielera; corrige solo si este pedido llevó otra cosa. Se descuentan del almacén de empaque junto con la caja.</div>
                         </div>
                       )}
                     </div>

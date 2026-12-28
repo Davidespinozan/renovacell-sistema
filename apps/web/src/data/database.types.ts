@@ -8376,6 +8376,7 @@ export type Database = {
       }
       empaque_guardar: { Args: { p: Json }; Returns: Json }
       empaques_lista: { Args: { p_todos?: boolean }; Returns: Json }
+      empaque_receta_guardar: { Args: { p_empaque: string; p_lineas: Json }; Returns: Json }
       promocion_eliminar: { Args: { p_id: string }; Returns: Json }
       promocion_avisos_marcar: { Args: { p_id: string; p_profiles: string[] }; Returns: number }
       promocion_avisos_pendientes: { Args: { p_id: string }; Returns: Json }

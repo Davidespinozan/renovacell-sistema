@@ -197,3 +197,34 @@ describe('el consumo se descuenta solo y la compra llega a Finanzas', () => {
     INSUMOS[1].existencia = ANTES
   })
 })
+
+// RECETA DEL EMPAQUE (28 dic 2026, David: «¿pues tú qué recomiendas más pro?»). Lo pro no es pedir más datos: se dice
+// una vez qué lleva adentro cada hielera, se descuenta solo y el conteo corrige. Quien empaca solo corrige excepciones.
+describe('la receta del empaque', () => {
+  const mig = () => fs.readFileSync(path.join(__dirname, '../../../../../supabase/migrations/20270416020000_empaque_receta.sql'), 'utf8')
+
+  it('si quien empaca no captura geles, se aplica la receta; si captura, gana lo capturado', () => {
+    const m = mig()
+    expect(m).toContain('empaque_receta')
+    expect(m).toContain("when p_geles is not null and jsonb_typeof(p_geles) = 'object' and p_geles <> '{}'::jsonb then p_geles")
+    expect(m).toContain('from public.empaque_receta r where r.empaque_id = p_empaque')
+  })
+
+  it('en la receta solo entran insumos que se cuentan por pieza (la cinta no)', () => {
+    expect(mig()).toContain('INSUMO_NO_SE_CUENTA')
+  })
+
+  it('la lista de empaques entrega la receta, para prellenar al elegir', () => {
+    expect(mig()).toContain("'receta', coalesce((select jsonb_object_agg(r.insumo_id::text, r.cantidad)")
+    const cola = fs.readFileSync(path.join(__dirname, '../packing/Cola.tsx'), 'utf8')
+    expect(cola).toContain("setPuestos(Object.fromEntries(Object.entries(e?.receta ?? {}).map(([k, v]) => [k, String(v)])))")
+    expect(cola).toContain('Vienen puestos los que normalmente lleva esta hielera')
+  })
+
+  it('la receta se define en el catálogo de empaques, no pedido por pedido', () => {
+    const ed = fs.readFileSync(path.join(__dirname, '../admin/EmpaquesEditor.tsx'), 'utf8')
+    expect(ed).toContain('¿Qué lleva adentro')
+    expect(ed).toContain('guardarReceta')
+    expect(ed).toContain('receta-guardar')
+  })
+})

@@ -3,7 +3,11 @@
 import React, { useEffect, useState } from 'react'
 import { Cargando } from '../../app/EmptyState'
 import { Plus } from 'lucide-react'
-import { ETIQUETA_TIPO_EMPAQUE, guardarEmpaque, listarEmpaques, medidasTexto, type Empaque, type EmpaqueDatos } from '../../data/ops/empaques'
+import { ETIQUETA_TIPO_EMPAQUE, guardarEmpaque, guardarReceta, listarEmpaques, medidasTexto, type Empaque, type EmpaqueDatos } from '../../data/ops/empaques'
+// RECETA DEL EMPAQUE (28 dic 2026, David: «¿qué recomiendas más pro?»): en vez de pedirle a quien empaca que capture
+// los geles de cada pedido —~400 al mes, se dejaría vacío—, se dice UNA vez qué lleva adentro cada hielera. Al elegirla
+// se descuenta sola y los campos salen prellenados; el conteo físico corrige la diferencia.
+import { listarInsumos, type Insumo } from '../../data/ops/insumos'
 
 const input: React.CSSProperties = { padding: '8px 10px', border: '1px solid var(--line)', borderRadius: 10, fontFamily: 'inherit', fontSize: 13, outline: 'none', background: 'var(--card, #fff)', color: 'inherit', width: '100%' }
 const VACIO: EmpaqueDatos = { nombre: '', tipo: 'caja', largo_cm: undefined, ancho_cm: undefined, alto_cm: undefined, peso_kg: null, nota: '' }
@@ -13,6 +17,9 @@ export function EmpaquesEditor({ listar = listarEmpaques, guardar = guardarEmpaq
   const [edit, setEdit] = useState<EmpaqueDatos | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [ocupado, setOcupado] = useState(false)
+  const [receta, setReceta] = useState<{ e: Empaque; n: Record<string, string> } | null>(null)
+  const [piezas, setPiezas] = useState<Insumo[]>([])
+  useEffect(() => { let vivo = true; void listarInsumos(false).then((r) => { if (vivo && r.ok) setPiezas(r.data.filter((i) => i.control === 'pieza' && i.categoria === 'gel')) }); return () => { vivo = false } }, [])
   const cargar = async () => { const r = await listar(true); if (r.ok) setLista(r.data); else setError(r.error) }
   useEffect(() => { void cargar() }, [])   // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -58,6 +65,34 @@ export function EmpaquesEditor({ listar = listarEmpaques, guardar = guardarEmpaq
           </div>
         </div>
       )}
+      {receta && (
+        <div style={{ border: '1px solid var(--line)', borderRadius: 12, padding: 12, marginTop: 8, display: 'grid', gap: 8 }} data-testid="empaque-receta-form">
+          <div style={{ fontSize: 13, fontWeight: 700 }}>¿Qué lleva adentro {receta.e.nombre}?</div>
+          <div style={{ fontSize: 12, color: 'var(--ink-3)' }}>
+            Cuántos geles lleva normalmente. Al elegir este empaque al hacer la guía se descuentan solos y salen
+            prellenados, para no capturarlos pedido por pedido; si uno llevó otra cosa, ahí mismo se corrige.
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: `repeat(${Math.min(3, Math.max(1, piezas.length))}, 1fr)`, gap: 8 }}>
+            {piezas.map((i) => (
+              <label key={i.id} style={{ fontSize: 12 }}>{i.nombre.replace(/^Gel refrigerante /, 'Gel ')}
+                <input style={input} inputMode="numeric" value={receta.n[i.id] ?? ''} placeholder="0"
+                  onChange={(ev) => setReceta({ ...receta, n: { ...receta.n, [i.id]: ev.target.value.replace(/[^\d]/g, '') } })}
+                  data-testid={`receta-${i.id}`} />
+              </label>
+            ))}
+          </div>
+          <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+            <button className="btn ghost sm" type="button" onClick={() => setReceta(null)}>Cancelar</button>
+            <button className="btn sm" type="button" disabled={ocupado} data-testid="receta-guardar" onClick={async () => {
+              setOcupado(true); setError(null)
+              const r = await guardarReceta(receta.e.id, Object.fromEntries(Object.entries(receta.n).map(([k, v]) => [k, Number(v)])))
+              setOcupado(false)
+              if (!r.ok) { setError(r.error); return }
+              setReceta(null); await cargar()
+            }}>{ocupado ? 'Guardando…' : 'Guardar'}</button>
+          </div>
+        </div>
+      )}
       {lista === null ? <Cargando plano filas={2} /> : lista.length === 0 ? (
         <div style={{ fontSize: 13, color: 'var(--ink-3)', padding: '10px 0' }}>Sin empaques. Agrega el primero.</div>
       ) : (
@@ -67,8 +102,12 @@ export function EmpaquesEditor({ listar = listarEmpaques, guardar = guardarEmpaq
               <span style={{ flex: 1, minWidth: 200 }}>
                 <b style={{ fontSize: 13 }}>{e.nombre}</b>{e.frecuente && <span className="pill p-ok" style={{ marginLeft: 6 }}>Más usada</span>}{!e.activo && <span className="pill p-neu" style={{ marginLeft: 6 }}>Inactivo</span>}
                 <span style={{ display: 'block', fontSize: 12, color: 'var(--ink-3)' }}>{ETIQUETA_TIPO_EMPAQUE[e.tipo]} · {medidasTexto(e)}{e.peso_kg != null ? ` · ${e.peso_kg} kg vacío` : ''}{e.nota ? ` · ${e.nota}` : ''}</span>
+              {Object.keys(e.receta ?? {}).length > 0 && (
+                <span style={{ display: 'block', fontSize: 12, color: 'var(--ink-3)' }} data-testid={`empaque-lleva-${e.id}`}>Lleva: {Object.entries(e.receta ?? {}).map(([k, v]) => `${v} × ${piezas.find((i) => i.id === k)?.nombre ?? 'insumo'}`).join(' · ')}</span>
+              )}
               </span>
               <button className="btn ghost sm" type="button" onClick={() => setEdit({ ...e })}>Editar</button>
+              {piezas.length > 0 && <button className="btn ghost sm" type="button" onClick={() => setReceta({ e, n: Object.fromEntries(Object.entries(e.receta ?? {}).map(([k, v]) => [k, String(v)])) })} data-testid={`empaque-receta-${e.id}`}>¿Qué lleva adentro?</button>}
               {!e.frecuente && e.activo && <button className="btn ghost sm" type="button" onClick={() => enviar({ id: e.id, frecuente: true })} data-testid={`empaque-frecuente-${e.id}`}>Más usada</button>}
               <button className="btn ghost sm" type="button" onClick={() => enviar({ id: e.id, activo: !e.activo })} data-testid={`empaque-activo-${e.id}`}>{e.activo ? 'Desactivar' : 'Activar'}</button>
             </div>
