@@ -169,3 +169,20 @@ describe('MAYOREO-50 · 50 toxinas + 1 Stoplip', () => {
     expect(effectiveUnitPrice(1700, rules, 'stp', q.stp)).toBe(1300)
   })
 })
+
+// TOXINAS A 20 (28 dic 2026, Roberto, C-1207): Botox 100 + Dysport (500/300) juntan 20 → mayoreo; con menos, medio.
+import { cantidadesVolumen as cv20, type VolumeRule as VR20 } from './volumePricing'
+describe('TOXINAS A 20 · Botox y Dysport juntan para mayoreo', () => {
+  const r = (product_id: string, nivel: 'medio' | 'mayoreo', min_quantity: number, price: number) => ({ product_id, nivel, min_quantity, price, active: true, promo: false, junta: true }) as unknown as VR20
+  const rules = [r('b', 'medio', 5, 3990), r('b', 'mayoreo', 20, 3500), r('d', 'medio', 5, 5605), r('d', 'mayoreo', 20, 5300), r('x', 'medio', 5, 3100), r('x', 'mayoreo', 10, 3000)]
+  const info = { b: { sku: 'TOX-001', unit: 'pieza' }, d: { sku: 'TOX-003', unit: 'pieza' }, x: { sku: 'TOX-009', unit: 'pieza' } } as never
+  it('15 Botox + 5 Dysport = 20: los dos a mayoreo', () => {
+    expect(cv20([{ product_id: 'b', qty: 15 }, { product_id: 'd', qty: 5 }], rules, info)).toEqual({ b: 20, d: 20 })
+  })
+  it('10 Botox + 5 Dysport = 15: se quedan en su cantidad (medio)', () => {
+    expect(cv20([{ product_id: 'b', qty: 10 }, { product_id: 'd', qty: 5 }], rules, info)).toMatchObject({ b: 10, d: 5 })
+  })
+  it('otra toxina (Xeomeen) no suma para las 20', () => {
+    expect(cv20([{ product_id: 'b', qty: 9 }, { product_id: 'x', qty: 9 }], rules, info).b).toBe(9)
+  })
+})

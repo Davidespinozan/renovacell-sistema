@@ -48,7 +48,14 @@ export function bestPromoRule(rules: readonly VolumeRule[], productId: string, q
  * `productos` (unidad y junta_mayoreo por id) afina las 50 cajas; sin él, cada pieza es una caja y todo junta.
  */
 export const MAYOREO_CAJAS = 50
-export type InfoMayoreo = Readonly<Record<string, (ConUnidad & { junta_mayoreo?: boolean | null }) | undefined>>
+export type InfoMayoreo = Readonly<Record<string, (ConUnidad & { junta_mayoreo?: boolean | null; sku?: string | null }) | undefined>>
+/** TOXINAS A 20 (28 dic 2026, Roberto/David, C-1207: 15 Botox + 5 Dysport): Botox 100 y Dysport 500/300 son las únicas
+ *  toxinas con mayoreo desde 20; juntas suman para llegar a las 20 y entonces el pedido va a mayoreo. Espejo de _qty_volumen. */
+export const TOXINAS_20 = ['TOX-001', 'TOX-003', 'NEW-001'] as const
+export const MAYOREO_TOXINAS = 20
+export function toxinasParaMayoreo(lines: ReadonlyArray<{ product_id: string; qty: number }>, info?: InfoMayoreo): number {
+  return lines.reduce((s, l) => s + (l.qty > 0 && (TOXINAS_20 as readonly string[]).includes(info?.[l.product_id]?.sku ?? '') ? l.qty : 0), 0)
+}
 const juntaMayoreo = (info: InfoMayoreo | undefined, pid: string) => info?.[pid]?.junta_mayoreo !== false
 /** MAYOREO-50 · cajas del pedido que cuentan para el mayoreo de 50 (sin agujas ni metabólicos; media caja = 1/2). */
 export function cajasParaMayoreo(lines: ReadonlyArray<{ product_id: string; qty: number }>, info?: InfoMayoreo): number {
@@ -63,7 +70,7 @@ export function cantidadesVolumen(lines: ReadonlyArray<{ product_id: string; qty
     return { pid, n, max: t.length ? Math.max(...t.map((r) => r.min_quantity)) : null, medio: min((r) => (r.nivel ?? 'medio') === 'medio'), mayoreo: min((r) => r.nivel === 'mayoreo'),
       junta: !t.some((r) => (r.nivel ?? 'medio') === 'medio' && r.junta === false) }
   })
-  const enMayoreo = datos.some((d) => d.mayoreo != null && d.n >= d.mayoreo && juntaMayoreo(info, d.pid)) || cajasParaMayoreo(lines, info) >= MAYOREO_CAJAS
+  const enMayoreo = datos.some((d) => d.mayoreo != null && d.n >= d.mayoreo && juntaMayoreo(info, d.pid)) || cajasParaMayoreo(lines, info) >= MAYOREO_CAJAS || toxinasParaMayoreo(lines, info) >= MAYOREO_TOXINAS
   // REGLA 3b (2 dic 2026): los de medio menor a 10 que juntan (Stoplip) también suman para las 10 piezas.
   // 3 dic 2026: las agujas y metabólicos (junta_mayoreo = false) no suman ni bajan al medio por el pedido, aunque su medio sea 10.
   const junta10 = datos.filter((d) => d.medio != null && d.medio <= 10 && d.junta && juntaMayoreo(info, d.pid)).reduce((s, d) => s + d.n, 0)
