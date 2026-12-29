@@ -210,3 +210,16 @@ describe('set default ATÓMICO — RPC set_doctor_default_location', () => {
     expect(storeSrc).toMatch(/rpc\('cliente_ubicacion_archivar', \{ p_ubicacion: id \}\)/)
   })
 })
+
+// OCURRE (28 dic 2026, Claudia): tipos de domicilio Ocurre DHL / Ocurre Estafeta (el servidor marca las referencias).
+import { TIPOS_DOMICILIO as TD_OCURRE } from './doctorLocation'
+import { detectarOcurre as detOc } from '../../../../../supabase/functions/_shared/quienRecibe'
+describe('OCURRE · tipos de domicilio', () => {
+  it('ofrece Ocurre DHL y Ocurre Estafeta', () => {
+    expect(TD_OCURRE.map((t) => t.key)).toEqual(expect.arrayContaining(['OCURRE_DHL', 'OCURRE_ESTAFETA']))
+  })
+  it('las referencias que pone el servidor se reconocen como Ocurre de su paquetería', () => {
+    expect(detOc({ refs: 'OCURRE DHL · recoge en sucursal · Recibe Juan' })).toMatchObject({ es: true, paqueteria: 'dhl' })
+    expect(detOc({ refs: 'OCURRE ESTAFETA · recoge en sucursal' })).toMatchObject({ es: true, paqueteria: 'estafeta' })
+  })
+})
